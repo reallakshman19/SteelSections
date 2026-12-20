@@ -1,4 +1,5 @@
 from __future__ import annotations
+from core.member_orientation import attached_plate_rotation
 
 import pandas as pd
 
@@ -136,7 +137,7 @@ def run_batch_design(df: pd.DataFrame) -> pd.DataFrame:
                 plate_grade=grade,
                 use_shear_lug=opts["use_shear_lug"],
                 anchor_orientation=get_anchor_orientation(stype),
-                rotate_post_90=inp.rotate_post_90,
+                rotate_post_90=inp.rotate_post_90,section_rotation_deg=attached_plate_rotation(inp),
             )
 
             ft_status = "N/A"

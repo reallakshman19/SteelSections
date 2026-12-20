@@ -10,10 +10,14 @@ from core.bs5950_baseplate import evaluate_baseplate_combos_bs5950
 from core.bs8110_footing import evaluate_pad_footing_combos_bs8110, design_combined_goalpost_footing_bs8110
 from core.auto_sizer import auto_size_support, estimate_support_steel_weight_kg
 from core.report_generator import generate_html_report
+from core.member_orientation import attached_plate_rotation
 
 def design_json(payload):
     obj=json.loads(payload)
     command=obj.get("command","design")
+    if command=="legacy_reference":
+        from core.empirical_reference import from_dict,evaluate_legacy_reference
+        return json.dumps(evaluate_legacy_reference(from_dict(obj["legacy_input"])),allow_nan=False)
     if command=="catalog":
         return json.dumps([asdict(s) for s in BS_SECTIONS.values()],allow_nan=False)
     if command=="batch":
@@ -48,7 +52,7 @@ def design_json(payload):
     failures=[]
     try:
         node,base=evaluate_baseplate_combos_bs5950(res["reactions"],sec,plate_grade=grade,
-            weld_leg_mm=weld_leg,anchor_orientation=res["anchor_orientation"],rotate_post_90=inp.rotate_post_90,**opts["baseplate"])
+            weld_leg_mm=weld_leg,anchor_orientation=res["anchor_orientation"],rotate_post_90=inp.rotate_post_90,section_rotation_deg=attached_plate_rotation(inp),**opts["baseplate"])
     except (ValueError,KeyError,ZeroDivisionError) as ex:
         base={"Status":"ERROR","message":str(ex)};node=None;failures.append(str(ex))
     footing=None
@@ -66,9 +70,16 @@ def design_json(payload):
     statuses=[r["Status"] for r in steel]+[weld["Status"],base["Status"]]+([footing["Status"]] if footing else [])
     status="FAIL" if "FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL" or res["coupled_member_ltb"]["status"]=="FAIL" else "REVIEW"
     rxns=[{"Node":name,"Combo":combo,**r} for name,pack in res["reactions"].items() for combo,r in pack["ULS_combos"].items()]
+    legacy=None
+    if opts.get("legacy_reference") is not None:
+        from core.empirical_reference import from_dict,evaluate_legacy_reference
+        try:
+            legacy=evaluate_legacy_reference(from_dict(opts["legacy_reference"]))
+        except (TypeError,ValueError,KeyError) as ex:
+            legacy={"error":str(ex),"basis":"invalid historical reference (design remains separate)"}
     report=generate_html_report({"Support Tag":obj.get("tag",""),"Engineering status":status,
           "Input hash":answer["input_sha256"],"FEA":answer["solver"],"Design inputs":opts},
           steel,rxns,weld,base,footing,res["geom_members"],res["diagrams"]) if obj.get("report",False) else None
     return json.dumps({"status":status,"analysis":answer,"steel":steel,"weld":weld,
         "baseplate":base,"base_node":node,"footing":footing,"weight_kg":estimate_support_steel_weight_kg(inp),
-        "warnings":failures+res["warnings"],"report_html":report},allow_nan=False)
+        "warnings":failures+res["warnings"],"legacy_reference":legacy,"report_html":report},allow_nan=False)

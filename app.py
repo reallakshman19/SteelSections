@@ -1,3 +1,4 @@
+from core.member_orientation import attached_plate_rotation
 from pathlib import Path
 import streamlit as st
 import pandas as pd
@@ -99,7 +100,9 @@ with st.sidebar:
         restraints = st.text_area("Project effective lengths in section axes (m; blank = screening assumptions)",
             placeholder='{"post":[3,4,4],"beam":[2,2,2]}')
         ltb_profiles=st.text_area("Physical beam span LTB endpoint profiles (JSON; blank = not run)", placeholder='{"Beam":{"start":{"lateral":"fixed","slope":"free","twist":"fixed","warping":"free"},"end":{"lateral":"fixed","slope":"free","twist":"fixed","warping":"free"}}}')
-    analysis_cfg = AnalysisSettings(e_mpa, nu, gravity, ez, hydro_basis, dc, dp, combos, restraints, ltb_profiles)
+        rotations=st.text_area("Principal-axis rotations by role (degrees, JSON)",placeholder='{"beam":45}')
+        joints=st.text_area("Portal beam-end connection modes (JSON)",placeholder='{"left":"major_pin","right":"biaxial_pin"}')
+    analysis_cfg = AnalysisSettings(e_mpa, nu, gravity, ez, hydro_basis, dc, dp, combos, restraints, ltb_profiles,rotations,joints)
 
     st.header("3. BS 5950 Baseplate, Bolts & Lug")
     bp_B = st.number_input("Baseplate Width B (mm)", 200.0, 800.0, 350.0, 25.0)
@@ -144,7 +147,7 @@ with st.sidebar:
             try:strip_ref=json.loads(strip_ref_json)
             except ValueError:st.warning("Invalid plate reference JSON; no strip diagnostic.")
         extra_connection={}
-        for key,label,hint in (("flexible_plate_strip","Flexible unilateral plate strip JSON",'{"axis":"x","elastic_modulus_mpa":205000}'),("eta_group_detail","Actual ETA group geometry / assessed installation minima JSON",'{"member_thickness_mm":300,"minimum_member_thickness_mm":180,"minimum_edge_mm":80,"minimum_spacing_mm":80,"psi_re_N":1}')):
+        for key,label,hint in (("flexible_plate_2d","2D flexible plate / actual traction patch JSON",'{"elastic_modulus_mpa":205000,"poisson_ratio":0.3,"patch_B_mm":150,"patch_L_mm":150,"divisions":8}'),("flexible_plate_strip","Flexible unilateral plate strip JSON",'{"axis":"x","elastic_modulus_mpa":205000}'),("eta_group_detail","Actual ETA group geometry / assessed installation minima JSON",'{"member_thickness_mm":300,"minimum_member_thickness_mm":180,"minimum_edge_mm":80,"minimum_spacing_mm":80,"psi_re_N":1}')):
             val=st.text_area(label,placeholder=hint)
             if val.strip():
                 try:extra_connection[key]=json.loads(val)
@@ -292,7 +295,7 @@ else:
             lug_depth_mm=lug_d,
             lug_thick_mm=lug_t,
             anchor_orientation=res["anchor_orientation"],
-            rotate_post_90=rot_post, concrete_contact_k_kn_m3=contact_k, anchor_axial_k_kn_m=bolt_k, project_anchor_resistance=eta, **bp_extra,
+            rotate_post_90=rot_post, section_rotation_deg=attached_plate_rotation(inp), concrete_contact_k_kn_m3=contact_k, anchor_axial_k_kn_m=bolt_k, project_anchor_resistance=eta, **bp_extra,
         )
     except ValueError as ex:
         gov_node="Invalid connection input";bp_res={"Status":"FAIL","Gov. UR":float("nan"),"Orientation":res["anchor_orientation"],"calc_steps":[str(ex)]}
@@ -519,3 +522,16 @@ with tab5:
     qa_path = Path(__file__).resolve().parent / "docs" / "STAAD_VERIFICATION_MATRIX.csv"
     if qa_path.exists():
         d3.download_button("Download 10-Case STAAD QA Matrix", data=qa_path.read_text(encoding="utf-8"), file_name="STAAD_VERIFICATION_MATRIX.csv", mime="text/csv")
+
+with st.expander("Historical empirical worksheet reference — separate from BS design"):
+    st.caption("Supply explicit historic loads, dimensions, section inertia and capacity data. This reference never changes PyNite or BS design decisions.")
+    legacy_input=st.text_area("LegacyInput JSON",placeholder='{"support_type":"Cantilever", "span_m":1, ...}')
+    if st.button("Evaluate historical reference"):
+        try:
+            import json
+            from core.empirical_reference import from_dict,evaluate_legacy_reference
+            legacy_result=evaluate_legacy_reference(from_dict(json.loads(legacy_input)))
+            st.dataframe(legacy_result["checks"])
+            st.json(legacy_result)
+        except (TypeError,ValueError,KeyError) as ex:
+            st.warning(str(ex))

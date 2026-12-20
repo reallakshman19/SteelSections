@@ -58,6 +58,7 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
     for n_name, (nx, ny, nz) in topo["nodes"].items():
         model.add_node(n_name, nx, ny, nz)
 
+    from core.member_orientation import release_kwargs
     member_meta = topo["members"]
     for m_name, meta in member_meta.items():
         if meta["role"] in {"post", "hanger"}:
@@ -66,9 +67,11 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
             s_key = brace_key
         else:
             s_key = beam_key
-        model.add_member(m_name, meta["ni"], meta["nj"], "Steel", s_key)
+        model.add_member(m_name, meta["ni"], meta["nj"], "Steel", s_key, rotation=meta.get("section_rotation_deg",0.))
         if meta.get("pinned"):
             model.def_releases(m_name, Rxi=True, Ryi=True, Rzi=True, Ryj=True, Rzj=True)
+        elif meta.get("joint_release_local_dofs"):
+            model.def_releases(m_name,**release_kwargs(meta))
 
     for sn in topo["support_nodes"]:
         model.def_support(sn, True, True, True, True, True, True)
@@ -273,7 +276,7 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
         "action_contract_version": "PS01-1",
         "combination_factors": {"ULS": uls_combos, "SLS": sls_combos},
         "analysis_settings": cfg.to_dict(),
-        "warnings": ([f"Elastic axial-geometric stability factor {stability['alpha_cr']:.3g} <= 1: first-order frame is unstable at design load."] if stability["status"]=="FAIL" else []) + ["Effective lengths are screening assumptions, not a verified system-buckling or LTB analysis. "
+        "warnings": (["Explicit member rotations: cut local forces are in rotated principal axes. Verify actual eccentric connection geometry and restraint lengths."] if cfg.section_rotation_json else []) + (["Portal joint releases are explicit beam principal-axis rotational idealizations; verify actual connection moment transfer."] if cfg.portal_joint_json else []) + ([f"Elastic axial-geometric stability factor {stability['alpha_cr']:.3g} <= 1: first-order frame is unstable at design load."] if stability["status"]=="FAIL" else []) + ["Effective lengths are screening assumptions, not a verified system-buckling or LTB analysis. "
                      "No knee-brace lateral restraint credit is assumed unless explicit project lengths are supplied.",
                      "Component envelopes are not concurrent actions. Use signed station and named combination records.",
                      "Hydrotest input basis: " + cfg.hydrotest_basis + "; zero hydro input retains operating load of untested pipes."]

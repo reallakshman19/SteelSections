@@ -22,6 +22,7 @@ def _map_anchor_forces(
     uls_rxn: dict,
     anchor_orientation: str = "floor_post",
     rotate_post_90: bool = False,
+    section_rotation_deg: float = 0.,
 ) -> dict:
     """Map global PyNite support reactions into local anchor-plate (compression, uplift, shear, major/minor M, torsion)."""
     fx = float(uls_rxn.get("Fx_kn", 0.0))
@@ -73,6 +74,14 @@ def _map_anchor_forces(
     if rotate_post_90 and anchor_orientation != "wall_bracket":
         signed_vx,signed_vy=signed_vy,-signed_vx
         signed_ma,signed_mb=signed_mb,-signed_ma
+    if section_rotation_deg:
+        if rotate_post_90 and anchor_orientation!="wall_bracket":raise ValueError("Conflicting plate axes")
+        angle=math.radians(section_rotation_deg)*(-1 if anchor_orientation=="overhead_hanger" else 1)
+        c,s=math.cos(angle),math.sin(angle)
+        signed_vx,signed_vy=c*signed_vx+s*signed_vy,-s*signed_vx+c*signed_vy
+        signed_ma,signed_mb=c*signed_ma+s*signed_mb,-s*signed_ma+c*signed_mb
+        V_major,V_minor=signed_vy,signed_vx
+        M_major,M_minor=abs(signed_ma),abs(signed_mb)
     return {
         "normal_signed_kn": Fc_kn-Ft_net_kn,
         "first_x_knm": -signed_mb, "first_y_knm": signed_ma,
@@ -120,6 +129,8 @@ def design_baseplate_bs5950(
     plate_flexibility_reference: dict | None = None,
     flexible_plate_strip: dict | None = None,
     eta_group_detail: dict | None = None,
+    section_rotation_deg: float = 0.,
+    flexible_plate_2d: dict | None = None,
 ) -> dict:
     """BS 5950-1:2000 Cl. 4.13.2 baseplate, Cl. 6.3.4.4 bolts, BS 8539 cone/pry-out, shear lug & base weld."""
     from core.bs5950_check import get_py_mpa
@@ -127,7 +138,7 @@ def design_baseplate_bs5950(
 
     if min(plate_B_mm, plate_L_mm, plate_t_mm, edge_dist_mm, fcu_mpa, embed_depth_mm, pedestal_edge_mm) <= 0:
         raise ValueError("Nonpositive plate/anchor dimensions")
-    af = _map_anchor_forces(uls_rxn, anchor_orientation=anchor_orientation, rotate_post_90=rotate_post_90)
+    af = _map_anchor_forces(uls_rxn, anchor_orientation=anchor_orientation, rotate_post_90=rotate_post_90,section_rotation_deg=section_rotation_deg)
     Fc_kn = af["Fc_kn"]
     Ft_net_kn = af["Ft_net_kn"]
     V_kn = af["V_total_kn"]
@@ -254,6 +265,16 @@ def design_baseplate_bs5950(
         w_bear=max(w_bear,flexible["peak_pressure_kpa"]/1000)
         ur_bearing=w_bear/f_bear_allow
         tp_bear_mm=c_gov*math.sqrt(max(3*w_bear,1e-6)/pyp)
+    flexible2d=None
+    if flexible_plate_2d is not None:
+        if compatible is None:raise ValueError("2D plate needs project concrete and anchor stiffnesses")
+        from core.plate2d import plate2d_screen
+        flexible2d=plate2d_screen(flexible_plate_2d,plate_B_mm/1000,plate_L_mm/1000,plate_t_mm/1000,coords,af,concrete_contact_k_kn_m3,anchor_axial_k_kn_m,pyp)
+        Ft_bolt_kn=max(Ft_bolt_kn,max(flexible2d["tensions_kn"]))
+        w_bear=max(w_bear,flexible2d["peak_pressure_kpa"]/1000)
+        ur_bearing=w_bear/f_bear_allow
+        tp_bear_mm=c_gov*math.sqrt(max(3*w_bear,1e-6)/pyp)
+    flex_alternatives=[a for a in (flexible,flexible2d) if a is not None]
     m_bolt_mm = max(c_gov - edge_dist_mm, 25.0)
     b_eff_plate_mm = min(2.0 * m_bolt_mm + 40.0, plate_B_mm / n_tens_row)
     M_plate_tens_nmm = (Ft_bolt_kn * 1000.0) * m_bolt_mm
@@ -276,7 +297,7 @@ def design_baseplate_bs5950(
     if compatible is not None:
         for v,t in zip(vectors,compatible["tensions_kn"]):
             v["Ft_kn"] = t
-        ur_bolt_comb=max((math.hypot(v["Vx_kn"],v["Vy_kn"])/Ps_kn+max(v["Ft_kn"],flexible["tensions_kn"][i] if flexible else 0)/Pt_kn)/1.4 for i,v in enumerate(vectors))
+        ur_bolt_comb=max((math.hypot(v["Vx_kn"],v["Vy_kn"])/Ps_kn+max([v["Ft_kn"]]+[a["tensions_kn"][i] for a in flex_alternatives])/Pt_kn)/1.4 for i,v in enumerate(vectors))
 
     fck_cyl = 0.8 * fcu_mpa
     s_cr_n = 3.0 * embed_depth_mm
@@ -312,6 +333,19 @@ def design_baseplate_bs5950(
     N_rd_cone_kn = area_ratio * psi_s_n * N_rd_c0_kn * (eccentric["psi_ec_N"] if eccentric else 1.)
     ur_cone = T_group_kn / max(N_rd_cone_kn, 1e-12)
 
+    # Evaluate each compatible demand distribution with its OWN contact and
+    # projected area; do not apply rigid active-anchor resistance to flexible demands.
+    if compatible is not None:
+        for alt in flex_alternatives:
+            tt=alt["tensions_kn"]
+            pp=[(x*1000,y*1000) for x,y in coords]
+            aa=[p for p,t in zip(pp,tt) if t>1e-8]
+            area=projected_area(aa,c_cr_n,(-cx,cx,-cy,cy))/ac_n0
+            ecc=tension_eccentricity(pp,tt,s_cr_n)
+            rd=area*psi_s_n*N_rd_c0_kn*ecc["psi_ec_N"]
+            alt["cone_screen_ur"]=sum(tt)/max(rd,1e-12)
+            ur_cone=max(ur_cone,alt["cone_screen_ur"])
+            T_group_kn=max(T_group_kn,sum(tt))
     k8 = 2.0 if embed_depth_mm >= 60.0 else 1.0
     points_mm = [(x*1000,y*1000) for x,y in coords]
     cx,cy=pitch_B_mm/2+pedestal_edge_mm,pitch_L_mm/2+pedestal_edge_mm
@@ -348,10 +382,17 @@ def design_baseplate_bs5950(
         eta_group=group_reference(bolt_dia,embed_depth_mm,eta_hst3_concrete,eta_gamma_concrete,points_mm,compatible["tensions_kn"],(-cx,cx,-cy,cy),eta_group_detail)
         eta_group["shear_reference"]=shear_reference(bolt_dia,embed_depth_mm,eta_hst3_concrete,eta_gamma_concrete,points_mm,vectors,(-cx,cx,-cy,cy),eta_group_detail)
         eta_group["governing_screen"]=max(eta_group["governing_screen"],eta_group["shear_reference"]["governing_screen"])
-        if flexible:
-            alternative=group_reference(bolt_dia,embed_depth_mm,eta_hst3_concrete,eta_gamma_concrete,points_mm,flexible["tensions_kn"],(-cx,cx,-cy,cy),eta_group_detail)
-            eta_group["flexible_alternative"]=alternative
+        for key,alt in (("flexible_alternative",flexible),("flexible_2d_alternative",flexible2d)):
+            if alt is None:continue
+            alternative=group_reference(bolt_dia,embed_depth_mm,eta_hst3_concrete,eta_gamma_concrete,points_mm,alt["tensions_kn"],(-cx,cx,-cy,cy),eta_group_detail)
+            eta_group[key]=alternative
             eta_group["governing_screen"]=max(eta_group["governing_screen"],alternative["governing_screen"])
+        # Conservative linear same-combination envelope; not a product-specific code interaction equation.
+        shear=eta_group["shear_reference"]["governing_screen"]
+        tension=max([eta_group["governing"]["cone_ur"],eta_group["governing"]["splitting_screen_ur"]] if eta_group["governing"] else [0.])
+        tension=max([tension]+[eta_group[k]["governing_screen"] for k in ("flexible_alternative","flexible_2d_alternative") if k in eta_group])
+        eta_group["linear_concrete_interaction_screen"]=tension+shear
+        eta_group["governing_screen"]=max(eta_group["governing_screen"],tension+shear)
     electrode = "E35" if plate_grade.upper() == "S275" else "E42"
     weld_res = check_fillet_weld_bs5950(
         sec=sec,
@@ -378,7 +419,7 @@ def design_baseplate_bs5950(
         from core.plate_strip_reference import plate_strip_reference
         flexibility=plate_strip_reference(plate_flexibility_reference,plate_t_mm,pyp,Ft_bolt_kn,anchor_axial_k_kn_m)
     gov_ur = max(
-        ur_bearing, ur_plate, ur_bolt_tens, ur_bolt_shear, ur_bolt_comb, flexible["bending_ur"] if flexible else 0, eta_group["governing_screen"] if eta_group else 0,
+        ur_bearing, ur_plate, ur_bolt_tens, ur_bolt_shear, ur_bolt_comb, max((a["bending_ur"] for a in flex_alternatives),default=0), eta_group["governing_screen"] if eta_group else 0,
         ur_cone, ur_pryout, ur_lug, weld_res["Weld UR"], flexibility["elastic_bending_ur"] if flexibility else 0, path_check["Weld UR"] if path_check else 0, project_checks.get("linear_interaction_screen",0), eta_ref["governing_screen"] if eta_ref else 0,
     )
 
@@ -396,7 +437,7 @@ def design_baseplate_bs5950(
     return {
         "Review warnings": "Preliminary only: verify actual bolt coordinates/ETA, cracked concrete, edge/pullout/splitting and interaction, plate flexibility/prying and lug transfer." + (" Project stiffnesses not supplied; legacy toe screen." if compatible is None else " Rigid fixture hypothesis; verify plate flexibility.") + (" Lug face/gap not supplied; no lug shear credit." if use_shear_lug and not lug_active else ""),
         "Compatible contact":compatible, "Project resistance screen":project_checks,
-        "Flexible plate contact screen":flexible, "ETA group reference":eta_group,"Plate flexibility reference":flexibility,"Actual weld path screen":path_check, "ETA individual reference":eta_ref,"Cone tension eccentricity":eccentric,
+        "Flexible plate contact screen":flexible, "2D flexible plate contact screen":flexible2d, "ETA group reference":eta_group,"Plate flexibility reference":flexibility,"Actual weld path screen":path_check, "ETA individual reference":eta_ref,"Cone tension eccentricity":eccentric,
         "Lug transfer (screen)":{"axis":lug_transfer_axis if lug_active else None,"lug_force_kn":lug_force,"residual_bolt_Vx_kn":vx,"residual_bolt_Vy_kn":vy},
         "Orientation": anchor_orientation,
         "Gov. Combo": uls_rxn.get("combo", "ULS"),

@@ -317,6 +317,11 @@ def build_frame_topology(inp: SupportInput) -> dict:
     else:
         raise ValueError(f"Unsupported support typology: {inp.support_type}")
 
+    from core.member_orientation import connection_metadata
+    connection_metadata(inp,nodes,members)
+    for m in members.values():
+        if m.get("section_rotation_deg",0) % 180 != 0:
+            le=max(m["Le_x_m"],m["Le_y_m"],m["L_ltb_m"]);m.update(Le_x_m=le,Le_y_m=le,L_ltb_m=le)
     physical_span_metadata(inp, nodes, members)
     return {
         "nodes": nodes,

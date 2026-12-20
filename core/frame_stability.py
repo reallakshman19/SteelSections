@@ -49,7 +49,8 @@ def _mesh(topology, sections, E, G, axial, divisions):
     for name,m in topology["members"].items():
         a,b=nodes[m["ni"]],nodes[m["nj"]];L=float(np.linalg.norm(b-a));x=(b-a)/L
         z=np.array([0.,0.,1.])*(1 if x[0]>=-1e-12 else -1);y=np.cross(z,x)
-        R=np.kron(np.eye(4),np.vstack([x,y,z]))
+        theta=math.radians(m.get("section_rotation_deg",0.));c,s=math.cos(theta),math.sin(theta)
+        R=np.kron(np.eye(4),np.vstack([x,c*y+s*z,-s*y+c*z]))
         sec=sections[m["section"]];Iy,Iz=(sec.Ixx,sec.Iyy) if m.get("rotated_90") else (sec.Iyy,sec.Ixx)
         p0,p1=axial[name]
         if m.get("pinned"):
@@ -58,7 +59,7 @@ def _mesh(topology, sections, E, G, axial, divisions):
             K=np.zeros((12,12));K[np.ix_([0,6],[0,6])]=E*sec.A/L*np.array([[1,-1],[-1,1]])
             Q=np.zeros((12,12))
             for ids in ([1,7],[2,8]):Q[np.ix_(ids,ids)]=(p0+p1)/(2*L)*np.array([[1,-1],[-1,1]])
-            elems.append((m["ni"],m["nj"],R.T@K@R,R.T@Q@R))
+            elems.append((m["ni"],m["nj"],R,K,Q,[]))
             if max(p0,p1)>0:brace_alpha.append((math.pi**2*E*min(Iy,Iz)/L**2/max(p0,p1),name))
             continue
         # Avoid interpreting pipe nodes as lateral supports. Choose per-segment
@@ -72,11 +73,16 @@ def _mesh(topology, sections, E, G, axial, divisions):
         for j in range(n):
             pa=p0+(p1-p0)*j/n;pb=p0+(p1-p0)*(j+1)/n
             q=_beam_geometric(L/n,pa,pb)
-            elems.append((chain[j],chain[j+1],R.T@k@R,R.T@q@R))
+            releases=[d for d in m.get("joint_release_local_dofs",[]) if (d<6 and j==0) or (d>=6 and j==n-1)]
+            elems.append((chain[j],chain[j+1],R,k,q,releases))
     ids={n:np.arange(6*i,6*i+6) for i,n in enumerate(nodes)}
-    K=np.zeros((6*len(nodes),6*len(nodes)));Q=np.zeros_like(K)
-    for a,b,k,q in elems:
-        ix=np.r_[ids[a],ids[b]];K[np.ix_(ix,ix)]+=k;Q[np.ix_(ix,ix)]+=q
+    extra=6*len(nodes);ndof=extra+sum(len(e[-1]) for e in elems)
+    K=np.zeros((ndof,ndof));Q=np.zeros_like(K)
+    for a,b,R,k,q,releases in elems:
+        ix=list(np.r_[ids[a],ids[b]]);T=np.zeros((12,12+len(releases)));T[:,:12]=R
+        for i,row in enumerate(releases):
+            T[row,:]=0.;T[row,12+i]=1.;ix.append(extra);extra+=1
+        K[np.ix_(ix,ix)]+=T.T@k@T;Q[np.ix_(ix,ix)]+=T.T@q@T
     fixed=np.concatenate([ids[n] for n in topology["support_nodes"]])
     free=np.setdiff1d(np.arange(len(K)),fixed)
     factor=_largest_factor(K[np.ix_(free,free)],Q[np.ix_(free,free)])
@@ -106,4 +112,4 @@ def elastic_stability(topology,sections,E,G,member_results,combos):
     alpha,combo=min(candidates,default=(None,None))
     return {"alpha_cr":alpha,"governing_combo":combo,"cases":cases,
         "status":"FAIL" if any(v["status"]=="FAIL" for v in cases.values()) else "REVIEW",
-        "basis":"Elastic axial-geometric flexural eigenvalue; 2/4 subdivisions per physical span; no warping/LTB/follower-load/imperfection or nonlinear equilibrium. Fixed anchor assumption. Brace Euler diagnostic separately."}
+        "basis":"Elastic axial-geometric flexural eigenvalue; 2/4 subdivisions per physical span; no warping/LTB/follower-load/imperfection or nonlinear equilibrium. Fixed anchor assumption; explicit beam joint release rotations retained as independent DOFs. Brace Euler diagnostic separately."}

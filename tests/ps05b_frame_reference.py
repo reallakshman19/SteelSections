@@ -29,7 +29,8 @@ def model_data(inp):
         axis=b-a;L=float(np.linalg.norm(axis));x=axis/L
         z=np.array([0.,0.,1.]) if abs(x[0])<1e-10 or x[0]>0 else np.array([0.,0.,-1.])
         y=np.cross(z,x)
-        R=np.vstack([x,y,z])
+        angle=math.radians(m.get("section_rotation_deg",0.));c,si=math.cos(angle),math.sin(angle)
+        R=np.vstack([x,c*y+si*z,-si*y+c*z])
         s=BS_SECTIONS[m["section"]]
         Iy,Iz=(s.Ixx,s.Iyy) if m["rotated_90"] else (s.Iyy,s.Ixx)
         members[name]={**m,"length":L,"R":R,"A":s.A,"Iy":Iy,"Iz":Iz,"J":s.J,
@@ -79,8 +80,9 @@ def reference(inp,topo,members,E,G,factors):
         q=m["R"]@np.array([0,uniform.get(name,0),0]);L=m["length"]
         f[:3]=f[6:9]=q*L/2
         f[4]=-q[2]*L*L/12; f[10]=-f[4];f[5]=q[1]*L*L/12;f[11]=-f[5]
-        if m.get("pinned"):
-            rel=[3,4,5,10,11];active=[i for i in range(12) if i not in rel]
+        rel=[3,4,5,10,11] if m.get("pinned") else m.get("joint_release_local_dofs",[])
+        if rel:
+            active=[i for i in range(12) if i not in rel]
             kab=k[np.ix_(active,rel)];kbb=k[np.ix_(rel,rel)]
             condensed=k[np.ix_(active,active)]-kab@np.linalg.solve(kbb,kab.T)
             loads_condensed=f[active]-kab@np.linalg.solve(kbb,f[rel])

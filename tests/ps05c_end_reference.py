@@ -16,8 +16,9 @@ def recover(inp,topo,ms,E,G,factors,displacements):
         k=local_stiffness(m,E,G);L=m["length"];q=m["R"]@np.array([0,uniform.get(name,0),0])
         f=np.zeros(12);f[:3]=f[6:9]=q*L/2
         f[4]=-q[2]*L**2/12;f[10]=-f[4];f[5]=q[1]*L**2/12;f[11]=-f[5]
-        if m.get("pinned"):
-            rel=[3,4,5,10,11];active=[i for i in range(12) if i not in rel]
+        rel=[3,4,5,10,11] if m.get("pinned") else m.get("joint_release_local_dofs",[])
+        if rel:
+            active=[i for i in range(12) if i not in rel]
             d[rel]=np.linalg.solve(k[np.ix_(rel,rel)],f[rel]-k[np.ix_(rel,active)]@d[active])
         ends[name]=(k@d-f).tolist()
     return ends
