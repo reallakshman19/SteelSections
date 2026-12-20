@@ -107,7 +107,7 @@ with st.sidebar:
     bolt_dia = st.selectbox("Anchor Bolt Size", list(BOLT_AT_MM2.keys()), index=1)
     bolt_grade = st.selectbox("Bolt Grade", ["4.6", "8.8"], index=1)
     n_bolts = st.selectbox("Number of Anchor Bolts", [4, 6], index=0)
-    hef_mm = st.number_input("Anchor Embedment hef (mm)", 150.0, 600.0, 300.0, 25.0)
+    hef_mm = st.number_input("Anchor Embedment hef (mm)", 40.0, 600.0, 300.0, 5.0)
     use_lug = st.checkbox("Include Welded Shear Lug", value=False) if sup_type in {"T-Post", "Goalpost", "L-Type"} else False
     lug_w = st.number_input("Shear Lug Width (mm)", 80.0, 300.0, 150.0, 10.0) if use_lug else 150.0
     lug_d = st.number_input("Shear Lug Depth (mm)", 60.0, 250.0, 100.0, 10.0) if use_lug else 100.0
@@ -126,6 +126,25 @@ with st.sidebar:
             contact_k=bolt_k=None
         if (eta_ref.strip() or any(v is not None for v in eta_values.values())) and eta is None:
             st.warning("Incomplete project anchor resistance data; no project resistance credit.")
+    with st.expander("Optional directional lug / HST3 and accessible weld details"):
+        lug_axis=st.selectbox("Lug shear transfer axis in plate plane",["Not supplied","x","y"])
+        lug_gap=st.number_input("Actual lug grout gap (mm)",min_value=0.,value=None)
+        hst_condition=st.selectbox("HST3 ETA 98/0001 (2023), C20/25 only",["Not supplied","cracked","uncracked"])
+        eta_gamma=st.number_input("Project concrete partial factor for ETA pullout",min_value=1.,value=None)
+        path_json=st.text_area("Actual accessible base weld path JSON",placeholder='{"segments_mm":[[[-50,-50],[50,-50]],[[-50,50],[50,50]]],"reference_mm":[0,0]}')
+        import json
+        weld_path=None
+        if path_json.strip():
+            try:weld_path=json.loads(path_json)
+            except ValueError:st.warning("Invalid weld path JSON; full perimeter preliminary screen retained")
+        strip_ref_json=st.text_area("Optional elastic plate-strip reference JSON",placeholder='{"strip_width_mm":100,"cantilever_mm":60,"elastic_modulus_mpa":205000}')
+        strip_ref=None
+        if strip_ref_json.strip():
+            try:strip_ref=json.loads(strip_ref_json)
+            except ValueError:st.warning("Invalid plate reference JSON; no strip diagnostic.")
+        bp_extra={"plate_flexibility_reference":strip_ref,"lug_transfer_axis":None if lug_axis=="Not supplied" else lug_axis,"lug_grout_gap_mm":lug_gap,
+                  "eta_hst3_concrete":None if hst_condition=="Not supplied" else hst_condition,"eta_gamma_concrete":eta_gamma,
+                  "actual_weld_path":weld_path}
     st.header("4. BS 8110 Foundation & GWT")
     footing_mode = (
         st.radio("Goalpost Footing Type", ["Isolated Pads", "Combined Strip"])
@@ -141,17 +160,30 @@ with st.sidebar:
     has_gwt = st.checkbox("High Groundwater Table (Buoyancy)", value=False)
     gwt_depth = st.number_input("GWT Depth Below Grade (m)", 0.0, 3.0, 0.5, 0.1) if has_gwt else None
     q_allow = st.number_input("Allowable Soil Bearing (kPa)", 50.0, 400.0, 150.0, 10.0)
-    fcu = st.selectbox("Concrete Grade fcu (MPa)", [30.0, 35.0, 40.0], index=1)
+    fcu = st.selectbox("Concrete Grade fcu (MPa)", [25.0,30.0, 35.0, 40.0], index=2)
     bar_layout = {}
-    if footing_mode == "Isolated Pads":
-        with st.expander("Optional actual bottom reinforcement"):
-            bar_layout={k:st.number_input(label,min_value=1.0,value=None) for k,label in (
-                ("bar_x_mm","X bar diameter (mm)"),("bar_z_mm","Z bar diameter (mm)"),
-                ("spacing_x_mm","X bar spacing (mm)"),("spacing_z_mm","Z bar spacing (mm)"))}
-            if not all(v is not None for v in bar_layout.values()):
-                if any(v is not None for v in bar_layout.values()):
-                    st.warning("Incomplete bottom layout; using preliminary nominal-depth screen.")
-                bar_layout={}
+    with st.expander("Optional actual foundation reinforcement and ULS water factors"):
+        bar_layout={k:st.number_input(label,min_value=1.0,value=None) for k,label in (
+            ("bar_x_mm","X bar diameter (mm)"),("bar_z_mm","Z bar diameter (mm)"),
+            ("spacing_x_mm","X bar spacing (mm)"),("spacing_z_mm","Z bar spacing (mm)"))}
+        if not all(v is not None for v in bar_layout.values()):
+            if any(v is not None for v in bar_layout.values()):
+                st.warning("Incomplete bottom layout; using preliminary nominal-depth screen.")
+            bar_layout={}
+        top_layout={k:st.number_input(label,min_value=1.0,value=None) for k,label in (
+            ("top_bar_x_mm","Top X bar diameter"),("top_bar_z_mm","Top Z bar diameter"),
+            ("top_spacing_x_mm","Top X bar spacing"),("top_spacing_z_mm","Top Z bar spacing"))}
+        if all(v is not None for v in top_layout.values()):bar_layout.update(top_layout)
+        elif any(v is not None for v in top_layout.values()):st.warning("Partial top mat; no actual mat credit.")
+        bar_layout["soil_gamma_sat_kn_m3"]=st.number_input("Saturated soil unit weight (kN/m³)",min_value=1.,value=None)
+        gd=st.number_input("Project ULS dead factor",min_value=0.,value=None)
+        gw=st.number_input("Project ULS water factor",min_value=0.,value=None)
+        if (gd is None)!=(gw is None):st.warning("Both ULS factors required; legacy equal factors retained.")
+        else:bar_layout.update(uls_dead_factor=gd,uls_water_factor=gw)
+        starter_json=st.text_area("Actual pedestal starter layout JSON",placeholder='{"count":8,"diameter_mm":20,"cover_mm":40,"link_mm":10}')
+        if starter_json.strip():
+            try:bar_layout["starter_layout"]=json.loads(starter_json)
+            except ValueError:st.warning("Invalid starter layout JSON; recommendation only.")
 
 pipe_loads_tuple: tuple[PipeLoad, ...] | None = None
 if load_mode == "Multi-Pipe (2-4 Pipes)":
@@ -208,6 +240,8 @@ for warning in res["warnings"]:
 with st.expander("Applied combinations and analysis settings"):
     st.json(res["combination_factors"])
     st.json(res["analysis_settings"])
+    st.subheader("Elastic system stability (diagnostic)")
+    st.json(res["elastic_stability"])
 steel_wt_kg = estimate_support_steel_weight_kg(inp)
 
 steel_rows = []
@@ -250,7 +284,7 @@ else:
             lug_depth_mm=lug_d,
             lug_thick_mm=lug_t,
             anchor_orientation=res["anchor_orientation"],
-            rotate_post_90=rot_post, concrete_contact_k_kn_m3=contact_k, anchor_axial_k_kn_m=bolt_k, project_anchor_resistance=eta,
+            rotate_post_90=rot_post, concrete_contact_k_kn_m3=contact_k, anchor_axial_k_kn_m=bolt_k, project_anchor_resistance=eta, **bp_extra,
         )
     except ValueError as ex:
         gov_node="Invalid connection input";bp_res={"Status":"FAIL","Gov. UR":float("nan"),"Orientation":res["anchor_orientation"],"calc_steps":[str(ex)]}
@@ -260,10 +294,12 @@ has_footing = sup_type in {"T-Post", "Goalpost", "L-Type"}
 footing_res = None
 if has_footing:
     if sup_type == "Goalpost" and footing_mode == "Combined Strip":
-        footing_res = design_combined_goalpost_footing_bs8110(
-            res["reactions"]["N_B1"], res["reactions"]["N_B2"], W, B_pad, L_pad, h_pad, q_allow, fcu,
-            pedestal_m=ped_b, pedestal_h_m=ped_h, overburden_m=overburden_m, gwt_depth_m=gwt_depth,
-        )
+        try:
+            footing_res = design_combined_goalpost_footing_bs8110(
+                res["reactions"]["N_B1"], res["reactions"]["N_B2"], W, B_pad, L_pad, h_pad, q_allow, fcu,
+                pedestal_m=ped_b, pedestal_h_m=ped_h, overburden_m=overburden_m, gwt_depth_m=gwt_depth, **bar_layout,
+            )
+        except ValueError as ex:st.warning("Foundation input: "+str(ex))
     else:
         try:
             footing_res = evaluate_pad_footing_combos_bs8110(

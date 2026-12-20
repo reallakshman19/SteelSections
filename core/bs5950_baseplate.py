@@ -112,6 +112,12 @@ def design_baseplate_bs5950(
     concrete_contact_k_kn_m3: float | None = None,
     anchor_axial_k_kn_m: float | None = None,
     project_anchor_resistance: dict | None = None,
+    lug_transfer_axis: str | None = None,
+    lug_grout_gap_mm: float | None = None,
+    eta_hst3_concrete: str | None = None,
+    eta_gamma_concrete: float | None = None,
+    actual_weld_path: dict | None = None,
+    plate_flexibility_reference: dict | None = None,
 ) -> dict:
     """BS 5950-1:2000 Cl. 4.13.2 baseplate, Cl. 6.3.4.4 bolts, BS 8539 cone/pry-out, shear lug & base weld."""
     from core.bs5950_check import get_py_mpa
@@ -170,20 +176,38 @@ def design_baseplate_bs5950(
     c_gov = max(c_maj, c_min)
     tp_bear_mm = c_gov * math.sqrt(max(3.0 * w_bear, 1e-6) / pyp)
 
+    # No assumed two-directional shear transfer: only a documented lug face
+    # transfers its normal component. Otherwise bolts retain both components.
+    vx,vy=af["Vx_signed_kn"],af["Vy_signed_kn"]
+    lug_active=use_shear_lug and anchor_orientation=="floor_post" and lug_transfer_axis in {"x","y"} and lug_grout_gap_mm is not None
+    if lug_transfer_axis not in (None,"x","y"):raise ValueError("Lug transfer axis must be x or y")
+    if lug_active and (not math.isfinite(lug_grout_gap_mm) or not 0<=lug_grout_gap_mm<lug_depth_mm or min(lug_width_mm,lug_thick_mm)<=0):
+        raise ValueError("Lug dimensions and actual grout gap invalid")
+    lug_force=abs(vx if lug_transfer_axis=="x" else vy) if lug_active else 0.
+    if lug_active:
+        if lug_transfer_axis=="x":vx=0.
+        else:vy=0.
+    residual_shear=math.hypot(vx,vy)
     ur_lug = 0.0
     lug_note = "Not used (bolts carry full shear)"
-    if use_shear_lug and anchor_orientation == "floor_post":
-        grout_gap_mm = 25.0
-        eff_depth_mm = max(lug_depth_mm - grout_gap_mm, 30.0)
-        f_lug_bear = (V_kn * 1000.0) / (lug_width_mm * eff_depth_mm)
+    if lug_active:
+        grout_gap_mm = lug_grout_gap_mm
+        eff_depth_mm = lug_depth_mm - grout_gap_mm
+        f_lug_bear = (lug_force * 1000.0) / (lug_width_mm * eff_depth_mm)
         ur_lug_bear = f_lug_bear / f_bear_allow
-        M_lug_nmm = (V_kn * 1000.0) * (grout_gap_mm + 0.5 * eff_depth_mm)
+        M_lug_nmm = (lug_force * 1000.0) * (grout_gap_mm + 0.5 * eff_depth_mm)
         Z_lug_mm3 = (lug_width_mm * (lug_thick_mm ** 2)) / 6.0
         M_cap_lug_nmm = 1.2 * pyp * Z_lug_mm3
         f_lug_bend = M_lug_nmm / Z_lug_mm3
         ur_lug_bend = M_lug_nmm / M_cap_lug_nmm
-        ur_lug = max(ur_lug_bear, ur_lug_bend)
-        lug_note = f"{int(lug_width_mm)}x{int(lug_depth_mm)}x{int(lug_thick_mm)} mm lug: bear={f_lug_bear:.1f} MPa, bend={f_lug_bend:.1f} MPa (UR={ur_lug:.3f})"
+        # Two full-length fillets, one each side; bending couple through
+        # lug thickness (no weld throat lever-arm credit).
+        a=.7*weld_leg_mm
+        from core.bs5950_welds import WELD_PW_MPA
+        pw=WELD_PW_MPA["E35" if plate_grade.upper()=="S275" else "E42"]
+        lug_weld_ur=math.hypot(M_lug_nmm/(a*lug_width_mm*lug_thick_mm),lug_force*1000/(2*a*lug_width_mm))/pw
+        ur_lug = max(ur_lug_bear, ur_lug_bend,lug_weld_ur)
+        lug_note = f"{int(lug_width_mm)}x{int(lug_depth_mm)}x{int(lug_thick_mm)} mm lug: bear={f_lug_bear:.1f} MPa, bend={round(f_lug_bend,8):.1f} MPa (UR={ur_lug:.3f})"
 
     At = BOLT_AT_MM2[bolt_dia]
     ps = BOLT_STRENGTH_MPA[bolt_grade]["ps"]
@@ -227,15 +251,13 @@ def design_baseplate_bs5950(
     tp_req_mm = max(tp_bear_mm, tp_tens_mm, 12.0)
     ur_plate = tp_req_mm / plate_t_mm
 
-    lug_active = use_shear_lug and anchor_orientation == "floor_post"
     torsional = bolt_shear_vectors(coords,0.,0.,af["T_signed_knm"])
     Fs_torsion_kn = max(math.hypot(v["Vx_kn"],v["Vy_kn"]) for v in torsional)
-    vectors = bolt_shear_vectors(coords,0. if lug_active else af["Vx_signed_kn"],
-                                0. if lug_active else af["Vy_signed_kn"],af["T_signed_knm"])
+    vectors = bolt_shear_vectors(coords,vx,vy,af["T_signed_knm"])
     # Existing envelope has unsigned moments; use vector resultant plus safe
     # triangle bound until signed orientation and anchor transfer are qualified.
     Fs_bolt_kn = max(max(math.hypot(v["Vx_kn"],v["Vy_kn"]) for v in vectors),
-                     Fs_torsion_kn+(0. if lug_active else V_kn/n_bolts))
+                     Fs_torsion_kn+residual_shear/n_bolts)
 
     ur_bolt_tens = Ft_bolt_kn / Pt_kn
     ur_bolt_shear = Fs_bolt_kn / Ps_kn
@@ -274,7 +296,9 @@ def design_baseplate_bs5950(
     else:
         area_ratio = min((w_cone * l_cone) / max(ac_n0, 1.0), float(n_bolts))
     psi_s_n = min(0.7 + 0.3 * (pedestal_edge_mm / max(c_cr_n, 1.0)), 1.0)
-    N_rd_cone_kn = area_ratio * psi_s_n * N_rd_c0_kn
+    from core.anchor_group import tension_eccentricity
+    eccentric=tension_eccentricity([(x*1000,y*1000) for x,y in coords],compatible["tensions_kn"],s_cr_n) if compatible is not None else None
+    N_rd_cone_kn = area_ratio * psi_s_n * N_rd_c0_kn * (eccentric["psi_ec_N"] if eccentric else 1.)
     ur_cone = T_group_kn / max(N_rd_cone_kn, 1e-12)
 
     k8 = 2.0 if embed_depth_mm >= 60.0 else 1.0
@@ -282,7 +306,7 @@ def design_baseplate_bs5950(
     cx,cy=pitch_B_mm/2+pedestal_edge_mm,pitch_L_mm/2+pedestal_edge_mm
     full_area=projected_area(points_mm,c_cr_n,(-cx,cx,-cy,cy))
     V_rd_pryout_kn = k8 * full_area / ac_n0 * psi_s_n * N_rd_c0_kn
-    V_bolt_group_kn = n_bolts * Fs_torsion_kn + (0.0 if (use_shear_lug and anchor_orientation == "floor_post") else V_kn)
+    V_bolt_group_kn = n_bolts * Fs_torsion_kn + residual_shear
     ur_pryout = V_bolt_group_kn / max(V_rd_pryout_kn, 1e-12)
 
     project_checks = {}
@@ -301,6 +325,11 @@ def design_baseplate_bs5950(
             "group_shear_ur":V_bolt_group_kn/float(pc["group_shear_kn"])}
         project_checks["linear_interaction_screen"]=max(project_checks["individual_tension_ur"]+project_checks["individual_shear_ur"],
             project_checks["group_tension_ur"]+project_checks["group_shear_ur"])
+    eta_ref=None
+    if (eta_hst3_concrete is None)!=(eta_gamma_concrete is None):raise ValueError("Supply both HST3 concrete condition and partial factor")
+    if eta_hst3_concrete is not None:
+        from core.eta_reference import hst3_reference
+        eta_ref=hst3_reference(bolt_dia,embed_depth_mm,fcu_mpa,eta_hst3_concrete,eta_gamma_concrete,Ft_bolt_kn,Fs_bolt_kn)
     electrode = "E35" if plate_grade.upper() == "S275" else "E42"
     weld_res = check_fillet_weld_bs5950(
         sec=sec,
@@ -315,9 +344,20 @@ def design_baseplate_bs5950(
         joint_label="Member-to-Baseplate Weld",
     )
 
+    path_check=None
+    if actual_weld_path is not None:
+        from core.weld_path import evaluate_weld_path
+        from core.bs5950_welds import WELD_PW_MPA
+        path_check=evaluate_weld_path(actual_weld_path,.7*weld_leg_mm,WELD_PW_MPA[electrode],
+            af["normal_signed_kn"],af["Vx_signed_kn"],af["Vy_signed_kn"],
+            af["first_y_knm"],-af["first_x_knm"],af["T_signed_knm"])
+    flexibility=None
+    if plate_flexibility_reference is not None:
+        from core.plate_strip_reference import plate_strip_reference
+        flexibility=plate_strip_reference(plate_flexibility_reference,plate_t_mm,pyp,Ft_bolt_kn,anchor_axial_k_kn_m)
     gov_ur = max(
         ur_bearing, ur_plate, ur_bolt_tens, ur_bolt_shear, ur_bolt_comb,
-        ur_cone, ur_pryout, ur_lug, weld_res["Weld UR"], project_checks.get("linear_interaction_screen",0),
+        ur_cone, ur_pryout, ur_lug, weld_res["Weld UR"], flexibility["elastic_bending_ur"] if flexibility else 0, path_check["Weld UR"] if path_check else 0, project_checks.get("linear_interaction_screen",0), eta_ref["governing_screen"] if eta_ref else 0,
     )
 
     calc_steps = [
@@ -327,13 +367,15 @@ def design_baseplate_bs5950(
         f"Shear Lug: {lug_note}",
         f"Cl. 6.3.4.4 Anchor Bolts ({n_bolts}x {bolt_dia} Gr.{bolt_grade}): Ft={Ft_bolt_kn:.1f}/{Pt_kn:.1f} kN, Fs={Fs_bolt_kn:.1f}/{Ps_kn:.1f} kN -> Comb UR={ur_bolt_comb:.3f}",
         f"BS 8539 Cone/Pry-Out (hef={embed_depth_mm:.0f} mm, AcN/AcN0={area_ratio:.2f}, psi_s={psi_s_n:.2f}): Cone UR={ur_cone:.3f}, Pry-Out UR={ur_pryout:.3f}",
-        f"Baseplate Weld ({weld_res['Weld Spec']}): f_res={weld_res['f_res (MPa)']} MPa <= {weld_res['Allow pw (MPa)']} MPa (UR={weld_res['Weld UR']})",
+        f"Baseplate Weld ({weld_res['Weld Spec']}): f_res={weld_res['f_res (MPa)']} MPa <= {weld_res['Allow pw (MPa)']} MPa (UR={weld_res['Weld UR']:.3f})",
     ]
 
     geometry_ok = plate_B_mm >= B_mm and plate_L_mm >= D_mm and pedestal_edge_mm > 0
     return {
-        "Review warnings": "Preliminary only: verify actual bolt coordinates/ETA, cracked concrete, edge/pullout/splitting and interaction, plate flexibility/prying and lug transfer." + (" Project stiffnesses not supplied; legacy toe screen." if compatible is None else " Rigid fixture hypothesis; verify plate flexibility."),
+        "Review warnings": "Preliminary only: verify actual bolt coordinates/ETA, cracked concrete, edge/pullout/splitting and interaction, plate flexibility/prying and lug transfer." + (" Project stiffnesses not supplied; legacy toe screen." if compatible is None else " Rigid fixture hypothesis; verify plate flexibility.") + (" Lug face/gap not supplied; no lug shear credit." if use_shear_lug and not lug_active else ""),
         "Compatible contact":compatible, "Project resistance screen":project_checks,
+        "Plate flexibility reference":flexibility,"Actual weld path screen":path_check, "ETA individual reference":eta_ref,"Cone tension eccentricity":eccentric,
+        "Lug transfer (screen)":{"axis":lug_transfer_axis if lug_active else None,"lug_force_kn":lug_force,"residual_bolt_Vx_kn":vx,"residual_bolt_Vy_kn":vy},
         "Orientation": anchor_orientation,
         "Gov. Combo": uls_rxn.get("combo", "ULS"),
         "Plate Size (mm)": f"{int(plate_B_mm)}x{int(plate_L_mm)}x{int(plate_t_mm)}",

@@ -8,14 +8,14 @@ const fields=[
  ["bolt_dia","Anchor diameter",["M16","M20","M24","M30"]],["bolt_grade","Anchor grade",["4.6","8.8"]],["n_bolts","Anchor count",[4,6]],
  ["edge_dist_mm","Plate anchor edge (mm)"],["pedestal_edge_mm","Concrete anchor edge (mm)"],["embed_depth_mm","Effective embedment (mm)"],
  ["fcu_mpa","Concrete cube strength (MPa)"],["use_shear_lug","Use shear lug",true],["lug_width_mm","Lug width (mm)"],["lug_depth_mm","Lug depth (mm)"],["lug_thick_mm","Lug thickness (mm)"],
- ["concrete_contact_k_kn_m3","Concrete stiffness (kN/m³)",null],["anchor_axial_k_kn_m","Anchor stiffness (kN/m)",null]]],
+ ["lug_transfer_axis","Lug transfer axis (x or y)","text"],["lug_grout_gap_mm","Actual lug grout gap (mm)",null],["eta_hst3_concrete","HST3 (2023) cracked or uncracked","text"],["eta_gamma_concrete","Project ETA concrete factor",null],["concrete_contact_k_kn_m3","Concrete stiffness (kN/m³)",null],["anchor_axial_k_kn_m","Anchor stiffness (kN/m)",null]]],
  ["Project anchor design resistances (optional)",["baseplate","project_anchor_resistance"],[
  ["reference","Design assessment / ETA reference","text"],["individual_tension_kn","Individual tension Rd (kN)",null],["individual_shear_kn","Individual shear Rd (kN)",null],["group_tension_kn","Group tension Rd (kN)",null],["group_shear_kn","Group shear Rd (kN)",null]]],
  ["Foundation",["footing"],[
  ["mode","Foundation type",["Isolated Pads","Combined Strip"]],["B_m","Pad/strip B (m)"],["L_m","Pad L / strip overhang (m)"],["h_m","Depth (m)"],
  ["q_allow_kpa","Allowable bearing (kPa)"],["fcu_mpa","Concrete cube strength (MPa)"],["fy_mpa","Rebar yield (MPa)"],["cover_mm","Cover (mm)"],
  ["pedestal_m","Pedestal width (m)"],["pedestal_h_m","Pedestal height (m)"],["overburden_m","Overburden (m)"],["soil_gamma_kn_m3","Soil unit weight (kN/m³)"],["mu_soil","Soil friction coefficient"],["gwt_depth_m","Depth to GWT (m)",null],
- ["bar_x_mm","Bottom X bar diameter (mm)",null],["bar_z_mm","Bottom Z bar diameter (mm)",null],["spacing_x_mm","X bar spacing (mm)",null],["spacing_z_mm","Z bar spacing (mm)",null]]]
+ ["soil_gamma_sat_kn_m3","Saturated soil unit weight",null],["uls_dead_factor","ULS dead factor",null],["uls_water_factor","ULS water factor",null],["top_bar_x_mm","Top X bar diameter",null],["top_bar_z_mm","Top Z bar diameter",null],["top_spacing_x_mm","Top X bar spacing",null],["top_spacing_z_mm","Top Z bar spacing",null],["bar_x_mm","Bottom X bar diameter (mm)",null],["bar_z_mm","Bottom Z bar diameter (mm)",null],["spacing_x_mm","X bar spacing (mm)",null],["spacing_z_mm","Z bar spacing (mm)",null]]]
 ];
 const get=(obj,path)=>path.reduce((v,k)=>v?.[k],obj);
 export function attachDesignFields(root,textarea){
@@ -46,7 +46,7 @@ export function attachDesignFields(root,textarea){
    const value=get(data,[...path,key]);
    if(type===true)input.checked=Boolean(value);else if(input!==document.activeElement)input.value=value??"";
    // Bottom layout options currently apply to isolated pads only.
-   input.disabled=path[0]==="footing"&&["bar_x_mm","bar_z_mm","spacing_x_mm","spacing_z_mm"].includes(key)&&data.footing?.mode==="Combined Strip";
+   input.disabled=false;
   }
  }
  textarea.addEventListener("input",sync);sync();return sync;

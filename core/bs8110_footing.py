@@ -63,6 +63,7 @@ def design_pedestal_bs8110(
     fcu_mpa: float = 35.0,
     fy_mpa: float = 460.0,
     cover_mm: float = 40.0,
+    starter_layout: dict | None = None,
 ) -> dict:
     """BS 8110-1:1997 Cl. 3.8.4.3 short braced pedestal axial-moment capacity & starter bars."""
     b_mm = pedestal_b_m * 1000.0
@@ -78,7 +79,8 @@ def design_pedestal_bs8110(
     M_res_knm = math.hypot(Mx_ped_knm, Mz_ped_knm)
 
     Asc_min = 0.004 * Ac_mm2
-    d_mm = max(b_mm - cover_mm - 18.0, 120.0)
+    d_mm = b_mm - cover_mm - 18.0
+    if d_mm<=0:raise ValueError("Starter bar cover exceeds pedestal width")
     As_flex_one_face = (M_res_knm * 1e6) / (0.87 * fy_mpa * 0.8 * d_mm)
     As_tens_total = (N_tens_kn * 1000.0) / (0.87 * fy_mpa)
     Asc_req = max(Asc_min, 2.0 * As_flex_one_face + As_tens_total)
@@ -95,17 +97,30 @@ def design_pedestal_bs8110(
             Asc_prov = area_b
             break
 
-    N_cap_kn = (0.4 * fcu_mpa * Ac_mm2 + 0.75 * Asc_prov * fy_mpa) / 1000.0
+    starter=None
+    if starter_layout is not None:
+        from core.starter_bars import starter_screen
+        starter=starter_screen(b_mm,starter_layout,fy_mpa,N_tens_kn,
+            uls_rxn["Mx_knm"]+uls_rxn["Fz_kn"]*pedestal_h_m,
+            uls_rxn["Mz_knm"]-uls_rxn["Fx_kn"]*pedestal_h_m)
+        Asc_prov=starter["area_mm2"]
+        d_mm=starter["effective_depth_mm"]
+        As_flex_one_face=M_res_knm*1e6/(.87*fy_mpa*.8*d_mm)
+        Asc_req=max(Asc_min,2*As_flex_one_face+As_tens_total)
+        bar_label=f"{starter_layout['count']}-T{starter_layout['diameter_mm']:g} (actual); check development"
+    N_cap_kn = (0.4 * fcu_mpa * max(Ac_mm2-Asc_prov,0) + 0.75 * Asc_prov * fy_mpa) / 1000.0
     M_cap_knm = (0.87 * fy_mpa * (Asc_prov / 2.0) * 0.8 * d_mm) / 1e6
     ur_ped = N_comp_kn / N_cap_kn + M_res_knm / max(M_cap_knm, 1.0) + N_tens_kn / max(0.87 * fy_mpa * Asc_prov / 1000.0, 1.0)
 
+    if starter is not None:ur_ped=max(ur_ped,starter["elastic_bar_tension_ur"])
     return {
+        "Actual starter layout":starter,
         "Pedestal Size (mm)": f"{int(b_mm)}x{int(b_mm)} (H={int(pedestal_h_m*1000)} mm)",
         "Pedestal M_res (kN·m)": round(M_res_knm, 2),
         "Asc_req (mm²)": round(Asc_req, 0),
         "Starter Bars": bar_label,
         "Pedestal UR": round(ur_ped, 3),
-        "Status": "REVIEW" if ur_ped <= 1.0 and Asc_prov <= 0.06 * Ac_mm2 else "FAIL",
+        "Status": "REVIEW" if ur_ped <= 1.0 and Asc_req<=Asc_prov and Asc_prov <= 0.06 * Ac_mm2 else "FAIL",
     }
 
 
@@ -129,16 +144,24 @@ def design_pad_footing_bs8110(
     bar_z_mm: float | None = None,
     spacing_x_mm: float | None = None,
     spacing_z_mm: float | None = None,
+    top_bar_x_mm: float | None = None,
+    top_bar_z_mm: float | None = None,
+    top_spacing_x_mm: float | None = None,
+    top_spacing_z_mm: float | None = None,
+    soil_gamma_sat_kn_m3: float | None = None,
+    uls_dead_factor: float | None = None,
+    uls_water_factor: float | None = None,
+    starter_layout: dict | None = None,
 ) -> dict:
     """BS 8110-1:1997 isolated pad footing with exact partial bearing, Cl. 3.7.6.2 punching & dual-axis shear."""
     if not all(math.isfinite(v) and v>0 for v in (B_m,L_m,h_m,q_allow_kpa,fcu_mpa,fy_mpa,cover_mm,pedestal_m)) or pedestal_m>min(B_m,L_m):
         raise ValueError("Invalid footing/pedestal geometry or material")
     area = B_m * L_m
-    W_pad = area * h_m * 24.0
-    W_ped = (pedestal_m ** 2) * pedestal_h_m * 24.0
-    W_soil = max(area - pedestal_m ** 2, 0.0) * overburden_m * soil_gamma_kn_m3
-    U_buoy = _compute_buoyancy_kn(area, h_m, overburden_m, gwt_depth_m)
-    W_dead_eff = W_pad + W_ped + W_soil - U_buoy
+    from core.foundation_detail import foundation_weights,factored_weights,reinforcement_pair,flexure
+    weights=foundation_weights(area,h_m,pedestal_m**2,pedestal_h_m,overburden_m,soil_gamma_kn_m3,gwt_depth_m,soil_gamma_sat_kn_m3)
+    W_pad,W_ped,W_soil,U_buoy=(weights[k] for k in ("pad_kn","pedestal_kn","soil_kn","water_uplift_kn"))
+    W_dead_eff=W_pad+W_ped+W_soil-U_buoy
+    W_uls,weight_factors=factored_weights(weights,uls_dead_factor,uls_water_factor)
 
     lever_h = h_m + pedestal_h_m
     P_sls = float(sls_rxn["Fy_kn"]) + W_dead_eff
@@ -153,7 +176,8 @@ def design_pad_footing_bs8110(
     fos_ot_x = (P_sls_pos * (L_m / 2.0) / Mx_sls) if Mx_sls > 1e-3 else 99.0
     fos_ot_z = (P_sls_pos * (B_m / 2.0) / Mz_sls) if Mz_sls > 1e-3 else 99.0
     fos_overturn = min(fos_ot_x, fos_ot_z)
-    fos_buoyancy = ((W_pad + W_ped + W_soil) / U_buoy) if U_buoy > 1e-3 else 99.0
+    uplift_sls=U_buoy+max(-float(sls_rxn["Fy_kn"]),0.)
+    fos_buoyancy = ((W_pad + W_ped + W_soil) / uplift_sls) if uplift_sls > 1e-3 else 99.0
 
     layout=(bar_x_mm,bar_z_mm,spacing_x_mm,spacing_z_mm)
     explicit_layout=all(v is not None for v in layout)
@@ -168,7 +192,7 @@ def design_pad_footing_bs8110(
     d_avg_mm = 0.5 * (d1_mm + d2_mm)
     d1_m, d2_m, d_avg_m = d1_mm / 1000.0, d2_mm / 1000.0, d_avg_mm / 1000.0
 
-    P_uls_net = float(uls_rxn["Fy_kn"]) + 1.4 * (W_pad + W_ped + W_soil - U_buoy)
+    P_uls_net = float(uls_rxn["Fy_kn"]) + W_uls
     # Contact solver expects first moment along z; global +Mx = -z*Fy.
     Mx_uls = -(uls_rxn["Mx_knm"] + uls_rxn["Fz_kn"] * lever_h)
     Mz_uls = uls_rxn["Mz_knm"] - uls_rxn["Fx_kn"] * lever_h
@@ -186,6 +210,11 @@ def design_pad_footing_bs8110(
     if uls_contact_ok:
         strip=footing_strip_demands(uls_contact,B_m,L_m,pedestal_m,d1_m,d2_m)
         Mu_x=strip["x"]["moment_knm_m"]; Mu_z=strip["z"]["moment_knm_m"]
+    # If hydrostatic uplift exceeds pad/overburden weight, gross soil-only
+    # integration omits upward distributed water; add the remaining pressure.
+    uniform_uls=(weight_factors["dead_factor"]*(W_pad+W_soil)-weight_factors["water_kn"])/area
+    uplift_q=max(0.,-uniform_uls)
+    Mu_x+=uplift_q*cant_x**2/2;Mu_z+=uplift_q*cant_z**2/2
     Mu_gov = max(Mu_x, Mu_z)
     As_min = 0.0013 * 1000.0 * (h_m * 1000.0)
 
@@ -201,10 +230,18 @@ def design_pad_footing_bs8110(
     K_gov = max(K_x, K_z)
 
     cant_max = max(cant_x, cant_z)
-    w_top_uls = 1.4 * (h_m * 24.0 + overburden_m * soil_gamma_kn_m3)
+    w_top_uls = max(0.,uniform_uls)
     Mu_top = 0.5 * w_top_uls * (cant_max ** 2)
     As_top_req = (Mu_top * 1e6) / (0.87 * fy_mpa * 0.95 * d2_mm)
     As_top_design = max(As_top_req, As_min)
+    top=reinforcement_pair(h_m,cover_mm,(top_bar_x_mm,top_bar_z_mm,top_spacing_x_mm,top_spacing_z_mm))
+    top_ok=True
+    if top is not None:
+        for axis,cant in (("x",cant_x),("z",cant_z)):
+            req,K=flexure(.5*w_top_uls*cant**2,top["d_"+axis+"_mm"],h_m,fcu_mpa,fy_mpa)
+            top["As_req_"+axis]=req;top["K_"+axis]=K
+            top_ok &= top["As_"+axis]>=req and K<=.156
+        As_top_design=max(top["As_req_x"],top["As_req_z"])
     top_mat_label = recommend_rebar(As_top_design) if contact_pct < 100.0 or h_m >= 0.40 else f"Nominal {recommend_rebar(As_min)}"
 
     As_prov_x=math.pi*bx**2/4*1000/spacing_x_mm if explicit_layout else As_x
@@ -214,7 +251,7 @@ def design_pad_footing_bs8110(
     v_beam_x = (q_u_max * max(cant_x - d1_m, 0.0) * 1000.0) / (1000.0 * d1_mm)
     v_beam_z = (q_u_max * max(cant_z - d2_m, 0.0) * 1000.0) / (1000.0 * d2_mm)
     if strip is not None:
-        v_beam_x=strip["x"]["shear_kn_m"]/d1_mm;v_beam_z=strip["z"]["shear_kn_m"]/d2_mm
+        v_beam_x=(strip["x"]["shear_kn_m"]+uplift_q*max(0.,cant_x-d1_m))/d1_mm;v_beam_z=(strip["z"]["shear_kn_m"]+uplift_q*max(0.,cant_z-d2_m))/d2_mm
     if (v_beam_x / vc_x) >= (v_beam_z / vc_z):
         v_beam_mpa, vc_beam = v_beam_x, vc_x
     else:
@@ -229,7 +266,7 @@ def design_pad_footing_bs8110(
     punch=None
     if uls_contact_ok:
         punch=punching_demand(uls_contact,B_m,L_m,pedestal_m,1.5*d_avg_m)
-        V_t=punch["outside_kn"]
+        V_t=punch["outside_kn"]+uplift_q*(area-min(B_m,x_perim_m)*min(L_m,x_perim_m))
         u_crit_m=punch["perimeter_m"]
     M_transfer = abs(uls_rxn["Mx_knm"]+uls_rxn["Fz_kn"]*pedestal_h_m) + abs(uls_rxn["Mz_knm"]-uls_rxn["Fx_kn"]*pedestal_h_m)
     if V_t > 1e-3:
@@ -240,7 +277,7 @@ def design_pad_footing_bs8110(
     v_punch_mpa = (V_eff_punch * 1000.0) / ((u_crit_m * 1000.0) * d_avg_mm) if u_crit_m>0 else 0.
     vc_punch = _vc_bs8110(min(As_prov_x,As_prov_z,As_x,As_z), d_avg_mm, fcu_mpa)
 
-    ped_res = design_pedestal_bs8110(uls_rxn, pedestal_m, pedestal_h_m, fcu_mpa, fy_mpa)
+    ped_res = design_pedestal_bs8110(uls_rxn, pedestal_m, pedestal_h_m, fcu_mpa, fy_mpa,starter_layout=starter_layout)
 
     bearing_ok = (P_sls > 0.0) and (q_max <= q_allow_kpa) and (contact_pct >= 75.0)
     stability_ok = (fos_sliding >= 1.5) and (fos_overturn >= 2.0) and (fos_buoyancy >= 1.2)
@@ -283,8 +320,10 @@ def design_pad_footing_bs8110(
         "Beam Shear v/vc": f"{v_beam_mpa:.2f} / {vc_beam:.2f} MPa",
         "Punch Shear v/vc": f"{v_punch_mpa:.2f} / {vc_punch:.2f} MPa (beta={beta_punch:.2f})",
         "Pedestal Bars": ped_res["Starter Bars"],
-        "Status": "REVIEW" if all([bearing_ok, stability_ok, beam_shear_ok, punch_shear_ok, flexure_ok, ped_ok, uls_contact_ok]) else "FAIL",
-        "Review warnings": "Verify top mat, pedestal N-M interaction, project groundwater ULS factor, torsional transfer and clipped perimeter method." + (" Actual bottom reinforcement not supplied; 16 mm assumption." if not explicit_layout else "") + (" 1.5d perimeter outside footing; face and one-way checks retained, perimeter requires review." if u_crit_m<=0 else ""),
+        "Status": "REVIEW" if all([bearing_ok, stability_ok, beam_shear_ok, punch_shear_ok, flexure_ok, top_ok, ped_ok, uls_contact_ok]) else "FAIL",
+        "Review warnings": "Verify top mat, pedestal N-M interaction, project groundwater ULS factor, torsional transfer and clipped perimeter method." + (" Actual bottom reinforcement not supplied; 16 mm assumption." if not explicit_layout else "") + (" Actual top mat not supplied." if top is None else "") + (" Saturated soil unit weight not supplied." if weights["saturated_soil_assumption"] else "") + (" 1.5d perimeter outside footing; face and one-way checks retained, perimeter requires review." if u_crit_m<=0 else ""),
+        "Water and dead action basis":{**weights,**weight_factors,"SLS_uplift_demand_kn":uplift_sls,"uniform_net_downward_kpa":uniform_uls},
+        "Top reinforcement":top,
         "Bottom reinforcement": {"explicit":explicit_layout,"d_x_mm":d1_mm,"d_z_mm":d2_mm,"As_req_x":As_x,"As_req_z":As_z,"As_prov_x":As_prov_x,"As_prov_z":As_prov_z},
         "Integrated strip demands":strip,"Punching pressure integration":punch,
         "ULS contact status": uls_contact.status, "ULS contact residual": uls_contact.residual,
@@ -332,15 +371,31 @@ def design_combined_goalpost_footing_bs8110(
     soil_gamma_kn_m3: float = 18.0,
     mu_soil: float = 0.45,
     gwt_depth_m: float | None = None,
+    bar_x_mm: float | None = None,bar_z_mm: float | None = None,
+    spacing_x_mm: float | None = None,spacing_z_mm: float | None = None,
+    top_bar_x_mm: float | None = None,top_bar_z_mm: float | None = None,
+    top_spacing_x_mm: float | None = None,top_spacing_z_mm: float | None = None,
+    soil_gamma_sat_kn_m3: float | None = None,
+    uls_dead_factor: float | None = None,uls_water_factor: float | None = None,
+    starter_layout: dict | None = None,
 ) -> dict:
     """BS 8110-1:1997 combined strip footing with exact partial bearing, buoyancy & pedestals."""
     L_total = leg_spacing_m + 2.0 * overhang_m
     area = B_width_m * L_total
-    W_pad = area * h_m * 24.0
-    W_peds = 2.0 * (pedestal_m ** 2) * pedestal_h_m * 24.0
-    W_soil = max(area - 2.0 * (pedestal_m ** 2), 0.0) * overburden_m * soil_gamma_kn_m3
-    U_buoy = _compute_buoyancy_kn(area, h_m, overburden_m, gwt_depth_m)
-    W_dead = W_pad + W_peds + W_soil - U_buoy
+    if min(leg_spacing_m,B_width_m,overhang_m,h_m,q_allow_kpa,fcu_mpa,fy_mpa,cover_mm,pedestal_m)<=0 or pedestal_m>min(B_width_m,leg_spacing_m,2*overhang_m):
+        raise ValueError("Combined strip geometry or pedestal footprint invalid")
+    from core.foundation_detail import foundation_weights,factored_weights,reinforcement_pair,flexure,local_punching
+    from core.contact_polygon import solve_contact
+    from core.footing_actions import footing_strip_demands
+    weights=foundation_weights(area,h_m,2*pedestal_m**2,pedestal_h_m,overburden_m,soil_gamma_kn_m3,gwt_depth_m,soil_gamma_sat_kn_m3)
+    W_pad,W_peds,W_soil,U_buoy=(weights[k] for k in ("pad_kn","pedestal_kn","soil_kn","water_uplift_kn"))
+    W_dead=W_pad+W_peds+W_soil-U_buoy
+    W_uls,weight_factors=factored_weights(weights,uls_dead_factor,uls_water_factor)
+    bottom=reinforcement_pair(h_m,cover_mm,(bar_x_mm,bar_z_mm,spacing_x_mm,spacing_z_mm))
+    top=reinforcement_pair(h_m,cover_mm,(top_bar_x_mm,top_bar_z_mm,top_spacing_x_mm,top_spacing_z_mm))
+    d_x=(bottom or {}).get("d_x_mm",h_m*1000-cover_mm-16.)
+    d_z=(bottom or {}).get("d_z_mm",h_m*1000-cover_mm-24.)
+    if min(d_x,d_z)<=0:raise ValueError("Cover exceeds strip effective depth")
     lever_h = h_m + pedestal_h_m
 
     sls_l_map = rxn_left.get("SLS_combos") or {"SLS": rxn_left["SLS"]}
@@ -348,12 +403,14 @@ def design_combined_goalpost_footing_bs8110(
     best_sls_state = None
     best_sls_score = -1.0
     all_sls_ok = True
+    max_uplift=0.
 
     for cname in sls_l_map:
         rl = sls_l_map[cname]
         rr = sls_r_map.get(cname, rxn_right["SLS"])
         P1, P2 = float(rl["Fy_kn"]), float(rr["Fy_kn"])
         P_sls = P1 + P2 + W_dead
+        max_uplift=max(max_uplift,U_buoy+max(-(P1+P2),0.))
         M_long_sls = abs((P2 - P1) * (leg_spacing_m / 2.0) + (rl["Mz_knm"] + rr["Mz_knm"]) - (rl["Fx_kn"] + rr["Fx_kn"]) * lever_h)
         M_trans_sls = abs((rl["Mx_knm"] + rr["Mx_knm"]) + (rl["Fz_kn"] + rr["Fz_kn"]) * lever_h)
         H_sls = math.hypot(rl["Fx_kn"] + rr["Fx_kn"], rl["Fz_kn"] + rr["Fz_kn"])
@@ -375,7 +432,7 @@ def design_combined_goalpost_footing_bs8110(
         (P_sls_pos * (L_total / 2.0) / M_long_sls) if M_long_sls > 1e-3 else 99.0,
         (P_sls_pos * (B_width_m / 2.0) / M_trans_sls) if M_trans_sls > 1e-3 else 99.0,
     )
-    fos_buoyancy = ((W_pad + W_peds + W_soil) / U_buoy) if U_buoy > 1e-3 else 99.0
+    fos_buoyancy = ((W_pad + W_peds + W_soil) / max_uplift) if max_uplift > 1e-3 else 99.0
 
     uls_l_map = rxn_left.get("ULS_combos") or {"ULS": rxn_left["ULS"]}
     uls_r_map = rxn_right.get("ULS_combos") or {"ULS": rxn_right["ULS"]}
@@ -384,26 +441,55 @@ def design_combined_goalpost_footing_bs8110(
         raise ValueError("Left/right strip combination names differ")
     states=[]
     ped_states=[]
+    transverse_states=[]
+    punching_states=[]
     for cname,ul in uls_l_map.items():
         ur=uls_r_map[cname]
         columns=[(float(r["Fy_kn"]),r["Mz_knm"]-r["Fx_kn"]*lever_h) for r in (ul,ur)]
-        transverse=sum(r["Mx_knm"]+r["Fz_kn"]*lever_h for r in (ul,ur))
-        st=strip_actions(L_total,B_width_m,leg_spacing_m,1.4*W_dead,columns,transverse)
+        transverse=-sum(r["Mx_knm"]+r["Fz_kn"]*lever_h for r in (ul,ur))
+        st=strip_actions(L_total,B_width_m,leg_spacing_m,W_uls,columns,transverse)
+        c=solve_contact(W_uls+sum(n for n,m in columns),transverse,
+            sum(x*n+m for x,(n,m) in zip((-leg_spacing_m/2,leg_spacing_m/2),columns)),L_total,B_width_m)
+        if c.status=="EQUILIBRIUM":
+            tr=footing_strip_demands(c,L_total,B_width_m,pedestal_m,d_x/1000,d_z/1000)["z"]
+            # Gross contact pressure plus upward equivalent distributed load.
+            cant=(B_width_m-pedestal_m)/2
+            q_up=max(0.,-W_uls/area)
+            tr["moment_knm_m"]+=q_up*cant*cant/2
+            tr["shear_kn_m"]+=q_up*max(0.,cant-d_z/1000)
+            transverse_states.append({"combo":cname,**tr})
+            for x,r in zip((-leg_spacing_m/2,leg_spacing_m/2),(ul,ur)):
+                punch=local_punching(c,L_total,B_width_m,x,pedestal_m,min(d_x,d_z)/1000,float(r["Fy_kn"]),
+                    r["Mx_knm"]+r["Fz_kn"]*pedestal_h_m,r["Mz_knm"]-r["Fx_kn"]*pedestal_h_m,W_uls/area)
+                punch["overlapping_perimeters"]=leg_spacing_m<pedestal_m+3*min(d_x,d_z)/1000
+                punching_states.append({"combo":cname,"x_m":x,**punch})
         states.append({"combo":cname,**st})
         for r in (ul,ur):
-            ped_states.append(design_pedestal_bs8110(r,pedestal_m,pedestal_h_m,fcu_mpa,fy_mpa))
+            ped_states.append(design_pedestal_bs8110(r,pedestal_m,pedestal_h_m,fcu_mpa,fy_mpa,starter_layout=starter_layout))
     valid=[st for st in states if st["status"]=="EQUILIBRIUM"]
     uls_ok=len(valid)==len(states)
     Mu_knm_per_m=max((max(abs(st["positive_M_knm"]),abs(st["negative_M_knm"]))/B_width_m for st in valid),default=0.)
     V_max_kn=max((st["max_shear_kn"] for st in valid),default=0.)
-    d_mm=h_m*1000-cover_mm-16.
+    d_mm=d_x
     if d_mm<=0: raise ValueError("Cover and reinforcement do not fit strip")
     K = (Mu_knm_per_m * 1e6) / (1000.0 * (d_mm ** 2) * fcu_mpa)
     z_mm = min(0.5 + math.sqrt(max(0.25 - K / 0.9, 1e-6)), 0.95) * d_mm
     As_req = (Mu_knm_per_m * 1e6) / (0.87 * fy_mpa * z_mm)
     As_min = 0.0013 * 1000.0 * (h_m * 1000.0)
     As_design = max(As_req, As_min)
-    vc_mpa = _vc_bs8110(As_design, d_mm, fcu_mpa)
+    As_trans,K_trans=flexure(max((st["moment_knm_m"] for st in transverse_states),default=0.),d_z,h_m,fcu_mpa,fy_mpa)
+    As_prov_x=(bottom or {}).get("As_x",As_design);As_prov_z=(bottom or {}).get("As_z",As_trans)
+    vc_mpa = _vc_bs8110(min(As_design,As_prov_x), d_mm, fcu_mpa)
+    vc_trans=_vc_bs8110(min(As_trans,As_prov_z),d_z,fcu_mpa)
+    v_trans=max((st["shear_kn_m"]/d_z for st in transverse_states),default=0.)
+    vc_punch=_vc_bs8110(min(As_prov_x,As_prov_z,As_design,As_trans),min(d_x,d_z),fcu_mpa)
+    v_punch=max((st["v_mpa"] for st in punching_states if st["v_mpa"] is not None),default=0.)
+    top_ok=True
+    if top is not None:
+        for axis,mu in (("x",Mu_knm_per_m),("z",max((st["moment_knm_m"] for st in transverse_states),default=0.))):
+            if axis=="z":mu=max(mu,max(0.,W_uls/area)*((B_width_m-pedestal_m)/2)**2/2)
+            req,k=flexure(mu,top["d_"+axis+"_mm"],h_m,fcu_mpa,fy_mpa)
+            top["As_req_"+axis]=req;top["K_"+axis]=k;top_ok &= top["As_"+axis]>=req and k<=.156
 
     v_beam_mpa = (V_max_kn * 1000.0) / ((B_width_m * 1000.0) * d_mm)
 
@@ -418,7 +504,8 @@ def design_combined_goalpost_footing_bs8110(
         and fos_overturn >= 2.0
         and fos_buoyancy >= 1.2
         and K <= 0.156
-        and v_beam_mpa <= vc_mpa
+        and K_trans<=.156 and As_prov_x>=As_design and As_prov_z>=As_trans and top_ok
+        and v_trans<=vc_trans and v_punch<=vc_punch and v_beam_mpa <= vc_mpa
         and ped_res["Status"] != "FAIL"
     )
 
@@ -447,8 +534,11 @@ def design_combined_goalpost_footing_bs8110(
         "Beam Shear v/vc": f"{v_beam_mpa:.2f} / {vc_mpa:.2f} MPa",
         "Pedestal Bars": ped_res["Starter Bars"],
         "Status": "REVIEW" if ok else "FAIL",
-        "Review warnings": "Signed longitudinal strip integration; verify equivalent distributed dead load, transverse bending, individual punching and actual bar layout.",
+        "Review warnings": "Signed longitudinal and transverse strip screens; equivalent distributed dead load; verify individual/overlapping punching perimeters, actual bar layout and detailed load transfer.",
         "ULS longitudinal states": states,
+        "ULS transverse states":transverse_states,"ULS individual punching states":punching_states,
+        "Transverse reinforcement required mm2/m":As_trans,"Transverse shear UR":v_trans/vc_trans,"Punching UR":v_punch/vc_punch,
+        "Bottom reinforcement":bottom,"Top reinforcement":top,"Water and dead action basis":{**weights,**weight_factors},
         "pedestal_detail": ped_res,
         "calc_steps": calc_steps,
     }

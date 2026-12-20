@@ -54,12 +54,12 @@ function draw(members){
 }
 function render(r){
  last=r;$("status").textContent=r.status;$("notice").textContent=[...r.warnings,"Preliminary calculation — review all unqualified checks before design use."].join(" | ");
- const res=r.analysis.result;const metrics=[["Steel UR",Math.max(...r.steel.map(x=>x["Gov. UR"]))],["Weld UR",r.weld["Weld UR"]],["Anchor UR",r.baseplate["Gov. UR"]??"N/A"],["Deflection mm",res.max_defl_mm],["Max SLS rotation (rad)",res.max_sls_rotation_rad],["Weight kg",r.weight_kg],["Soil kPa",r.footing?.["Worst SLS bearing (kPa)"]??r.footing?.["q_max (kPa)"]??"N/A"]];
+ const res=r.analysis.result;const metrics=[["Steel UR",Math.max(...r.steel.map(x=>x["Gov. UR"]))],["Weld UR",r.weld["Weld UR"]],["Anchor UR",r.baseplate["Gov. UR"]??"N/A"],["Deflection mm",res.max_defl_mm],["Max SLS rotation (rad)",res.max_sls_rotation_rad],["Elastic critical factor",res.elastic_stability.alpha_cr??"No positive mode"],["Weight kg",r.weight_kg],["Soil kPa",r.footing?.["Worst SLS bearing (kPa)"]??r.footing?.["q_max (kPa)"]??"N/A"]];
  $("metrics").replaceChildren(...metrics.map(([k,v])=>{const d=document.createElement("div");d.className="metric";d.append(text("small",k),text("strong",typeof v==="number"?v.toFixed(3):v));return d;}));
  draw(res.geom_members);
  const reactions=Object.entries(res.reactions).flatMap(([Node,p])=>Object.entries(p.ULS_combos).map(([Combo,v])=>({Node,Combo,...v})));
  $("tables").replaceChildren(table("Member resistance",r.steel,["Member","Section","Gov. Combo","Gov. UR","Status","Review warnings"]),table("Signed ULS support reactions",reactions,["Node","Combo","Fx_kn","Fy_kn","Fz_kn","Mx_knm","My_knm","Mz_knm"]));
- $("detail").textContent=pretty({weld:r.weld,baseplate:r.baseplate,footing:r.footing,settings:res.analysis_settings});
+ $("detail").textContent=pretty({weld:r.weld,baseplate:r.baseplate,footing:r.footing,settings:res.analysis_settings,elastic_stability:res.elastic_stability});
  $("export").disabled=false;$("report").disabled=!r.report_html;
 }
 function download(name,content,type="application/json"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}

@@ -32,3 +32,12 @@ def projected_area(points, half_width, clip):
             else: end=max(hi,end)
         area+=(x1-x0)*(length+end-start)
     return area
+
+def tension_eccentricity(points,tensions,s_cr):
+    """Eccentricity relative to centroid of active anchors (same length units)."""
+    active=[(x,y,t) for (x,y),t in zip(points,tensions) if t>1e-8]
+    if not active:return {"ex":0.,"ey":0.,"psi_ec_N":1.}
+    total=sum(t for x,y,t in active)
+    ex=abs(sum(x*t for x,y,t in active)/total-sum(x for x,y,t in active)/len(active))
+    ey=abs(sum(y*t for x,y,t in active)/total-sum(y for x,y,t in active)/len(active))
+    return {"ex":ex,"ey":ey,"psi_ec_N":1/(1+2*ex/s_cr)/(1+2*ey/s_cr)}

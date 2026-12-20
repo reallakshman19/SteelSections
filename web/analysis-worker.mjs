@@ -5,7 +5,7 @@ const sourcePaths = ["core/__init__.py","core/bs_sections.py","core/frame_topolo
   "core/analysis_settings.py","core/frame_solver.py","core/signed_actions.py","core/solve_api.py",
   "data/bs_sections_catalog.csv","core/design_api.py","core/bs5950_check.py","core/bs5950_welds.py",
   "core/bs5950_baseplate.py","core/anchor_group.py","core/plate_contact.py","core/weld_geometry.py","core/bs8110_footing.py","core/contact_polygon.py","core/footing_actions.py",
-  "core/strip_actions.py","core/batch_transport.py","core/auto_sizer.py","core/report_generator.py"];
+  "core/strip_actions.py","core/frame_stability.py","core/open_section_warping.py","core/eta_reference.py","core/foundation_detail.py","core/weld_path.py","core/plate_strip_reference.py","core/starter_bars.py","core/batch_transport.py","core/auto_sizer.py","core/report_generator.py"];
 self.onmessage = async ({data}) => {
   const {id, kind} = data;
   try {

@@ -122,6 +122,7 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
             "T_knm": 0.0,
             "gov_combo": list(uls_combos.keys())[0],
             **meta,
+            "E_mpa":E/1000,"G_mpa":G/1000,
         }
         gov_metric = -1.0
 
@@ -155,6 +156,9 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
                 "m_end": m.moment(maj_axis, L_m, cname),
             }
             c_rec["signed_station_actions"] = signed_station_actions(m, cname, rot90)
+            sec=sec_db[meta["section"]]
+            tor=[s["local"]["Mx_torsion_knm"] for s in c_rec["signed_station_actions"]]
+            c_rec["st_venant_twist_increment_rad"]=float(L_m*(tor[0]+2*sum(tor[1:-1])+tor[-1])/8/(G*sec.J))
             combo_forces[cname] = c_rec
 
             metric = mx_sec + 1.5 * my_sec + 0.1 * (f_comp + f_tens) + 2.0 * torq
@@ -196,6 +200,10 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
             "N_kn": [m.axial(x, gc) for x in xs],
         }
 
+    all_combos={**uls_combos,**sls_combos}
+    ends={c:{name:[float(x) for x in model.members[name].f(c).ravel()] for name in member_meta} for c in all_combos}
+    displacements={c:{name:[float(getattr(n,d)[c]) for d in ("DX","DY","DZ","RX","RY","RZ")]
+        for name,n in model.nodes.items()} for c in all_combos}
     sls_primary = next(iter(sls_combos))
     reactions: dict[str, dict] = {}
     for sn in topo["support_nodes"]:
@@ -242,12 +250,18 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
         for m_name, meta in member_meta.items()
     ]
 
+    from core.frame_stability import elastic_stability
+    stability=elastic_stability(topo,sec_db,E,G,member_results,uls_combos)
     return {
+        "elastic_stability":stability,
         "anchor_orientation": topo["anchor_orientation"],
         "support_nodes": topo["support_nodes"],
         "load_nodes": load_nodes,
         "node_coords": node_coords,
         "node_disp_sls": node_disp_sls,
+        "node_displacements_all":displacements,
+        "member_local_end_actions":ends,
+        "member_end_action_basis":"Local nodal member-end forces [Fx,Fy,Fz,Mx,My,Mz] i then j; member-on-node sign opposite; not cut actions.",
         "members": member_results,
         "diagrams": diagrams,
         "geom_members": geom_members,
@@ -256,7 +270,7 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
         "action_contract_version": "PS01-1",
         "combination_factors": {"ULS": uls_combos, "SLS": sls_combos},
         "analysis_settings": cfg.to_dict(),
-        "warnings": ["Effective lengths are screening assumptions, not a verified system-buckling or LTB analysis. "
+        "warnings": ([f"Elastic axial-geometric stability factor {stability['alpha_cr']:.3g} <= 1: first-order frame is unstable at design load."] if stability["status"]=="FAIL" else []) + ["Effective lengths are screening assumptions, not a verified system-buckling or LTB analysis. "
                      "No knee-brace lateral restraint credit is assumed unless explicit project lengths are supplied.",
                      "Component envelopes are not concurrent actions. Use signed station and named combination records.",
                      "Hydrotest input basis: " + cfg.hydrotest_basis + "; zero hydro input retains operating load of untested pipes."]

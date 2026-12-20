@@ -57,10 +57,6 @@ def design_json(payload):
         try:
             mode=f.pop("mode")
             if inp.support_type=="Goalpost" and mode=="Combined Strip":
-                if any(f.pop(k,None) is not None for k in ("bar_x_mm","bar_z_mm","spacing_x_mm","spacing_z_mm")):
-                    # preserve explicit settings in saved input; strip solver does not use pad layout
-                    failures.append("Isolated pad bar layout not applicable to combined strip")
-                for k in ("bar_x_mm","bar_z_mm","spacing_x_mm","spacing_z_mm"):f.pop(k,None)
                 footing=design_combined_goalpost_footing_bs8110(res["reactions"]["N_B1"],res["reactions"]["N_B2"],
                     leg_spacing_m=inp.width_m,B_width_m=f.pop("B_m"),overhang_m=f.pop("L_m"),**f)
             else:
@@ -68,7 +64,7 @@ def design_json(payload):
         except (ValueError,KeyError,ZeroDivisionError) as ex:
             footing={"Status":"ERROR","message":str(ex)};failures.append(str(ex))
     statuses=[r["Status"] for r in steel]+[weld["Status"],base["Status"]]+([footing["Status"]] if footing else [])
-    status="FAIL" if "FAIL" in statuses or not res["defl_ok"] else "REVIEW"
+    status="FAIL" if "FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL" else "REVIEW"
     rxns=[{"Node":name,"Combo":combo,**r} for name,pack in res["reactions"].items() for combo,r in pack["ULS_combos"].items()]
     report=generate_html_report({"Support Tag":obj.get("tag",""),"Engineering status":status,
           "Input hash":answer["input_sha256"],"FEA":answer["solver"],"Design inputs":opts},

@@ -193,20 +193,11 @@ def compute_torsional_stresses_mpa(
     J_mm4 = max(sec.J * 1e12, 1e-3)
     tau = (T_nmm * t_max_mm) / J_mm4
 
-    sigma_w = 0.0
-    if st in {"UC", "UB", "PFC"}:
-        h_f_mm = max((sec.D - sec.T) * 1000.0, 20.0)
-        Iyy_mm4 = sec.Iyy * 1e12
-        Iw_mm6 = max(Iyy_mm4 * (h_f_mm ** 2) / 4.0, 1e6)
-        E_mpa = 205000.0
-        G_mpa = E_mpa / 2.6
-        a_tor_mm = math.sqrt((E_mpa * Iw_mm6) / (G_mpa * J_mm4))
-        L_mm = max(span_m * 1000.0, 200.0)
-        B_nmm2 = T_nmm * a_tor_mm * math.tanh(min(L_mm / (2.0 * max(a_tor_mm, 1.0)), 10.0))
-        w_ns_mm2 = (h_f_mm * (sec.B * 1000.0)) / 4.0
-        sigma_w = (B_nmm2 * w_ns_mm2) / Iw_mm6
+    from core.open_section_warping import fixed_free_warping
+    reference=fixed_free_warping(sec,torque_knm,span_m,205000.,205000./2.6)
+    sigma_w=reference["root_sigma_mpa"] if reference else 0.
+    return tau,sigma_w,"Open section St. Venant + fixed-free uniform-torque Vlasov reference (not frame warping)"
 
-    return tau, sigma_w, "Open section St. Venant + provisional warping screen (P385 context)"
 
 
 def compute_torsional_shear_mpa(sec: BSSection, torque_knm: float) -> tuple[float, str]:
@@ -261,6 +252,9 @@ def check_member_bs5950(
 
     T_knm = abs(forces.get("T_knm", 0.0))
     tau_t_mpa, sigma_w_mpa, torsion_basis = compute_torsional_stresses_mpa(sec, T_knm, span_m=L_ltb)
+    from core.open_section_warping import fixed_free_warping
+    warping=fixed_free_warping(sec,T_knm,L_ltb,forces.get("E_mpa",205000.),forces.get("G_mpa",205000./2.6))
+    if warping is not None: sigma_w_mpa=warping["root_sigma_mpa"]
     tau_v_mpa = math.hypot((abs(forces["Vy_kn"]) * 1000.0) / (Av_y * 1e6), (abs(forces["Vz_kn"]) * 1000.0) / (Av_z * 1e6))
     tau_allow_mpa = 0.6 * py_nom
     ur_torsion = (tau_t_mpa + tau_v_mpa) / tau_allow_mpa
@@ -390,6 +384,7 @@ def check_member_bs5950(
         "Pc_x (kN)": Pc_x, "Pc_y (kN)": Pc_y, "Mcx (kNm)": Mcx, "Mcy (kNm)": Mcy, "Av_y (m2)": Av_y, "Av_z (m2)": Av_z,
         "Status": "FAIL" if gov_ur > 1.0 else ("REVIEW" if review else "PASS"),
         "warping_flag": warping_flag,
+        "Warping reference":warping,
         "calc_steps": calc_steps,
     }
 

@@ -36,8 +36,14 @@ def strip_actions(length,width,spacing,dead,columns,transverse_moment=0.):
             fa=actions(aa,True)[0];fb=actions(bb,False)[0]
             if fa*fb<0:
                 candidates.add(brentq(lambda x:actions(x,False)[0],aa,bb))
-    rows=[]
+    # Root numerical noise at an existing boundary must not create a
+    # duplicate physical cut. Retain actual column discontinuities exactly.
+    tol=1e-9*length
+    canonical=list(bounds)
     for x in sorted(candidates):
+        if all(abs(x-y)>tol for y in canonical):canonical.append(x)
+    rows=[]
+    for x in sorted(canonical):
         for side in ([False,True] if x in locations else [True]):
             v,m=actions(x,side);rows.append({"x_m":x,"side":"right" if side else "left","V_kn":v,"M_knm":m})
     return {"status":c.status,"q_max":c.q_max,"positive_M_knm":max(r["M_knm"] for r in rows),

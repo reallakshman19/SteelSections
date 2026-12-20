@@ -41,7 +41,10 @@ def test_l_type_rotation_and_torque():
 def test_lug_retains_torsional_bolt_force():
     r=build_and_solve(B)["reactions"]["N_BASE"]["ULS_combos"][C]
     v=design_baseplate_bs5950(r,S[B.post_section],use_shear_lug=True)
-    assert v["Fs_bolt (kN)"]==pytest.approx(9.6/(4*math.hypot(.13,.13)),abs=.01)
+    # No undocumented lug face can remove either direct shear component.
+    assert v["Fs_bolt (kN)"]==pytest.approx(9.6/(4*math.hypot(.13,.13))+math.hypot(9.6,6)/4,abs=.01)
+    explicit=design_baseplate_bs5950(r,S[B.post_section],use_shear_lug=True,lug_transfer_axis="x",lug_grout_gap_mm=25.)
+    assert explicit["Fs_bolt (kN)"]==pytest.approx(9.6/(4*math.hypot(.13,.13))+6/4,abs=.01)
 
 def test_brace_is_axial_only():
     r=build_and_solve(replace(B,use_knee_brace=True))
