@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from core.bs_sections import BSSection
 from core.bs5950_welds import check_fillet_weld_bs5950
+from core.anchor_group import bolt_coordinates, bolt_shear_vectors, projected_area
 
 BOLT_AT_MM2 = {
     "M16": 157.0,
@@ -45,7 +46,7 @@ def _map_anchor_forces(
         V_major, V_minor = fy, fz
         M_major, M_minor = abs(mz), abs(my)
         T_knm = abs(mx)
-    else:
+    elif anchor_orientation == "floor_post":
         Fc_kn = max(fy, 0.0)
         Ft_net_kn = max(-fy, 0.0)
         V_major, V_minor = fx, fz
@@ -55,7 +56,21 @@ def _map_anchor_forces(
             V_major, V_minor = V_minor, V_major
             M_major, M_minor = M_minor, M_major
 
+    else:
+        raise ValueError(f"Unknown anchor orientation: {anchor_orientation}")
+    # Signed right-handed plane coordinates, reaction on structure:
+    # floor (width=+Z,depth=+X,normal=+Y); overhead (+Z,-X,-Y);
+    # wall (-Z,+Y,+X). Rotating the post rotates the in-plane basis.
+    if anchor_orientation == "wall_bracket":
+        signed_vx,signed_vy,signed_t=-fz,fy,mx
+    elif anchor_orientation == "overhead_hanger":
+        signed_vx,signed_vy,signed_t=fz,-fx,-my
+    else:
+        signed_vx,signed_vy,signed_t=fz,fx,my
+    if rotate_post_90 and anchor_orientation != "wall_bracket":
+        signed_vx,signed_vy=signed_vy,-signed_vx
     return {
+        "T_signed_knm": signed_t, "Vx_signed_kn":signed_vx,"Vy_signed_kn":signed_vy,
         "Fc_kn": Fc_kn,
         "Ft_net_kn": Ft_net_kn,
         "V_major_kn": V_major,
@@ -90,10 +105,11 @@ def design_baseplate_bs5950(
     rotate_post_90: bool = False,
 ) -> dict:
     """BS 5950-1:2000 Cl. 4.13.2 baseplate, Cl. 6.3.4.4 bolts, BS 8539 cone/pry-out, shear lug & base weld."""
-    pyp = 275.0 if plate_grade.upper() == "S275" else 355.0
-    if plate_t_mm > 16.0:
-        pyp -= 10.0
+    from core.bs5950_check import get_py_mpa
+    pyp = get_py_mpa(plate_grade, plate_t_mm/1000.0)
 
+    if min(plate_B_mm, plate_L_mm, plate_t_mm, edge_dist_mm, fcu_mpa, embed_depth_mm, pedestal_edge_mm) <= 0:
+        raise ValueError("Nonpositive plate/anchor dimensions")
     af = _map_anchor_forces(uls_rxn, anchor_orientation=anchor_orientation, rotate_post_90=rotate_post_90)
     Fc_kn = af["Fc_kn"]
     Ft_net_kn = af["Ft_net_kn"]
@@ -167,8 +183,10 @@ def design_baseplate_bs5950(
     Ps_kn = (ps * At) / 1000.0
     Pt_kn = (0.8 * pt * At) / 1000.0
 
-    pitch_L_mm = max(plate_L_mm - 2.0 * edge_dist_mm, 80.0)
-    pitch_B_mm = max(plate_B_mm - 2.0 * edge_dist_mm, 80.0)
+    pitch_L_mm = plate_L_mm - 2.0 * edge_dist_mm
+    pitch_B_mm = plate_B_mm - 2.0 * edge_dist_mm
+    if min(pitch_L_mm, pitch_B_mm) <= 0 or min(plate_t_mm, edge_dist_mm, fcu_mpa, embed_depth_mm, pedestal_edge_mm) <= 0 or n_bolts not in (4, 6):
+        raise ValueError("Invalid anchor/plate dimensions")
     pitch_L_m = pitch_L_mm / 1000.0
     pitch_B_m = pitch_B_mm / 1000.0
     n_tens_row = max(n_bolts // 2, 2)
@@ -186,9 +204,16 @@ def design_baseplate_bs5950(
     tp_req_mm = max(tp_bear_mm, tp_tens_mm, 12.0)
     ur_plate = tp_req_mm / plate_t_mm
 
-    r_bolt_m = 0.5 * math.hypot(pitch_L_m, pitch_B_m)
-    Fs_torsion_kn = T_knm / max(n_bolts * r_bolt_m, 0.1)
-    Fs_bolt_kn = 0.0 if (use_shear_lug and anchor_orientation == "floor_post") else ((V_kn / n_bolts) + Fs_torsion_kn)
+    coords = bolt_coordinates(pitch_B_m,pitch_L_m,n_bolts)
+    lug_active = use_shear_lug and anchor_orientation == "floor_post"
+    torsional = bolt_shear_vectors(coords,0.,0.,af["T_signed_knm"])
+    Fs_torsion_kn = max(math.hypot(v["Vx_kn"],v["Vy_kn"]) for v in torsional)
+    vectors = bolt_shear_vectors(coords,0. if lug_active else af["Vx_signed_kn"],
+                                0. if lug_active else af["Vy_signed_kn"],af["T_signed_knm"])
+    # Existing envelope has unsigned moments; use vector resultant plus safe
+    # triangle bound until signed orientation and anchor transfer are qualified.
+    Fs_bolt_kn = max(max(math.hypot(v["Vx_kn"],v["Vy_kn"]) for v in vectors),
+                     Fs_torsion_kn+(0. if lug_active else V_kn/n_bolts))
 
     ur_bolt_tens = Ft_bolt_kn / Pt_kn
     ur_bolt_shear = Fs_bolt_kn / Ps_kn
@@ -208,19 +233,24 @@ def design_baseplate_bs5950(
     else:
         w_cone = min(pitch_B_mm, s_cr_n) + 2.0 * eff_c
         l_cone = eff_c + c_cr_n
-        T_group_kn = Ft_bolt_kn * n_tens_row
+        T_group_kn = max(Ft_net_kn, Ft_bolt_kn * n_tens_row)
+        # Bound both the full axial group and the assumed tension row.
+        if Ft_net_kn > 0:
+            w_cone = min(w_cone, min(pitch_B_mm, s_cr_n) + 2.0 * eff_c)
+            l_cone = min(l_cone, min(pitch_L_mm, s_cr_n) + 2.0 * eff_c)
 
     area_ratio = min((w_cone * l_cone) / max(ac_n0, 1.0), float(n_bolts))
     psi_s_n = min(0.7 + 0.3 * (pedestal_edge_mm / max(c_cr_n, 1.0)), 1.0)
     N_rd_cone_kn = area_ratio * psi_s_n * N_rd_c0_kn
-    ur_cone = T_group_kn / max(N_rd_cone_kn, 1.0)
+    ur_cone = T_group_kn / max(N_rd_cone_kn, 1e-12)
 
     k8 = 2.0 if embed_depth_mm >= 60.0 else 1.0
-    w_full = min(pitch_B_mm, s_cr_n) + 2.0 * eff_c
-    l_full = min(pitch_L_mm, s_cr_n) + 2.0 * eff_c
-    V_rd_pryout_kn = k8 * min((w_full * l_full) / max(ac_n0, 1.0), float(n_bolts)) * psi_s_n * N_rd_c0_kn
-    V_bolt_group_kn = 0.0 if (use_shear_lug and anchor_orientation == "floor_post") else V_kn
-    ur_pryout = V_bolt_group_kn / max(V_rd_pryout_kn, 1.0)
+    points_mm = [(x*1000,y*1000) for x,y in coords]
+    cx,cy=pitch_B_mm/2+pedestal_edge_mm,pitch_L_mm/2+pedestal_edge_mm
+    full_area=projected_area(points_mm,c_cr_n,(-cx,cx,-cy,cy))
+    V_rd_pryout_kn = k8 * full_area / ac_n0 * psi_s_n * N_rd_c0_kn
+    V_bolt_group_kn = n_bolts * Fs_torsion_kn + (0.0 if (use_shear_lug and anchor_orientation == "floor_post") else V_kn)
+    ur_pryout = V_bolt_group_kn / max(V_rd_pryout_kn, 1e-12)
 
     electrode = "E35" if plate_grade.upper() == "S275" else "E42"
     weld_res = check_fillet_weld_bs5950(
@@ -251,7 +281,9 @@ def design_baseplate_bs5950(
         f"Baseplate Weld ({weld_res['Weld Spec']}): f_res={weld_res['f_res (MPa)']} MPa <= {weld_res['Allow pw (MPa)']} MPa (UR={weld_res['Weld UR']})",
     ]
 
+    geometry_ok = plate_B_mm >= B_mm and plate_L_mm >= D_mm and pedestal_edge_mm > 0
     return {
+        "Review warnings": "Preliminary only: verify actual bolt coordinates/ETA, cracked concrete, edge/pullout/splitting and interaction, toe equilibrium, plate prying and lug transfer.",
         "Orientation": anchor_orientation,
         "Gov. Combo": uls_rxn.get("combo", "ULS"),
         "Plate Size (mm)": f"{int(plate_B_mm)}x{int(plate_L_mm)}x{int(plate_t_mm)}",
@@ -268,8 +300,9 @@ def design_baseplate_bs5950(
         "Pry-Out UR": round(ur_pryout, 3),
         "Shear Lug UR": round(ur_lug, 3),
         "Base Weld UR": weld_res["Weld UR"],
-        "Gov. UR": round(gov_ur, 3),
-        "Status": "PASS" if gov_ur <= 1.0 else "FAIL",
+        "Gov. UR": gov_ur,
+        "Bolt shear vectors (screen)": vectors, "Projected full cone area (mm2)": full_area,
+        "Status": "FAIL" if gov_ur > 1.0 or not geometry_ok else "REVIEW",
         "weld_detail": weld_res,
         "calc_steps": calc_steps,
     }
@@ -288,10 +321,10 @@ def evaluate_baseplate_combos_bs5950(
         if uls_map:
             for cname, rxn in uls_map.items():
                 res = design_baseplate_bs5950({**rxn, "combo": cname}, sec, **kwargs)
-                if best_res is None or res["Gov. UR"] > best_res["Gov. UR"]:
+                if best_res is None or (res["Status"] == "FAIL",res["Gov. UR"]) > (best_res["Status"] == "FAIL",best_res["Gov. UR"]):
                     best_node, best_res = sn, res
         else:
             res = design_baseplate_bs5950(r_pack["ULS"], sec, **kwargs)
-            if best_res is None or res["Gov. UR"] > best_res["Gov. UR"]:
+            if best_res is None or (res["Status"] == "FAIL",res["Gov. UR"]) > (best_res["Status"] == "FAIL",best_res["Gov. UR"]):
                 best_node, best_res = sn, res
     return best_node, best_res

@@ -84,7 +84,7 @@ class TestBSPipeSupportVerificationV5(unittest.TestCase):
         self.assertTrue(163.5 <= ltb_pb(275.0, 80.0) <= 166.5)
         self.assertTrue(0.80 <= slenderness_factor_v(80.0, 20.0) <= 0.90)
         self.assertAlmostEqual(compute_m_lt_table18(10.0, 10.0, 10.0, 10.0), 1.0, places=3)
-        self.assertAlmostEqual(compute_m_x_table26(10.0, -10.0), 0.43, places=2)
+        self.assertAlmostEqual(compute_m_x_table26(10.0, -10.0), 0.40, places=2)
 
         ub = BS_SECTIONS["UB 203x133x25"]
         chs = BS_SECTIONS["CHS 168.3x8"]

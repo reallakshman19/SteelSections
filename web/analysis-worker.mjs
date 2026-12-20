@@ -3,7 +3,9 @@
 let engine;
 const sourcePaths = ["core/__init__.py","core/bs_sections.py","core/frame_topology.py",
   "core/analysis_settings.py","core/frame_solver.py","core/signed_actions.py","core/solve_api.py",
-  "data/bs_sections_catalog.csv"];
+  "data/bs_sections_catalog.csv","core/design_api.py","core/bs5950_check.py","core/bs5950_welds.py",
+  "core/bs5950_baseplate.py","core/anchor_group.py","core/weld_geometry.py","core/bs8110_footing.py","core/contact_polygon.py",
+  "core/strip_actions.py","core/batch_transport.py","core/auto_sizer.py","core/report_generator.py"];
 self.onmessage = async ({data}) => {
   const {id, kind} = data;
   try {
@@ -19,12 +21,12 @@ self.onmessage = async ({data}) => {
         if (!response.ok) throw Error("Source fetch failed: "+path);
         engine.FS.writeFile("/steel/"+path,new Uint8Array(await response.arrayBuffer()));
       }
-      engine.runPython("import sys\nsys.path.insert(0, '/steel')\nfrom core.solve_api import solve_json");
+      engine.runPython("import sys\nsys.path.insert(0, '/steel')\nfrom core.solve_api import solve_json\nfrom core.design_api import design_json");
       self.postMessage({id,kind:"ready"});
-    } else if (kind === "solve") {
+    } else if (kind === "solve" || kind === "design") {
       if (!engine) throw Error("Worker has not loaded");
       engine.globals.set("request_json",JSON.stringify(data.payload));
-      const answer=JSON.parse(engine.runPython("solve_json(request_json)"));
+      const answer=JSON.parse(engine.runPython(kind==="solve"?"solve_json(request_json)":"design_json(request_json)"));
       self.postMessage({id,kind:"result",answer});
     } else throw Error("Unsupported worker request");
   } catch (e) {

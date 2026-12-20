@@ -80,6 +80,7 @@ def build_frame_topology(inp: SupportInput) -> dict:
 
     if inp.pipe_loads is not None:
         pipes = list(inp.pipe_loads)
+        if not pipes: raise ValueError("Explicit multi-pipe schedule is empty")
     elif inp.support_type == "T-Post":
         if inp.tpost_eccentric:
             pipes = [

@@ -22,50 +22,52 @@ def render_engineering_schematic_png(
         return None
 
     fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.3), dpi=160)
-    ax1, ax2 = axes
+    try:
+        ax1, ax2 = axes
 
-    for gm in geom_members:
-        color = "#0d9488" if gm.get("role") == "brace" else "#0f3d6e"
-        ax1.plot([gm["xi"], gm["xj"]], [gm["yi"], gm["yj"]], color=color, linewidth=2.8)
-        mx = 0.5 * (gm["xi"] + gm["xj"])
-        my = 0.5 * (gm["yi"] + gm["yj"])
-        ax1.text(mx, my + 0.08, gm["name"], fontsize=7.0, color="#1e293b", ha="center")
-    ax1.set_title(f"Elevation: {support_title}", fontsize=9, fontweight="bold", color="#0f3d6e")
-    ax1.set_xlabel("X Transverse (m)", fontsize=8)
-    ax1.set_ylabel("Y Elevation (m)", fontsize=8)
-    ax1.set_aspect("equal", adjustable="datalim")
-    ax1.grid(True, linestyle="--", alpha=0.4)
-    ax1.tick_params(labelsize=7.5)
+        for gm in geom_members:
+            color = "#0d9488" if gm.get("role") == "brace" else "#0f3d6e"
+            ax1.plot([gm["xi"], gm["xj"]], [gm["yi"], gm["yj"]], color=color, linewidth=2.8)
+            mx = 0.5 * (gm["xi"] + gm["xj"])
+            my = 0.5 * (gm["yi"] + gm["yj"])
+            ax1.text(mx, my + 0.08, gm["name"], fontsize=7.0, color="#1e293b", ha="center")
+        ax1.set_title(f"Elevation: {support_title}", fontsize=9, fontweight="bold", color="#0f3d6e")
+        ax1.set_xlabel("X Transverse (m)", fontsize=8)
+        ax1.set_ylabel("Y Elevation (m)", fontsize=8)
+        ax1.set_aspect("equal", adjustable="datalim")
+        ax1.grid(True, linestyle="--", alpha=0.4)
+        ax1.tick_params(labelsize=7.5)
 
-    if diagrams:
-        gov_m = max(diagrams.keys(), key=lambda k: max(abs(v) for v in diagrams[k]["Mz_knm"]))
-        d = diagrams[gov_m]
-        xs = d["x_m"]
-        ax2.plot(xs, d["Mz_knm"], color="#b91c1c", linewidth=2.0, label="Major Moment (kN·m)")
-        ax2.fill_between(xs, 0, d["Mz_knm"], color="#fecaca", alpha=0.35)
-        ax2.plot(xs, d["Vy_kn"], color="#1d4ed8", linewidth=1.6, linestyle="--", label="Major Shear (kN)")
-        ax2.axhline(0, color="#334155", linewidth=0.8)
-        ax2.set_title(f"Governing Member ({gov_m}) BMD / SFD", fontsize=9, fontweight="bold", color="#0f3d6e")
-        ax2.set_xlabel("Distance along member x (m)", fontsize=8)
-        ax2.set_ylabel("Force (kN) / Moment (kN·m)", fontsize=8)
-        ax2.legend(fontsize=7.5, loc="best")
-        ax2.grid(True, linestyle="--", alpha=0.4)
-        ax2.tick_params(labelsize=7.5)
-    else:
-        ax2.text(0.5, 0.5, "BMD/SFD Data Not Supplied", ha="center", va="center", fontsize=8)
-        ax2.axis("off")
+        if diagrams:
+            gov_m = max(diagrams.keys(), key=lambda k: max(abs(v) for v in diagrams[k]["Mz_knm"]))
+            d = diagrams[gov_m]
+            xs = d["x_m"]
+            ax2.plot(xs, d["Mz_knm"], color="#b91c1c", linewidth=2.0, label="Major Moment (kN·m)")
+            ax2.fill_between(xs, 0, d["Mz_knm"], color="#fecaca", alpha=0.35)
+            ax2.plot(xs, d["Vy_kn"], color="#1d4ed8", linewidth=1.6, linestyle="--", label="Major Shear (kN)")
+            ax2.axhline(0, color="#334155", linewidth=0.8)
+            ax2.set_title(f"Governing Member ({gov_m}) BMD / SFD", fontsize=9, fontweight="bold", color="#0f3d6e")
+            ax2.set_xlabel("Distance along member x (m)", fontsize=8)
+            ax2.set_ylabel("Force (kN) / Moment (kN·m)", fontsize=8)
+            ax2.legend(fontsize=7.5, loc="best")
+            ax2.grid(True, linestyle="--", alpha=0.4)
+            ax2.tick_params(labelsize=7.5)
+        else:
+            ax2.text(0.5, 0.5, "BMD/SFD Data Not Supplied", ha="center", va="center", fontsize=8)
+            ax2.axis("off")
 
-    fig.tight_layout()
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=160)
-    plt.close(fig)
-    return buf.getvalue()
+        fig.tight_layout()
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=160)
+        return buf.getvalue()
+    finally:
+        plt.close(fig)
 
 
 def _clean_dict(d: dict | None) -> dict | None:
     if not d:
         return None
-    return {k: v for k, v in d.items() if k not in {"calc_steps", "weld_detail", "pedestal_detail", "warping_flag"}}
+    return {k: v for k, v in d.items() if k not in {"calc_steps", "weld_detail", "pedestal_detail", "warping_flag", "End checks", "ULS longitudinal states", "Bolt shear vectors (screen)"}}
 
 
 def generate_html_report(
@@ -200,7 +202,7 @@ def generate_pdf_report(
     buf = io.BytesIO()
     page_w, _ = A4
     margin = 28.0
-    usable_w = page_w - 2.0 * margin
+    usable_w = page_w - 2.0 * margin - 12.0
 
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=margin, rightMargin=margin, topMargin=margin, bottomMargin=margin)
     styles = getSampleStyleSheet()
@@ -236,7 +238,7 @@ def generate_pdf_report(
         wrapped = [[Paragraph(html.escape(str(c)), hdr_style) for c in cols]]
         for r in data_rows:
             wrapped.append([Paragraph(html.escape(str(val)), cell_style) for val in r])
-        t = Table(wrapped, colWidths=widths, repeatRows=1)
+        t = Table(wrapped, colWidths=widths, repeatRows=1, splitInRow=1)
         t.setStyle(tbl_style)
         return t
 

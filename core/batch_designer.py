@@ -5,7 +5,7 @@ import pandas as pd
 from core.bs_sections import BS_SECTIONS
 from core.frame_solver import SUPPORT_TYPES, SupportInput, build_and_solve, get_anchor_orientation
 from core.bs5950_check import evaluate_member_combos_bs5950
-from core.bs5950_welds import check_fillet_weld_bs5950
+from core.bs5950_welds import evaluate_joint_welds
 from core.bs5950_baseplate import evaluate_baseplate_combos_bs5950
 from core.bs8110_footing import (
     design_combined_goalpost_footing_bs8110,
@@ -21,6 +21,10 @@ def _parse_bool(val, default: bool = False) -> bool:
         return val
     return str(val).strip().lower() in {"1", "true", "yes", "y"}
 
+
+def _number(row,key,default):
+    value=row.get(key,default)
+    return float(default if value is None or pd.isna(value) or str(value).strip()=="" else value)
 
 def _parse_opt_float(val) -> float | None:
     if val is None or (isinstance(val, float) and pd.isna(val)):
@@ -40,7 +44,7 @@ def parse_batch_row_to_input(row: pd.Series) -> tuple[SupportInput, dict]:
 
     post_sec = str(row.get("post_section", "")).strip()
     beam_sec = str(row.get("beam_section", "")).strip()
-    if post_sec not in BS_SECTIONS:
+    if stype != "Cantilever" and post_sec not in BS_SECTIONS:
         raise ValueError(f"[{tag}] Unknown post_section '{post_sec}' in BS catalog.")
     if beam_sec not in BS_SECTIONS:
         raise ValueError(f"[{tag}] Unknown beam_section '{beam_sec}' in BS catalog.")
@@ -61,13 +65,13 @@ def parse_batch_row_to_input(row: pd.Series) -> tuple[SupportInput, dict]:
         post_section=post_sec,
         beam_section=beam_sec,
         fy_vertical_kn=float(row["fy_vertical_kn"]),
-        fz_friction_kn=float(row.get("fz_friction_kn", 0.0) or 0.0),
-        fx_lateral_kn=float(row.get("fx_lateral_kn", 0.0) or 0.0),
-        fy_hydrotest_kn=float(row.get("fy_hydrotest_kn", 0.0) or 0.0),
-        fx_seismic_kn=float(row.get("fx_seismic_kn", 0.0) or 0.0),
-        load_offset_ratio=float(row.get("load_offset_ratio", 0.5) or 0.5),
+        fz_friction_kn=_number(row,"fz_friction_kn",0.0),
+        fx_lateral_kn=_number(row,"fx_lateral_kn",0.0),
+        fy_hydrotest_kn=_number(row,"fy_hydrotest_kn",0.0),
+        fx_seismic_kn=_number(row,"fx_seismic_kn",0.0),
+        load_offset_ratio=_number(row,"load_offset_ratio",0.5),
         use_knee_brace=use_brace,
-        brace_offset_m=float(row.get("brace_offset_m", 0.45) or 0.45),
+        brace_offset_m=_number(row,"brace_offset_m",0.45),
         brace_section=brace_sec,
     )
     opts = {
@@ -76,10 +80,10 @@ def parse_batch_row_to_input(row: pd.Series) -> tuple[SupportInput, dict]:
         "use_shear_lug": _parse_bool(row.get("use_shear_lug", False)),
         "gwt_depth_m": _parse_opt_float(row.get("gwt_depth_m", None)),
         "footing_mode": footing_mode,
-        "B_pad_m": float(row.get("B_pad_m", 1.8) or 1.8),
-        "L_pad_m": float(row.get("L_pad_m", 1.8) or 1.8),
-        "h_pad_m": float(row.get("h_pad_m", 0.45) or 0.45),
-        "q_allow_kpa": float(row.get("q_allow_kpa", 150.0) or 150.0),
+        "B_pad_m": _number(row,"B_pad_m",1.8),
+        "L_pad_m": _number(row,"L_pad_m",1.8),
+        "h_pad_m": _number(row,"h_pad_m",0.45),
+        "q_allow_kpa": _number(row,"q_allow_kpa",150.0),
     }
     return inp, opts
 
@@ -108,93 +112,76 @@ def run_batch_design(df: pd.DataFrame) -> pd.DataFrame:
             })
             continue
 
-        tag = opts["tag"]
-        grade = opts["grade"]
-        stype = inp.support_type
+        try:
+            tag = opts["tag"]
+            grade = opts["grade"]
+            stype = inp.support_type
 
-        res = build_and_solve(inp)
-        wt_kg = estimate_support_steel_weight_kg(inp)
+            res = build_and_solve(inp)
+            wt_kg = estimate_support_steel_weight_kg(inp)
 
-        steel_urs = [
-            evaluate_member_combos_bs5950(BS_SECTIONS[m_data["section"]], m_data, grade)["Gov. UR"]
-            for m_data in res["members"].values()
-        ]
-        max_steel_ur = max(steel_urs)
+            steel_checks = [
+                evaluate_member_combos_bs5950(BS_SECTIONS[m_data["section"]], m_data, grade)
+                for m_data in res["members"].values()
+            ]
+            max_steel_ur = max(c["Gov. UR"] for c in steel_checks)
 
-        beam_cands = [m for m in res["members"].values() if m["role"] == "beam"]
-        gov_beam = max(beam_cands, key=lambda x: x["Mx_knm"] + x["My_knm"])
-        electrode = "E35" if grade.upper() == "S275" else "E42"
-        jw = check_fillet_weld_bs5950(
-            sec=BS_SECTIONS[gov_beam["section"]],
-            axial_kn=max(gov_beam["F_comp_kn"], gov_beam["F_tens_kn"]),
-            shear_y_kn=gov_beam["Vy_kn"],
-            shear_z_kn=gov_beam["Vz_kn"],
-            moment_x_knm=gov_beam["Mx_knm"],
-            moment_y_knm=gov_beam["My_knm"],
-            torque_knm=gov_beam["T_knm"],
-            leg_mm=8.0,
-            electrode=electrode,
-        )
+            electrode = "E35" if grade.upper() == "S275" else "E42"
+            jw = evaluate_joint_welds(res["members"],BS_SECTIONS,8.,electrode)
 
-        anchor_sec = BS_SECTIONS[inp.beam_section if stype == "Cantilever" else inp.post_section]
-        _, bp = evaluate_baseplate_combos_bs5950(
-            res["reactions"],
-            anchor_sec,
-            plate_grade=grade,
-            use_shear_lug=opts["use_shear_lug"],
-            anchor_orientation=get_anchor_orientation(stype),
-            rotate_post_90=inp.rotate_post_90,
-        )
-
-        ft_status = "N/A"
-        q_max = None
-        if stype in {"T-Post", "Goalpost", "L-Type"}:
-            if stype == "Goalpost" and opts["footing_mode"].lower().startswith("combined"):
-                ft = design_combined_goalpost_footing_bs8110(
-                    res["reactions"]["N_B1"],
-                    res["reactions"]["N_B2"],
-                    leg_spacing_m=inp.width_m,
-                    B_width_m=opts["B_pad_m"],
-                    overhang_m=min(opts["L_pad_m"], 1.0),
-                    h_m=opts["h_pad_m"],
-                    q_allow_kpa=opts["q_allow_kpa"],
-                    gwt_depth_m=opts["gwt_depth_m"],
-                )
-            else:
-                ft = evaluate_pad_footing_combos_bs8110(
-                    res["reactions"],
-                    B_m=opts["B_pad_m"],
-                    L_m=opts["L_pad_m"],
-                    h_m=opts["h_pad_m"],
-                    q_allow_kpa=opts["q_allow_kpa"],
-                    gwt_depth_m=opts["gwt_depth_m"],
-                )
-            ft_status = ft["Status"]
-            q_max = ft["q_max (kPa)"]
-
-        overall = (
-            "PASS"
-            if (
-                max_steel_ur <= 1.0
-                and jw["Status"] == "PASS"
-                and bp["Status"] == "PASS"
-                and ft_status in {"PASS", "N/A"}
+            anchor_sec = BS_SECTIONS[inp.beam_section if stype == "Cantilever" else inp.post_section]
+            _, bp = evaluate_baseplate_combos_bs5950(
+                res["reactions"],
+                anchor_sec,
+                plate_grade=grade,
+                use_shear_lug=opts["use_shear_lug"],
+                anchor_orientation=get_anchor_orientation(stype),
+                rotate_post_90=inp.rotate_post_90,
             )
-            else "FAIL"
-        )
-        results.append({
-            "Support Tag": tag,
-            "Typology": stype,
-            "Knee Brace": "Yes" if inp.use_knee_brace else "No",
-            "Post": inp.post_section,
-            "Beam": inp.beam_section,
-            "Steel Wt (kg)": wt_kg,
-            "Max Steel UR": round(max_steel_ur, 3),
-            "Joint Weld UR": jw["Weld UR"],
-            "SLS Defl (mm)": round(res["max_defl_mm"], 2),
-            "Baseplate UR": bp["Gov. UR"],
-            "Soil q_max (kPa)": q_max if q_max is not None else "N/A",
-            "Footing Status": ft_status,
-            "Overall": overall,
-        })
+
+            ft_status = "N/A"
+            q_max = None
+            if stype in {"T-Post", "Goalpost", "L-Type"}:
+                if stype == "Goalpost" and opts["footing_mode"].lower().startswith("combined"):
+                    ft = design_combined_goalpost_footing_bs8110(
+                        res["reactions"]["N_B1"],
+                        res["reactions"]["N_B2"],
+                        leg_spacing_m=inp.width_m,
+                        B_width_m=opts["B_pad_m"],
+                        overhang_m=opts["L_pad_m"],
+                        h_m=opts["h_pad_m"],
+                        q_allow_kpa=opts["q_allow_kpa"],
+                        gwt_depth_m=opts["gwt_depth_m"],
+                    )
+                else:
+                    ft = evaluate_pad_footing_combos_bs8110(
+                        res["reactions"],
+                        B_m=opts["B_pad_m"],
+                        L_m=opts["L_pad_m"],
+                        h_m=opts["h_pad_m"],
+                        q_allow_kpa=opts["q_allow_kpa"],
+                        gwt_depth_m=opts["gwt_depth_m"],
+                    )
+                ft_status = ft["Status"]
+                q_max = ft["q_max (kPa)"]
+
+            statuses = [c["Status"] for c in steel_checks] + [jw["Status"],bp["Status"],ft_status]
+            overall = "FAIL" if "FAIL" in statuses or not res["defl_ok"] else "REVIEW"
+            results.append({
+                "Support Tag": tag,
+                "Typology": stype,
+                "Knee Brace": "Yes" if inp.use_knee_brace else "No",
+                "Post": inp.post_section,
+                "Beam": inp.beam_section,
+                "Steel Wt (kg)": wt_kg,
+                "Max Steel UR": round(max_steel_ur, 3),
+                "Joint Weld UR": jw["Weld UR"],
+                "SLS Defl (mm)": round(res["max_defl_mm"], 2),
+                "Baseplate UR": bp["Gov. UR"],
+                "Soil q_max (kPa)": q_max if q_max is not None else "N/A",
+                "Footing Status": ft_status,
+                "Overall": overall,
+            })
+        except Exception as exc:
+            results.append({"Support Tag":opts["tag"],"Typology":inp.support_type,"Overall":f"ERROR: {exc}"})
     return pd.DataFrame(results)

@@ -23,7 +23,7 @@ def get_py_mpa(grade: str, thickness_m: float) -> float:
     raise ValueError(f"Unsupported steel grade: {grade}")
 
 
-def classify_section_bs5950(sec: BSSection, py_mpa: float) -> str:
+def classify_section_bs5950(sec: BSSection, py_mpa: float, compression: bool = False) -> str:
     """BS 5950-1:2000 Table 11 cross-section classification (UC, UB, PFC, SHS, RHS, CHS, EA)."""
     eps = math.sqrt(275.0 / py_mpa)
     st = sec.section_type.upper()
@@ -34,7 +34,7 @@ def classify_section_bs5950(sec: BSSection, py_mpa: float) -> str:
             return "Class 1 (Plastic)"
         if dt <= 50.0 * (eps ** 2):
             return "Class 2 (Compact)"
-        if dt <= 140.0 * (eps ** 2):
+        if dt <= (80.0 if compression else 140.0) * (eps ** 2):
             return "Class 3 (Semi-compact)"
         return "Class 4 (Slender)"
 
@@ -101,7 +101,7 @@ def class4_strength_reduction_factor(sec: BSSection, py_mpa: float) -> float:
         actual = sec.D / sec.T
     if actual <= limit:
         return 1.0
-    return max(min((limit / actual) ** 2, 1.0), 0.35)
+    return min((limit / actual) ** 2, 1.0)
 
 
 def _robertson_alpha(sec_type: str, axis: str) -> float:
@@ -166,8 +166,8 @@ def compute_m_x_table26(m_start: float, m_end: float) -> float:
     else:
         beta = m_start / m_end
     beta = max(min(beta, 1.0), -1.0)
-    m_x = 0.57 + 0.33 * beta + 0.10 * (beta ** 2)
-    return max(min(m_x, 1.0), 0.43)
+    m_x = 0.60 + (0.40 if beta >= 0 else 0.20) * beta
+    return max(min(m_x, 1.0), 0.40)
 
 
 def compute_torsional_stresses_mpa(
@@ -207,7 +207,7 @@ def compute_torsional_stresses_mpa(
         w_ns_mm2 = (h_f_mm * (sec.B * 1000.0)) / 4.0
         sigma_w = (B_nmm2 * w_ns_mm2) / Iw_mm6
 
-    return tau, sigma_w, "Open section St. Venant + SCI P385 warping"
+    return tau, sigma_w, "Open section St. Venant + provisional warping screen (P385 context)"
 
 
 def compute_torsional_shear_mpa(sec: BSSection, torque_knm: float) -> tuple[float, str]:
@@ -224,7 +224,7 @@ def check_member_bs5950(
 ) -> dict:
     """Perform BS 5950-1:2000 member check using physical buckling lengths and concurrent forces."""
     py_nom = get_py_mpa(grade, sec.T)
-    sec_class = classify_section_bs5950(sec, py_nom)
+    sec_class = classify_section_bs5950(sec, py_nom, forces.get("F_comp_kn", 0) > 0)
     is_plastic_compact = sec_class.startswith("Class 1") or sec_class.startswith("Class 2")
     is_slender = sec_class.startswith("Class 4")
 
@@ -237,8 +237,8 @@ def check_member_bs5950(
         Av_y = 0.6 * sec.A
         Av_z = 0.6 * sec.A
     elif st in {"SHS", "RHS"}:
-        Av_y = 2.0 * sec.t * sec.D
-        Av_z = 2.0 * sec.t * sec.B
+        Av_y = sec.A * sec.D / (sec.D + sec.B)
+        Av_z = sec.A * sec.B / (sec.D + sec.B)
     elif st == "EA":
         Av_y = sec.t * sec.D
         Av_z = sec.T * sec.B
@@ -259,7 +259,7 @@ def check_member_bs5950(
 
     T_knm = abs(forces.get("T_knm", 0.0))
     tau_t_mpa, sigma_w_mpa, torsion_basis = compute_torsional_stresses_mpa(sec, T_knm, span_m=L_ltb)
-    tau_v_mpa = max((abs(forces["Vy_kn"]) * 1000.0) / (Av_y * 1e6), (abs(forces["Vz_kn"]) * 1000.0) / (Av_z * 1e6))
+    tau_v_mpa = math.hypot((abs(forces["Vy_kn"]) * 1000.0) / (Av_y * 1e6), (abs(forces["Vz_kn"]) * 1000.0) / (Av_z * 1e6))
     tau_allow_mpa = 0.6 * py_nom
     ur_torsion = (tau_t_mpa + tau_v_mpa) / tau_allow_mpa
     ur_warping_norm = sigma_w_mpa / py
@@ -274,11 +274,18 @@ def check_member_bs5950(
 
     high_shear_note = "Low shear (Fv <= 0.6 Pv): full Mcx applies"
     if ur_shear_y > 0.6:
-        rho_v = min((2.0 * ur_shear_y - 1.0) ** 2, 0.95)
+        rho_v = (2.0 * ur_shear_y - 1.0) ** 2
         Sv_approx = (sec.t * (sec.D ** 2)) / 4.0
-        Mcx = max(Mcx - py_kn_m2 * Sv_approx * rho_v, 0.25 * Mcx)
+        Mcx = max(Mcx - py_kn_m2 * Sv_approx * rho_v, 1e-9)
         high_shear_note = f"High shear (Fv/Pv={ur_shear_y:.2f} > 0.6): reduced Mcx={Mcx:.1f} kN·m"
 
+    if ur_shear_z > 0.6:
+        rho_z = (2.0 * ur_shear_z - 1.0) ** 2
+        # Screen using a bounded linear shear reserve; actual section-specific
+        # interaction requires stress distribution/qualified shape properties.
+        Mcy = max(Mcy * (1.0 - rho_z), 1e-9)
+        high_shear_note += f"; minor-axis high shear screen Mcy={Mcy:.1f} kN·m"
+    # Incomplete family-specific high shear/Class 4/warping rules remain explicitly provisional.
     lam_x = Le_x / sec.rxx
     lam_y = Le_y / sec.ryy
     pc_x = perry_robertson_pc(py, lam_x, _robertson_alpha(st, "x"))
@@ -307,7 +314,8 @@ def check_member_bs5950(
     is_cant = bool(forces.get("is_cantilever", False))
     m_lt = 1.0
     m_x = 1.0
-    if use_exact_m_factors and not is_cant and forces.get("moment_gradient_qualified", True):
+    # Conservative screening: no gradient benefit unless the actual restraint span is reconstructed.
+    if use_exact_m_factors and not is_cant and forces.get("verified_restraint_span", False) and forces.get("moment_gradient_qualified", False):
         if "m_q2" in forces and "m_q3" in forces and "m_q4" in forces:
             m_lt = compute_m_lt_table18(forces["m_q2"], forces["m_q3"], forces["m_q4"], abs(forces["Mx_knm"]))
         if "m_start" in forces and "m_end" in forces:
@@ -320,7 +328,13 @@ def check_member_bs5950(
 
     ur_local = (max(F_comp, F_tens) / Pt) + (Mx / Mcx) + (My / Mcy) + ur_warping_norm
     ur_buckling_ltb = (F_comp / Pc_y) + (m_lt * Mx / Mb) + (My / Mcy) + ur_warping_norm
-    ur_buckling_inplane = (F_comp / Pc_x) + (m_x * Mx / Mcx) + (My / Mcy)
+    ur_buckling_inplane = (F_comp / Pc_x) + (m_x * Mx / Mcx) * (1 + 0.5 * F_comp / Pc_x) + (My / Mcy)
+    # BS 5950 equal-flange major/minor and interactive checks; use m=1 screening.
+    if st in {"UC", "UB"}:
+        fx, fy = F_comp / Pc_x, F_comp / Pc_y
+        ur_buckling_ltb = max(ur_buckling_ltb, fy + m_lt * Mx / Mb + (My / Mcy) * (1 + fy) + ur_warping_norm)
+        interaction = max(1.000001, fx, fy) if max(fx, fy) >= 1 and (Mx or My) else (Mx / Mcx * (1 + 0.5 * fx) / max(1 - fx, 1e-12) + My / Mcy * (1 + fy) / max(1 - fy, 1e-12))
+        ur_buckling_inplane = max(ur_buckling_inplane, interaction)
     ur_buckling = max(ur_buckling_ltb, ur_buckling_inplane)
     gov_ur = max(ur_shear, ur_torsion, ur_local, ur_buckling)
 
@@ -337,9 +351,19 @@ def check_member_bs5950(
         f"Cl. 4.8.3 Interaction ({forces.get('combo', 'Envelope')}): Local UR={ur_local:.3f}, Buckling UR={ur_buckling:.3f} -> Governing UR={gov_ur:.3f}",
     ]
 
+    review = ["Original v5 catalogue row; authoritative P363/vendor properties not yet reconciled"]
+    if st == "EA": review.append("Principal-axis and eccentric angle design not qualified")
+    if st == "PFC": review.append("Channel shear-center and minor section resistance not qualified")
+    if is_slender or (st == "CHS" and F_comp > 0 and sec.D/sec.t > 80*275/py_nom): review.append("Effective Class 4 properties required")
     if forces.get("moment_gradient_qualified") is False:
-        calc_steps.append("PS-01: physical-span moment gradient not qualified; m_LT=m_x=1.0 used. Section/LTB qualification remains PS-02.")
+        review.append("Physical-span gradient unqualified; m_LT=m_x=1")
+        calc_steps.append("PS-01: physical-span moment gradient not qualified; m_LT=m_x=1.0 used.")
+    if ur_shear > 0.6: review.append("Family-specific biaxial high shear resistance required")
+    if warping_flag or (st in {"UC","UB","PFC","EA"} and T_knm > 1e-6): review.append("Warping boundary conditions not established")
+    if st in {"UC","UB","PFC","EA","RHS"}: review.append("LTB effective restraint length and family method require verification")
+    if F_comp > 0: review.append("Axial-stress-dependent classification and frame stability require verification")
     return {
+        "Review warnings": "; ".join(review),
         "Section": sec.name,
         "Class": sec_class,
         "Gov. Combo": forces.get("combo", forces.get("gov_combo", "ULS")),
@@ -353,8 +377,9 @@ def check_member_bs5950(
         "Torsion UR": round(ur_torsion, 3),
         "Local UR": round(ur_local, 3),
         "Buckling UR": round(ur_buckling, 3),
-        "Gov. UR": round(gov_ur, 3),
-        "Status": "PASS" if gov_ur <= 1.0 else "FAIL",
+        "Gov. UR": gov_ur,
+        "Pc_x (kN)": Pc_x, "Pc_y (kN)": Pc_y, "Mcx (kNm)": Mcx, "Mcy (kNm)": Mcy, "Av_y (m2)": Av_y, "Av_z (m2)": Av_z,
+        "Status": "FAIL" if gov_ur > 1.0 else ("REVIEW" if review else "PASS"),
         "warping_flag": warping_flag,
         "calc_steps": calc_steps,
     }
@@ -372,9 +397,13 @@ def evaluate_member_combos_bs5950(
         return check_member_bs5950(sec, member_data, grade=grade, use_exact_m_factors=use_exact_m_factors)
 
     best_chk = None
+    all_warnings = set()
     for cname, c_forces in combo_map.items():
         merged = {**member_data, **c_forces, "combo": cname}
         chk = check_member_bs5950(sec, merged, grade=grade, use_exact_m_factors=use_exact_m_factors)
+        if chk.get("Review warnings"): all_warnings.update(chk["Review warnings"].split("; "))
         if best_chk is None or chk["Gov. UR"] > best_chk["Gov. UR"]:
             best_chk = chk
+    best_chk["Review warnings"] = "; ".join(sorted(all_warnings))
+    if all_warnings and best_chk["Status"] == "PASS": best_chk["Status"] = "REVIEW"
     return best_chk

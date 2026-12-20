@@ -8,7 +8,7 @@ from core.bs_sections import BS_SECTIONS, filter_sections_by_type
 from core.frame_solver import SUPPORT_TYPES, PipeLoad, SupportInput, build_and_solve
 from core.analysis_settings import AnalysisSettings
 from core.bs5950_check import evaluate_member_combos_bs5950
-from core.bs5950_welds import check_fillet_weld_bs5950
+from core.bs5950_welds import check_fillet_weld_bs5950, evaluate_joint_welds
 from core.bs5950_baseplate import BOLT_AT_MM2, evaluate_baseplate_combos_bs5950
 from core.bs8110_footing import (
     design_combined_goalpost_footing_bs8110,
@@ -138,18 +138,12 @@ if load_mode == "Multi-Pipe (2-4 Pipes)":
         {"label": "Pipe_2", "offset_ratio": 0.75, "fy_vertical_kn": 30.0, "fy_hydrotest_kn": 40.0, "fz_friction_kn": 9.0, "fx_lateral_kn": 5.0, "fx_seismic_kn": 3.0},
     ])
     edited_pipes = st.data_editor(default_pipes, num_rows="dynamic", use_container_width=True)
-    parsed_pipes = []
-    for idx, r_p in edited_pipes.dropna(subset=["offset_ratio", "fy_vertical_kn"]).iterrows():
-        off_val = float(r_p["offset_ratio"])
-        parsed_pipes.append(PipeLoad(
-            label=str(r_p.get("label") or f"Pipe_{idx+1}"),
-            offset_ratio=off_val,
-            fy_vertical_kn=float(r_p["fy_vertical_kn"]),
-            fz_friction_kn=float(r_p.get("fz_friction_kn", 0.0) or 0.0),
-            fx_lateral_kn=float(r_p.get("fx_lateral_kn", 0.0) or 0.0),
-            fy_hydrotest_kn=float(r_p.get("fy_hydrotest_kn", 0.0) or 0.0),
-            fx_seismic_kn=float(r_p.get("fx_seismic_kn", 0.0) or 0.0),
-        ))
+    from core.input_rows import parse_pipe_rows
+    try:
+        parsed_pipes = parse_pipe_rows(edited_pipes.to_dict("records"))
+    except ValueError as exc:
+        st.error(str(exc))
+        st.stop()
     if not parsed_pipes:
         st.warning("Add at least one valid pipe row (offset_ratio and fy_vertical_kn) to run analysis.")
         st.stop()
@@ -201,46 +195,39 @@ for m_name, m_data in res["members"].items():
 steel_display_df = pd.DataFrame([{k: v for k, v in r.items() if k not in {"calc_steps", "warping_flag"}} for r in steel_rows])
 max_steel_ur = float(steel_display_df["Gov. UR"].max())
 
-beam_candidates = [m for m in res["members"].values() if m["role"] == "beam"]
-gov_beam_data = max(beam_candidates, key=lambda x: x["Mx_knm"] + x["My_knm"])
 electrode = "E35" if grade == "S275" else "E42"
-joint_weld_res = check_fillet_weld_bs5950(
-    sec=BS_SECTIONS[gov_beam_data["section"]],
-    axial_kn=max(gov_beam_data["F_comp_kn"], gov_beam_data["F_tens_kn"]),
-    shear_y_kn=gov_beam_data["Vy_kn"],
-    shear_z_kn=gov_beam_data["Vz_kn"],
-    moment_x_knm=gov_beam_data["Mx_knm"],
-    moment_y_knm=gov_beam_data["My_knm"],
-    torque_knm=gov_beam_data["T_knm"],
-    leg_mm=weld_leg,
-    electrode=electrode,
-    joint_label="Beam-to-Post Joint Weld",
-)
+joint_weld_res = evaluate_joint_welds(res["members"],BS_SECTIONS,weld_leg,electrode)
 
 anchor_sec = BS_SECTIONS[beam_sec if sup_type == "Cantilever" else post_sec]
-ped_edge_mm = max((ped_b * 1000.0 - bp_B) / 2.0 + 45.0, 75.0)
-gov_node, bp_res = evaluate_baseplate_combos_bs5950(
-    res["reactions"],
-    anchor_sec,
-    plate_B_mm=bp_B,
-    plate_L_mm=bp_L,
-    plate_t_mm=bp_t,
-    bolt_dia=bolt_dia,
-    bolt_grade=bolt_grade,
-    n_bolts=n_bolts,
-    edge_dist_mm=45.0,
-    fcu_mpa=fcu,
-    plate_grade=grade,
-    weld_leg_mm=weld_leg,
-    embed_depth_mm=hef_mm,
-    pedestal_edge_mm=ped_edge_mm,
-    use_shear_lug=use_lug,
-    lug_width_mm=lug_w,
-    lug_depth_mm=lug_d,
-    lug_thick_mm=lug_t,
-    anchor_orientation=res["anchor_orientation"],
-    rotate_post_90=rot_post,
-)
+ped_edge_mm = (ped_b * 1000.0 - max(bp_B,bp_L)) / 2.0 + 45.0
+if ped_edge_mm <= 0:
+    gov_node = "Invalid anchor geometry"
+    bp_res = {"Status":"FAIL","Gov. UR":float("nan"),"Orientation":res["anchor_orientation"],
+              "calc_steps":["Anchor centres outside specified pedestal; baseplate calculation not valid."]}
+    st.warning(bp_res["calc_steps"][0])
+else:
+    gov_node, bp_res = evaluate_baseplate_combos_bs5950(
+        res["reactions"],
+        anchor_sec,
+        plate_B_mm=bp_B,
+        plate_L_mm=bp_L,
+        plate_t_mm=bp_t,
+        bolt_dia=bolt_dia,
+        bolt_grade=bolt_grade,
+        n_bolts=n_bolts,
+        edge_dist_mm=45.0,
+        fcu_mpa=fcu,
+        plate_grade=grade,
+        weld_leg_mm=weld_leg,
+        embed_depth_mm=hef_mm,
+        pedestal_edge_mm=ped_edge_mm,
+        use_shear_lug=use_lug,
+        lug_width_mm=lug_w,
+        lug_depth_mm=lug_d,
+        lug_thick_mm=lug_t,
+        anchor_orientation=res["anchor_orientation"],
+        rotate_post_90=rot_post,
+    )
 
 has_footing = sup_type in {"T-Post", "Goalpost", "L-Type"}
 footing_res = None
@@ -349,8 +336,9 @@ with tab2:
 
     if st.button("Run Minimum-Weight Auto-Sizer"):
         st.session_state["last_auto_opt"] = auto_size_support(inp, p_fams, b_fams, grade, target_ur, use_exact_m, weld_leg)
+        st.session_state["last_auto_key"] = (inp, tuple(p_fams), tuple(b_fams), grade, target_ur, use_exact_m, weld_leg)
 
-    opt = st.session_state.get("last_auto_opt")
+    opt = st.session_state.get("last_auto_opt") if st.session_state.get("last_auto_key") == (inp, tuple(p_fams), tuple(b_fams), grade, target_ur, use_exact_m, weld_leg) else None
     if opt:
         if opt.get("found"):
             st.success(

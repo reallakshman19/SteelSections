@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +36,7 @@ def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
         reader = csv.DictReader(fh)
         for row in reader:
             name = row["name"].strip()
+            if not name or name in sections: raise ValueError(f"Duplicate or blank section: {name}")
             sections[name] = BSSection(
                 name=name,
                 section_type=row["section_type"].strip().upper(),
@@ -56,6 +58,11 @@ def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
                 u=float(row["u"]),
                 x=float(row["x"]),
             )
+            sec=sections[name]
+            if sec.section_type not in {"UC","UB","PFC","SHS","RHS","CHS","EA"}:
+                raise ValueError(f"Unknown section family: {name}")
+            if any(not math.isfinite(v) or v <= 0 for v in vars(sec).values() if isinstance(v,float)):
+                raise ValueError(f"Invalid positive section property: {name}")
     return sections
 
 

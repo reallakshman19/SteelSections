@@ -16,15 +16,18 @@ def _numeric_canonical(value):
         return {k:_numeric_canonical(v) for k,v in value.items()}
     return value
 
+def parse_input(raw):
+    data=dict(raw)
+    data["analysis"]=AnalysisSettings(**data.get("analysis",{}))
+    if data.get("pipe_loads") is not None:
+        data["pipe_loads"]=tuple(PipeLoad(**p) for p in data["pipe_loads"])
+    return SupportInput(**data)
+
 def solve_json(payload: str) -> str:
     obj=json.loads(payload)
     if obj.get("schema")!="steel-sections/analysis-v1":
         raise ValueError("Unsupported analysis schema")
-    data=dict(obj["input"])
-    data["analysis"]=AnalysisSettings(**data.get("analysis",{}))
-    if data.get("pipe_loads") is not None:
-        data["pipe_loads"]=tuple(PipeLoad(**p) for p in data["pipe_loads"])
-    result=build_and_solve(SupportInput(**data))
+    result=build_and_solve(parse_input(obj["input"]))
     canonical=json.dumps(_numeric_canonical(obj),sort_keys=True,separators=(",",":"),allow_nan=False)
     return json.dumps({"schema":obj["schema"],"input_sha256":hashlib.sha256(canonical.encode()).hexdigest(),
                        "solver":{"name":"PyNiteFEA","version":importlib.metadata.version("PyniteFEA")},
