@@ -6,6 +6,7 @@ from plotly.subplots import make_subplots
 
 from core.bs_sections import BS_SECTIONS, filter_sections_by_type
 from core.frame_solver import SUPPORT_TYPES, PipeLoad, SupportInput, build_and_solve
+from core.analysis_settings import AnalysisSettings
 from core.bs5950_check import evaluate_member_combos_bs5950
 from core.bs5950_welds import check_fillet_weld_bs5950
 from core.bs5950_baseplate import BOLT_AT_MM2, evaluate_baseplate_combos_bs5950
@@ -70,17 +71,34 @@ with st.sidebar:
     st.header("2. 3D Pipe Loads (Unfactored)")
     load_mode = st.radio("Pipe Loading Mode", ["Single Pipe", "Multi-Pipe (2-4 Pipes)"])
     if load_mode == "Single Pipe":
-        offset_r = st.slider("Pipe Load Position Ratio", 0.1, 1.0, 0.5, 0.05)
+        offset_r = st.slider("Pipe Load Position Ratio", 0.0, 1.0, 0.5, 0.05)
         tpost_ecc = st.checkbox("Eccentric T-Post Load (One Arm Only)", value=False) if sup_type == "T-Post" else False
         fy_v = st.number_input("Operating Vertical Fy (kN)", 0.0, 500.0, 35.0, 5.0)
         fy_h = st.number_input("Hydrotest Vertical Fy_H (kN)", 0.0, 600.0, 45.0, 5.0)
-        fz_f = st.number_input("Longitudinal Friction Fz (kN)", 0.0, 200.0, 10.5, 1.0)
-        fx_l = st.number_input("Lateral Guide / Wind Fx (kN)", 0.0, 200.0, 8.0, 1.0)
-        fx_e = st.number_input("Seismic Horizontal Fx_E (kN)", 0.0, 200.0, 4.0, 1.0)
+        fz_f = st.number_input("Longitudinal Friction Fz (kN)", -200.0, 200.0, 10.5, 1.0)
+        fx_l = st.number_input("Lateral Guide / Wind Fx (kN)", -200.0, 200.0, 8.0, 1.0)
+        fx_e = st.number_input("Seismic Horizontal Fx_E (kN)", -200.0, 200.0, 4.0, 1.0)
     else:
         offset_r, tpost_ecc = 0.5, False
         fy_v, fy_h, fz_f, fx_l, fx_e = 0.0, 0.0, 0.0, 0.0, 0.0
         st.caption("Edit multi-pipe positions & loads in the main panel below.")
+
+    with st.expander("Analysis settings and load combination basis"):
+        defaults = AnalysisSettings()
+        hydro_basis = st.selectbox("Hydrotest vertical input basis", ["total", "incremental"],
+            help="Total replaces operating load for the tested pipe; zero denotes untested pipe.")
+        include_weight = st.checkbox("Include catalogue self weight", value=True)
+        e_mpa = st.number_input("Steel E (MPa)", min_value=1.0, value=defaults.elastic_modulus_mpa)
+        nu = st.number_input("Poisson ratio", min_value=-0.99, max_value=0.49, value=defaults.poisson_ratio)
+        gravity = st.number_input("Gravity (m/s²)", min_value=0.01, value=defaults.gravity_m_s2)
+        ez = st.number_input("Seismic Z / X coefficient", value=defaults.seismic_z_ratio)
+        dc = st.number_input("Cantilever deflection L / limit", min_value=1.0, value=defaults.cantilever_deflection_ratio)
+        dp = st.number_input("Portal deflection L / limit", min_value=1.0, value=defaults.portal_deflection_ratio)
+        combos = st.text_area("Custom ULS/SLS combination JSON (blank = legacy combinations)",
+            placeholder='{"ULS":{"ULS custom":{"D":1.2,"W":-1.2}},"SLS":{"SLS custom":{"D":1,"W":-1}}}')
+        restraints = st.text_area("Project effective lengths in section axes (m; blank = screening assumptions)",
+            placeholder='{"post":[3,4,4],"beam":[2,2,2]}')
+    analysis_cfg = AnalysisSettings(e_mpa, nu, gravity, ez, hydro_basis, dc, dp, combos, restraints)
 
     st.header("3. BS 5950 Baseplate, Bolts & Lug")
     bp_B = st.number_input("Baseplate Width B (mm)", 200.0, 800.0, 350.0, 25.0)
@@ -122,14 +140,14 @@ if load_mode == "Multi-Pipe (2-4 Pipes)":
     edited_pipes = st.data_editor(default_pipes, num_rows="dynamic", use_container_width=True)
     parsed_pipes = []
     for idx, r_p in edited_pipes.dropna(subset=["offset_ratio", "fy_vertical_kn"]).iterrows():
-        off_val = min(max(float(r_p["offset_ratio"]), 0.0), 1.0)
+        off_val = float(r_p["offset_ratio"])
         parsed_pipes.append(PipeLoad(
             label=str(r_p.get("label") or f"Pipe_{idx+1}"),
             offset_ratio=off_val,
-            fy_vertical_kn=max(float(r_p["fy_vertical_kn"]), 0.0),
+            fy_vertical_kn=float(r_p["fy_vertical_kn"]),
             fz_friction_kn=float(r_p.get("fz_friction_kn", 0.0) or 0.0),
             fx_lateral_kn=float(r_p.get("fx_lateral_kn", 0.0) or 0.0),
-            fy_hydrotest_kn=max(float(r_p.get("fy_hydrotest_kn", 0.0) or 0.0), 0.0),
+            fy_hydrotest_kn=float(r_p.get("fy_hydrotest_kn", 0.0) or 0.0),
             fx_seismic_kn=float(r_p.get("fx_seismic_kn", 0.0) or 0.0),
         ))
     if not parsed_pipes:
@@ -160,8 +178,19 @@ inp = SupportInput(
     brace_offset_m=brace_off,
     brace_section=brace_sec,
     pipe_loads=pipe_loads_tuple,
+    include_self_weight=include_weight,
+    analysis=analysis_cfg,
 )
-res = cached_solve(inp)
+try:
+    res = cached_solve(inp)
+except (ValueError, KeyError) as exc:
+    st.error(f"Analysis input could not be solved: {exc}")
+    st.stop()
+for warning in res["warnings"]:
+    st.warning(warning)
+with st.expander("Applied combinations and analysis settings"):
+    st.json(res["combination_factors"])
+    st.json(res["analysis_settings"])
 steel_wt_kg = estimate_support_steel_weight_kg(inp)
 
 steel_rows = []
@@ -350,8 +379,16 @@ with tab2:
 
 with tab3:
     rxn_rows = [{"Node": k, **{rk: round(rv, 2) for rk, rv in v["ULS"].items()}} for k, v in res["reactions"].items()]
-    st.subheader("Enveloped ULS Support Reactions (including Torsional My)")
+    st.subheader("Enveloped ULS support reactions (not concurrent)")
     st.dataframe(pd.DataFrame(rxn_rows), use_container_width=True, hide_index=True)
+    with st.expander("Signed concurrent support reactions"):
+        st.dataframe(pd.DataFrame([{"Node":n,"Class":kind,"Combination":c,**v}
+            for n,p in res["reactions"].items() for kind in ("ULS","SLS")
+            for c,v in p[kind+"_combos"].items()]),hide_index=True)
+    with st.expander("Signed member cut actions in section axes (ULS)"):
+        st.dataframe(pd.DataFrame([{"Member":n,"Combination":c,"Station (m)":a["x_m"],**a["section"]}
+            for n,m in res["members"].items() for c,v in m["combo_forces"].items()
+            for a in v["signed_station_actions"]]),hide_index=True)
 
     c_bp, c_ft = st.columns(2)
     with c_bp:

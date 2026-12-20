@@ -307,7 +307,7 @@ def check_member_bs5950(
     is_cant = bool(forces.get("is_cantilever", False))
     m_lt = 1.0
     m_x = 1.0
-    if use_exact_m_factors and not is_cant:
+    if use_exact_m_factors and not is_cant and forces.get("moment_gradient_qualified", True):
         if "m_q2" in forces and "m_q3" in forces and "m_q4" in forces:
             m_lt = compute_m_lt_table18(forces["m_q2"], forces["m_q3"], forces["m_q4"], abs(forces["Mx_knm"]))
         if "m_start" in forces and "m_end" in forces:
@@ -337,6 +337,8 @@ def check_member_bs5950(
         f"Cl. 4.8.3 Interaction ({forces.get('combo', 'Envelope')}): Local UR={ur_local:.3f}, Buckling UR={ur_buckling:.3f} -> Governing UR={gov_ur:.3f}",
     ]
 
+    if forces.get("moment_gradient_qualified") is False:
+        calc_steps.append("PS-01: physical-span moment gradient not qualified; m_LT=m_x=1.0 used. Section/LTB qualification remains PS-02.")
     return {
         "Section": sec.name,
         "Class": sec_class,

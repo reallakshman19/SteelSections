@@ -1,0 +1,33 @@
+// Real compute adapter, intended for Pages; no substitute solver or simulated outputs.
+// Supply pinned Pyodide module/index URL and source base URL from host configuration.
+let engine;
+const sourcePaths = ["core/__init__.py","core/bs_sections.py","core/frame_topology.py",
+  "core/analysis_settings.py","core/frame_solver.py","core/signed_actions.py","core/solve_api.py",
+  "data/bs_sections_catalog.csv"];
+self.onmessage = async ({data}) => {
+  const {id, kind} = data;
+  try {
+    if (kind === "init") {
+      const {loadPyodide}=await import(data.pyodideModule);
+      engine=await loadPyodide({indexURL:data.indexURL});
+      await engine.loadPackage(["numpy","scipy","matplotlib","micropip"]);
+      engine.globals.set("wheel_sources",JSON.stringify(data.wheelURLs ?? ["PyniteFEA==3.3.0","prettytable==3.19.0","wcwidth==0.2.13"]));
+      await engine.runPythonAsync("import micropip, json\nawait micropip.install(json.loads(wheel_sources), deps=False)");
+      engine.FS.mkdirTree("/steel/core");engine.FS.mkdirTree("/steel/data");
+      for (const path of sourcePaths) {
+        const response=await fetch(new URL(path,data.sourceBaseURL));
+        if (!response.ok) throw Error("Source fetch failed: "+path);
+        engine.FS.writeFile("/steel/"+path,new Uint8Array(await response.arrayBuffer()));
+      }
+      engine.runPython("import sys\nsys.path.insert(0, '/steel')\nfrom core.solve_api import solve_json");
+      self.postMessage({id,kind:"ready"});
+    } else if (kind === "solve") {
+      if (!engine) throw Error("Worker has not loaded");
+      engine.globals.set("request_json",JSON.stringify(data.payload));
+      const answer=JSON.parse(engine.runPython("solve_json(request_json)"));
+      self.postMessage({id,kind:"result",answer});
+    } else throw Error("Unsupported worker request");
+  } catch (e) {
+    self.postMessage({id,kind:"error",message:String(e)});
+  }
+};

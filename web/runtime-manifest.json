@@ -1,0 +1,23 @@
+{
+  "pyodide_version": "314.0.8",
+  "lock_sha256": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+  "python": "3.14.2",
+  "numpy": "2.4.6",
+  "scipy": "1.18.0",
+  "matplotlib": "3.10.8",
+  "wheel_packages": [
+    {
+      "filename": "prettytable-3.19.0-py3-none-any.whl",
+      "sha256": "66d0eaf75f21198e92ce09e59a12c140be76c78b8a89252e7e87ac8994f96383"
+    },
+    {
+      "filename": "pynitefea-3.3.0-py3-none-any.whl",
+      "sha256": "be79ffd13a2001b6b85e663c471e9982eab34572e6613daf2b7fa0b5ee1698a5"
+    },
+    {
+      "filename": "wcwidth-0.2.13-py2.py3-none-any.whl",
+      "sha256": "3da69048e4540d84af32131829ff948f1e022c1c6bdb8d6102117aac784f6859"
+    }
+  ],
+  "qualification": "Real Chromium 158.0.8127.0 and Node WASM worker. Locally served pinned assets; public Pages not deployed."
+}
