@@ -1,0 +1,11 @@
+case_id,typology,description,height_m,width_m,post_section,beam_section,grade,knee_brace,fy_op_kn,fy_hydro_kn,fz_fric_kn,fx_lat_kn,fx_seis_kn,app_max_mx_knm,staad_max_mx_knm,var_mx_pct,app_max_ur,staad_max_ur,var_ur_pct,app_rxn_fy_kn,staad_rxn_fy_kn,qa_status
+BENCH-01,T-Post,Symmetric 2-pipe gravity + friction,2.5,1.8,UC 152x152x30,UB 203x133x25,S275,No,40.0,55.0,12.0,6.0,0.0,,,,,,,,,PENDING
+BENCH-02,T-Post,Eccentric 1-arm load + seismic + knee brace,3.0,2.0,CHS 168.3x8,SHS 150x150x8,S355,Yes,30.0,40.0,9.0,8.0,5.0,,,,,,,,,PENDING
+BENCH-03,Cantilever,Tip-loaded pipe bracket (pure bending benchmark),1.0,1.5,UC 152x152x30,UB 203x133x30,S275,No,20.0,25.0,6.0,4.0,0.0,,,,,,,,,PENDING
+BENCH-04,Cantilever,Multi-pipe heavy cantilever + torsion,1.0,1.8,UC 203x203x46,RHS 200x100x8,S355,No,45.0,60.0,13.5,9.0,6.0,,,,,,,,,PENDING
+BENCH-05,Goalpost,Midspan single pipe + isolated pads,3.2,2.6,UC 203x203x46,UB 254x146x37,S275,No,65.0,85.0,19.5,12.0,6.5,,,,,,,,,PENDING
+BENCH-06,Goalpost,3-pipe rack + knee braces + combined strip,4.0,3.6,UC 203x203x60,UB 305x165x46,S355,Yes,110.0,145.0,33.0,18.0,11.0,,,,,,,,,PENDING
+BENCH-07,Inverted Goalpost,Overhead tension hangers midspan load,2.2,2.4,SHS 120x120x8,UB 254x146x31,S355,No,40.0,52.0,12.0,8.0,4.5,,,,,,,,,PENDING
+BENCH-08,Inverted Goalpost,Asymmetric 2-pipe load + knee braces,2.8,3.0,UC 152x152x37,UB 254x146x37,S275,Yes,60.0,78.0,18.0,10.0,6.0,,,,,,,,,PENDING
+BENCH-09,L-Type,Standard L-post with out-of-plane friction,2.4,1.2,CHS 168.3x8,SHS 150x150x8,S355,No,25.0,32.0,7.5,5.0,3.0,,,,,,,,,PENDING
+BENCH-10,L-Type,Heavy braced L-post with shear lug & GWT,3.0,1.5,UC 203x203x52,UB 203x133x30,S275,Yes,38.0,50.0,11.4,8.0,5.0,,,,,,,,,PENDING
