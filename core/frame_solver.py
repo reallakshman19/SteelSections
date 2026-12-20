@@ -218,12 +218,12 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
                          "envelope_is_concurrent": False,
                          "action_basis": "support_on_structure"}
 
-    max_defl_mm = 0.0
+    from core.member_deflection import frame_peak_translation
+    deflection_peak = frame_peak_translation(model, sls_combos)
+    max_defl_mm = deflection_peak["max_mm"]
     max_rotation_rad = 0.0
     for c in sls_combos:
         for n in model.nodes.values():
-            d_tot = math.sqrt(n.DX[c] ** 2 + n.DY[c] ** 2 + n.DZ[c] ** 2) * 1000.0
-            max_defl_mm = max(max_defl_mm, d_tot)
             max_rotation_rad = max(max_rotation_rad, math.hypot(n.RX[c], n.RY[c], n.RZ[c]))
 
     defl_limit_mm = (topo["defl_ref_m"] * 1000.0) / (
@@ -283,6 +283,7 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
                      + (["Configured deflection limit exceeded; inspect linear-kinematic validity and torsional flexibility. These are first-order actions, not a large-rotation equilibrium solution."] if max_defl_mm>defl_limit_mm else []),
         "uls_combos": list(uls_combos.keys()),
         "max_defl_mm": max_defl_mm,
+        "deflection_peak": deflection_peak,
         "max_sls_rotation_rad": max_rotation_rad,
         "max_sls_translation_reference_ratio": max_defl_mm/(1000*topo["defl_ref_m"]),
         "defl_limit_mm": defl_limit_mm,

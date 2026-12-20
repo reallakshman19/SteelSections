@@ -1,8 +1,11 @@
 """Common design transport for CPython and the static browser worker."""
 import json
+import hashlib
+from pathlib import Path
+import importlib.metadata
 from dataclasses import asdict
 from core.frame_solver import build_and_solve, SupportInput
-from core.solve_api import parse_input, solve_json
+from core.solve_api import parse_input, solve_json, _numeric_canonical
 from core.bs_sections import BS_SECTIONS
 from core.bs5950_check import evaluate_member_combos_bs5950
 from core.bs5950_welds import evaluate_joint_welds
@@ -53,7 +56,7 @@ def design_json(payload):
     try:
         node,base=evaluate_baseplate_combos_bs5950(res["reactions"],sec,plate_grade=grade,
             weld_leg_mm=weld_leg,anchor_orientation=res["anchor_orientation"],rotate_post_90=inp.rotate_post_90,section_rotation_deg=attached_plate_rotation(inp),**opts["baseplate"])
-    except (ValueError,KeyError,ZeroDivisionError) as ex:
+    except (ValueError,KeyError,TypeError,ZeroDivisionError) as ex:
         base={"Status":"ERROR","message":str(ex)};node=None;failures.append(str(ex))
     footing=None
     if inp.support_type in {"T-Post","Goalpost","L-Type"}:
@@ -65,10 +68,16 @@ def design_json(payload):
                     leg_spacing_m=inp.width_m,B_width_m=f.pop("B_m"),overhang_m=f.pop("L_m"),**f)
             else:
                 footing=evaluate_pad_footing_combos_bs8110(res["reactions"],**f)
-        except (ValueError,KeyError,ZeroDivisionError) as ex:
+        except (ValueError,KeyError,TypeError,ZeroDivisionError) as ex:
             footing={"Status":"ERROR","message":str(ex)};failures.append(str(ex))
     statuses=[r["Status"] for r in steel]+[weld["Status"],base["Status"]]+([footing["Status"]] if footing else [])
     status="FAIL" if "FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL" or res["coupled_member_ltb"]["status"]=="FAIL" else "REVIEW"
+    incomplete=[label for label,val in [("baseplate",base),("footing",footing)] if val and val.get("Status")=="ERROR"]
+    catalogue_hash=hashlib.sha256((Path(__file__).resolve().parent.parent/"data/bs_sections_catalog.csv").read_bytes()).hexdigest()
+    canonical=json.dumps(_numeric_canonical({"input":asdict(inp),"design":opts,"catalogue_sha256":catalogue_hash}),sort_keys=True,separators=(",",":"),allow_nan=False)
+    design_hash=hashlib.sha256(canonical.encode()).hexdigest()
+    # Keep semantic design identity separate from platform-specific runtime provenance.
+    runtime={k:importlib.metadata.version(k) for k in ("PyniteFEA","numpy","scipy")}
     rxns=[{"Node":name,"Combo":combo,**r} for name,pack in res["reactions"].items() for combo,r in pack["ULS_combos"].items()]
     legacy=None
     if opts.get("legacy_reference") is not None:
@@ -78,8 +87,8 @@ def design_json(payload):
         except (TypeError,ValueError,KeyError) as ex:
             legacy={"error":str(ex),"basis":"invalid historical reference (design remains separate)"}
     report=generate_html_report({"Support Tag":obj.get("tag",""),"Engineering status":status,
-          "Input hash":answer["input_sha256"],"FEA":answer["solver"],"Design inputs":opts},
+          "Analysis input hash":answer["input_sha256"],"Design SHA256":design_hash,"Catalogue SHA256":catalogue_hash,"Runtime":runtime,"Incomplete checks":incomplete,"Deflection peak":res["deflection_peak"],"FEA":answer["solver"],"Design inputs":opts},
           steel,rxns,weld,base,footing,res["geom_members"],res["diagrams"]) if obj.get("report",False) else None
-    return json.dumps({"status":status,"analysis":answer,"steel":steel,"weld":weld,
+    return json.dumps({"status":status,"checks_complete":not incomplete,"incomplete_checks":incomplete,"design_sha256":design_hash,"catalogue_sha256":catalogue_hash,"runtime":runtime,"analysis":answer,"steel":steel,"weld":weld,
         "baseplate":base,"base_node":node,"footing":footing,"weight_kg":estimate_support_steel_weight_kg(inp),
         "warnings":failures+res["warnings"],"legacy_reference":legacy,"report_html":report},allow_nan=False)

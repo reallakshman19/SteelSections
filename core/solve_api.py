@@ -10,7 +10,7 @@ def _numeric_canonical(value):
     # on CPython and WebAssembly, without treating bool as a numeric input.
     if type(value) in (int,float):
         return float(value)
-    if isinstance(value,list):
+    if isinstance(value,(list,tuple)):
         return [_numeric_canonical(x) for x in value]
     if isinstance(value,dict):
         return {k:_numeric_canonical(v) for k,v in value.items()}

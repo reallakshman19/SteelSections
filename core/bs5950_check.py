@@ -351,7 +351,11 @@ def check_member_bs5950(
         f"Cl. 4.8.3 Interaction ({forces.get('combo', 'Envelope')}): Local UR={ur_local:.3f}, Buckling UR={ur_buckling:.3f} -> Governing UR={gov_ur:.3f}",
     ]
 
+    actual_E = float(forces.get("E_mpa",205000.))
+    if not math.isfinite(actual_E) or actual_E <= 0: raise ValueError("Invalid elastic modulus")
     review = [sec.source + "; confirm current supplied product dimensions"]
+    if not math.isclose(actual_E,205000.,rel_tol=1e-10):
+        review.append("Configured FEA E differs from nominal 205000 MPa resistance basis; verify project resistance; Euler values use actual E")
     if st == "EA": review.append("Principal-axis FE orientation u/v aligned with model axes; actual leg orientation, eccentric connection and flexural-torsional buckling not qualified")
     if st == "PFC": review.append("Channel shear-center and minor section resistance not qualified")
     if is_slender or (st == "CHS" and F_comp > 0 and sec.D/sec.t > 80*275/py_nom): review.append("Effective Class 4 properties required")
@@ -379,8 +383,9 @@ def check_member_bs5950(
         "Local UR": round(ur_local, 3),
         "Buckling UR": round(ur_buckling, 3),
         "Gov. UR": gov_ur,
-        "Elastic Euler x (kN)": math.pi**2*205e6*sec.Ixx/Le_x**2,
-        "Elastic Euler y (kN)": math.pi**2*205e6*sec.Iyy/Le_y**2,
+        "Elastic Euler x (kN)": math.pi**2*actual_E*1000*sec.Ixx/Le_x**2,
+        "Elastic Euler y (kN)": math.pi**2*actual_E*1000*sec.Iyy/Le_y**2,
+        "FEA E (MPa)": actual_E, "Nominal resistance E (MPa)": 205000.,
         "Pc_x (kN)": Pc_x, "Pc_y (kN)": Pc_y, "Mcx (kNm)": Mcx, "Mcy (kNm)": Mcy, "Av_y (m2)": Av_y, "Av_z (m2)": Av_z,
         "Status": "FAIL" if gov_ur > 1.0 else ("REVIEW" if review else "PASS"),
         "warping_flag": warping_flag,

@@ -67,7 +67,7 @@ def render_engineering_schematic_png(
 def _clean_dict(d: dict | None) -> dict | None:
     if not d:
         return None
-    return {k: v for k, v in d.items() if k not in {"calc_steps", "weld_detail", "pedestal_detail", "warping_flag", "End checks", "ULS longitudinal states", "Bolt shear vectors (screen)"}}
+    return {k: (_clean_dict(v) if isinstance(v,dict) else v) for k, v in d.items() if k not in {"fields","calc_steps", "weld_detail", "pedestal_detail", "warping_flag", "End checks", "ULS longitudinal states", "Bolt shear vectors (screen)"}}
 
 
 def generate_html_report(
@@ -136,8 +136,8 @@ def generate_html_report(
   h2 {{ font-size: 14.5px; margin-top: 20px; border-bottom: 1.5px solid #0f3d6e; padding-bottom: 3px; color: #0f3d6e; }}
   h3 {{ font-size: 12.5px; margin-top: 10px; margin-bottom: 4px; color: #334155; }}
   .meta {{ color: #475569; margin-bottom: 14px; }}
-  table {{ width: 100%; border-collapse: collapse; margin-top: 6px; }}
-  th, td {{ border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; }}
+  table {{ width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 6px; }}
+  th, td {{ border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; overflow-wrap: anywhere; word-break: break-word; }}
   th {{ background: #f1f5f9; font-weight: 600; }}
   .steps {{ background: #f8fafc; border-left: 3px solid #0f3d6e; padding: 8px 12px 8px 24px; margin: 6px 0; font-family: Consolas, monospace; font-size: 11.5px; }}
   .fig {{ margin: 12px 0; text-align: center; }}

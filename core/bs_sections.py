@@ -59,7 +59,7 @@ def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
                 J=float(row["J"]),
                 u=float(row["u"]),
                 x=float(row["x"]),
-                source=row.get("source", "User-supplied section properties"),
+                source=row.get("source") or "",
                 source_line=row.get("source_line", ""),
             )
             sec=sections[name]
@@ -67,6 +67,15 @@ def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
                 raise ValueError(f"Unknown section family: {name}")
             if any(not math.isfinite(v) or v <= 0 for v in vars(sec).values() if isinstance(v,float)):
                 raise ValueError(f"Invalid positive section property: {name}")
+            # Tolerances accommodate published rounded tabulated properties.
+            if not sec.source.strip(): raise ValueError(f"Missing section provenance: {name}")
+            if sec.source.startswith("SCI") and not sec.source_line.strip():
+                raise ValueError(f"Missing published locator: {name}")
+            if any(not math.isclose(r,math.sqrt(I/sec.A),rel_tol=.02)
+                   for r,I in ((sec.rxx,sec.Ixx),(sec.ryy,sec.Iyy))):
+                raise ValueError(f"Section radius/inertia inconsistency: {name}")
+            if not math.isclose(sec.mass_kg_m,7850*sec.A,rel_tol=.02):
+                raise ValueError(f"Section mass/area inconsistency: {name}")
     return sections
 
 

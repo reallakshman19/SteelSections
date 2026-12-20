@@ -270,11 +270,11 @@ def design_baseplate_bs5950(
         if compatible is None:raise ValueError("2D plate needs project concrete and anchor stiffnesses")
         from core.plate2d import plate2d_screen
         flexible2d=plate2d_screen(flexible_plate_2d,plate_B_mm/1000,plate_L_mm/1000,plate_t_mm/1000,coords,af,concrete_contact_k_kn_m3,anchor_axial_k_kn_m,pyp)
-        Ft_bolt_kn=max(Ft_bolt_kn,max(flexible2d["tensions_kn"]))
-        w_bear=max(w_bear,flexible2d["peak_pressure_kpa"]/1000)
+        Ft_bolt_kn=max(Ft_bolt_kn,max(flexible2d["tensions_kn"]),max(flexible2d["coarse_screen"]["tensions_kn"]))
+        w_bear=max(w_bear,flexible2d["peak_pressure_kpa"]/1000,flexible2d["coarse_screen"]["peak_pressure_kpa"]/1000)
         ur_bearing=w_bear/f_bear_allow
         tp_bear_mm=c_gov*math.sqrt(max(3*w_bear,1e-6)/pyp)
-    flex_alternatives=[a for a in (flexible,flexible2d) if a is not None]
+    flex_alternatives=[a for a in (flexible,flexible2d,flexible2d["coarse_screen"] if flexible2d else None) if a is not None]
     m_bolt_mm = max(c_gov - edge_dist_mm, 25.0)
     b_eff_plate_mm = min(2.0 * m_bolt_mm + 40.0, plate_B_mm / n_tens_row)
     M_plate_tens_nmm = (Ft_bolt_kn * 1000.0) * m_bolt_mm
@@ -382,7 +382,7 @@ def design_baseplate_bs5950(
         eta_group=group_reference(bolt_dia,embed_depth_mm,eta_hst3_concrete,eta_gamma_concrete,points_mm,compatible["tensions_kn"],(-cx,cx,-cy,cy),eta_group_detail)
         eta_group["shear_reference"]=shear_reference(bolt_dia,embed_depth_mm,eta_hst3_concrete,eta_gamma_concrete,points_mm,vectors,(-cx,cx,-cy,cy),eta_group_detail)
         eta_group["governing_screen"]=max(eta_group["governing_screen"],eta_group["shear_reference"]["governing_screen"])
-        for key,alt in (("flexible_alternative",flexible),("flexible_2d_alternative",flexible2d)):
+        for key,alt in (("flexible_alternative",flexible),("flexible_2d_alternative",flexible2d),("flexible_2d_coarse",flexible2d["coarse_screen"] if flexible2d else None)):
             if alt is None:continue
             alternative=group_reference(bolt_dia,embed_depth_mm,eta_hst3_concrete,eta_gamma_concrete,points_mm,alt["tensions_kn"],(-cx,cx,-cy,cy),eta_group_detail)
             eta_group[key]=alternative
@@ -390,7 +390,7 @@ def design_baseplate_bs5950(
         # Conservative linear same-combination envelope; not a product-specific code interaction equation.
         shear=eta_group["shear_reference"]["governing_screen"]
         tension=max([eta_group["governing"]["cone_ur"],eta_group["governing"]["splitting_screen_ur"]] if eta_group["governing"] else [0.])
-        tension=max([tension]+[eta_group[k]["governing_screen"] for k in ("flexible_alternative","flexible_2d_alternative") if k in eta_group])
+        tension=max([tension]+[eta_group[k]["governing_screen"] for k in ("flexible_alternative","flexible_2d_alternative","flexible_2d_coarse") if k in eta_group])
         eta_group["linear_concrete_interaction_screen"]=tension+shear
         eta_group["governing_screen"]=max(eta_group["governing_screen"],tension+shear)
     electrode = "E35" if plate_grade.upper() == "S275" else "E42"
@@ -435,7 +435,7 @@ def design_baseplate_bs5950(
 
     geometry_ok = plate_B_mm >= B_mm and plate_L_mm >= D_mm and pedestal_edge_mm > 0 and (eta_group is None or eta_group["installation_minima_met"])
     return {
-        "Review warnings": "Preliminary only: verify actual bolt coordinates/ETA, cracked concrete, edge/pullout/splitting and interaction, plate flexibility/prying and lug transfer." + (" Project stiffnesses not supplied; legacy toe screen." if compatible is None else " Rigid fixture hypothesis; verify plate flexibility.") + (" Lug face/gap not supplied; no lug shear credit." if use_shear_lug and not lug_active else ""),
+        "Review warnings": "Preliminary only: verify actual bolt coordinates/ETA, cracked concrete, edge/pullout/splitting and interaction, plate flexibility/prying and lug transfer." + (" Project stiffnesses not supplied; legacy toe screen." if compatible is None else " Rigid fixture hypothesis; verify plate flexibility.") + (" Lug face/gap not supplied; no lug shear credit." if use_shear_lug and not lug_active else "") + (" 2D plate mesh refinement REVIEW; no convergence credit." if flexible2d and flexible2d["mesh_refinement"]["status"]=="REVIEW" else ""),
         "Compatible contact":compatible, "Project resistance screen":project_checks,
         "Flexible plate contact screen":flexible, "2D flexible plate contact screen":flexible2d, "ETA group reference":eta_group,"Plate flexibility reference":flexibility,"Actual weld path screen":path_check, "ETA individual reference":eta_ref,"Cone tension eccentricity":eccentric,
         "Lug transfer (screen)":{"axis":lug_transfer_axis if lug_active else None,"lug_force_kn":lug_force,"residual_bolt_Vx_kn":vx,"residual_bolt_Vy_kn":vy},

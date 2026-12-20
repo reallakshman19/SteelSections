@@ -109,6 +109,7 @@ def auto_size_support(
                 "weld_ur": round(weld_ur, 3),
                 "max_ur": max_ur,
                 "max_defl_mm": round(cand_res["max_defl_mm"], 2),
+                "deflection_peak":cand_res["deflection_peak"],
                 "defl_limit_mm": round(cand_res["defl_limit_mm"], 1),
                 "elastic_stability":cand_res["elastic_stability"],
                 "steel_weight_kg": cand_wt,
