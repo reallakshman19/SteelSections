@@ -252,7 +252,10 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
 
     from core.frame_stability import elastic_stability
     stability=elastic_stability(topo,sec_db,E,G,member_results,uls_combos)
+    from core.ltb_solver import span_checks
+    ltb=span_checks(topo,member_results,sec_db,E,G,uls_combos,cfg.ltb_profiles_json)
     return {
+        "coupled_member_ltb":ltb,
         "elastic_stability":stability,
         "anchor_orientation": topo["anchor_orientation"],
         "support_nodes": topo["support_nodes"],

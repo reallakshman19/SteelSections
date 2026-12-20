@@ -96,7 +96,7 @@ def auto_size_support(
         defl_ok = cand_res["defl_ok"]
         cand_wt = estimate_support_steel_weight_kg(cand_inp, sec_db)
 
-        if max_ur <= target_ur and weld_ur <= 1.0 and defl_ok and cand_res["elastic_stability"]["status"]!="FAIL":
+        if max_ur <= target_ur and weld_ur <= 1.0 and defl_ok and cand_res["elastic_stability"]["status"]!="FAIL" and cand_res["coupled_member_ltb"]["status"]!="FAIL":
             best_solution = {
                 "found": True,
                 "evaluated_pairs": evaluated, "candidate_pairs": len(pairs),

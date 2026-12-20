@@ -118,6 +118,8 @@ def design_baseplate_bs5950(
     eta_gamma_concrete: float | None = None,
     actual_weld_path: dict | None = None,
     plate_flexibility_reference: dict | None = None,
+    flexible_plate_strip: dict | None = None,
+    eta_group_detail: dict | None = None,
 ) -> dict:
     """BS 5950-1:2000 Cl. 4.13.2 baseplate, Cl. 6.3.4.4 bolts, BS 8539 cone/pry-out, shear lug & base weld."""
     from core.bs5950_check import get_py_mpa
@@ -243,6 +245,15 @@ def design_baseplate_bs5950(
         ur_bearing = w_bear/f_bear_allow
         bearing_mode = "Rigid fixture tension/compression compatibility"
         tp_bear_mm = c_gov * math.sqrt(max(3.0*w_bear,1e-6)/pyp)
+    flexible=None
+    if flexible_plate_strip is not None:
+        if compatible is None:raise ValueError("Flexible strip needs project concrete and anchor stiffnesses")
+        from core.flexible_plate import plate_contact_screen
+        flexible=plate_contact_screen(flexible_plate_strip,plate_B_mm/1000,plate_L_mm/1000,plate_t_mm/1000,coords,af,concrete_contact_k_kn_m3,anchor_axial_k_kn_m,pyp)
+        Ft_bolt_kn=max(Ft_bolt_kn,max(flexible["tensions_kn"]))
+        w_bear=max(w_bear,flexible["peak_pressure_kpa"]/1000)
+        ur_bearing=w_bear/f_bear_allow
+        tp_bear_mm=c_gov*math.sqrt(max(3*w_bear,1e-6)/pyp)
     m_bolt_mm = max(c_gov - edge_dist_mm, 25.0)
     b_eff_plate_mm = min(2.0 * m_bolt_mm + 40.0, plate_B_mm / n_tens_row)
     M_plate_tens_nmm = (Ft_bolt_kn * 1000.0) * m_bolt_mm
@@ -265,7 +276,7 @@ def design_baseplate_bs5950(
     if compatible is not None:
         for v,t in zip(vectors,compatible["tensions_kn"]):
             v["Ft_kn"] = t
-        ur_bolt_comb=max((math.hypot(v["Vx_kn"],v["Vy_kn"])/Ps_kn+v["Ft_kn"]/Pt_kn)/1.4 for v in vectors)
+        ur_bolt_comb=max((math.hypot(v["Vx_kn"],v["Vy_kn"])/Ps_kn+max(v["Ft_kn"],flexible["tensions_kn"][i] if flexible else 0)/Pt_kn)/1.4 for i,v in enumerate(vectors))
 
     fck_cyl = 0.8 * fcu_mpa
     s_cr_n = 3.0 * embed_depth_mm
@@ -330,6 +341,17 @@ def design_baseplate_bs5950(
     if eta_hst3_concrete is not None:
         from core.eta_reference import hst3_reference
         eta_ref=hst3_reference(bolt_dia,embed_depth_mm,fcu_mpa,eta_hst3_concrete,eta_gamma_concrete,Ft_bolt_kn,Fs_bolt_kn)
+    eta_group=None
+    if eta_group_detail is not None:
+        if eta_ref is None or compatible is None:raise ValueError("ETA group screen needs historical HST3 and compatible project contact")
+        from core.eta_group import group_reference,shear_reference
+        eta_group=group_reference(bolt_dia,embed_depth_mm,eta_hst3_concrete,eta_gamma_concrete,points_mm,compatible["tensions_kn"],(-cx,cx,-cy,cy),eta_group_detail)
+        eta_group["shear_reference"]=shear_reference(bolt_dia,embed_depth_mm,eta_hst3_concrete,eta_gamma_concrete,points_mm,vectors,(-cx,cx,-cy,cy),eta_group_detail)
+        eta_group["governing_screen"]=max(eta_group["governing_screen"],eta_group["shear_reference"]["governing_screen"])
+        if flexible:
+            alternative=group_reference(bolt_dia,embed_depth_mm,eta_hst3_concrete,eta_gamma_concrete,points_mm,flexible["tensions_kn"],(-cx,cx,-cy,cy),eta_group_detail)
+            eta_group["flexible_alternative"]=alternative
+            eta_group["governing_screen"]=max(eta_group["governing_screen"],alternative["governing_screen"])
     electrode = "E35" if plate_grade.upper() == "S275" else "E42"
     weld_res = check_fillet_weld_bs5950(
         sec=sec,
@@ -356,7 +378,7 @@ def design_baseplate_bs5950(
         from core.plate_strip_reference import plate_strip_reference
         flexibility=plate_strip_reference(plate_flexibility_reference,plate_t_mm,pyp,Ft_bolt_kn,anchor_axial_k_kn_m)
     gov_ur = max(
-        ur_bearing, ur_plate, ur_bolt_tens, ur_bolt_shear, ur_bolt_comb,
+        ur_bearing, ur_plate, ur_bolt_tens, ur_bolt_shear, ur_bolt_comb, flexible["bending_ur"] if flexible else 0, eta_group["governing_screen"] if eta_group else 0,
         ur_cone, ur_pryout, ur_lug, weld_res["Weld UR"], flexibility["elastic_bending_ur"] if flexibility else 0, path_check["Weld UR"] if path_check else 0, project_checks.get("linear_interaction_screen",0), eta_ref["governing_screen"] if eta_ref else 0,
     )
 
@@ -370,11 +392,11 @@ def design_baseplate_bs5950(
         f"Baseplate Weld ({weld_res['Weld Spec']}): f_res={weld_res['f_res (MPa)']} MPa <= {weld_res['Allow pw (MPa)']} MPa (UR={weld_res['Weld UR']:.3f})",
     ]
 
-    geometry_ok = plate_B_mm >= B_mm and plate_L_mm >= D_mm and pedestal_edge_mm > 0
+    geometry_ok = plate_B_mm >= B_mm and plate_L_mm >= D_mm and pedestal_edge_mm > 0 and (eta_group is None or eta_group["installation_minima_met"])
     return {
         "Review warnings": "Preliminary only: verify actual bolt coordinates/ETA, cracked concrete, edge/pullout/splitting and interaction, plate flexibility/prying and lug transfer." + (" Project stiffnesses not supplied; legacy toe screen." if compatible is None else " Rigid fixture hypothesis; verify plate flexibility.") + (" Lug face/gap not supplied; no lug shear credit." if use_shear_lug and not lug_active else ""),
         "Compatible contact":compatible, "Project resistance screen":project_checks,
-        "Plate flexibility reference":flexibility,"Actual weld path screen":path_check, "ETA individual reference":eta_ref,"Cone tension eccentricity":eccentric,
+        "Flexible plate contact screen":flexible, "ETA group reference":eta_group,"Plate flexibility reference":flexibility,"Actual weld path screen":path_check, "ETA individual reference":eta_ref,"Cone tension eccentricity":eccentric,
         "Lug transfer (screen)":{"axis":lug_transfer_axis if lug_active else None,"lug_force_kn":lug_force,"residual_bolt_Vx_kn":vx,"residual_bolt_Vy_kn":vy},
         "Orientation": anchor_orientation,
         "Gov. Combo": uls_rxn.get("combo", "ULS"),

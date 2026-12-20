@@ -1,6 +1,6 @@
 import {attachDesignFields} from "./design-fields.mjs";
 const $=id=>document.getElementById(id), form=$("model");
-const initialSettings={elastic_modulus_mpa:205000,poisson_ratio:.3,gravity_m_s2:9.81,seismic_z_ratio:.3,hydrotest_basis:"total",cantilever_deflection_ratio:150,portal_deflection_ratio:200,combinations_json:"",restraint_lengths_json:""};
+const initialSettings={elastic_modulus_mpa:205000,poisson_ratio:.3,gravity_m_s2:9.81,seismic_z_ratio:.3,hydrotest_basis:"total",cantilever_deflection_ratio:150,portal_deflection_ratio:200,combinations_json:"",restraint_lengths_json:"",ltb_profiles_json:""};
 const initialDesign={grade:"S275",weld_leg_mm:8,baseplate:{plate_B_mm:350,plate_L_mm:350,plate_t_mm:25,bolt_dia:"M20",bolt_grade:"8.8",n_bolts:4,edge_dist_mm:45,fcu_mpa:35,embed_depth_mm:300,pedestal_edge_mm:95,use_shear_lug:false,lug_width_mm:150,lug_depth_mm:100,lug_thick_mm:20},footing:{mode:"Isolated Pads",B_m:1.8,L_m:1.8,h_m:.45,q_allow_kpa:150,fcu_mpa:35,fy_mpa:460,cover_mm:50,pedestal_m:.45,pedestal_h_m:.5,overburden_m:.3,soil_gamma_kn_m3:18,mu_soil:.45,gwt_depth_m:null}};
 const pretty=x=>JSON.stringify(x,null,2);
 $("settings").value=pretty(initialSettings);$("design").value=pretty(initialDesign);
@@ -59,7 +59,7 @@ function render(r){
  draw(res.geom_members);
  const reactions=Object.entries(res.reactions).flatMap(([Node,p])=>Object.entries(p.ULS_combos).map(([Combo,v])=>({Node,Combo,...v})));
  $("tables").replaceChildren(table("Member resistance",r.steel,["Member","Section","Gov. Combo","Gov. UR","Status","Review warnings"]),table("Signed ULS support reactions",reactions,["Node","Combo","Fx_kn","Fy_kn","Fz_kn","Mx_knm","My_knm","Mz_knm"]));
- $("detail").textContent=pretty({weld:r.weld,baseplate:r.baseplate,footing:r.footing,settings:res.analysis_settings,elastic_stability:res.elastic_stability});
+ $("detail").textContent=pretty({weld:r.weld,baseplate:r.baseplate,footing:r.footing,settings:res.analysis_settings,elastic_stability:res.elastic_stability,coupled_member_ltb:res.coupled_member_ltb});
  $("export").disabled=false;$("report").disabled=!r.report_html;
 }
 function download(name,content,type="application/json"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}

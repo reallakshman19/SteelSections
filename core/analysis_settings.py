@@ -16,6 +16,7 @@ class AnalysisSettings:
     combinations_json: str = ""
     # Empty means unverified screening lengths. Optional role-level values in section axes.
     restraint_lengths_json: str = ""
+    ltb_profiles_json: str = ""
 
     def validate(self):
         vals=(self.elastic_modulus_mpa,self.poisson_ratio,self.gravity_m_s2,self.seismic_z_ratio,

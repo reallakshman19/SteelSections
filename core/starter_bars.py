@@ -4,7 +4,7 @@ No anchorage/development claim, no full nonlinear RC interaction.
 import math
 def starter_screen(b,spec,fy,N_tension,Mx,Mz):
     keys={"count","diameter_mm","cover_mm","link_mm"}
-    if not isinstance(spec,dict) or set(spec)!=keys or spec["count"] not in (4,8,12):
+    if not isinstance(spec,dict) or not keys<=set(spec)<=keys|{"development"} or spec["count"] not in (4,8,12):
         raise ValueError("Starter layout requires 4/8/12 perimeter bars, diameter, cover, link")
     count=spec["count"];dia,cover,link=(spec[k] for k in ("diameter_mm","cover_mm","link_mm"))
     if not all(isinstance(x,(int,float)) and math.isfinite(x) and x>0 for x in (dia,cover,link)):raise ValueError("Invalid starter geometry")

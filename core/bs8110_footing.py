@@ -112,7 +112,15 @@ def design_pedestal_bs8110(
     M_cap_knm = (0.87 * fy_mpa * (Asc_prov / 2.0) * 0.8 * d_mm) / 1e6
     ur_ped = N_comp_kn / N_cap_kn + M_res_knm / max(M_cap_knm, 1.0) + N_tens_kn / max(0.87 * fy_mpa * Asc_prov / 1000.0, 1.0)
 
-    if starter is not None:ur_ped=max(ur_ped,starter["elastic_bar_tension_ur"])
+    if starter is not None:
+        from core.rc_section import biaxial_screen,anchorage
+        sx=uls_rxn["Mx_knm"]+uls_rxn["Fz_kn"]*pedestal_h_m
+        sz=uls_rxn["Mz_knm"]-uls_rxn["Fx_kn"]*pedestal_h_m
+        starter["section_interaction"]=biaxial_screen(b_mm,starter["bar_centres_mm"],starter_layout["diameter_mm"],fcu_mpa,fy_mpa,N_comp_kn-N_tens_kn,sx,sz)
+        ur_ped=max(ur_ped,starter["elastic_bar_tension_ur"],starter["section_interaction"]["linear_biaxial_ur"])
+        if "development" in starter_layout:
+            starter["development"]=anchorage(starter_layout["diameter_mm"],.87*fy_mpa,fcu_mpa,starter_layout["development"])
+            ur_ped=max(ur_ped,starter["development"]["footing_ur"],starter["development"]["pedestal_ur"])
     return {
         "Actual starter layout":starter,
         "Pedestal Size (mm)": f"{int(b_mm)}x{int(b_mm)} (H={int(pedestal_h_m*1000)} mm)",
@@ -443,6 +451,7 @@ def design_combined_goalpost_footing_bs8110(
     ped_states=[]
     transverse_states=[]
     punching_states=[]
+    grouped_punching_states=[]
     for cname,ul in uls_l_map.items():
         ur=uls_r_map[cname]
         columns=[(float(r["Fy_kn"]),r["Mz_knm"]-r["Fx_kn"]*lever_h) for r in (ul,ur)]
@@ -463,6 +472,10 @@ def design_combined_goalpost_footing_bs8110(
                     r["Mx_knm"]+r["Fz_kn"]*pedestal_h_m,r["Mz_knm"]-r["Fx_kn"]*pedestal_h_m,W_uls/area)
                 punch["overlapping_perimeters"]=leg_spacing_m<pedestal_m+3*min(d_x,d_z)/1000
                 punching_states.append({"combo":cname,"x_m":x,**punch})
+            from core.foundation_detail import combined_punching
+            gp=combined_punching(c,L_total,B_width_m,leg_spacing_m,pedestal_m,min(d_x,d_z)/1000,
+                [(float(r["Fy_kn"]),r["Mz_knm"]-r["Fx_kn"]*pedestal_h_m,-r["Mx_knm"]-r["Fz_kn"]*pedestal_h_m) for r in (ul,ur)],W_uls/area)
+            if gp is not None:grouped_punching_states.append({"combo":cname,**gp})
         states.append({"combo":cname,**st})
         for r in (ul,ur):
             ped_states.append(design_pedestal_bs8110(r,pedestal_m,pedestal_h_m,fcu_mpa,fy_mpa,starter_layout=starter_layout))
@@ -483,7 +496,7 @@ def design_combined_goalpost_footing_bs8110(
     vc_trans=_vc_bs8110(min(As_trans,As_prov_z),d_z,fcu_mpa)
     v_trans=max((st["shear_kn_m"]/d_z for st in transverse_states),default=0.)
     vc_punch=_vc_bs8110(min(As_prov_x,As_prov_z,As_design,As_trans),min(d_x,d_z),fcu_mpa)
-    v_punch=max((st["v_mpa"] for st in punching_states if st["v_mpa"] is not None),default=0.)
+    v_punch=max((st["v_mpa"] for st in punching_states+grouped_punching_states if st["v_mpa"] is not None),default=0.)
     top_ok=True
     if top is not None:
         for axis,mu in (("x",Mu_knm_per_m),("z",max((st["moment_knm_m"] for st in transverse_states),default=0.))):
@@ -536,7 +549,7 @@ def design_combined_goalpost_footing_bs8110(
         "Status": "REVIEW" if ok else "FAIL",
         "Review warnings": "Signed longitudinal and transverse strip screens; equivalent distributed dead load; verify individual/overlapping punching perimeters, actual bar layout and detailed load transfer.",
         "ULS longitudinal states": states,
-        "ULS transverse states":transverse_states,"ULS individual punching states":punching_states,
+        "ULS transverse states":transverse_states,"ULS individual punching states":punching_states,"ULS overlapping punching states":grouped_punching_states,
         "Transverse reinforcement required mm2/m":As_trans,"Transverse shear UR":v_trans/vc_trans,"Punching UR":v_punch/vc_punch,
         "Bottom reinforcement":bottom,"Top reinforcement":top,"Water and dead action basis":{**weights,**weight_factors},
         "pedestal_detail": ped_res,

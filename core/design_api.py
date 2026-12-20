@@ -64,7 +64,7 @@ def design_json(payload):
         except (ValueError,KeyError,ZeroDivisionError) as ex:
             footing={"Status":"ERROR","message":str(ex)};failures.append(str(ex))
     statuses=[r["Status"] for r in steel]+[weld["Status"],base["Status"]]+([footing["Status"]] if footing else [])
-    status="FAIL" if "FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL" else "REVIEW"
+    status="FAIL" if "FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL" or res["coupled_member_ltb"]["status"]=="FAIL" else "REVIEW"
     rxns=[{"Node":name,"Combo":combo,**r} for name,pack in res["reactions"].items() for combo,r in pack["ULS_combos"].items()]
     report=generate_html_report({"Support Tag":obj.get("tag",""),"Engineering status":status,
           "Input hash":answer["input_sha256"],"FEA":answer["solver"],"Design inputs":opts},

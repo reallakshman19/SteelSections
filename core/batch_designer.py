@@ -166,7 +166,7 @@ def run_batch_design(df: pd.DataFrame) -> pd.DataFrame:
                 q_max = ft["q_max (kPa)"]
 
             statuses = [c["Status"] for c in steel_checks] + [jw["Status"],bp["Status"],ft_status]
-            overall = "FAIL" if "FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL" else "REVIEW"
+            overall = "FAIL" if "FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL" or res["coupled_member_ltb"]["status"]=="FAIL" else "REVIEW"
             results.append({
                 "Support Tag": tag,
                 "Typology": stype,

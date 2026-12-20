@@ -98,7 +98,8 @@ with st.sidebar:
             placeholder='{"ULS":{"ULS custom":{"D":1.2,"W":-1.2}},"SLS":{"SLS custom":{"D":1,"W":-1}}}')
         restraints = st.text_area("Project effective lengths in section axes (m; blank = screening assumptions)",
             placeholder='{"post":[3,4,4],"beam":[2,2,2]}')
-    analysis_cfg = AnalysisSettings(e_mpa, nu, gravity, ez, hydro_basis, dc, dp, combos, restraints)
+        ltb_profiles=st.text_area("Physical beam span LTB endpoint profiles (JSON; blank = not run)", placeholder='{"Beam":{"start":{"lateral":"fixed","slope":"free","twist":"fixed","warping":"free"},"end":{"lateral":"fixed","slope":"free","twist":"fixed","warping":"free"}}}')
+    analysis_cfg = AnalysisSettings(e_mpa, nu, gravity, ez, hydro_basis, dc, dp, combos, restraints, ltb_profiles)
 
     st.header("3. BS 5950 Baseplate, Bolts & Lug")
     bp_B = st.number_input("Baseplate Width B (mm)", 200.0, 800.0, 350.0, 25.0)
@@ -142,7 +143,13 @@ with st.sidebar:
         if strip_ref_json.strip():
             try:strip_ref=json.loads(strip_ref_json)
             except ValueError:st.warning("Invalid plate reference JSON; no strip diagnostic.")
-        bp_extra={"plate_flexibility_reference":strip_ref,"lug_transfer_axis":None if lug_axis=="Not supplied" else lug_axis,"lug_grout_gap_mm":lug_gap,
+        extra_connection={}
+        for key,label,hint in (("flexible_plate_strip","Flexible unilateral plate strip JSON",'{"axis":"x","elastic_modulus_mpa":205000}'),("eta_group_detail","Actual ETA group geometry / assessed installation minima JSON",'{"member_thickness_mm":300,"minimum_member_thickness_mm":180,"minimum_edge_mm":80,"minimum_spacing_mm":80,"psi_re_N":1}')):
+            val=st.text_area(label,placeholder=hint)
+            if val.strip():
+                try:extra_connection[key]=json.loads(val)
+                except ValueError:st.warning("Invalid connection JSON: "+key)
+        bp_extra={**extra_connection,"plate_flexibility_reference":strip_ref,"lug_transfer_axis":None if lug_axis=="Not supplied" else lug_axis,"lug_grout_gap_mm":lug_gap,
                   "eta_hst3_concrete":None if hst_condition=="Not supplied" else hst_condition,"eta_gamma_concrete":eta_gamma,
                   "actual_weld_path":weld_path}
     st.header("4. BS 8110 Foundation & GWT")
@@ -180,7 +187,7 @@ with st.sidebar:
         gw=st.number_input("Project ULS water factor",min_value=0.,value=None)
         if (gd is None)!=(gw is None):st.warning("Both ULS factors required; legacy equal factors retained.")
         else:bar_layout.update(uls_dead_factor=gd,uls_water_factor=gw)
-        starter_json=st.text_area("Actual pedestal starter layout JSON",placeholder='{"count":8,"diameter_mm":20,"cover_mm":40,"link_mm":10}')
+        starter_json=st.text_area("Actual pedestal starter layout JSON",placeholder='{"count":8,"diameter_mm":20,"cover_mm":40,"link_mm":10,"development":{"bar_type":"type2","links_qualified":true,"pedestal_available_mm":500,"footing_available_mm":400}}')
         if starter_json.strip():
             try:bar_layout["starter_layout"]=json.loads(starter_json)
             except ValueError:st.warning("Invalid starter layout JSON; recommendation only.")
@@ -242,6 +249,7 @@ with st.expander("Applied combinations and analysis settings"):
     st.json(res["analysis_settings"])
     st.subheader("Elastic system stability (diagnostic)")
     st.json(res["elastic_stability"])
+    st.json(res["coupled_member_ltb"])
 steel_wt_kg = estimate_support_steel_weight_kg(inp)
 
 steel_rows = []

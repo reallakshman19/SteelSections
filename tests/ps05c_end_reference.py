@@ -1,7 +1,7 @@
 """Independent end-action recovery for the existing ten STAAD exchange models.
 No STAAD run is implied. Local nodal force convention, all 12 components.
 """
-import json,pathlib,sys
+import json,pathlib,sys,hashlib
 from dataclasses import asdict
 import numpy as np
 from ps05b_frame_reference import fixtures,model_data,loads,local_stiffness,reference,staad_deck
@@ -40,7 +40,7 @@ def run(out):
             maxd=max(maxd,max(abs(a-b) for n in d for a,b in zip(d[n],ad[n])));nd+=6*len(d)
             maxe=max(maxe,max(abs(a-b) for n in ends for a,b in zip(ends[n],ae[n])));ne+=12*len(ends)
             refs[str(num)]={"name":combo,"reactions":r,"displacements_m_rad":d,"member_end_actions_local":ends}
-        (out/(tag+".json")).write_text(json.dumps({"input":asdict(inp),"node_ids":ns,"member_ids":ids,
+        (out/(tag+".json")).write_text(json.dumps({"input":asdict(inp),"deck_sha256":hashlib.sha256(deck.encode()).hexdigest(),"node_ids":ns,"member_ids":ids,
             "expected_independent":refs,"pynite": {"displacements":actual["node_displacements_all"],"end_actions":actual["member_local_end_actions"],"reactions":actual["reactions"],"stability":actual["elastic_stability"]},
             "external_staad_status":"NOT_RUN"},indent=2))
         summary.append({"case":tag,"combos":len(combos),"reaction_components":nr,"displacement_rotation_components":nd,
