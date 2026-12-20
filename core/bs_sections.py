@@ -27,6 +27,8 @@ class BSSection:
     J: float           # Torsional constant It (m^4)
     u: float           # Buckling parameter u
     x: float           # Torsional index x
+    source: str = "User-supplied section properties"
+    source_line: str = ""
 
 
 def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
@@ -57,6 +59,8 @@ def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
                 J=float(row["J"]),
                 u=float(row["u"]),
                 x=float(row["x"]),
+                source=row.get("source", "User-supplied section properties"),
+                source_line=row.get("source_line", ""),
             )
             sec=sections[name]
             if sec.section_type not in {"UC","UB","PFC","SHS","RHS","CHS","EA"}:

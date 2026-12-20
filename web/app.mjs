@@ -1,8 +1,10 @@
+import {attachDesignFields} from "./design-fields.mjs";
 const $=id=>document.getElementById(id), form=$("model");
 const initialSettings={elastic_modulus_mpa:205000,poisson_ratio:.3,gravity_m_s2:9.81,seismic_z_ratio:.3,hydrotest_basis:"total",cantilever_deflection_ratio:150,portal_deflection_ratio:200,combinations_json:"",restraint_lengths_json:""};
 const initialDesign={grade:"S275",weld_leg_mm:8,baseplate:{plate_B_mm:350,plate_L_mm:350,plate_t_mm:25,bolt_dia:"M20",bolt_grade:"8.8",n_bolts:4,edge_dist_mm:45,fcu_mpa:35,embed_depth_mm:300,pedestal_edge_mm:95,use_shear_lug:false,lug_width_mm:150,lug_depth_mm:100,lug_thick_mm:20},footing:{mode:"Isolated Pads",B_m:1.8,L_m:1.8,h_m:.45,q_allow_kpa:150,fcu_mpa:35,fy_mpa:460,cover_mm:50,pedestal_m:.45,pedestal_h_m:.5,overburden_m:.3,soil_gamma_kn_m3:18,mu_soil:.45,gwt_depth_m:null}};
 const pretty=x=>JSON.stringify(x,null,2);
 $("settings").value=pretty(initialSettings);$("design").value=pretty(initialDesign);
+const syncDesign=attachDesignFields($("design-fields"),$("design"));
 $("opt").value=pretty({post_families:["UC","SHS","CHS"],beam_families:["UB","SHS","RHS","PFC"],target_ur:.85,use_exact_m_factors:true});
 let worker, ready, seq=0, revision=0, pending=new Map(), last, lastModel, recommendation;
 const numberKeys=["height_m","width_m","brace_offset_m","fy_vertical_kn","fz_friction_kn","fx_lateral_kn","fy_hydrotest_kn","fx_seismic_kn","load_offset_ratio"];
@@ -52,7 +54,7 @@ function draw(members){
 }
 function render(r){
  last=r;$("status").textContent=r.status;$("notice").textContent=[...r.warnings,"Preliminary calculation — review all unqualified checks before design use."].join(" | ");
- const res=r.analysis.result;const metrics=[["Steel UR",Math.max(...r.steel.map(x=>x["Gov. UR"]))],["Weld UR",r.weld["Weld UR"]],["Anchor UR",r.baseplate["Gov. UR"]??"N/A"],["Deflection mm",res.max_defl_mm],["Weight kg",r.weight_kg],["Soil kPa",r.footing?.["q_max (kPa)"]??"N/A"]];
+ const res=r.analysis.result;const metrics=[["Steel UR",Math.max(...r.steel.map(x=>x["Gov. UR"]))],["Weld UR",r.weld["Weld UR"]],["Anchor UR",r.baseplate["Gov. UR"]??"N/A"],["Deflection mm",res.max_defl_mm],["Max SLS rotation (rad)",res.max_sls_rotation_rad],["Weight kg",r.weight_kg],["Soil kPa",r.footing?.["Worst SLS bearing (kPa)"]??r.footing?.["q_max (kPa)"]??"N/A"]];
  $("metrics").replaceChildren(...metrics.map(([k,v])=>{const d=document.createElement("div");d.className="metric";d.append(text("small",k),text("strong",typeof v==="number"?v.toFixed(3):v));return d;}));
  draw(res.geom_members);
  const reactions=Object.entries(res.reactions).flatMap(([Node,p])=>Object.entries(p.ULS_combos).map(([Combo,v])=>({Node,Combo,...v})));
@@ -65,7 +67,7 @@ function err(e){$("status").textContent="ERROR";$("notice").textContent=String(e
 $("run").onclick=async()=>{try{const m=model(),rev=revision;$("status").textContent="Calculating…";await start();const r=await call("design",{payload:m});if(rev!==revision)return;lastModel=m;render(r);}catch(e){if(e.message!=="Cancelled by user")err(e);}};
 $("cancel").onclick=()=>{revision++;worker?.terminate();for(const p of pending.values())p.reject(Error("Cancelled by user"));pending.clear();ready=undefined;$("engine").textContent="Engine stopped";$("status").textContent="Cancelled";};
 $("save").onclick=()=>{try{download("steel-model.json",pretty(model()));}catch(e){err(e);}};
-$("open").onchange=async()=>{try{const m=JSON.parse(await $("open").files[0].text());for(const [k,v] of Object.entries({...m.input,tag:m.tag})){const el=form.elements[k];if(el){if(el.type==="checkbox")el.checked=v;else el.value=v;}}$("settings").value=pretty(m.input.analysis);$("pipes").value=m.input.pipe_loads?pretty(m.input.pipe_loads):"";$("design").value=pretty(m.design);invalidate();}catch(e){err(e);}};
+$("open").onchange=async()=>{try{const m=JSON.parse(await $("open").files[0].text());for(const [k,v] of Object.entries({...m.input,tag:m.tag})){const el=form.elements[k];if(el){if(el.type==="checkbox")el.checked=v;else el.value=v;}}$("settings").value=pretty(m.input.analysis);$("pipes").value=m.input.pipe_loads?pretty(m.input.pipe_loads):"";$("design").value=pretty(m.design);syncDesign();invalidate();}catch(e){err(e);}};
 $("export").onclick=()=>download("steel-results.json",pretty({model:lastModel,result:last}));
 $("report").onclick=()=>download("steel-calculation.html",last.report_html,"text/html");
 $("optimize").onclick=async()=>{try{const m=model(),rev=revision;$("status").textContent="Searching actual model combinations…";await start();const r=await call("design",{payload:{...m,command:"optimize",optimize:JSON.parse($("opt").value)}});if(rev!==revision)return;recommendation=r;$("detail").textContent=pretty(r);$("apply").disabled=!r.found;$("status").textContent=r.found?"Recommendation — REVIEW":"No feasible screening result";}catch(e){err(e);}};

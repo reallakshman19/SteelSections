@@ -4,7 +4,7 @@ let engine;
 const sourcePaths = ["core/__init__.py","core/bs_sections.py","core/frame_topology.py",
   "core/analysis_settings.py","core/frame_solver.py","core/signed_actions.py","core/solve_api.py",
   "data/bs_sections_catalog.csv","core/design_api.py","core/bs5950_check.py","core/bs5950_welds.py",
-  "core/bs5950_baseplate.py","core/anchor_group.py","core/weld_geometry.py","core/bs8110_footing.py","core/contact_polygon.py",
+  "core/bs5950_baseplate.py","core/anchor_group.py","core/plate_contact.py","core/weld_geometry.py","core/bs8110_footing.py","core/contact_polygon.py","core/footing_actions.py",
   "core/strip_actions.py","core/batch_transport.py","core/auto_sizer.py","core/report_generator.py"];
 self.onmessage = async ({data}) => {
   const {id, kind} = data;

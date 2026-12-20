@@ -41,22 +41,22 @@ def classify_section_bs5950(sec: BSSection, py_mpa: float, compression: bool = F
     if st in {"UC", "UB"}:
         outstand_ratio = (sec.B / 2.0) / sec.T
         web_ratio = (sec.D - 2.0 * sec.T) / sec.t
-        if outstand_ratio <= 9.0 * eps and web_ratio <= 80.0 * eps:
+        if outstand_ratio <= 9.0 * eps and web_ratio <= (40.0 if compression else 80.0) * eps:
             return "Class 1 (Plastic)"
-        if outstand_ratio <= 10.0 * eps and web_ratio <= 100.0 * eps:
+        if outstand_ratio <= 10.0 * eps and web_ratio <= (40.0 if compression else 100.0) * eps:
             return "Class 2 (Compact)"
-        if outstand_ratio <= 15.0 * eps and web_ratio <= 120.0 * eps:
+        if outstand_ratio <= 15.0 * eps and web_ratio <= (40.0 if compression else 120.0) * eps:
             return "Class 3 (Semi-compact)"
         return "Class 4 (Slender)"
 
     if st == "PFC":
         outstand_ratio = sec.B / sec.T
         web_ratio = (sec.D - 2.0 * sec.T) / sec.t
-        if outstand_ratio <= 9.0 * eps and web_ratio <= 80.0 * eps:
+        if outstand_ratio <= 9.0 * eps and web_ratio <= (40.0 if compression else 80.0) * eps:
             return "Class 1 (Plastic)"
-        if outstand_ratio <= 10.0 * eps and web_ratio <= 100.0 * eps:
+        if outstand_ratio <= 10.0 * eps and web_ratio <= (40.0 if compression else 100.0) * eps:
             return "Class 2 (Compact)"
-        if outstand_ratio <= 15.0 * eps and web_ratio <= 120.0 * eps:
+        if outstand_ratio <= 15.0 * eps and web_ratio <= (40.0 if compression else 120.0) * eps:
             return "Class 3 (Semi-compact)"
         return "Class 4 (Slender)"
 
@@ -80,19 +80,19 @@ def classify_section_bs5950(sec: BSSection, py_mpa: float, compression: bool = F
     return "Class 4 (Slender)"
 
 
-def class4_strength_reduction_factor(sec: BSSection, py_mpa: float) -> float:
+def class4_strength_reduction_factor(sec: BSSection, py_mpa: float, compression: bool = False) -> float:
     """BS 5950-1:2000 Cl. 3.6.2.2 conservative effective strength factor for Class 4 slender sections."""
     eps = math.sqrt(275.0 / py_mpa)
     st = sec.section_type.upper()
     if st == "CHS":
-        limit = 140.0 * (eps ** 2)
+        limit = (80.0 if compression else 140.0) * (eps ** 2)
         actual = sec.D / sec.t
     elif st in {"UC", "UB"}:
         limit = 15.0 * eps
-        actual = (sec.B / 2.0) / sec.T
+        actual = max((sec.B / 2.0) / sec.T, (sec.D - 2*sec.T)/sec.t * 15.0/(40.0 if compression else 120.0))
     elif st == "PFC":
         limit = 15.0 * eps
-        actual = sec.B / sec.T
+        actual = max(sec.B / sec.T, (sec.D - 2*sec.T)/sec.t * 15.0/(40.0 if compression else 120.0))
     elif st in {"SHS", "RHS"}:
         limit = 40.0 * eps
         actual = (max(sec.D, sec.B) - 3.0 * sec.t) / sec.t
@@ -181,10 +181,9 @@ def compute_torsional_stresses_mpa(
         return 0.0, 0.0, "Zero torsion"
     st = sec.section_type.upper()
     if st == "CHS":
-        r_m = (sec.D - sec.t) * 500.0
-        A_m = math.pi * (r_m ** 2)
-        tau = T_nmm / (2.0 * A_m * (sec.t * 1000.0))
-        return tau, 0.0, "Bredt-Batho closed CHS: tau_t = T / (2*A_m*t)"
+        # Closed circular annulus: exact elastic peak shear (outer radius).
+        tau = T_nmm * sec.D * 500.0 / (sec.J * 1e12)
+        return tau, 0.0, "Circular annulus elastic torsion: tau_max = T*r_outer/J"
     if st in {"SHS", "RHS"}:
         A_m = ((sec.D - sec.t) * 1000.0) * ((sec.B - sec.t) * 1000.0)
         tau = T_nmm / (2.0 * A_m * (sec.t * 1000.0))
@@ -223,15 +222,18 @@ def check_member_bs5950(
     use_exact_m_factors: bool = True,
 ) -> dict:
     """Perform BS 5950-1:2000 member check using physical buckling lengths and concurrent forces."""
-    py_nom = get_py_mpa(grade, sec.T)
+    py_nom = get_py_mpa(grade, max(sec.t, sec.T))
     sec_class = classify_section_bs5950(sec, py_nom, forces.get("F_comp_kn", 0) > 0)
     is_plastic_compact = sec_class.startswith("Class 1") or sec_class.startswith("Class 2")
     is_slender = sec_class.startswith("Class 4")
 
-    c4_factor = class4_strength_reduction_factor(sec, py_nom) if is_slender else 1.0
+    c4_factor = class4_strength_reduction_factor(sec, py_nom, forces.get("F_comp_kn", 0) > 0) if is_slender else 1.0
     py = py_nom * c4_factor
     py_kn_m2 = py * 1000.0
     st = sec.section_type.upper()
+    if st == "EA":
+        # SCI AD340 principal elastic moduli; no assumed plastic resistance.
+        is_plastic_compact = False
 
     if st == "CHS":
         Av_y = 0.6 * sec.A
@@ -301,9 +303,13 @@ def check_member_bs5950(
     if st in {"CHS", "SHS"}:
         pb = py
         Mb = Mcx
-    elif st == "RHS" and (sec.D / sec.B) <= 2.0 and lam_lt_base <= 150.0:
-        pb = py
-        Mb = Mcx
+    elif st in {"RHS","EA"}:
+        # Unverified legacy u/x values are not section properties for these families.
+        # Elastic uniform-moment simply supported, fork-ended reference (no warping credit).
+        mcr = math.pi / L_ltb * math.sqrt(205e6 * sec.Iyy * (205e6/2.6) * sec.J)
+        lam_ref = math.sqrt(math.pi**2 * 205e6 * sec.Zxx / max(mcr,1e-12))
+        pb = ltb_pb(py,lam_ref)
+        Mb = min(Mcx, mcr, pb*1000*sec.Zxx)
     else:
         v_factor = slenderness_factor_v(lam_lt_base, sec.x) if use_exact_m_factors else 1.0
         lam_lt = sec.u * v_factor * lam_lt_base
@@ -351,8 +357,8 @@ def check_member_bs5950(
         f"Cl. 4.8.3 Interaction ({forces.get('combo', 'Envelope')}): Local UR={ur_local:.3f}, Buckling UR={ur_buckling:.3f} -> Governing UR={gov_ur:.3f}",
     ]
 
-    review = ["Original v5 catalogue row; authoritative P363/vendor properties not yet reconciled"]
-    if st == "EA": review.append("Principal-axis and eccentric angle design not qualified")
+    review = [sec.source + "; confirm current supplied product dimensions"]
+    if st == "EA": review.append("Principal-axis FE orientation u/v aligned with model axes; actual leg orientation, eccentric connection and flexural-torsional buckling not qualified")
     if st == "PFC": review.append("Channel shear-center and minor section resistance not qualified")
     if is_slender or (st == "CHS" and F_comp > 0 and sec.D/sec.t > 80*275/py_nom): review.append("Effective Class 4 properties required")
     if forces.get("moment_gradient_qualified") is False:
@@ -361,6 +367,7 @@ def check_member_bs5950(
     if ur_shear > 0.6: review.append("Family-specific biaxial high shear resistance required")
     if warping_flag or (st in {"UC","UB","PFC","EA"} and T_knm > 1e-6): review.append("Warping boundary conditions not established")
     if st in {"UC","UB","PFC","EA","RHS"}: review.append("LTB effective restraint length and family method require verification")
+    if st in {"EA","RHS"}: review.append("Elastic fork-ended torsional stability reference, not a verified Annex B family resistance")
     if F_comp > 0: review.append("Axial-stress-dependent classification and frame stability require verification")
     return {
         "Review warnings": "; ".join(review),
@@ -378,6 +385,8 @@ def check_member_bs5950(
         "Local UR": round(ur_local, 3),
         "Buckling UR": round(ur_buckling, 3),
         "Gov. UR": gov_ur,
+        "Elastic Euler x (kN)": math.pi**2*205e6*sec.Ixx/Le_x**2,
+        "Elastic Euler y (kN)": math.pi**2*205e6*sec.Iyy/Le_y**2,
         "Pc_x (kN)": Pc_x, "Pc_y (kN)": Pc_y, "Mcx (kNm)": Mcx, "Mcy (kNm)": Mcy, "Av_y (m2)": Av_y, "Av_z (m2)": Av_z,
         "Status": "FAIL" if gov_ur > 1.0 else ("REVIEW" if review else "PASS"),
         "warping_flag": warping_flag,

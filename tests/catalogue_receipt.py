@@ -10,5 +10,5 @@ for s in BS_SECTIONS.values():
     w.writerow(dict(section=s.name,family=s.section_type,mass_density_relative_error=s.mass_kg_m/(7850*s.A)-1,
         rxx_identity_relative_error=s.rxx/math.sqrt(s.Ixx/s.A)-1,ryy_identity_relative_error=s.ryy/math.sqrt(s.Iyy/s.A)-1,
         A_exact_CHS_relative_error=s.A/A-1 if chs else "",I_exact_CHS_relative_error=s.Ixx/I-1 if chs else "",
-        source_status="Original v5; SCI P363/vendor row not independently reconciled",
-        EA_geometric_vs_principal="Inconsistent ryy vs Iyy/A; source principal inertia required" if s.section_type=="EA" else ""))
+        source_status=s.source,
+        EA_geometric_vs_principal="P363 principal-axis inertia and AD340 elastic modulus; eccentric connection not verified" if s.section_type=="EA" else ""))

@@ -208,10 +208,12 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
                          "action_basis": "support_on_structure"}
 
     max_defl_mm = 0.0
+    max_rotation_rad = 0.0
     for c in sls_combos:
         for n in model.nodes.values():
             d_tot = math.sqrt(n.DX[c] ** 2 + n.DY[c] ** 2 + n.DZ[c] ** 2) * 1000.0
             max_defl_mm = max(max_defl_mm, d_tot)
+            max_rotation_rad = max(max_rotation_rad, math.hypot(n.RX[c], n.RY[c], n.RZ[c]))
 
     defl_limit_mm = (topo["defl_ref_m"] * 1000.0) / (
         cfg.cantilever_deflection_ratio if inp.support_type in {"T-Post", "Cantilever", "L-Type"} else cfg.portal_deflection_ratio
@@ -257,9 +259,12 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
         "warnings": ["Effective lengths are screening assumptions, not a verified system-buckling or LTB analysis. "
                      "No knee-brace lateral restraint credit is assumed unless explicit project lengths are supplied.",
                      "Component envelopes are not concurrent actions. Use signed station and named combination records.",
-                     "Hydrotest input basis: " + cfg.hydrotest_basis + "; zero hydro input retains operating load of untested pipes."],
+                     "Hydrotest input basis: " + cfg.hydrotest_basis + "; zero hydro input retains operating load of untested pipes."]
+                     + (["Configured deflection limit exceeded; inspect linear-kinematic validity and torsional flexibility. These are first-order actions, not a large-rotation equilibrium solution."] if max_defl_mm>defl_limit_mm else []),
         "uls_combos": list(uls_combos.keys()),
         "max_defl_mm": max_defl_mm,
+        "max_sls_rotation_rad": max_rotation_rad,
+        "max_sls_translation_reference_ratio": max_defl_mm/(1000*topo["defl_ref_m"]),
         "defl_limit_mm": defl_limit_mm,
         "defl_ok": max_defl_mm <= defl_limit_mm,
     }

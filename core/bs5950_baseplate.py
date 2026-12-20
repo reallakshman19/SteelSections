@@ -63,13 +63,19 @@ def _map_anchor_forces(
     # wall (-Z,+Y,+X). Rotating the post rotates the in-plane basis.
     if anchor_orientation == "wall_bracket":
         signed_vx,signed_vy,signed_t=-fz,fy,mx
+        signed_ma,signed_mb=-mz,my
     elif anchor_orientation == "overhead_hanger":
         signed_vx,signed_vy,signed_t=fz,-fx,-my
+        signed_ma,signed_mb=mz,-mx
     else:
         signed_vx,signed_vy,signed_t=fz,fx,my
+        signed_ma,signed_mb=mz,mx
     if rotate_post_90 and anchor_orientation != "wall_bracket":
         signed_vx,signed_vy=signed_vy,-signed_vx
+        signed_ma,signed_mb=signed_mb,-signed_ma
     return {
+        "normal_signed_kn": Fc_kn-Ft_net_kn,
+        "first_x_knm": -signed_mb, "first_y_knm": signed_ma,
         "T_signed_knm": signed_t, "Vx_signed_kn":signed_vx,"Vy_signed_kn":signed_vy,
         "Fc_kn": Fc_kn,
         "Ft_net_kn": Ft_net_kn,
@@ -103,6 +109,9 @@ def design_baseplate_bs5950(
     lug_thick_mm: float = 20.0,
     anchor_orientation: str = "floor_post",
     rotate_post_90: bool = False,
+    concrete_contact_k_kn_m3: float | None = None,
+    anchor_axial_k_kn_m: float | None = None,
+    project_anchor_resistance: dict | None = None,
 ) -> dict:
     """BS 5950-1:2000 Cl. 4.13.2 baseplate, Cl. 6.3.4.4 bolts, BS 8539 cone/pry-out, shear lug & base weld."""
     from core.bs5950_check import get_py_mpa
@@ -196,6 +205,20 @@ def design_baseplate_bs5950(
         + (M_maj / (0.85 * pitch_L_m * n_tens_row))
         + (M_min / (0.85 * pitch_B_m * n_tens_row))
     )
+    coords = bolt_coordinates(pitch_B_m,pitch_L_m,n_bolts)
+    compatible = None
+    if (concrete_contact_k_kn_m3 is None) != (anchor_axial_k_kn_m is None):
+        raise ValueError("Supply both project contact and anchor stiffnesses or leave both unset")
+    if concrete_contact_k_kn_m3 is not None:
+        from core.plate_contact import compatible_plate
+        compatible = compatible_plate(plate_B_mm/1000,plate_L_mm/1000,coords,
+            af["normal_signed_kn"],af["first_x_knm"],af["first_y_knm"],
+            concrete_contact_k_kn_m3,anchor_axial_k_kn_m)
+        Ft_bolt_kn = max(compatible["tensions_kn"])
+        w_bear = compatible["peak_pressure_kpa"]/1000
+        ur_bearing = w_bear/f_bear_allow
+        bearing_mode = "Rigid fixture tension/compression compatibility"
+        tp_bear_mm = c_gov * math.sqrt(max(3.0*w_bear,1e-6)/pyp)
     m_bolt_mm = max(c_gov - edge_dist_mm, 25.0)
     b_eff_plate_mm = min(2.0 * m_bolt_mm + 40.0, plate_B_mm / n_tens_row)
     M_plate_tens_nmm = (Ft_bolt_kn * 1000.0) * m_bolt_mm
@@ -204,7 +227,6 @@ def design_baseplate_bs5950(
     tp_req_mm = max(tp_bear_mm, tp_tens_mm, 12.0)
     ur_plate = tp_req_mm / plate_t_mm
 
-    coords = bolt_coordinates(pitch_B_m,pitch_L_m,n_bolts)
     lug_active = use_shear_lug and anchor_orientation == "floor_post"
     torsional = bolt_shear_vectors(coords,0.,0.,af["T_signed_knm"])
     Fs_torsion_kn = max(math.hypot(v["Vx_kn"],v["Vy_kn"]) for v in torsional)
@@ -218,6 +240,10 @@ def design_baseplate_bs5950(
     ur_bolt_tens = Ft_bolt_kn / Pt_kn
     ur_bolt_shear = Fs_bolt_kn / Ps_kn
     ur_bolt_comb = (ur_bolt_shear + ur_bolt_tens) / 1.4
+    if compatible is not None:
+        for v,t in zip(vectors,compatible["tensions_kn"]):
+            v["Ft_kn"] = t
+        ur_bolt_comb=max((math.hypot(v["Vx_kn"],v["Vy_kn"])/Ps_kn+v["Ft_kn"]/Pt_kn)/1.4 for v in vectors)
 
     fck_cyl = 0.8 * fcu_mpa
     s_cr_n = 3.0 * embed_depth_mm
@@ -239,7 +265,14 @@ def design_baseplate_bs5950(
             w_cone = min(w_cone, min(pitch_B_mm, s_cr_n) + 2.0 * eff_c)
             l_cone = min(l_cone, min(pitch_L_mm, s_cr_n) + 2.0 * eff_c)
 
-    area_ratio = min((w_cone * l_cone) / max(ac_n0, 1.0), float(n_bolts))
+    if compatible is not None:
+        T_group_kn = sum(compatible["tensions_kn"])
+        active=[(x*1000,y*1000) for (x,y),t in zip(coords,compatible["tensions_kn"]) if t>1e-8]
+        cx,cy=pitch_B_mm/2+pedestal_edge_mm,pitch_L_mm/2+pedestal_edge_mm
+        active_area=projected_area(active,c_cr_n,(-cx,cx,-cy,cy))
+        area_ratio=active_area/ac_n0
+    else:
+        area_ratio = min((w_cone * l_cone) / max(ac_n0, 1.0), float(n_bolts))
     psi_s_n = min(0.7 + 0.3 * (pedestal_edge_mm / max(c_cr_n, 1.0)), 1.0)
     N_rd_cone_kn = area_ratio * psi_s_n * N_rd_c0_kn
     ur_cone = T_group_kn / max(N_rd_cone_kn, 1e-12)
@@ -252,6 +285,22 @@ def design_baseplate_bs5950(
     V_bolt_group_kn = n_bolts * Fs_torsion_kn + (0.0 if (use_shear_lug and anchor_orientation == "floor_post") else V_kn)
     ur_pryout = V_bolt_group_kn / max(V_rd_pryout_kn, 1e-12)
 
+    project_checks = {}
+    if project_anchor_resistance is not None:
+        # These are project-specific DESIGN resistances, not raw ETA
+        # characteristic values. No unverified edge or group reduction assumed.
+        required=("reference","individual_tension_kn","individual_shear_kn","group_tension_kn","group_shear_kn")
+        if any(k not in project_anchor_resistance for k in required) or not isinstance(project_anchor_resistance["reference"],str) or not project_anchor_resistance["reference"].strip():
+            raise ValueError("Project anchor design resistance requires reference and four resistances")
+        pc=project_anchor_resistance
+        if any(not isinstance(pc[k],(float,int)) or not math.isfinite(float(pc[k])) or float(pc[k])<=0 for k in required[1:]):
+            raise ValueError("Project anchor design resistances must be positive")
+        project_checks={"reference":pc["reference"],"individual_tension_ur":Ft_bolt_kn/float(pc["individual_tension_kn"]),
+            "individual_shear_ur":Fs_bolt_kn/float(pc["individual_shear_kn"]),
+            "group_tension_ur":T_group_kn/float(pc["group_tension_kn"]),
+            "group_shear_ur":V_bolt_group_kn/float(pc["group_shear_kn"])}
+        project_checks["linear_interaction_screen"]=max(project_checks["individual_tension_ur"]+project_checks["individual_shear_ur"],
+            project_checks["group_tension_ur"]+project_checks["group_shear_ur"])
     electrode = "E35" if plate_grade.upper() == "S275" else "E42"
     weld_res = check_fillet_weld_bs5950(
         sec=sec,
@@ -268,7 +317,7 @@ def design_baseplate_bs5950(
 
     gov_ur = max(
         ur_bearing, ur_plate, ur_bolt_tens, ur_bolt_shear, ur_bolt_comb,
-        ur_cone, ur_pryout, ur_lug, weld_res["Weld UR"],
+        ur_cone, ur_pryout, ur_lug, weld_res["Weld UR"], project_checks.get("linear_interaction_screen",0),
     )
 
     calc_steps = [
@@ -283,7 +332,8 @@ def design_baseplate_bs5950(
 
     geometry_ok = plate_B_mm >= B_mm and plate_L_mm >= D_mm and pedestal_edge_mm > 0
     return {
-        "Review warnings": "Preliminary only: verify actual bolt coordinates/ETA, cracked concrete, edge/pullout/splitting and interaction, toe equilibrium, plate prying and lug transfer.",
+        "Review warnings": "Preliminary only: verify actual bolt coordinates/ETA, cracked concrete, edge/pullout/splitting and interaction, plate flexibility/prying and lug transfer." + (" Project stiffnesses not supplied; legacy toe screen." if compatible is None else " Rigid fixture hypothesis; verify plate flexibility."),
+        "Compatible contact":compatible, "Project resistance screen":project_checks,
         "Orientation": anchor_orientation,
         "Gov. Combo": uls_rxn.get("combo", "ULS"),
         "Plate Size (mm)": f"{int(plate_B_mm)}x{int(plate_L_mm)}x{int(plate_t_mm)}",

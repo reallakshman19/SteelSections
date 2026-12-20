@@ -52,7 +52,12 @@ def _weld_group_properties_mm(sec: BSSection, throat_mm: float) -> tuple[float, 
         return Aw, Zwx, Zwy, Jw
 
     from core.weld_geometry import line_properties,open_profile
-    return line_properties(open_profile(sec),throat_mm)[:4]
+    points = open_profile(sec)
+    if st == "EA":
+        # Major principal axis lies along the leg-to-leg diagonal.
+        root2 = math.sqrt(2)
+        points = [((x-y)/root2,(x+y)/root2) for x,y in points]
+    return line_properties(points,throat_mm)[:4]
 
 
 def check_fillet_weld_bs5950(

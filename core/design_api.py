@@ -57,6 +57,10 @@ def design_json(payload):
         try:
             mode=f.pop("mode")
             if inp.support_type=="Goalpost" and mode=="Combined Strip":
+                if any(f.pop(k,None) is not None for k in ("bar_x_mm","bar_z_mm","spacing_x_mm","spacing_z_mm")):
+                    # preserve explicit settings in saved input; strip solver does not use pad layout
+                    failures.append("Isolated pad bar layout not applicable to combined strip")
+                for k in ("bar_x_mm","bar_z_mm","spacing_x_mm","spacing_z_mm"):f.pop(k,None)
                 footing=design_combined_goalpost_footing_bs8110(res["reactions"]["N_B1"],res["reactions"]["N_B2"],
                     leg_spacing_m=inp.width_m,B_width_m=f.pop("B_m"),overhang_m=f.pop("L_m"),**f)
             else:

@@ -35,7 +35,11 @@ class TestBSPipeSupportVerificationV5(unittest.TestCase):
         self.assertGreaterEqual(len(BS_SECTIONS), 80)
         for name, s in BS_SECTIONS.items():
             self.assertAlmostEqual(s.rxx, math.sqrt(s.Ixx / s.A), delta=0.005, msg=name)
-            self.assertGreater(s.Sxx, s.Zxx, msg=name)
+            if s.section_type == "EA":
+                # AD340 gives elastic principal moduli only; no plastic credit.
+                self.assertEqual(s.Sxx, s.Zxx, msg=name)
+            else:
+                self.assertGreater(s.Sxx, s.Zxx, msg=name)
 
     def test_physical_buckling_lengths_preserved_on_segmented_members(self):
         pipes = (

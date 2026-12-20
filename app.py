@@ -113,6 +113,19 @@ with st.sidebar:
     lug_d = st.number_input("Shear Lug Depth (mm)", 60.0, 250.0, 100.0, 10.0) if use_lug else 100.0
     lug_t = st.number_input("Shear Lug Thickness (mm)", 12.0, 40.0, 25.0, 2.0) if use_lug else 25.0
 
+    with st.expander("Optional project anchor stiffness and assessed resistances"):
+        contact_k = st.number_input("Concrete contact stiffness (kN/m³)", min_value=1.0, value=None)
+        bolt_k = st.number_input("Each anchor axial stiffness (kN/m)", min_value=1.0, value=None)
+        eta_ref = st.text_input("Project anchor design assessment reference")
+        eta_values = {k: st.number_input(label,min_value=0.001,value=None) for k,label in (
+            ("individual_tension_kn","Individual tension Rd (kN)"),("individual_shear_kn","Individual shear Rd (kN)"),
+            ("group_tension_kn","Group tension Rd (kN)"),("group_shear_kn","Group shear Rd (kN)"))}
+        eta = {"reference":eta_ref,**eta_values} if eta_ref.strip() and all(v is not None for v in eta_values.values()) else None
+        if (contact_k is None)!=(bolt_k is None):
+            st.warning("Specify both stiffnesses; until then using the preliminary toe screen.")
+            contact_k=bolt_k=None
+        if (eta_ref.strip() or any(v is not None for v in eta_values.values())) and eta is None:
+            st.warning("Incomplete project anchor resistance data; no project resistance credit.")
     st.header("4. BS 8110 Foundation & GWT")
     footing_mode = (
         st.radio("Goalpost Footing Type", ["Isolated Pads", "Combined Strip"])
@@ -129,6 +142,16 @@ with st.sidebar:
     gwt_depth = st.number_input("GWT Depth Below Grade (m)", 0.0, 3.0, 0.5, 0.1) if has_gwt else None
     q_allow = st.number_input("Allowable Soil Bearing (kPa)", 50.0, 400.0, 150.0, 10.0)
     fcu = st.selectbox("Concrete Grade fcu (MPa)", [30.0, 35.0, 40.0], index=1)
+    bar_layout = {}
+    if footing_mode == "Isolated Pads":
+        with st.expander("Optional actual bottom reinforcement"):
+            bar_layout={k:st.number_input(label,min_value=1.0,value=None) for k,label in (
+                ("bar_x_mm","X bar diameter (mm)"),("bar_z_mm","Z bar diameter (mm)"),
+                ("spacing_x_mm","X bar spacing (mm)"),("spacing_z_mm","Z bar spacing (mm)"))}
+            if not all(v is not None for v in bar_layout.values()):
+                if any(v is not None for v in bar_layout.values()):
+                    st.warning("Incomplete bottom layout; using preliminary nominal-depth screen.")
+                bar_layout={}
 
 pipe_loads_tuple: tuple[PipeLoad, ...] | None = None
 if load_mode == "Multi-Pipe (2-4 Pipes)":
@@ -206,28 +229,32 @@ if ped_edge_mm <= 0:
               "calc_steps":["Anchor centres outside specified pedestal; baseplate calculation not valid."]}
     st.warning(bp_res["calc_steps"][0])
 else:
-    gov_node, bp_res = evaluate_baseplate_combos_bs5950(
-        res["reactions"],
-        anchor_sec,
-        plate_B_mm=bp_B,
-        plate_L_mm=bp_L,
-        plate_t_mm=bp_t,
-        bolt_dia=bolt_dia,
-        bolt_grade=bolt_grade,
-        n_bolts=n_bolts,
-        edge_dist_mm=45.0,
-        fcu_mpa=fcu,
-        plate_grade=grade,
-        weld_leg_mm=weld_leg,
-        embed_depth_mm=hef_mm,
-        pedestal_edge_mm=ped_edge_mm,
-        use_shear_lug=use_lug,
-        lug_width_mm=lug_w,
-        lug_depth_mm=lug_d,
-        lug_thick_mm=lug_t,
-        anchor_orientation=res["anchor_orientation"],
-        rotate_post_90=rot_post,
-    )
+    try:
+        gov_node, bp_res = evaluate_baseplate_combos_bs5950(
+            res["reactions"],
+            anchor_sec,
+            plate_B_mm=bp_B,
+            plate_L_mm=bp_L,
+            plate_t_mm=bp_t,
+            bolt_dia=bolt_dia,
+            bolt_grade=bolt_grade,
+            n_bolts=n_bolts,
+            edge_dist_mm=45.0,
+            fcu_mpa=fcu,
+            plate_grade=grade,
+            weld_leg_mm=weld_leg,
+            embed_depth_mm=hef_mm,
+            pedestal_edge_mm=ped_edge_mm,
+            use_shear_lug=use_lug,
+            lug_width_mm=lug_w,
+            lug_depth_mm=lug_d,
+            lug_thick_mm=lug_t,
+            anchor_orientation=res["anchor_orientation"],
+            rotate_post_90=rot_post, concrete_contact_k_kn_m3=contact_k, anchor_axial_k_kn_m=bolt_k, project_anchor_resistance=eta,
+        )
+    except ValueError as ex:
+        gov_node="Invalid connection input";bp_res={"Status":"FAIL","Gov. UR":float("nan"),"Orientation":res["anchor_orientation"],"calc_steps":[str(ex)]}
+        st.warning(str(ex))
 
 has_footing = sup_type in {"T-Post", "Goalpost", "L-Type"}
 footing_res = None
@@ -238,11 +265,14 @@ if has_footing:
             pedestal_m=ped_b, pedestal_h_m=ped_h, overburden_m=overburden_m, gwt_depth_m=gwt_depth,
         )
     else:
-        footing_res = evaluate_pad_footing_combos_bs8110(
-            res["reactions"],
-            B_m=B_pad, L_m=L_pad, h_m=h_pad, q_allow_kpa=q_allow, fcu_mpa=fcu,
-            pedestal_m=ped_b, pedestal_h_m=ped_h, overburden_m=overburden_m, gwt_depth_m=gwt_depth,
-        )
+        try:
+            footing_res = evaluate_pad_footing_combos_bs8110(
+                res["reactions"],
+                B_m=B_pad, L_m=L_pad, h_m=h_pad, q_allow_kpa=q_allow, fcu_mpa=fcu,
+                pedestal_m=ped_b, pedestal_h_m=ped_h, overburden_m=overburden_m, gwt_depth_m=gwt_depth, **bar_layout,
+            )
+        except ValueError as ex:
+            st.warning("Foundation input: "+str(ex))
 
 c1, c2, c3, c4, c5, c6 = st.columns(6)
 c1.metric("Max Steel UR", f"{max_steel_ur:.3f}", "PASS" if max_steel_ur <= 1.0 else "FAIL")
@@ -251,7 +281,7 @@ c3.metric("SLS Deflection", f"{res['max_defl_mm']:.2f} mm", f"Lim {res['defl_lim
 c4.metric("Baseplate UR", f"{bp_res['Gov. UR']:.3f}", bp_res["Status"])
 c5.metric("Steel Weight", f"{steel_wt_kg:.1f} kg")
 if footing_res:
-    c6.metric("Soil q_max", f"{footing_res['q_max (kPa)']} kPa", f"{footing_res['Status']} ({footing_res['Contact Area (%)']}%)")
+    c6.metric("Soil q_max", f"{footing_res.get('Worst SLS bearing (kPa)', footing_res['q_max (kPa)'])} kPa", f"{footing_res['Status']} ({footing_res['Contact Area (%)']}%)")
 else:
     c6.metric("Foundation", "N/A", "Overhead/Wall")
 
