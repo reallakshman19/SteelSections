@@ -39,7 +39,7 @@ def solve_json(payload: str, *, sections: dict | None = None) -> str:
         from core.workbench_schema import ProjectModel, compute_model_hashes
         from core.template_converter import solve_workbench_v2
         model=ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
-        result=_to_native_scalars(solve_workbench_v2(model,sections=sections))
+        result=_to_native_scalars(solve_workbench_v2(model,sections=sections,analysis_method=obj.get("analysis_method")))
         hashes=compute_model_hashes(model)
         return json.dumps({"schema":schema,"input_sha256":hashes["canonical_sha256"],"hashes":hashes,
                            "solver":{"name":"PyNiteFEA","version":importlib.metadata.version("PyniteFEA")},

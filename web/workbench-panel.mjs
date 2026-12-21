@@ -6,7 +6,7 @@ const ROLES = ["column", "post", "hanger", "beam", "girder", "brace", "sleeper",
 const REL_LABELS = ["Rxi", "Ryi", "Rzi", "Rxj", "Ryj", "Rzj"];
 const REL_IDX = [3, 4, 5, 3, 4, 5];
 
-export function attachWorkbenchPanel(host, { getTemplate, start, call, getSections = () => [] }) {
+export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = () => {}, getSections = () => [] }) {
   const q = (id) => host.querySelector(`[data-wb="${id}"]`);
   const store = createWorkbenchStore(createEmptyWorkbench());
 
@@ -16,7 +16,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, getSectio
     <button type="button" data-wb="convert">Convert current template</button>
     <label>Open model <input data-wb="file" type="file" accept=".json,application/json"></label>
     <button type="button" data-wb="render">Update view</button>
+    <label>Method <select data-wb="method"><option value="linear">Linear Elastic</option><option value="p_delta">Second-Order P-Delta</option></select></label>
     <button type="button" data-wb="solve">Solve workbench</button>
+    <button type="button" data-wb="cancel" class="secondary">Cancel</button>
     <button type="button" data-wb="save">Export JSON</button>
     <button type="button" data-wb="undo" class="secondary" disabled>Undo</button>
     <button type="button" data-wb="redo" class="secondary" disabled>Redo</button>
@@ -385,7 +387,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, getSectio
     try {
       await fn();
     } catch (e) {
-      state(String(e.message || e));
+      const msg = String(e.message || e);
+      state(msg === "Cancelled by user" ? "Analysis cancelled; ready for edit or fresh solve." : msg);
     }
   };
 
@@ -417,16 +420,24 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, getSectio
       ? store.getModel()
       : readJsonField();
     const token = ++rev;
+    const method = q("method")?.value || "linear";
     q("result").textContent = "";
     state("Analysing…");
     await start();
-    const result = await call("design", {
-      payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", workbench: m },
-    });
+    const result = await call(
+      "design",
+      { payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", analysis_method: method, workbench: m } },
+      (phase) => { if (token === rev) state(phase); }
+    );
     if (token !== rev) return;
     q("result").textContent = JSON.stringify(result, null, 2);
     state("Analysis returned. Review equilibrium, stability, and component coverage; not a design approval.");
   });
+  q("cancel").onclick = () => {
+    rev++;
+    cancel("Cancelled by user");
+    state("Analysis cancelled; ready for edit or fresh solve.");
+  };
   q("save").onclick = run(() => {
     const m = (!jsonDirty && q("json").value.trim()) ? readJsonField() : store.getModel();
     const blob = new Blob([JSON.stringify(m, null, 2)], { type: "application/json" });

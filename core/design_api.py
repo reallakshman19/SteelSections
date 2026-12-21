@@ -88,7 +88,12 @@ def design_json(payload):
         result=assess_support_components(pm,{},ul,sl,sections)
         return json.dumps(_to_native_scalars({"schema":pm.schema,"hashes":compute_model_hashes(pm),"model_gaps":gaps,"component_design":result}),allow_nan=False)
     if command == "workbench_solve":
-        return solve_json(json.dumps(obj["workbench"]))  # canonical model owns custom sections
+        wb = dict(obj["workbench"])
+        if obj.get("analysis_method"):
+            wb_meta = dict(wb.get("metadata") or {})
+            wb_meta["analysis_method"] = obj["analysis_method"]
+            wb["metadata"] = wb_meta
+        return solve_json(json.dumps(wb))  # canonical model owns custom sections
     if command == "workbench_build_array":
         from core.workbench_schema import ArrayDef, ProjectModel
         from core.workbench_arrays import instantiate_section_array

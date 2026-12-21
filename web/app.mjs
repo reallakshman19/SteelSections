@@ -293,12 +293,24 @@ function invalidate() {
 
 document.querySelectorAll("form input,form select,textarea").forEach((x) => x.addEventListener("input", invalidate));
 
-function call(kind, payload) {
+function call(kind, payload, onProgress) {
   return new Promise((resolve, reject) => {
     const id = ++seq;
-    pending.set(id, { resolve, reject });
+    pending.set(id, { resolve, reject, onProgress });
     worker.postMessage({ id, kind, ...payload });
   });
+}
+
+function cancelActive(reason = "Cancelled by user") {
+  revision++;
+  engineReady = false;
+  worker?.terminate();
+  worker = undefined;
+  for (const p of pending.values()) p.reject(Error(reason));
+  pending.clear();
+  ready = undefined;
+  $("engine").textContent = "Engine stopped";
+  $("status").textContent = "Cancelled";
 }
 
 async function start() {
@@ -308,6 +320,10 @@ async function start() {
   worker.onmessage = ({ data }) => {
     const p = pending.get(data.id);
     if (!p) return;
+    if (data.kind === "progress") {
+      p.onProgress?.(data.phase);
+      return;
+    }
     pending.delete(data.id);
     data.kind === "error" ? p.reject(Error(data.message)) : p.resolve(data.answer ?? data);
   };
@@ -626,16 +642,7 @@ $("run").onclick = async () => {
   }
 };
 
-$("cancel").onclick = () => {
-  revision++;
-  engineReady = false;
-  worker?.terminate();
-  for (const p of pending.values()) p.reject(Error("Cancelled by user"));
-  pending.clear();
-  ready = undefined;
-  $("engine").textContent = "Engine stopped";
-  $("status").textContent = "Cancelled";
-};
+$("cancel").onclick = () => cancelActive("Cancelled by user");
 
 $("save").onclick = () => {
   try {
@@ -782,4 +789,4 @@ $("batch").onclick = async () => {
 registerServiceWorker();
 catalog().catch(err);
 
-attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,getSections:getAllSectionRows});
+attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getAllSectionRows});

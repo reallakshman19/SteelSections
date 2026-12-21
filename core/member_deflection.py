@@ -37,13 +37,14 @@ def _stationary_parameters(values):
             if abs(root.imag) <= 1e-7 and -1 < root.real < 1]
 
 
-def member_peak_translation(member, combo):
+def member_peak_translation(member, combo, min_best_m: float = 0.0):
     """Return actual norm, member-local station and signed global components.
 
-    Uses the existing linear solver's load segments; no changes to serviceability
-    reference length or resultant-translation criterion.
+    Uses the existing linear solver's load segments; lossless Chebyshev coefficient
+    triangle-inequality bound prunes segments provably below min_best_m.
     """
     best = None
+    best_norm_m = max(0.0, float(min_best_m))
     offset = 0.
     for sub in member.sub_members.values():
         if not sub.active[combo]:
@@ -53,6 +54,7 @@ def member_peak_translation(member, combo):
         zs, ys = sub.SegmentsZ, sub.SegmentsY
         if len(zs) != len(ys):
             raise ValueError("Unexpected PyNite displacement segment topology")
+        T3_T = None
         for z, y in zip(zs, ys):
             if not (math.isclose(z.x1, y.x1, abs_tol=1e-10)
                     and math.isclose(z.x2, y.x2, abs_tol=1e-10)):
@@ -65,12 +67,21 @@ def member_peak_translation(member, combo):
             values = np.array([evaluate(t) for t in _T])
             if not np.all(np.isfinite(values)):
                 raise ValueError("Non-finite displacement recovery")
+            # Lossless Chebyshev L1-sum upper bound: max ||u(t)||_2 <= ||sum(|c_k|)||_2
+            coeffs = _INTERPOLATION @ values
+            ub = float(np.linalg.norm(np.sum(np.abs(coeffs), axis=0)))
+            if ub <= best_norm_m:
+                continue
+            if T3_T is None:
+                T3_T = sub.T()[:3, :3].T
             for t in [-1., 1., *_stationary_parameters(values)]:
                 local = evaluate(t)
                 norm = float(np.linalg.norm(local))
-                if best is None or norm > best["norm_m"]:
-                    best = {"norm_m": norm, "station_m": float(offset+z.x1+(t+1)*length/2),
-                            "global_mm": [float(v)*1000 for v in sub.T()[:3,:3].T @ local]}
+                if norm > best_norm_m or best is None:
+                    if best is None or norm > best["norm_m"]:
+                        best_norm_m = max(best_norm_m, norm)
+                        best = {"norm_m": norm, "station_m": float(offset + z.x1 + (t + 1) * length / 2),
+                                "global_mm": [float(v) * 1000 for v in T3_T @ local]}
         offset += sub.L()
     return best
 
@@ -86,7 +97,7 @@ def frame_peak_translation(model, sls_combos):
                 best = {"max_mm": value,"combo": combo,"member": None,
                         "station_m": None,"node": name,"global_mm": vector}
         for name, member in model.members.items():
-            peak = member_peak_translation(member, combo)
+            peak = member_peak_translation(member, combo, best["max_mm"] * 0.001)
             if peak is not None and peak["norm_m"]*1000 > best["max_mm"]:
                 best = {"max_mm": peak["norm_m"]*1000,"combo":combo,"member":name,
                         "station_m":peak["station_m"],"node":None,"global_mm":peak["global_mm"]}

@@ -164,27 +164,75 @@ def generate_synthetic_rack(
     )
 
 
-def benchmark_native_fea(model: ProjectModel) -> dict[str, Any]:
+def benchmark_native_fea(model: ProjectModel, *, measure_memory: bool = False) -> dict[str, Any]:
     """Exact production workbench path, including stability/LTB/components and all output.
     Wall time measured without tracemalloc instrumentation distortion; report
-    Python heap separately if requested by a dedicated profiling run.
+    Python heap separately via measure_memory=True on a paired call.
     """
+    from dataclasses import replace as dc_replace
     from core.template_converter import solve_workbench_v2
-    t0=time.perf_counter()
-    result=solve_workbench_v2(model)
-    total=(time.perf_counter()-t0)*1000
-    timings=result["phase_timings_ms"]
-    eq=result["equilibrium_by_combo"]
+    from core.workbench_solver import clear_linear_solve_cache
+
+    clear_linear_solve_cache()
+    t0 = time.perf_counter()
+    result = solve_workbench_v2(model)
+    total = (time.perf_counter() - t0) * 1000.0
+    timings = result["phase_timings_ms"]
+    eq = result["equilibrium_by_combo"]
+
+    cache_hit_ms = None
+    if model.interface_loads:
+        ld0 = model.interface_loads[0]
+        fc_key = next(iter(ld0.actions_by_case))
+        mut_actions = {k: {ck: (cv * 1.05 if k == fc_key else cv) for ck, cv in cmap.items()} for k, cmap in ld0.actions_by_case.items()}
+        mut_model = dc_replace(model, interface_loads=(dc_replace(ld0, actions_by_case=mut_actions), *model.interface_loads[1:]))
+        t_ch0 = time.perf_counter()
+        ch_res = solve_workbench_v2(mut_model)
+        cache_hit_ms = {
+            "total_ms": round((time.perf_counter() - t_ch0) * 1000.0, 2),
+            "cache_hit": bool(ch_res.get("stiffness_cache_hit")),
+            "assemble_ms": round(ch_res["phase_timings_ms"].get("assemble", 0.0), 2),
+            "solve_ms": round(ch_res["phase_timings_ms"].get("solve", 0.0), 2),
+            "stability_ms": round(ch_res["phase_timings_ms"].get("stability", 0.0), 2),
+        }
+
+    peak_mib = None
+    if measure_memory:
+        clear_linear_solve_cache()
+        tracemalloc.start()
+        try:
+            _ = solve_workbench_v2(model)
+            _cur, peak = tracemalloc.get_traced_memory()
+            peak_mib = round(peak / (1024.0 * 1024.0), 3)
+        finally:
+            tracemalloc.stop()
+
     return {
-        "project_id":model.project_id,"synthetic_benchmark":bool(model.metadata.get("synthetic_benchmark",False)),
-        "nodes":len(model.joint_ports),"members":len(model.members),"supports":len(model.supports),
-        "unconstrained_dofs":6*len(model.joint_ports)-sum(sum(s.restraint_6dof) for s in model.supports),
-        "combos":len(eq),"validate_ms":timings["validate"],"compile_ms":timings["compile"],
-        "solve_ms":timings["solve"],"postprocess_ms":sum(timings[k] for k in ("results","stability","ltb","components_and_equilibrium")),
-        "phase_timings_ms":timings,"total_ms":total,"equilibrium_residual_kn":max(v["force_norm_kn"] for v in eq.values()),
-        "equilibrium_residual_knm":max(v["moment_norm_knm"] for v in eq.values()),
-        "equilibrium_by_combo":eq,"stability_status":result["elastic_stability"]["status"],
-        "coverage":result["component_design"]["coverage"],
+        "project_id": model.project_id,
+        "synthetic_benchmark": bool(model.metadata.get("synthetic_benchmark", False)),
+        "nodes": len(model.joint_ports),
+        "members": len(model.members),
+        "supports": len(model.supports),
+        "unconstrained_dofs": 6 * len(model.joint_ports) - sum(sum(s.restraint_6dof) for s in model.supports),
+        "combos": len(eq),
+        "validate_ms": round(timings["validate"], 2),
+        "compile_ms": round(timings["compile"], 2),
+        "assemble_ms": round(timings.get("assemble", 0.0), 2),
+        "solve_ms": round(timings["solve"], 2),
+        "postprocess_ms": round(timings.get("postprocess", timings.get("results", 0.0)), 2),
+        "stability_ms": round(timings.get("stability", 0.0), 2),
+        "ltb_ms": round(timings.get("ltb", 0.0), 2),
+        "components_ms": round(timings.get("components_and_equilibrium", 0.0), 2),
+        "phase_timings_ms": {k: round(v, 2) for k, v in timings.items()},
+        "total_ms": round(total, 2),
+        "cache_hit_resolve": cache_hit_ms,
+        "paired_peak_mib": peak_mib,
+        "equilibrium_residual_kn": max(v["force_norm_kn"] for v in eq.values()),
+        "equilibrium_residual_knm": max(v["moment_norm_knm"] for v in eq.values()),
+        "equilibrium_by_combo": eq,
+        "stability_status": result["elastic_stability"]["status"],
+        "stability_alpha_cr": result["elastic_stability"].get("alpha_cr"),
+        "coverage": result["component_design"]["coverage"],
     }
 
 
@@ -212,22 +260,30 @@ def benchmark_legacy_templates() -> list[dict[str, Any]]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="SteelSections STR-01 independent baseline benchmark")
+    parser = argparse.ArgumentParser(description="SteelSections STR-03 production native benchmark")
     parser.add_argument("--sizes", default="250,1000,5000", help="Comma-separated synthetic member targets")
-    parser.add_argument("--combos", type=int, default=10, help="Load combination count per benchmark")
+    parser.add_argument("--combos", default="10,30", help="Comma-separated load combination counts")
+    parser.add_argument("--memory", action="store_true", help="Run paired tracemalloc peak heap pass separately from timing")
     parser.add_argument("--out", type=Path, default=None, help="Optional JSON output file")
     args = parser.parse_args()
 
     sizes = [int(s.strip()) for s in args.sizes.split(",") if s.strip()]
+    combo_counts = [int(c.strip()) for c in args.combos.split(",") if c.strip()]
     report: dict[str, Any] = {
         "templates": benchmark_legacy_templates(),
         "synthetic_fea_native": [],
     }
     for sz in sizes:
-        rack = generate_synthetic_rack(sz, n_combos=args.combos)
-        res = benchmark_native_fea(rack)
-        report["synthetic_fea_native"].append(res)
-        print(f"[STR-01 bench] {res['project_id']}: {res['members']} mem, {res['unconstrained_dofs']} DOFs, compile={res['compile_ms']}ms, solve={res['solve_ms']}ms, total={res['total_ms']}ms", flush=True)
+        for n_c in combo_counts:
+            rack = generate_synthetic_rack(sz, n_combos=n_c)
+            res = benchmark_native_fea(rack, measure_memory=args.memory)
+            report["synthetic_fea_native"].append(res)
+            print(
+                f"[STR-03 bench] {res['project_id']} x{n_c}c: {res['unconstrained_dofs']} DOFs, "
+                f"asm={res['assemble_ms']}ms, solve={res['solve_ms']}ms, post={res['postprocess_ms']}ms, "
+                f"stab={res['stability_ms']}ms, total={res['total_ms']}ms, peak={res['paired_peak_mib']}MiB",
+                flush=True,
+            )
 
     txt = json.dumps(report, indent=2)
     if args.out:

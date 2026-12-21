@@ -122,8 +122,10 @@ from core.design_api import design_json
       self.postMessage({ id, kind: "ready", sourceMode });
     } else if (kind === "solve" || kind === "design") {
       if (!engine) throw Error("Worker has not loaded");
+      self.postMessage({ id, kind: "progress", phase: kind === "solve" ? "Compiling FE model & solving..." : "Running engineering solver & checks..." });
       engine.globals.set("request_json",JSON.stringify(data.payload));
       const answer=JSON.parse(engine.runPython(kind==="solve"?"solve_json(request_json)":"design_json(request_json)"));
+      self.postMessage({ id, kind: "progress", phase: "Finalizing results..." });
       self.postMessage({id,kind:"result",answer});
     } else throw Error("Unsupported worker request");
   } catch (e) {
