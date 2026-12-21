@@ -556,7 +556,14 @@ canvas {
   }
 }
 
-.wb-tools { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin:.75rem 0; }
+.wb-tools { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin:.5rem 0; }
+.wb-tools label { display:inline-flex; gap:.35rem; align-items:center; font-size:12px; }
+.wb-viewports { display:flex; gap:.75rem; align-items:stretch; }
+.wb-canvas-main { flex:1 1 65%; min-width:0; }
+.wb-canvas-side { flex:1 1 35%; min-width:260px; border:1px solid #ccd5df; border-radius:6px; padding:.35rem; background:#fcfdff; }
+.wb-status-bar { display:flex; justify-content:space-between; align-items:center; gap:.5rem; flex-wrap:wrap; }
+.wb-array-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:.45rem; align-items:end; }
+.wb-inspector { padding:.35rem 0; font-size:12.5px; }
 #workbench-panel textarea,#workbench-panel pre { width:100%; max-width:100%; overflow:auto; }
 #workbench-panel [data-wb="canvas"] { border:1px solid #ccd5df; border-radius:6px; overflow:hidden; }
 #workbench-panel [data-wb="result"] { max-height:420px; }

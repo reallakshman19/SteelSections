@@ -1,11 +1,13 @@
-// Local browser persistence (IndexedDB) for project saves and USER_SUPPLIED_UNVERIFIED custom sections.
+// Local browser persistence (IndexedDB) for template projects, workbench-v2 models, and USER_SUPPLIED_UNVERIFIED custom sections.
 const DB_NAME = "steelsections-workbench-v2";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PROJECTS = "projects";
 const STORE_CUSTOM_SECTIONS = "custom_sections";
+const STORE_WORKBENCH = "workbench_models";
 
 const memProjects = new Map();
 const memSections = new Map();
+const memWorkbench = new Map();
 
 function openDb() {
   return new Promise((resolve) => {
@@ -22,6 +24,9 @@ function openDb() {
         }
         if (!db.objectStoreNames.contains(STORE_CUSTOM_SECTIONS)) {
           db.createObjectStore(STORE_CUSTOM_SECTIONS, { keyPath: "name" });
+        }
+        if (!db.objectStoreNames.contains(STORE_WORKBENCH)) {
+          db.createObjectStore(STORE_WORKBENCH, { keyPath: "id" });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -75,6 +80,49 @@ export async function deleteProjectLocal(tag) {
     return;
   }
   await idbTx(db, STORE_PROJECTS, "readwrite", (s) => s.delete(tag));
+}
+
+export async function saveWorkbenchLocal(id, modelObj, meta = {}) {
+  const key = String(id || modelObj?.project_id || "WB-1").trim() || "WB-1";
+  const record = {
+    id: key,
+    project_id: modelObj?.project_id || key,
+    member_count: (modelObj?.members || []).length,
+    array_count: (modelObj?.array_defs || []).length,
+    updated_at: new Date().toISOString(),
+    meta,
+    model: modelObj,
+  };
+  const db = await openDb();
+  if (!db) {
+    memWorkbench.set(key, record);
+    return record;
+  }
+  await idbTx(db, STORE_WORKBENCH, "readwrite", (s) => s.put(record));
+  return record;
+}
+
+export async function listWorkbenchesLocal() {
+  const db = await openDb();
+  if (!db) return [...memWorkbench.values()].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const rows = await idbTx(db, STORE_WORKBENCH, "readonly", (s) => s.getAll());
+  return (rows || []).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+}
+
+export async function loadWorkbenchLocal(id) {
+  const db = await openDb();
+  if (!db) return memWorkbench.get(id) || null;
+  const row = await idbTx(db, STORE_WORKBENCH, "readonly", (s) => s.get(id));
+  return row || null;
+}
+
+export async function deleteWorkbenchLocal(id) {
+  const db = await openDb();
+  if (!db) {
+    memWorkbench.delete(id);
+    return;
+  }
+  await idbTx(db, STORE_WORKBENCH, "readwrite", (s) => s.delete(id));
 }
 
 export async function saveCustomSectionLocal(sec) {

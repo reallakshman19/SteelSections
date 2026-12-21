@@ -1,107 +1,680 @@
-// Orthographic XYZ projection, batched SVG paths and stable entity picking.
-const NS="http://www.w3.org/2000/svg";
-const V=(x,y,z)=>[x,y,z];
-const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
-const sub=(a,b)=>a.map((x,i)=>x-b[i]);
-const add=(a,b)=>a.map((x,i)=>x+b[i]);
-const scale=(a,k)=>a.map(x=>x*k);
-const finite3=p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite);
-const el=(tag,attrs={})=>{const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;};
+// Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
+const NS = "http://www.w3.org/2000/svg";
+const V = (x, y, z) => [x, y, z];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const scaleVec = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const finite3 = (p) => Array.isArray(p) && p.length === 3 && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]);
+const el = (tag, attrs = {}) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+};
 
-export function cameraAxes(yaw,pitch){
-  const a=yaw*Math.PI/180,b=pitch*Math.PI/180;
-  return {right:V(Math.cos(a),0,-Math.sin(a)),up:V(-Math.sin(a)*Math.sin(b),Math.cos(b),-Math.cos(a)*Math.sin(b)),depth:V(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b))};
+const KIND_CODE = { foundation: 0, sleeper: 1, steel: 2, brace: 3 };
+const POSES = {
+  iso: [35, 25],
+  rear_iso: [-145, 25],
+  front: [0, 0],
+  back: [180, 0],
+  left: [90, 0],
+  right: [-90, 0],
+  top: [0, 90],
+  bottom: [0, -90],
+};
+
+export function cameraAxes(yaw, pitch) {
+  const a = (yaw * Math.PI) / 180;
+  const b = (pitch * Math.PI) / 180;
+  const ca = Math.cos(a), sa = Math.sin(a);
+  const cb = Math.cos(b), sb = Math.sin(b);
+  return {
+    right: [ca, 0, -sa],
+    up: [-sa * sb, cb, -ca * sb],
+    depth: [sa * cb, sb, ca * cb],
+  };
 }
 
-export function projectPoint(p,axes){
-  return [dot(p,axes.right),-dot(p,axes.up),dot(p,axes.depth)];
+export function projectPoint(p, axes) {
+  return [
+    p[0] * axes.right[0] + p[1] * axes.right[1] + p[2] * axes.right[2],
+    -(p[0] * axes.up[0] + p[1] * axes.up[1] + p[2] * axes.up[2]),
+    p[0] * axes.depth[0] + p[1] * axes.depth[1] + p[2] * axes.depth[2],
+  ];
 }
 
-function addBox(lines,id,kind,center,dx,dy,dz){
-  const v=[];
-  for(const a of [-1,1])for(const b of [-1,1])for(const c of [-1,1])
-    v.push(add(center,add(scale(dx,a),add(scale(dy,b),scale(dz,c)))));
-  for(let i=0;i<8;i++)for(const step of [1,2,4])if((i&step)===0)lines.push({id,kind,a:v[i],b:v[i|step]});
-}
-
-export function sceneLines(model){
-  const lines=[];
-  for(const m of model.members||[]){
-    const a=V(m.xi_m,m.yi_m,m.zi_m), b=V(m.xj_m,m.yj_m,m.zj_m);
-    if(finite3(a)&&finite3(b))lines.push({id:m.id,kind:m.role==="brace"?"brace":"steel",a,b});
+function addBox(lines, id, kind, center, dx, dy, dz) {
+  const v = [];
+  for (const a of [-1, 1]) {
+    for (const b of [-1, 1]) {
+      for (const c of [-1, 1]) {
+        v.push(add(center, add(scaleVec(dx, a), add(scaleVec(dy, b), scaleVec(dz, c)))));
+      }
+    }
   }
-  const supports=new Map((model.supports||[]).map(s=>[s.id,s]));
-  for(const f of model.foundations||[]){
-    const ss=(f.support_ids||[]).map(id=>supports.get(id)).filter(s=>s&&finite3(s.xyz_m));
-    if(!ss.length||!Array.isArray(f.center_xz_m)||!f.center_xz_m.every(Number.isFinite)||
-      ss.some(s=>Math.abs(s.xyz_m[1]-ss[0].xyz_m[1])>1e-6)||
-      ![f.B_m,f.L_m,f.h_m,f.pedestal_m,f.pedestal_h_m].every(x=>Number.isFinite(x)&&x>0))continue;
-    const y=ss[0].xyz_m[1], [x,z]=f.center_xz_m;
-    addBox(lines,f.id,"foundation",V(x,y-f.pedestal_h_m-f.h_m/2,z),V(f.B_m/2,0,0),V(0,f.h_m/2,0),V(0,0,f.L_m/2));
-    for(const s of ss)addBox(lines,f.id,"foundation",V(s.xyz_m[0],y-f.pedestal_h_m/2,s.xyz_m[2]),V(f.pedestal_m/2,0,0),V(0,f.pedestal_h_m/2,0),V(0,0,f.pedestal_m/2));
+  const radius = Math.hypot(
+    Math.hypot(dx[0], dx[1], dx[2]),
+    Math.hypot(dy[0], dy[1], dy[2]),
+    Math.hypot(dz[0], dz[1], dz[2])
+  );
+  let edgeIdx = 0;
+  for (let i = 0; i < 8; i++) {
+    for (const step of [1, 2, 4]) {
+      if ((i & step) === 0) {
+        // Mark bottom/plan outline diagonals & outer primary frame edges (first 4 edges) as overview-primary
+        lines.push({ id, kind, a: v[i], b: v[i | step], boxRadius: radius, primary: edgeIdx < 2 });
+        edgeIdx++;
+      }
+    }
   }
-  for(const s of model.sleepers||[]){
-    const a=s.p1_xyz_m,b=s.p2_xyz_m;
-    if(!finite3(a)||!finite3(b))continue;
-    const d=sub(b,a),h=Math.hypot(d[0],d[2]);
-    if(h>0&&Math.abs(d[1])<1e-6&&[s.width_m,s.depth_m].every(x=>Number.isFinite(x)&&x>0)){
-      addBox(lines,s.id,"sleeper",scale(add(a,b),.5),scale(d,.5),V(0,s.depth_m/2,0),V(-d[2]*s.width_m/(2*h),0,d[0]*s.width_m/(2*h)));
-    }else lines.push({id:s.id,kind:"sleeper",a,b});
+}
+
+export function sceneLines(model) {
+  const lines = [];
+  for (const m of model?.members || []) {
+    const a = V(m.xi_m, m.yi_m, m.zi_m);
+    const b = V(m.xj_m, m.yj_m, m.zj_m);
+    if (finite3(a) && finite3(b)) {
+      lines.push({ id: m.id, kind: m.role === "brace" ? "brace" : "steel", a, b, boxRadius: 0, primary: true });
+    }
+  }
+  const supports = new Map((model?.supports || []).map((s) => [s.id, s]));
+  for (const f of model?.foundations || []) {
+    const ss = (f.support_ids || []).map((id) => supports.get(id)).filter((s) => s && finite3(s.xyz_m));
+    if (
+      !ss.length ||
+      !Array.isArray(f.center_xz_m) ||
+      !f.center_xz_m.every(Number.isFinite) ||
+      ss.some((s) => Math.abs(s.xyz_m[1] - ss[0].xyz_m[1]) > 1e-6) ||
+      ![f.B_m, f.L_m, f.h_m, f.pedestal_m, f.pedestal_h_m].every((x) => Number.isFinite(x) && x > 0)
+    ) {
+      continue;
+    }
+    const y = ss[0].xyz_m[1];
+    const [x, z] = f.center_xz_m;
+    addBox(lines, f.id, "foundation", V(x, y - f.pedestal_h_m - f.h_m / 2, z), V(f.B_m / 2, 0, 0), V(0, f.h_m / 2, 0), V(0, 0, f.L_m / 2));
+    for (const s of ss) {
+      addBox(lines, f.id, "foundation", V(s.xyz_m[0], y - f.pedestal_h_m / 2, s.xyz_m[2]), V(f.pedestal_m / 2, 0, 0), V(0, f.pedestal_h_m / 2, 0), V(0, 0, f.pedestal_m / 2));
+    }
+  }
+  for (const s of model?.sleepers || []) {
+    const a = s.p1_xyz_m;
+    const b = s.p2_xyz_m;
+    if (!finite3(a) || !finite3(b)) continue;
+    const d = sub(b, a);
+    const h = Math.hypot(d[0], d[2]);
+    if (h > 0 && Math.abs(d[1]) < 1e-6 && [s.width_m, s.depth_m].every((x) => Number.isFinite(x) && x > 0)) {
+      addBox(lines, s.id, "sleeper", scaleVec(add(a, b), 0.5), scaleVec(d, 0.5), V(0, s.depth_m / 2, 0), V((-d[2] * s.width_m) / (2 * h), 0, (d[0] * s.width_m) / (2 * h)));
+    } else {
+      lines.push({ id: s.id, kind: "sleeper", a, b, boxRadius: 0, primary: true });
+    }
   }
   return lines;
 }
 
-export function projectedScene(lines,axes,width,height,zoom=1,pan=[0,0]){
-  let lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];
-  const projected=lines.map(l=>{
-    const a=projectPoint(l.a,axes),b=projectPoint(l.b,axes);
-    for(const p of [a,b])for(let i=0;i<2;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]);}
-    return {...l,a,b};
+export function projectedScene(lines, axes, width, height, zoom = 1, pan = [0, 0]) {
+  let lo0 = Infinity, lo1 = Infinity, hi0 = -Infinity, hi1 = -Infinity;
+  const projected = lines.map((l) => {
+    const a = projectPoint(l.a, axes);
+    const b = projectPoint(l.b, axes);
+    if (a[0] < lo0) lo0 = a[0];
+    if (b[0] < lo0) lo0 = b[0];
+    if (a[0] > hi0) hi0 = a[0];
+    if (b[0] > hi0) hi0 = b[0];
+    if (a[1] < lo1) lo1 = a[1];
+    if (b[1] < lo1) lo1 = b[1];
+    if (a[1] > hi1) hi1 = a[1];
+    if (b[1] > hi1) hi1 = b[1];
+    return { ...l, a, b };
   });
-  if(!projected.length)return [];
-  const s=zoom*Math.min((width-46)/Math.max(.01,hi[0]-lo[0]),(height-46)/Math.max(.01,hi[1]-lo[1]));
-  const screen=p=>[(p[0]-(lo[0]+hi[0])/2)*s+width/2+pan[0],(p[1]-(lo[1]+hi[1])/2)*s+height/2+pan[1],p[2]];
-  return projected.map(l=>({...l,a:screen(l.a),b:screen(l.b)})).filter(l=>{
-    const {a,b}=l;
-    return Math.max(a[0],b[0])>=-2&&Math.min(a[0],b[0])<=width+2&&Math.max(a[1],b[1])>=-2&&Math.min(a[1],b[1])<=height+2;
-  });
-}
-
-function distance(p,a,b){
-  const dx=b[0]-a[0],dy=b[1]-a[1],den=dx*dx+dy*dy;
-  const t=den?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/den)):0;
-  return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
-}
-const segment=l=>`M${l.a[0].toFixed(1)},${l.a[1].toFixed(1)}L${l.b[0].toFixed(1)},${l.b[1].toFixed(1)}`;
-
-export function createSpatialView(host,onSelect){
-  const svg=el("svg",{viewBox:"0 0 900 520",role:"img","aria-label":"Orthographic XYZ structural model",width:"100%","touch-action":"none"});
-  svg.style.touchAction="none";
-  const colors={foundation:"#a59b8b",sleeper:"#b77932",steel:"#193e62",brace:"#15938b",selected:"#dc2626"};
-  const paths={};
-  for(const [k,color] of Object.entries(colors)){
-    const p=el("path",{fill:"none",stroke:color,"stroke-width":k==="selected"?4:k==="steel"?2.4:1.5,"stroke-linecap":"round"});
-    paths[k]=p;svg.append(p);
+  if (!projected.length) return [];
+  const s = zoom * Math.min((width - 46) / Math.max(0.01, hi0 - lo0), (height - 46) / Math.max(0.01, hi1 - lo1));
+  const cx = (lo0 + hi0) * 0.5;
+  const cy = (lo1 + hi1) * 0.5;
+  const hw = width * 0.5 + pan[0];
+  const hh = height * 0.5 + pan[1];
+  const out = [];
+  for (const l of projected) {
+    const ax = (l.a[0] - cx) * s + hw;
+    const ay = (l.a[1] - cy) * s + hh;
+    const bx = (l.b[0] - cx) * s + hw;
+    const by = (l.b[1] - cy) * s + hh;
+    if (Math.max(ax, bx) >= -2 && Math.min(ax, bx) <= width + 2 && Math.max(ay, by) >= -2 && Math.min(ay, by) <= height + 2) {
+      out.push({ ...l, a: [ax, ay, l.a[2]], b: [bx, by, l.b[2]] });
+    }
   }
+  return out;
+}
+
+export function screenToWorkplane(sx, sy, camera, width, height, plane = "XZ", offsetM = 0) {
+  const { axes, s, cx, cy, pan } = camera;
+  if (!Number.isFinite(s) || s <= 0) return null;
+  const uCam = (sx - width * 0.5 - pan[0]) / s + cx;
+  const vCam = -((sy - height * 0.5 - pan[1]) / s + cy);
+  const p = String(plane || "XZ").toUpperCase();
+  const normIdx = p === "XY" ? 2 : p === "YZ" ? 0 : 1;
+  const denom = axes.depth[normIdx];
+  if (Math.abs(denom) <= 1e-6) return null;
+  const num = offsetM - uCam * axes.right[normIdx] - vCam * axes.up[normIdx];
+  const t = num / denom;
+  const r = [
+    uCam * axes.right[0] + vCam * axes.up[0] + t * axes.depth[0],
+    uCam * axes.right[1] + vCam * axes.up[1] + t * axes.depth[1],
+    uCam * axes.right[2] + vCam * axes.up[2] + t * axes.depth[2],
+  ];
+  r[normIdx] = Number(offsetM);
+  return r.map((x) => Math.round(x * 1e6) / 1e6);
+}
+
+function pointSegDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const den = dx * dx + dy * dy;
+  const t = den > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / den)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+
+function lineMatchesSlice(line, slice) {
+  if (!slice || !slice.axis || slice.axis === "all") return true;
+  const idx = slice.axis === "X" ? 0 : slice.axis === "Y" ? 1 : 2;
+  const target = Number(slice.station);
+  const tol = Number(slice.tol ?? 0.05);
+  return Math.abs(line.a[idx] - target) <= tol || Math.abs(line.b[idx] - target) <= tol;
+}
+
+export function packLinesForSlice(rawLines, slice) {
+  const active = slice && slice.axis && slice.axis !== "all" ? rawLines.filter((l) => lineMatchesSlice(l, slice)) : rawLines;
+  const n = active.length;
+  const coords = new Float64Array(n * 6);
+  const kinds = new Uint8Array(n);
+  const boxRadius = new Float32Array(n);
+  const primary = new Uint8Array(n);
+  const entityIdx = new Int32Array(n);
+  const idList = [];
+  const idToIdx = new Map();
+
+  for (let i = 0; i < n; i++) {
+    const l = active[i];
+    const base = i * 6;
+    coords[base] = l.a[0];
+    coords[base + 1] = l.a[1];
+    coords[base + 2] = l.a[2];
+    coords[base + 3] = l.b[0];
+    coords[base + 4] = l.b[1];
+    coords[base + 5] = l.b[2];
+    kinds[i] = KIND_CODE[l.kind] ?? 2;
+    boxRadius[i] = l.boxRadius || 0;
+    primary[i] = l.primary ? 1 : 0;
+    let ei = idToIdx.get(l.id);
+    if (ei === undefined) {
+      ei = idList.length;
+      idList.push(l.id);
+      idToIdx.set(l.id, ei);
+    }
+    entityIdx[i] = ei;
+  }
+  return { count: n, coords, kinds, boxRadius, primary, entityIdx, idList, screenBuf: new Float32Array(n * 4) };
+}
+
+export function createSpatialView(host, optsOrOnSelect) {
+  const opts = typeof optsOrOnSelect === "function" ? { onSelect: optsOrOnSelect } : (optsOrOnSelect || {});
+  const onSelect = opts.onSelect || (() => {});
+  const onHover = opts.onHover || (() => {});
+  const onWorkplaneClick = opts.onWorkplaneClick || (() => {});
+  const W = Number(opts.width || 900);
+  const H = Number(opts.height || 520);
+
+  const svg = el("svg", {
+    viewBox: `0 0 ${W} ${H}`,
+    role: "img",
+    "aria-label": "Orthographic XYZ structural model",
+    width: "100%",
+    "touch-action": "none",
+  });
+  svg.style.touchAction = "none";
+
+  const colors = { foundation: "#a59b8b", sleeper: "#b77932", steel: "#193e62", brace: "#15938b", selected: "#dc2626" };
+  const viewportGroup = el("g", { "data-layer": "viewport" });
+  viewportGroup.style.willChange = "transform";
+  const paths = [];
+  const layerOrder = ["foundation", "sleeper", "steel", "brace", "selected"];
+  for (const k of layerOrder) {
+    const p = el("path", {
+      fill: "none",
+      stroke: colors[k],
+      "stroke-width": k === "selected" ? 4 : k === "steel" ? 2.4 : 1.5,
+      "stroke-linecap": k === "selected" ? "round" : "butt",
+    });
+    paths.push(p);
+    viewportGroup.append(p);
+  }
+  svg.append(viewportGroup);
+
+  // Single <g> overlay preserves exact count of 5 top-level <path> elements.
+  const overlay = el("g", { "data-layer": "overlay" });
+  const snapRing = el("circle", { r: 6, fill: "none", stroke: "#d97706", "stroke-width": 2, visibility: "hidden" });
+  const startRing = el("circle", { r: 6, fill: "#2563eb", "fill-opacity": 0.25, stroke: "#2563eb", "stroke-width": 2, visibility: "hidden" });
+  const previewLine = el("line", { stroke: "#2563eb", "stroke-width": 2, "stroke-dasharray": "6 4", visibility: "hidden" });
+  const supportMarks = el("g", {});
+  overlay.append(supportMarks, previewLine, startRing, snapRing);
+  svg.append(overlay);
   host.replaceChildren(svg);
-  let scene=[],visible=[],yaw=35,pitch=25,zoom=1,pan=[0,0],selected=null,frame=0,drag=null;
-  function draw(){
-    frame=0;visible=projectedScene(scene,cameraAxes(yaw,pitch),900,520,zoom,pan);
-    const data={foundation:[],sleeper:[],steel:[],brace:[],selected:[]};
-    for(const l of visible){data[l.kind].push(segment(l));if(l.id===selected)data.selected.push(segment(l));}
-    for(const k of Object.keys(paths))paths[k].setAttribute("d",data[k].join(""));
+
+  let currentModel = null;
+  let rawLines = [];
+  let packed = packLinesForSlice([], null);
+  let sliceFilter = { axis: "all", station: 0, tol: 0.05 };
+  let ports = [];
+  let yaw = Number(opts.yaw ?? 35);
+  let pitch = Number(opts.pitch ?? 25);
+  let zoom = 1;
+  let pan = [0, 0];
+  let selectedId = null;
+  let frame = 0;
+  let settleTimer = 0;
+  let interacting = false;
+  let drag = null;
+  let boundsCache = null;
+  let cachedYaw = NaN;
+  let cachedPitch = NaN;
+  let cachedSliceRev = -1;
+  let sliceRev = 0;
+  let workplane = { plane: "XZ", offsetM: 0, snapM: 0.1 };
+  let toolMode = "select";
+  let pendingStart = null;
+  let lastCamState = { axes: cameraAxes(yaw, pitch), s: 1, cx: 0, cy: 0, pan: [0, 0] };
+  let baseCam = null; // Cache base projection for O(1) CSS/SVG transform pan & zoom without re-building path strings!
+  let lastFrameMs = 0;
+
+  function computeBounds(axes) {
+    if (boundsCache && cachedYaw === yaw && cachedPitch === pitch && cachedSliceRev === sliceRev) {
+      return boundsCache;
+    }
+    const n = packed.count;
+    const coords = packed.coords;
+    if (!n) {
+      boundsCache = { lo0: -1, hi0: 1, lo1: -1, hi1: 1 };
+    } else {
+      const r0 = axes.right[0], r1 = axes.right[1], r2 = axes.right[2];
+      const u0 = axes.up[0], u1 = axes.up[1], u2 = axes.up[2];
+      let lo0 = Infinity, hi0 = -Infinity, lo1 = Infinity, hi1 = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const b = i * 6;
+        const ax = coords[b] * r0 + coords[b + 1] * r1 + coords[b + 2] * r2;
+        const ay = -(coords[b] * u0 + coords[b + 1] * u1 + coords[b + 2] * u2);
+        const bx = coords[b + 3] * r0 + coords[b + 4] * r1 + coords[b + 5] * r2;
+        const by = -(coords[b + 3] * u0 + coords[b + 4] * u1 + coords[b + 5] * u2);
+        if (ax < lo0) lo0 = ax;
+        if (bx < lo0) lo0 = bx;
+        if (ax > hi0) hi0 = ax;
+        if (bx > hi0) hi0 = bx;
+        if (ay < lo1) lo1 = ay;
+        if (by < lo1) lo1 = by;
+        if (ay > hi1) hi1 = ay;
+        if (by > hi1) hi1 = by;
+      }
+      boundsCache = { lo0, hi0, lo1, hi1 };
+    }
+    cachedYaw = yaw;
+    cachedPitch = pitch;
+    cachedSliceRev = sliceRev;
+    return boundsCache;
   }
-  function queue(){if(!frame)frame=requestAnimationFrame(draw);}
-  function coords(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return [q.x,q.y];}
-  svg.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,moved:0,pan:e.shiftKey||e.button===1};svg.setPointerCapture(e.pointerId);});
-  svg.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;drag.moved+=Math.hypot(dx,dy);if(drag.pan){pan[0]+=dx;pan[1]+=dy;}else{yaw+=dx*.35;pitch=Math.max(-90,Math.min(90,pitch+dy*.35));}queue();});
-  svg.addEventListener("pointerup",e=>{if(!drag)return;if(drag.moved<5){const p=coords(e);let best=null;for(const l of visible){const d=distance(p,l.a,l.b);if(d<8&&(!best||d<best.d))best={id:l.id,d};}selected=best?.id??null;onSelect(selected);queue();}drag=null;});
-  svg.addEventListener("pointercancel",()=>{drag=null;});
-  svg.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(.1,Math.min(100,zoom*Math.exp(-e.deltaY*.001)));queue();},{passive:false});
+
+  function projectWorldPoint(pt, cam) {
+    const p = projectPoint(pt, cam.axes);
+    return [(p[0] - cam.cx) * cam.s + W * 0.5 + cam.pan[0], (p[1] - cam.cy) * cam.s + H * 0.5 + cam.pan[1]];
+  }
+
+  function updateOverlay() {
+    if (pendingStart) {
+      const [sx, sy] = projectWorldPoint(pendingStart.xyz, lastCamState);
+      startRing.setAttribute("cx", sx.toFixed(1));
+      startRing.setAttribute("cy", sy.toFixed(1));
+      startRing.setAttribute("visibility", "visible");
+    } else {
+      startRing.setAttribute("visibility", "hidden");
+    }
+  }
+
+  function draw(precise = false) {
+    const tDraw0 = performance.now();
+    frame = 0;
+    const axes = cameraAxes(yaw, pitch);
+    const { lo0, hi0, lo1, hi1 } = computeBounds(axes);
+    const baseS = packed.count
+      ? Math.min((W - 46) / Math.max(0.01, hi0 - lo0), (H - 46) / Math.max(0.01, hi1 - lo1))
+      : 40;
+    const s = zoom * baseS;
+    const cx = (lo0 + hi0) * 0.5;
+    const cy = (lo1 + hi1) * 0.5;
+    lastCamState = { axes, s, cx, cy, pan: [pan[0], pan[1]] };
+
+    // Fast O(1) GPU/SVG transform path for pure pan/zoom when orientation/slice unchanged and stroke width scale stays close!
+    if (
+      !precise &&
+      baseCam &&
+      baseCam.yaw === yaw &&
+      baseCam.pitch === pitch &&
+      baseCam.sliceRev === sliceRev &&
+      baseCam.selectedId === selectedId &&
+      zoom / baseCam.zoom >= 0.6 &&
+      zoom / baseCam.zoom <= 1.65
+    ) {
+      const k = zoom / baseCam.zoom;
+      const tx = W * 0.5 + pan[0] - k * (W * 0.5 + baseCam.pan[0]);
+      const ty = H * 0.5 + pan[1] - k * (H * 0.5 + baseCam.pan[1]);
+      viewportGroup.setAttribute("transform", `translate(${tx.toFixed(2)},${ty.toFixed(2)}) scale(${k.toFixed(4)})`);
+      svg.setAttribute("shape-rendering", interacting ? "optimizeSpeed" : "auto");
+      updateOverlay();
+      lastFrameMs = performance.now() - tDraw0;
+      return;
+    }
+
+    viewportGroup.removeAttribute("transform");
+    svg.setAttribute("shape-rendering", interacting && !precise ? "optimizeSpeed" : "auto");
+    paths[2].setAttribute("stroke-width", interacting && !precise && packed.count > 1500 ? "1.3" : "2.4");
+
+    const hw = W * 0.5 + pan[0];
+    const hh = H * 0.5 + pan[1];
+    const r0 = axes.right[0], r1 = axes.right[1], r2 = axes.right[2];
+    const u0 = axes.up[0], u1 = axes.up[1], u2 = axes.up[2];
+    const n = packed.count;
+    const coords = packed.coords;
+    const kinds = packed.kinds;
+    const boxRadius = packed.boxRadius;
+    const primary = packed.primary;
+    const entityIdx = packed.entityIdx;
+    const idList = packed.idList;
+    const screenBuf = packed.screenBuf;
+    const selectedIdx = selectedId ? idList.indexOf(selectedId) : -1;
+
+    const d0 = [];
+    const d1 = [];
+    const d2 = [];
+    const d3 = [];
+    const d4 = [];
+    const useQuantized = interacting && !precise && n > 600;
+    const overviewSimplify = n > 1200;
+
+    for (let i = 0; i < n; i++) {
+      const k = kinds[i];
+      const ei = entityIdx[i];
+      if (overviewSimplify && k <= 1 && !primary[i] && ei !== selectedIdx && boxRadius[i] * s < 5.0) {
+        screenBuf[i * 4] = -99999;
+        continue;
+      }
+      const b = i * 6;
+      const sx1 = ((coords[b] * r0 + coords[b + 1] * r1 + coords[b + 2] * r2) - cx) * s + hw;
+      const sy1 = (-(coords[b] * u0 + coords[b + 1] * u1 + coords[b + 2] * u2) - cy) * s + hh;
+      const sx2 = ((coords[b + 3] * r0 + coords[b + 4] * r1 + coords[b + 5] * r2) - cx) * s + hw;
+      const sy2 = (-(coords[b + 3] * u0 + coords[b + 4] * u1 + coords[b + 5] * u2) - cy) * s + hh;
+
+      const sb = i * 4;
+      screenBuf[sb] = sx1;
+      screenBuf[sb + 1] = sy1;
+      screenBuf[sb + 2] = sx2;
+      screenBuf[sb + 3] = sy2;
+
+      if (Math.max(sx1, sx2) < -2 || Math.min(sx1, sx2) > W + 2 || Math.max(sy1, sy2) < -2 || Math.min(sy1, sy2) > H + 2) {
+        continue;
+      }
+      const seg = useQuantized
+        ? `M${Math.round(sx1)},${Math.round(sx2 === sx1 ? sy1 : sy1)}L${Math.round(sx2)},${Math.round(sy2)}`
+        : `M${sx1.toFixed(1)},${sy1.toFixed(1)}L${sx2.toFixed(1)},${sy2.toFixed(1)}`;
+      if (k === 0) d0.push(seg);
+      else if (k === 1) d1.push(seg);
+      else if (k === 2) d2.push(seg);
+      else d3.push(seg);
+      if (ei === selectedIdx) d4.push(seg);
+    }
+
+    paths[0].setAttribute("d", d0.join(""));
+    paths[1].setAttribute("d", d1.join(""));
+    paths[2].setAttribute("d", d2.join(""));
+    paths[3].setAttribute("d", d3.join(""));
+    paths[4].setAttribute("d", d4.join(""));
+    baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], sliceRev, selectedId };
+    updateOverlay();
+    lastFrameMs = performance.now() - tDraw0;
+  }
+
+  function queue(isGesture = false) {
+    if (isGesture) {
+      interacting = true;
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        interacting = false;
+        draw(true);
+      }, 90);
+    }
+    if (!frame) frame = requestAnimationFrame(() => draw(false));
+  }
+
+  function svgCoords(e) {
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return [W * 0.5, H * 0.5];
+    const p = svg.createSVGPoint();
+    p.x = e.clientX;
+    p.y = e.clientY;
+    const q = p.matrixTransform(ctm.inverse());
+    return [q.x, q.y];
+  }
+
+  function findSnapPoint(sx, sy) {
+    let bestPort = null;
+    let bestDist = 11;
+    for (const pt of ports) {
+      const [px, py] = projectWorldPoint(pt.xyz_m, lastCamState);
+      const d = Math.hypot(px - sx, py - sy);
+      if (d < bestDist) {
+        bestDist = d;
+        bestPort = { kind: "port", portId: pt.id, xyz: [...pt.xyz_m], screen: [px, py] };
+      }
+    }
+    if (bestPort) return bestPort;
+    const wp = screenToWorkplane(sx, sy, lastCamState, W, H, workplane.plane, workplane.offsetM);
+    if (!wp) return null;
+    const step = Number(workplane.snapM || 0.1);
+    const snapped = step > 0 ? wp.map((v) => Math.round(v / step) * step) : wp;
+    const [gx, gy] = projectWorldPoint(snapped, lastCamState);
+    return { kind: "workplane", portId: null, xyz: snapped.map((v) => Math.round(v * 1e6) / 1e6), screen: [gx, gy] };
+  }
+
+  function pickEntityAt(sx, sy) {
+    let bestIdx = -1;
+    let bestD = 8;
+    const n = packed.count;
+    const buf = packed.screenBuf;
+    const kinds = packed.kinds;
+    const entityIdx = packed.entityIdx;
+    for (let i = 0; i < n; i++) {
+      const sb = i * 4;
+      const sx1 = buf[sb];
+      if (sx1 < -50000) continue;
+      const sy1 = buf[sb + 1];
+      const sx2 = buf[sb + 2];
+      const sy2 = buf[sb + 3];
+      const minX = sx1 < sx2 ? sx1 : sx2;
+      const maxX = sx1 > sx2 ? sx1 : sx2;
+      const minY = sy1 < sy2 ? sy1 : sy2;
+      const maxY = sy1 > sy2 ? sy1 : sy2;
+      if (sx < minX - 8 || sx > maxX + 8 || sy < minY - 8 || sy > maxY + 8) continue;
+      const d = pointSegDist(sx, sy, sx1, sy1, sx2, sy2);
+      // Slight priority to steel/brace over foundation bounding edges
+      const bias = kinds[i] >= 2 ? 0 : 1.25;
+      if (d + bias < bestD) {
+        bestD = d + bias;
+        bestIdx = entityIdx[i];
+      }
+    }
+    return bestIdx >= 0 ? packed.idList[bestIdx] : null;
+  }
+
+  svg.addEventListener("pointerdown", (e) => {
+    if (settleTimer) {
+      clearTimeout(settleTimer);
+      settleTimer = 0;
+    }
+    drag = { x: e.clientX, y: e.clientY, moved: 0, pan: e.shiftKey || e.button === 1 };
+    if (svg.setPointerCapture) {
+      try { svg.setPointerCapture(e.pointerId); } catch {}
+    }
+  });
+
+  svg.addEventListener("pointermove", (e) => {
+    if (drag) {
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      drag.moved += Math.hypot(dx, dy);
+      if (drag.moved > 3) {
+        if (drag.pan) {
+          pan[0] += dx;
+          pan[1] += dy;
+        } else {
+          yaw += dx * 0.35;
+          pitch = Math.max(-90, Math.min(90, pitch + dy * 0.35));
+        }
+        queue(true);
+      }
+      return;
+    }
+    if (toolMode !== "select" && ports.length + packed.count <= 8000) {
+      const [sx, sy] = svgCoords(e);
+      const snap = findSnapPoint(sx, sy);
+      if (snap) {
+        snapRing.setAttribute("cx", snap.screen[0].toFixed(1));
+        snapRing.setAttribute("cy", snap.screen[1].toFixed(1));
+        snapRing.setAttribute("stroke", snap.kind === "port" ? "#16a34a" : "#d97706");
+        snapRing.setAttribute("visibility", "visible");
+        if (pendingStart) {
+          const [ax, ay] = projectWorldPoint(pendingStart.xyz, lastCamState);
+          previewLine.setAttribute("x1", ax.toFixed(1));
+          previewLine.setAttribute("y1", ay.toFixed(1));
+          previewLine.setAttribute("x2", snap.screen[0].toFixed(1));
+          previewLine.setAttribute("y2", snap.screen[1].toFixed(1));
+          previewLine.setAttribute("visibility", "visible");
+        } else {
+          previewLine.setAttribute("visibility", "hidden");
+        }
+        onHover(snap);
+      } else {
+        snapRing.setAttribute("visibility", "hidden");
+        previewLine.setAttribute("visibility", "hidden");
+      }
+    }
+  });
+
+  svg.addEventListener("pointerup", (e) => {
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
+    if (moved < 5) {
+      const [sx, sy] = svgCoords(e);
+      if (toolMode === "select") {
+        selectedId = pickEntityAt(sx, sy);
+        onSelect(selectedId);
+        queue(false);
+      } else {
+        const snap = findSnapPoint(sx, sy);
+        if (snap) onWorkplaneClick(snap, { toolMode, pendingStart });
+      }
+    }
+  });
+
+  svg.addEventListener("pointercancel", () => {
+    drag = null;
+  });
+
+  svg.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      zoom = Math.max(0.1, Math.min(100, zoom * Math.exp(-e.deltaY * 0.001)));
+      queue(true);
+    },
+    { passive: false }
+  );
+
   return {
-    setModel(model){scene=sceneLines(model);selected=null;onSelect(null);queue();},
-    view(name){const poses={iso:[35,25],front:[0,0],back:[180,0],left:[90,0],right:[-90,0],top:[0,90],bottom:[0,-90]};[yaw,pitch]=poses[name]||poses.iso;zoom=1;pan=[0,0];queue();},
-    fit(){zoom=1;pan=[0,0];queue();},
-    zoom(f){zoom=Math.max(.1,Math.min(100,zoom*f));queue();}
+    setModel(model, preserveCamera = true) {
+      currentModel = model;
+      rawLines = sceneLines(model);
+      ports = model?.joint_ports || [];
+      packed = packLinesForSlice(rawLines, sliceFilter);
+      sliceRev++;
+      if (!preserveCamera) {
+        zoom = 1;
+        pan = [0, 0];
+      }
+      if (selectedId && !packed.idList.includes(selectedId)) {
+        selectedId = null;
+      }
+      if (!preserveCamera) onSelect(selectedId);
+      queue(false);
+    },
+    setSlice(slice) {
+      sliceFilter = { axis: slice?.axis || "all", station: Number(slice?.station || 0), tol: Number(slice?.tol ?? 0.05) };
+      packed = packLinesForSlice(rawLines, sliceFilter);
+      sliceRev++;
+      draw(true);
+      return { visibleSegments: packed.count, totalSegments: rawLines.length };
+    },
+    view(name) {
+      [yaw, pitch] = POSES[name] || POSES.iso;
+      zoom = 1;
+      pan = [0, 0];
+      draw(true);
+    },
+    getCamera: () => ({ yaw, pitch, zoom, pan: [...pan] }),
+    setCamera(cam) {
+      if (cam.yaw !== undefined) yaw = Number(cam.yaw);
+      if (cam.pitch !== undefined) pitch = Math.max(-90, Math.min(90, Number(cam.pitch)));
+      if (cam.zoom !== undefined) zoom = Math.max(0.1, Math.min(100, Number(cam.zoom)));
+      if (Array.isArray(cam.pan)) pan = [Number(cam.pan[0]), Number(cam.pan[1])];
+      draw(true);
+    },
+    fit() {
+      zoom = 1;
+      pan = [0, 0];
+      draw(true);
+    },
+    zoom(f) {
+      zoom = Math.max(0.1, Math.min(100, zoom * f));
+      draw(true);
+    },
+    setTool(mode) {
+      toolMode = mode || "select";
+      if (toolMode === "select") {
+        pendingStart = null;
+        snapRing.setAttribute("visibility", "hidden");
+        previewLine.setAttribute("visibility", "hidden");
+      }
+      updateOverlay();
+    },
+    setWorkplane(plane, offsetM, snapM = 0.1) {
+      workplane = { plane: String(plane || "XZ").toUpperCase(), offsetM: Number(offsetM || 0), snapM: Number(snapM || 0.1) };
+    },
+    setPendingStart(ptOrNull) {
+      pendingStart = ptOrNull;
+      if (!ptOrNull) previewLine.setAttribute("visibility", "hidden");
+      updateOverlay();
+    },
+    selectId(id) {
+      selectedId = id;
+      draw(true);
+    },
+    getStats() {
+      return { totalSegments: rawLines.length, activeSliceSegments: packed.count, entities: packed.idList.length, lastFrameMs: Math.round(lastFrameMs * 100) / 100 };
+    },
+    projectSnap(sx, sy) {
+      return findSnapPoint(sx, sy);
+    },
+    drawNow(precise = true) {
+      draw(precise);
+    },
   };
 }

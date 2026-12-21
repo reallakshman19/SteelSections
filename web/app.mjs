@@ -782,4 +782,4 @@ $("batch").onclick = async () => {
 registerServiceWorker();
 catalog().catch(err);
 
-attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call});
+attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,getSections:getAllSectionRows});

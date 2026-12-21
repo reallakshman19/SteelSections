@@ -89,6 +89,20 @@ def design_json(payload):
         return json.dumps(_to_native_scalars({"schema":pm.schema,"hashes":compute_model_hashes(pm),"model_gaps":gaps,"component_design":result}),allow_nan=False)
     if command == "workbench_solve":
         return solve_json(json.dumps(obj["workbench"]))  # canonical model owns custom sections
+    if command == "workbench_build_array":
+        from core.workbench_schema import ArrayDef, ProjectModel
+        from core.workbench_arrays import instantiate_section_array
+        pm = ProjectModel.from_dict(obj["workbench"])
+        adef = ArrayDef.from_dict(obj["array_def"])
+        updated = instantiate_section_array(
+            pm,
+            adef,
+            obj["stations_m"],
+            connect_ties=bool(obj.get("connect_ties", True)),
+            tie_section=obj.get("tie_section"),
+            pinned_ties=bool(obj.get("pinned_ties", True)),
+        )
+        return updated.to_json()
     inp=parse_input(obj["input"])
     opts=obj["design"]
     code_basis=opts.get("code_basis","BS5950_BS8110_LEGACY")

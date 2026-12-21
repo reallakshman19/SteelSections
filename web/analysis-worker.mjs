@@ -48,6 +48,7 @@ const sourcePaths = [
   "core/workbench_solver.py",
   "core/workbench_validation.py",
   "core/workbench_actions.py",
+  "core/workbench_arrays.py",
   "core/workbench_foundation.py",
   "core/workbench_sleeper.py",
   "core/spatial_axes.py",
