@@ -555,3 +555,8 @@ canvas {
     border: 0;
   }
 }
+
+.wb-tools { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin:.75rem 0; }
+#workbench-panel textarea,#workbench-panel pre { width:100%; max-width:100%; overflow:auto; }
+#workbench-panel [data-wb="canvas"] { border:1px solid #ccd5df; border-radius:6px; overflow:hidden; }
+#workbench-panel [data-wb="result"] { max-height:420px; }

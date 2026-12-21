@@ -44,7 +44,9 @@ def _b6(vals: Any, default: tuple[bool, ...] = (False,) * 6) -> tuple[bool, bool
         return default  # type: ignore[return-value]
     if not isinstance(vals, (list, tuple)) or len(vals) != 6:
         raise ValueError("6-DOF flag tuple must have 6 booleans")
-    return tuple(bool(x) for x in vals)  # type: ignore[return-value]
+    if not all(type(x) is bool for x in vals):
+        raise ValueError("6-DOF flags must be JSON booleans")
+    return tuple(vals)  # type: ignore[return-value]
 
 
 @dataclass(frozen=True)
@@ -297,6 +299,8 @@ class SleeperSpec:
     rebar_layout: dict[str, Any] | None = None
     foundation_ids: tuple[str, ...] = ()
     coupled_tie_ids: tuple[str, ...] = ()
+    concrete_E_mpa: float | None = None
+    unit_weight_kn_m3: float | None = None
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> SleeperSpec:
@@ -321,6 +325,8 @@ class SleeperSpec:
             rebar_layout=dict(raw["rebar_layout"]) if raw.get("rebar_layout") is not None else None,
             foundation_ids=tuple(str(s) for s in raw.get("foundation_ids", ())),
             coupled_tie_ids=tuple(str(s) for s in raw.get("coupled_tie_ids", ())),
+            concrete_E_mpa=float(raw["concrete_E_mpa"]) if raw.get("concrete_E_mpa") is not None else None,
+            unit_weight_kn_m3=float(raw["unit_weight_kn_m3"]) if raw.get("unit_weight_kn_m3") is not None else None,
         )
 
 
@@ -336,6 +342,7 @@ class InterfaceLoad:
     friction_mu: float | None = None
     eccentricity_xyz_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
     actions_by_case: dict[str, dict[str, float]] = field(default_factory=dict)
+    action_reference: str | None = None  # target (already transported) or interface (transport r x F)
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> InterfaceLoad:
@@ -356,6 +363,7 @@ class InterfaceLoad:
             friction_mu=float(raw["friction_mu"]) if raw.get("friction_mu") is not None else None,
             eccentricity_xyz_m=_f3(raw.get("eccentricity_xyz_m", (0.0, 0.0, 0.0)), "eccentricity_xyz_m"),
             actions_by_case=cases,
+            action_reference=raw.get("action_reference"),
         )
 
 
@@ -464,6 +472,8 @@ def validate_draft(model: ProjectModel) -> list[str]:
     for sl in model.sleepers:
         if sl.sleeper_type == "ground_winkler_rc" and sl.soil_k_kn_m3 is None:
             gaps.append(f"UNRESOLVED_SOIL_STIFFNESS ({sl.id}): explicit Winkler k_s not supplied")
+    from core.workbench_validation import validate_contract
+    gaps.extend("INVALID_MODEL: " + x for x in validate_contract(model))
     return gaps
 
 
@@ -477,6 +487,10 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
         raise ValueError("Cannot solve empty structural member graph")
     if not model.supports:
         raise ValueError("Cannot solve structural model with zero supports")
+    from core.workbench_validation import validate_contract
+    invalid = validate_contract(model)
+    if invalid:
+        raise ValueError("Invalid analytical model: " + "; ".join(invalid))
     sec_db = dict(BS_SECTIONS)
     for c in model.custom_sections:
         sec = validate_custom_section(c)
@@ -495,15 +509,23 @@ def compute_model_hashes(model: ProjectModel) -> dict[str, str]:
     cat_bundle = catalog_sha256_bundle()
     geom_obj = {
         "grid": asdict(model.grid),
+        "array_defs": [asdict(a) for a in model.array_defs],
+        "array_instances": [asdict(a) for a in model.array_instances],
+        "sections_sha256": cat_bundle["sections_sha256"],
+        "section_geometry": [{"id":m.id,"section":m.section,"rotation":m.rotation_deg,"rotated_90":m.rotated_90} for m in model.members],
+        "custom_sections": model.custom_sections,
         "joint_ports": [{"id": p.id, "xyz_m": p.xyz_m, "ecc": p.eccentric_offset_xyz_m} for p in model.joint_ports],
         "members": [{"id": m.id, "ni": m.ni_port, "nj": m.nj_port, "xi": m.xi_m, "yi": m.yi_m, "zi": m.zi_m, "xj": m.xj_m, "yj": m.yj_m, "zj": m.zj_m} for m in model.members],
-        "supports": [{"id": s.id, "port": s.port_id, "xyz": s.xyz_m, "ori": s.orientation} for s in model.supports],
-        "foundations": [{"id": f.id, "type": f.foundation_type, "B": f.B_m, "L": f.L_m, "h": f.h_m, "center": f.center_xz_m} for f in model.foundations],
-        "sleepers": [{"id": s.id, "type": s.sleeper_type, "p1": s.p1_xyz_m, "p2": s.p2_xyz_m, "w": s.width_m, "d": s.depth_m} for s in model.sleepers],
+        "supports": [{"id": s.id, "port": s.port_id, "xyz": s.xyz_m, "ori": s.orientation, "baseplate":s.baseplate,"foundation":s.foundation_id,"sleeper":s.sleeper_id} for s in model.supports],
+        "foundations": [{"id": f.id, "type": f.foundation_type, "B": f.B_m, "L": f.L_m, "h": f.h_m, "center": f.center_xz_m,"pedestal_m":f.pedestal_m,"pedestal_h_m":f.pedestal_h_m,"column_offsets":f.column_offsets_xz_m} for f in model.foundations],
+        "sleepers": [{"id": s.id, "type": s.sleeper_type, "p1": s.p1_xyz_m, "p2": s.p2_xyz_m, "w": s.width_m, "d": s.depth_m,"section":s.section,"pedestal_stations":s.pedestal_stations_m} for s in model.sleepers],
     }
     stiff_obj = {
         "geom": geom_obj,
         "E": model.analysis.elastic_modulus_mpa,
+        "code_basis": model.code_basis,
+        "foundation_soil": [{"id":f.id,"k":f.soil_k_kn_m3} for f in model.foundations],
+        "sleeper_soil": [{"id":s.id,"k":s.soil_k_kn_m3} for s in model.sleepers],
         "nu": model.analysis.poisson_ratio,
         "sections_sha256": cat_bundle["sections_sha256"],
         "custom_sections": model.custom_sections,

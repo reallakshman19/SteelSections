@@ -1,3 +1,4 @@
+import { attachWorkbenchPanel } from "./workbench-panel.mjs";
 import { plateView } from "./plate-view.mjs";
 import { attachDesignFields } from "./design-fields.mjs";
 import { buildPreviewSceneFromState, renderStructureSvgModeller } from "./svg-structure.mjs";
@@ -338,22 +339,25 @@ async function start() {
 }
 
 function populateSectionSelects() {
+  const defaults = {
+    post_section: "UC 152x152x30",
+    beam_section: "UB 203x133x25",
+    brace_section: "EA 75x75x8",
+  };
   const allRows = [...baseCatalogRows, ...customSectionsCache.map((c) => ({ name: c.name, custom: true }))];
-  for (const [key, preferred] of [
-    ["post_section", "UC 152x152x30"],
-    ["beam_section", "UB 203x133x25"],
-    ["brace_section", "EA 75x75x8"],
-  ]) {
+  for (const [key, preferred] of Object.entries(defaults)) {
     const select = form.elements[key];
-    const old = select.value;
+    const old = select.value || preferred;
+    const rows = allRows.length ? allRows : [{ name: preferred }];
     select.replaceChildren(
-      ...allRows.map((r) => new Option(r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name))
+      ...rows.map((r) => new Option(r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name))
     );
-    select.value = old || preferred;
+    select.value = old;
   }
 }
 
 async function catalog() {
+  populateSectionSelects();
   refreshSvgModeller();
   await start();
   baseCatalogRows = await call("design", { payload: { command: "catalog" } });
@@ -423,7 +427,7 @@ function applyResultTab(view) {
   activeView = view;
   document.querySelectorAll("#view-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   document.querySelectorAll(".results [data-group]").forEach((el) => {
-    const visible = view === "all" || el.dataset.group === view;
+    const visible = (view === "all" && el.dataset.group !== "workbench") || el.dataset.group === view;
     el.classList.toggle("is-tab-hidden", !visible);
   });
 }
@@ -777,3 +781,5 @@ $("batch").onclick = async () => {
 
 registerServiceWorker();
 catalog().catch(err);
+
+attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call});

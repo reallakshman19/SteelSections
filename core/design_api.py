@@ -67,8 +67,28 @@ def design_json(payload):
             custom_sections=obj.get("custom_sections"),
         )
         return pm.to_json()
+    if command == "workbench_component_screen":
+        from core.workbench_schema import ProjectModel, validate_draft
+        from core.workbench_validation import validate_contract
+        from core.workbench_foundation import assess_support_components
+        from core.analysis_settings import load_combinations
+        from core.workbench_schema import compute_model_hashes
+        pm=ProjectModel.from_dict(obj["workbench"])
+        if pm.members:
+            raise ValueError("Use workbench_solve for models with steel members")
+        invalid=validate_contract(pm)
+        if invalid: raise ValueError("; ".join(invalid))
+        gaps=validate_draft(pm)
+        cfg=pm.analysis
+        cfg.validate()
+        active={c for l in pm.interface_loads for c in l.actions_by_case}
+        ul,sl=(pm.load_combinations["ULS"],pm.load_combinations["SLS"]) if pm.load_combinations else load_combinations(cfg,"H" in active,"E" in active)
+        sections=dict(BS_SECTIONS)
+        sections.update({c.name:c for c in map(validate_custom_section,pm.custom_sections)})
+        result=assess_support_components(pm,{},ul,sl,sections)
+        return json.dumps(_to_native_scalars({"schema":pm.schema,"hashes":compute_model_hashes(pm),"model_gaps":gaps,"component_design":result}),allow_nan=False)
     if command == "workbench_solve":
-        return solve_json(json.dumps(obj["workbench"]), sections=_resolve_sections(obj)[0])
+        return solve_json(json.dumps(obj["workbench"]))  # canonical model owns custom sections
     inp=parse_input(obj["input"])
     opts=obj["design"]
     code_basis=opts.get("code_basis","BS5950_BS8110_LEGACY")

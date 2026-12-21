@@ -1,6 +1,6 @@
 """Elastic bifurcation diagnostic from first-order signed axial forces.
 
-Euler-Bernoulli 3D centroid beams with St Venant torsion, fixed support nodes,
+Euler-Bernoulli 3D centroid beams with St Venant torsion, explicit homogeneous support restraints,
 axial-only knee braces and straight undeformed geometry. Does not model
 warping, load-height destabilization, material yielding or imperfections.
 The positive eigenvalue factor is a diagnostic, not a BS 5950 resistance.
@@ -8,6 +8,9 @@ The positive eigenvalue factor is a diagnostic, not a BS 5950 resistance.
 import math
 import numpy as np
 from scipy.linalg import eigh
+from scipy.sparse import coo_matrix, diags, csr_matrix
+from scipy.sparse.linalg import eigsh, ArpackNoConvergence
+from core.spatial_axes import member_axes
 
 def _beam_stiffness(L, E, G, A, Iy, Iz, J):
     k = np.zeros((12, 12))
@@ -34,23 +37,48 @@ def _beam_geometric(L, p0, p1):
     return k
 
 def _largest_factor(K, Q):
-    # Diagonal scaling avoids mixing the force and moment DOF scales.
-    if not len(K):return None
-    d=np.sqrt(np.diag(K))
-    if np.any(d<=0): raise ValueError("Unrestrained stability degree of freedom")
-    K=K/d[:,None]/d[None,:];Q=Q/d[:,None]/d[None,:]
-    n=len(K)
-    mu=eigh(Q,K,subset_by_index=[n-1,n-1],eigvals_only=True)[0]
-    return float(1/mu) if mu>1e-12 else None
+    """Scaled generalized eigenproblem. Dense reference for small cases;
+    sparse for larger cases; residual and stiffness checks fail explicitly."""
+    K,Q=csr_matrix(K),csr_matrix(Q)
+    n = K.shape[0]
+    if not n:
+        return None
+    d = np.sqrt(K.diagonal())
+    if np.any(~np.isfinite(d)) or np.any(d <= 0):
+        raise ValueError("Unrestrained stability degree of freedom")
+    S = diags(1/d)
+    K = (S @ K @ S).tocsr()
+    Q = (S @ Q @ S).tocsr()
+    if n <= 300:
+        kd, qd = K.toarray(), Q.toarray()
+        if eigh(kd, subset_by_index=[0,0], eigvals_only=True)[0] <= 1e-11:
+            raise ValueError("Unrestrained or ill-conditioned stability stiffness")
+        if not Q.nnz: return None
+        mu, vec = eigh(qd,kd,subset_by_index=[n-1,n-1])
+    else:
+        try:
+            low = eigsh(K,k=1,which="SA",return_eigenvectors=False,tol=1e-8)[0]
+            if low <= 1e-11:
+                raise ValueError("Unrestrained or ill-conditioned stability stiffness")
+            if not Q.nnz: return None
+            mu, vec = eigsh(Q,k=1,M=K,which="LA",tol=1e-8)
+        except (ArpackNoConvergence, RuntimeError) as exc:
+            raise ValueError(f"Sparse stability eigenproblem did not converge: {exc}") from exc
+    value = float(mu[-1])
+    v = vec[:,-1]
+    lhs, rhs = Q@v, value*(K@v)
+    residual = np.linalg.norm(lhs-rhs)
+    scale = max(np.linalg.norm(lhs),np.linalg.norm(rhs),1e-12)
+    if not math.isfinite(value) or residual/scale > 1e-5:
+        raise ValueError("Stability eigenpair residual exceeds tolerance")
+    return float(1/value) if value>1e-12 else None
 
 def _mesh(topology, sections, E, G, axial, divisions):
     nodes={n:np.array(x,dtype=float) for n,x in topology["nodes"].items()}
     elems=[];brace_alpha=[]
     for name,m in topology["members"].items():
-        a,b=nodes[m["ni"]],nodes[m["nj"]];L=float(np.linalg.norm(b-a));x=(b-a)/L
-        z=np.array([0.,0.,1.])*(1 if x[0]>=-1e-12 else -1);y=np.cross(z,x)
-        theta=math.radians(m.get("section_rotation_deg",0.));c,s=math.cos(theta),math.sin(theta)
-        R=np.kron(np.eye(4),np.vstack([x,c*y+s*z,-s*y+c*z]))
+        a,b=nodes[m["ni"]],nodes[m["nj"]];L=float(np.linalg.norm(b-a))
+        R=np.kron(np.eye(4),member_axes(a,b,m.get("section_rotation_deg",0.)))
         sec=sections[m["section"]];Iy,Iz=(sec.Ixx,sec.Iyy) if m.get("rotated_90") else (sec.Iyy,sec.Ixx)
         p0,p1=axial[name]
         if m.get("pinned"):
@@ -77,15 +105,33 @@ def _mesh(topology, sections, E, G, axial, divisions):
             elems.append((chain[j],chain[j+1],R,k,q,releases))
     ids={n:np.arange(6*i,6*i+6) for i,n in enumerate(nodes)}
     extra=6*len(nodes);ndof=extra+sum(len(e[-1]) for e in elems)
-    K=np.zeros((ndof,ndof));Q=np.zeros_like(K)
+    rows=[]; cols=[]; kvals=[]; qvals=[]
     for a,b,R,k,q,releases in elems:
         ix=list(np.r_[ids[a],ids[b]]);T=np.zeros((12,12+len(releases)));T[:,:12]=R
         for i,row in enumerate(releases):
             T[row,:]=0.;T[row,12+i]=1.;ix.append(extra);extra+=1
-        K[np.ix_(ix,ix)]+=T.T@k@T;Q[np.ix_(ix,ix)]+=T.T@q@T
-    fixed=np.concatenate([ids[n] for n in topology["support_nodes"]])
-    free=np.setdiff1d(np.arange(len(K)),fixed)
-    factor=_largest_factor(K[np.ix_(free,free)],Q[np.ix_(free,free)])
+        kk,qq=T.T@k@T,T.T@q@T
+        rows.extend(np.repeat(ix,len(ix)));cols.extend(np.tile(ix,len(ix)))
+        kvals.extend(kk.ravel());qvals.extend(qq.ravel())
+    fixed=[]
+    # Legacy topology explicitly means fixed anchors; v2 supplies actual DOFs.
+    restraints=topology.get("support_restraints")
+    if restraints is None:
+        restraints={n:{"fixed":(True,)*6,"springs":{},"directions":{}} for n in topology["support_nodes"]}
+    dofs=("DX","DY","DZ","RX","RY","RZ")
+    for node,spec in restraints.items():
+        for j, flag in enumerate(spec["fixed"]):
+            if flag: fixed.append(ids[node][j])
+        for dof,k in spec.get("springs",{}).items():
+            if spec.get("directions",{}).get(dof) is not None:
+                raise ValueError("Unilateral support tangent stability not qualified")
+            j=ids[node][dofs.index(dof)]
+            rows.append(j);cols.append(j);kvals.append(k);qvals.append(0.)
+    K=coo_matrix((kvals,(rows,cols)),shape=(ndof,ndof)).tocsr()
+    Q=coo_matrix((qvals,(rows,cols)),shape=(ndof,ndof)).tocsr()
+    K.eliminate_zeros();Q.eliminate_zeros()
+    free=np.setdiff1d(np.arange(ndof),fixed)
+    factor=_largest_factor(K[free][:,free],Q[free][:,free])
     brace=min(brace_alpha,default=(None,None),key=lambda p:p[0])
     return factor,brace
 
@@ -106,10 +152,11 @@ def elastic_stability(topology,sections,E,G,member_results,combos):
                 "frame_alpha_coarse":coarse,"frame_alpha_fine":fine,
                 "brace_alpha":brace[0],"refinement_change_pct":abs(fine-coarse)/fine*100 if fine and coarse else None,
                 "status":"FAIL" if alpha is not None and alpha<=1 else "REVIEW"}
-        except (ValueError,np.linalg.LinAlgError) as exc:
+        except (ValueError,np.linalg.LinAlgError,RuntimeError) as exc:
             cases[combo]={"status":"ERROR","message":str(exc),"alpha_cr":None}
     candidates=[(v["alpha_cr"],k) for k,v in cases.items() if v["alpha_cr"] is not None]
     alpha,combo=min(candidates,default=(None,None))
     return {"alpha_cr":alpha,"governing_combo":combo,"cases":cases,
-        "status":"FAIL" if any(v["status"]=="FAIL" for v in cases.values()) else "REVIEW",
-        "basis":"Elastic axial-geometric flexural eigenvalue; 2/4 subdivisions per physical span; no warping/LTB/follower-load/imperfection or nonlinear equilibrium. Fixed anchor assumption; explicit beam joint release rotations retained as independent DOFs. Brace Euler diagnostic separately."}
+        "status":"FAIL" if any(v["status"]=="FAIL" for v in cases.values()) else "ERROR" if any(v["status"]=="ERROR" for v in cases.values()) else "REVIEW",
+        "coverage_complete":all(v["status"]!="ERROR" for v in cases.values()),
+        "basis":"Elastic axial-geometric flexural eigenvalue; 2/4 subdivisions per physical span; no warping/LTB/follower-load/imperfection or nonlinear equilibrium. Actual declared bilateral support restraints; legacy fixed anchors; explicit beam joint release rotations retained as independent DOFs. Brace Euler diagnostic separately."}

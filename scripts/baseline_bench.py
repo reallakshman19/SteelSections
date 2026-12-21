@@ -165,78 +165,26 @@ def generate_synthetic_rack(
 
 
 def benchmark_native_fea(model: ProjectModel) -> dict[str, Any]:
-    """Measure native CPython stage timings, DOFs, memory, and equilibrium residual."""
-    from Pynite import FEModel3D
-
-    tracemalloc.start()
-    t0 = time.perf_counter()
-    ready = validate_solve_ready(model)
-    sec_db = ready["sections"]
-    t_val = (time.perf_counter() - t0) * 1000.0
-
-    t1 = time.perf_counter()
-    fe = FEModel3D()
-    cfg = model.analysis
-    E = cfg.elastic_modulus_mpa * 1000.0
-    nu = cfg.poisson_ratio
-    G = E / (2.0 * (1.0 + nu))
-    fe.add_material("Steel", E=E, G=G, nu=nu, rho=77.0)
-    seen: set[str] = set()
-    for m in model.members:
-        if m.section not in seen:
-            s = sec_db[m.section]
-            fe.add_section(m.section, A=s.A, Iy=s.Iyy, Iz=s.Ixx, J=s.J)
-            seen.add(m.section)
-    for p in model.joint_ports:
-        fe.add_node(p.id, *p.xyz_m)
-    for m in model.members:
-        fe.add_member(m.id, m.ni_port, m.nj_port, "Steel", m.section, rotation=m.rotation_deg)
-        if m.pinned:
-            fe.def_releases(m.id, Rxi=True, Ryi=True, Rzi=True, Ryj=True, Rzj=True)
-    for sp in model.supports:
-        fe.def_support(sp.port_id, *sp.restraint_6dof)
-    applied_fy = 0.0
-    for ld in model.interface_loads:
-        for lc, comps in ld.actions_by_case.items():
-            for comp, val in comps.items():
-                if val:
-                    fe.add_node_load(ld.target_id, comp, val, case=lc)
-                    if lc == "D" and comp == "FY":
-                        applied_fy += val
-    uls = model.load_combinations["ULS"]
-    sls = model.load_combinations["SLS"]
-    for cname, facs in {**uls, **sls}.items():
-        fe.add_load_combo(cname, facs)
-    t_comp = (time.perf_counter() - t1) * 1000.0
-
-    t2 = time.perf_counter()
-    fe.analyze_linear(log=False, check_stability=True, sparse=True)
-    t_solve = (time.perf_counter() - t2) * 1000.0
-
-    t3 = time.perf_counter()
-    c_check = next(iter(sls))
-    rxn_fy = sum(fe.nodes[sp.port_id].RxnFY[c_check] for sp in model.supports)
-    d_fac = sls[c_check].get("D", 0.0)
-    eq_res_kn = abs(rxn_fy + d_fac * applied_fy)
-    t_post = (time.perf_counter() - t3) * 1000.0
-
-    _, peak_bytes = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
+    """Exact production workbench path, including stability/LTB/components and all output.
+    Wall time measured without tracemalloc instrumentation distortion; report
+    Python heap separately if requested by a dedicated profiling run.
+    """
+    from core.template_converter import solve_workbench_v2
+    t0=time.perf_counter()
+    result=solve_workbench_v2(model)
+    total=(time.perf_counter()-t0)*1000
+    timings=result["phase_timings_ms"]
+    eq=result["equilibrium_by_combo"]
     return {
-        "project_id": model.project_id,
-        "synthetic_benchmark": bool(model.metadata.get("synthetic_benchmark", False)),
-        "nodes": len(model.joint_ports),
-        "members": len(model.members),
-        "supports": len(model.supports),
-        "unconstrained_dofs": 6 * (len(model.joint_ports) - len(model.supports)),
-        "combos": len(uls) + len(sls),
-        "validate_ms": round(t_val, 3),
-        "compile_ms": round(t_comp, 3),
-        "solve_ms": round(t_solve, 3),
-        "postprocess_ms": round(t_post, 3),
-        "total_ms": round(t_val + t_comp + t_solve + t_post, 3),
-        "peak_python_mib": round(peak_bytes / (1024 * 1024), 3),
-        "equilibrium_residual_kn": eq_res_kn,
+        "project_id":model.project_id,"synthetic_benchmark":bool(model.metadata.get("synthetic_benchmark",False)),
+        "nodes":len(model.joint_ports),"members":len(model.members),"supports":len(model.supports),
+        "unconstrained_dofs":6*len(model.joint_ports)-sum(sum(s.restraint_6dof) for s in model.supports),
+        "combos":len(eq),"validate_ms":timings["validate"],"compile_ms":timings["compile"],
+        "solve_ms":timings["solve"],"postprocess_ms":sum(timings[k] for k in ("results","stability","ltb","components_and_equilibrium")),
+        "phase_timings_ms":timings,"total_ms":total,"equilibrium_residual_kn":max(v["force_norm_kn"] for v in eq.values()),
+        "equilibrium_residual_knm":max(v["moment_norm_knm"] for v in eq.values()),
+        "equilibrium_by_combo":eq,"stability_status":result["elastic_stability"]["status"],
+        "coverage":result["component_design"]["coverage"],
     }
 
 

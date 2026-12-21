@@ -14,8 +14,8 @@ def _apply_explicit_self_weight(model, member_meta: dict[str, dict], sections: d
         sec = sections[meta["section"]]
         w_kn_m = sec.mass_kg_m * gravity / 1000.0
         ni, nj = m.i_node, m.j_node
-        is_horiz = abs(ni.Y - nj.Y) < 1e-6
-        if is_horiz:
+        from core.workbench_actions import gravity_uses_distributed
+        if gravity_uses_distributed(m, bool(meta.get("pinned",False))):
             for lc in ("D", "H"):
                 model.add_member_dist_load(m_name, "FY", -w_kn_m, -w_kn_m, case=lc)
         else:
