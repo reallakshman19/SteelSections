@@ -138,3 +138,46 @@
   5. `C5` (`test_str04_c5_selective_2d_plate_connection_trigger_and_stiffness_guard` — Benchmarks 11–12): Thick axial skips `plate2d`; thin biaxial with stiffness promotes to `refined_2d_plate2d` (`residual < 1e-6`); missing stiffness emits explicit `concrete_contact_k_kn_m3` advisory -> **PASS**.
   6. `G1` (`test_str04_g1_foundation_and_sleeper_roundtrip_integrity`): Coupled sleeper (`coupled_tie_ids`) boundary fail-closed (`NOT_EVALUATED`) without fabricating FE feedback -> **PASS**.
   7. `G2` (`test_str04_g2_full_portal_frame_foundation_and_baseplate_end_to_end`): Full 3D Portal frame + `n_column_combined` + 2 baseplates under `EUROCODE_EN1993_EN1992` solves end-to-end with `force_norm_kn < 1e-7 kN` -> **PASS**.
+
+---
+
+### Batch 5 (`STR-05`) — Integrated Industrial Prototypes, Final Domain Audit & Formal IR Readiness Package
+- **Deliverables & Modified Modules:**
+  - Industrial Prototypes (`data/examples/`): [T1_2Tier_Rack_BS5950.json](file:///d:/CodeH/SteelSec/data/examples/T1_2Tier_Rack_BS5950.json), [T2_Mixed_Sleeper_Corridor_EC3.json](file:///d:/CodeH/SteelSec/data/examples/T2_Mixed_Sleeper_Corridor_EC3.json), and [T3_Equipment_Combined_Footing_Plate2D_EC3.json](file:///d:/CodeH/SteelSec/data/examples/T3_Equipment_Combined_Footing_Plate2D_EC3.json).
+  - UI & Bundling: [workbench-panel.mjs](file:///d:/CodeH/SteelSec/web/workbench-panel.mjs) (industrial example dropdown + per-domain breakdown panel), [analysis-worker.mjs](file:///d:/CodeH/SteelSec/web/analysis-worker.mjs) (`57`-file offline bundle parity), [sw.js](file:///d:/CodeH/SteelSec/web/sw.js) (`steelsections-static-v10-str05`).
+  - Acceptance Tests: [test_str05_falsifiers.py](file:///d:/CodeH/SteelSec/tests/test_str05_falsifiers.py).
+- **Full Repository & Desktop UI + WASM Verification:**
+  - **Full Solo `pytest -q`:** **`995 passed, 13 subtests passed in 211.41s`** (zero failures, zero skipped or relaxed assertions).
+  - **Static Bundle (`scripts/build_pages.py`):** `92` static files, `57` deterministic core/data files (`worker_paths <= zip_paths` exact match, JS `node --check` clean).
+  - **30-Run Native CPython Paired Timings (`10 × {T1, T2, T3}`):**
+    - `T1` (`36` members, `6` foundations, `8` connections incl. `refined_2d_plate2d`): cold `2,501.5 ms`, warm median `1,837.2 ms`, `max |dF| = 6.87e-12 kN`, `max_defl = 37.733021 mm`, `steel max_ur = 0.814034`.
+    - `T2` (`3` frame members + `3` sleeper families + `2` foundations): cold `246.2 ms`, warm median `174.6 ms`, `max |dF| = 3.38e-14 kN`, `max_defl = 3.088447 mm`, `steel max_ur = 0.574209`.
+    - `T3` (`10` members, directional bracing, `2` strip/combined GWT foundations, `refined_2d_plate2d` + advisory): cold `1,388.6 ms`, warm median `1,409.6 ms`, `max |dF| = 4.07e-13 kN`, linear `max_defl = 3.992353 mm` / `P-Delta` `3.995772 mm`.
+  - **Desktop Chromium (`1440×900`, mobile ignored) + Real Pyodide `314.0.8` WASM `12`-Journey Replay (`STR05_ALL_12_JOURNEYS_DESKTOP_WASM_VERIFIED_OK`):**
+    - Worker boot `10,383 ms`; `desktop_overflow_x = false`; `exceptions = []`.
+    - `T1` WASM solve `12,059 ms` (`eq = 5.50e-12 kN`, `steel max_ur = 0.814034`), `T2` WASM solve `377 ms` (`eq = 1.28e-14 kN`, all 3 sleeper families in domain panel), `T3` linear `5,722 ms` (`3.992353 mm`, `0.0000%` native/WASM delta) + `T3` Second-Order P-Delta `6,037 ms` (`3.995772 mm`, `refined_2d_plate2d` & `+advisory` rendered).
+    - Split Ortho View (`top XZ`), SVG midpoint click-pick -> Inspector rotation edit + Undo/Redo, Z-station slicing (`4` options), `add-member` XZ workplane snap, live Array Builder (`BAYX`) + Override + Detach, IndexedDB v2 Save, legacy template Convert + Solve, mid-solve Cancel in `2 ms` + restart, and `30` live browser DOM/model swaps (`pathCount = 5`, `+2.37 MiB` JS heap delta).
+- **Domain-Separated Accuracy Scorecard (>= 90% Target; Zero Unconservative Averaging):**
+  | Domain | Verification Oracle | Measured Deviation / Residual | Bound | Status |
+  | :--- | :--- | :--- | :--- | :--- |
+  | **Global Frame & Templates** | 5 legacy templates parity & `T1`–`T3` equilibrium | `1.35e-12` rel / `<= 6.87e-12 kN` | `<= 1e-7` | **PASS** |
+  | **Second-Order P-Delta & Stability** | Cantilever `tan(kL)` oracle & Euler cantilever (`N=4`) | `0.833%` (`< 0.2%` Euler) | `<= 1.0%` | **PASS** |
+  | **Steel Members (`BS 5950` vs `EN 1993`)** | Independent `Mcx` / `Mc,y,Rd` & shear oracles | `0.0%` (`< 1%` full suite) | `<= 1.0%` | **PASS** |
+  | **Connections (`Rigid` vs `2D Plate2D`)** | Unilateral Kirchhoff `plate2d` equilibrium residual | `5.13e-11` (`kN` / `kNm`) | `<= 1e-6` | **PASS** |
+  | **Foundations (`4` families + GWT)** | Hand bearing/Archimedes/2-col bending/strip balance | `< 3%` (`5.68e-14 kN` strip res) | `<= 10.0%` | **PASS** |
+  | **Sleepers (`3` families + friction)** | Winkler `32/64` & `shoe` non-double-counted `mu*N` | `< 1%` (`<= 1e-6 kN` friction) | `<= 1.0%` | **PASS** |
+- **5 Critical + 2 General Falsifier Register (`STR-05` — 7/7 pytest in `tests/test_str05_falsifiers.py`):**
+  1. `C1` (`test_str05_c1_industrial_prototypes_all_load_validate_and_solve_cleanly`): `T1`–`T3` validate, preserve non-blended codes, array overrides/detach, all 3 sleepers, 4 footing families, selective `plate2d`, and P-Delta (`< 1e-7 kN`) -> **PASS**.
+  2. `C2` (`test_str05_c2_domain_separated_steel_resistance_accuracy_bs5950_and_ec3`): `BS 5950` / `EN 1993` capacities & 4-segment P-Delta cantilever match hand oracles within `< 1%` -> **PASS**.
+  3. `C3` (`test_str05_c3_domain_separated_foundation_and_sleeper_accuracy_oracles`): 2-col combined midspan bending `< 3%` (`strip_res < 1e-9`), `pedestal_steel` biaxial & `explicit_actions_not_double_counted` exact -> **PASS**.
+  4. `C4` (`test_str05_c4_connection_plate2d_vs_classical_and_stiffness_contract`): Biaxial thin EC3 baseplate promotes to `refined_2d_plate2d` with `< 1e-6` residual -> **PASS**.
+  5. `C5` (`test_str05_c5_domain_accuracy_gate_scorecard_no_unconservative_averaging`): Individual non-averaged check across all 5 engineering domains passes (`100%` pass rate, max oracle deviation `0.833% <= 10%`) -> **PASS**.
+  6. `G1` (`test_str05_g1_bundle_and_worker_source_parity`): `analysis-worker.mjs` `57` files match `build_steel_bundle` cleanly and SW cache is `steelsections-static-v10-str05` -> **PASS**.
+  7. `G2` (`test_str05_g2_30_model_swap_memory_leak_check_and_deterministic_roundtrip`): 30 alternating `T1`/`T2`/`T3` Python checks (`< 15 MiB` `tracemalloc`) + Node `workbench-store`/`spatial` 30 swaps (`< 20 MiB`) + canonical SHA-256 identity -> **PASS**.
+
+---
+
+## Formal Independent Review (IR) Readiness Checklist
+- **PR Custody:** Open PR #1 (`0607587`) and PR #2 (`a9dfb47`) remain unmerged as requested; `STR-01`–`STR-05` live cleanly on stacked branch `feat/str01-2d-section-array-workbench`.
+- **Verification Custody:** Full solo repo `pytest -q` (`995 passed, 13 subtests passed`), independent CPython vs Pyodide `314.0.8` WASM execution (`PyniteFEA 3.3.0`), `5k`/`10k` SVG optimization (stop rule met at `< 33 ms p95` orbit), and 12-journey Desktop Chromium validation complete.
+- **Status:** Development paused at Formal IR handoff gate — awaiting owner confirmation prior to initiating Formal Independent Review or merging any branch.

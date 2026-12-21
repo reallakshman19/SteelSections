@@ -14,6 +14,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   <p>Canonical XYZ editor &amp; 2D section arrays. Drag to orbit; shift-drag to pan; wheel to zoom. Select, snap-create across workplanes, edit 6-DOF releases, or slice 10k+ stations.</p>
   <div class="wb-tools">
     <button type="button" data-wb="convert">Convert current template</button>
+    <label>Examples <select data-wb="example">
+      <option value="">— Industrial prototypes —</option>
+      <option value="T1_2Tier_Rack_BS5950">T1: 2-Tier Rack + Overrides/Detach (BS 5950)</option>
+      <option value="T2_Mixed_Sleeper_Corridor_EC3">T2: Mixed Sleeper Corridor (EC3/EC2)</option>
+      <option value="T3_Equipment_Combined_Footing_Plate2D_EC3">T3: Combined Footing + 2D Plate (EC3/EC2)</option>
+    </select></label>
     <label>Open model <input data-wb="file" type="file" accept=".json,application/json"></label>
     <button type="button" data-wb="render">Update view</button>
     <label>Method <select data-wb="method"><option value="linear">Linear Elastic</option><option value="p_delta">Second-Order P-Delta</option></select></label>
@@ -84,7 +90,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="saved-list" class="saved-list"></div>
   </details>
   <details><summary>Editable canonical model JSON</summary><textarea data-wb="json" rows="14" aria-label="Workbench model JSON"></textarea></details>
-  <details><summary>Analysis results and coverage</summary><pre data-wb="result"></pre></details>`;
+  <details open data-wb="results-box"><summary>Analysis results and domain coverage (Equilibrium · Steel · Connections · Foundations · Sleepers)</summary><div data-wb="coverage-summary" class="wb-inspector" style="margin:.4rem 0">No analysis run yet.</div><pre data-wb="result"></pre></details>`;
 
   let selectedId = null;
   let rev = 0;
@@ -300,6 +306,64 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };
   }
 
+  function renderCoverageSummary(payload) {
+    const box = q("coverage-summary");
+    if (!box) return;
+    if (!payload) {
+      box.textContent = "No analysis run yet.";
+      return;
+    }
+    const r = payload.result || payload;
+    const rows = [];
+    const addRow = (title, text) => {
+      const div = document.createElement("div");
+      const b = document.createElement("strong");
+      b.textContent = title + ": ";
+      div.append(b, document.createTextNode(text));
+      rows.push(div);
+    };
+    const eqEntries = Object.entries(r.equilibrium_by_combo || {});
+    if (eqEntries.length) {
+      const maxF = Math.max(...eqEntries.map(([, v]) => Number(v.force_norm_kn || 0)));
+      const allPass = eqEntries.every(([, v]) => v.status === "PASS");
+      addRow("Frame Equilibrium", `${allPass ? "PASS" : "CHECK"} (${eqEntries.length} combos, max |dF|=${maxF.toExponential(2)} kN)`);
+    }
+    if (r.elastic_stability) {
+      const ac = r.elastic_stability.alpha_cr;
+      addRow("Stability & Method", `${r.p_delta_active ? "Second-Order P-Delta" : "Linear Elastic"}; alpha_cr=${ac == null ? "N/A" : Number(ac).toFixed(3)} (${r.elastic_stability.status || "?"})`);
+    }
+    if (r.steel_design) {
+      const sd = r.steel_design;
+      const nMem = Object.keys(sd.members || {}).length;
+      addRow("Steel Members", `${sd.code_basis || ""} ${sd.grade || ""} — ${nMem} members, max UR=${Number(sd.max_ur || 0).toFixed(3)} (${sd.status || "?"})`);
+    }
+    const comp = r.component_design || {};
+    const conns = Object.entries(comp.connections || {});
+    if (conns.length) {
+      const summary = conns.map(([id, c]) => `${id}[${c.screen_tier || c.status} UR=${Number(c.gov_ur ?? 0).toFixed(2)}${c.advisory ? " +advisory" : ""}]`).join("; ");
+      addRow("Connections (Baseplates)", summary);
+    }
+    const founds = Object.entries(comp.foundations || {});
+    if (founds.length) {
+      const summary = founds.map(([id, f]) => {
+        const res = f.structural_design?.strip_force_residual_kn;
+        const kind = f.foundation_type || f.code_basis || "pad";
+        return `${id}[${kind}:${f.status}${res != null ? ` res=${Number(res).toExponential(1)}kN` : ""}]`;
+      }).join("; ");
+      addRow("Foundations", summary);
+    }
+    const sleepers = Object.entries(comp.sleepers || {});
+    if (sleepers.length) {
+      const summary = sleepers.map(([id, s]) => `${id}[${s.sleeper_type || (s.basis || "").split(" ")[0] || "sleeper"}:${s.status}]`).join("; ");
+      addRow("Sleepers", summary);
+    }
+    if (!rows.length) {
+      box.textContent = "Result received (inspect raw JSON below).";
+    } else {
+      box.replaceChildren(...rows);
+    }
+  }
+
   async function refreshSavedWorkbenches() {
     const listBox = q("saved-list");
     const rows = await listWorkbenchesLocal();
@@ -372,6 +436,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("redo").disabled = !canRedo;
     syncJsonBox(model);
     q("result").textContent = "";
+    renderCoverageSummary(null);
     view.setModel(model, reason !== "load" && reason !== "convert" && reason !== "load_local");
     if (secondaryEnabled) view2.setModel(model, false);
     populateSliceStations(model);
@@ -409,9 +474,19 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const m = await call("design", { payload: { ...snapshot, command: "convert_to_workbench_v2" } });
     if (token === rev) load(m);
   });
+  q("example").onchange = run(async () => {
+    const name = q("example").value;
+    if (!name) return;
+    state(`Loading prototype ${name}…`);
+    const resp = await fetch(`../data/examples/${name}.json`);
+    if (!resp.ok) throw new Error(`Failed to fetch example ${name} (HTTP ${resp.status})`);
+    const raw = await resp.json();
+    load(raw.model ?? raw, `Loaded industrial prototype ${name}; solve separately.`);
+  });
   q("file").onchange = run(async () => {
     const f = q("file").files[0];
     if (!f) return;
+    if (q("example")) q("example").value = "";
     const raw = JSON.parse(await f.text());
     load(raw.model ?? raw);
   });
@@ -431,6 +506,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     );
     if (token !== rev) return;
     q("result").textContent = JSON.stringify(result, null, 2);
+    renderCoverageSummary(result);
     state("Analysis returned. Review equilibrium, stability, and component coverage; not a design approval.");
   });
   q("cancel").onclick = () => {
