@@ -57,6 +57,18 @@ def design_json(payload):
             except Exception as ex:
                 rows.append({"tag":p.get("tag",""),"status":"ERROR","message":str(ex)})
         return json.dumps(rows,allow_nan=False)
+    if command == "convert_to_workbench_v2":
+        from core.template_converter import support_input_to_workbench_v2
+        inp_conv = parse_input(obj["input"])
+        pm = support_input_to_workbench_v2(
+            inp_conv,
+            obj.get("design"),
+            tag=str(obj.get("tag", "PS-101")),
+            custom_sections=obj.get("custom_sections"),
+        )
+        return pm.to_json()
+    if command == "workbench_solve":
+        return solve_json(json.dumps(obj["workbench"]), sections=_resolve_sections(obj)[0])
     inp=parse_input(obj["input"])
     opts=obj["design"]
     code_basis=opts.get("code_basis","BS5950_BS8110_LEGACY")

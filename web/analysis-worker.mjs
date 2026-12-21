@@ -41,8 +41,10 @@ const sourcePaths = [
   "core/starter_bars.py",
   "core/strip_actions.py",
   "core/svg_schematic.py",
+  "core/template_converter.py",
   "core/weld_geometry.py",
   "core/weld_path.py",
+  "core/workbench_schema.py",
   "data/anchors_eta_catalog.json",
   "data/bs_sections_catalog.csv",
   "data/materials_catalog.json"

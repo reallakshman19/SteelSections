@@ -34,7 +34,17 @@ def parse_input(raw):
 
 def solve_json(payload: str, *, sections: dict | None = None) -> str:
     obj=json.loads(payload)
-    if obj.get("schema")!="steel-sections/analysis-v1":
+    schema=obj.get("schema")
+    if schema=="steel-sections/workbench-v2":
+        from core.workbench_schema import ProjectModel, compute_model_hashes
+        from core.template_converter import solve_workbench_v2
+        model=ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
+        result=_to_native_scalars(solve_workbench_v2(model,sections=sections))
+        hashes=compute_model_hashes(model)
+        return json.dumps({"schema":schema,"input_sha256":hashes["canonical_sha256"],"hashes":hashes,
+                           "solver":{"name":"PyNiteFEA","version":importlib.metadata.version("PyniteFEA")},
+                           "result":result},allow_nan=False)
+    if schema!="steel-sections/analysis-v1":
         raise ValueError("Unsupported analysis schema")
     result=_to_native_scalars(build_and_solve(parse_input(obj["input"]),sections=sections))
     canonical=json.dumps(_numeric_canonical(obj),sort_keys=True,separators=(",",":"),allow_nan=False)
