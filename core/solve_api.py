@@ -16,6 +16,15 @@ def _numeric_canonical(value):
         return {k:_numeric_canonical(v) for k,v in value.items()}
     return value
 
+def _to_native_scalars(value):
+    if isinstance(value, dict):
+        return {k: _to_native_scalars(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_to_native_scalars(x) for x in value]
+    if type(value).__module__ == "numpy" and hasattr(value, "item"):
+        return value.item()
+    return value
+
 def parse_input(raw):
     data=dict(raw)
     data["analysis"]=AnalysisSettings(**data.get("analysis",{}))
@@ -23,11 +32,11 @@ def parse_input(raw):
         data["pipe_loads"]=tuple(PipeLoad(**p) for p in data["pipe_loads"])
     return SupportInput(**data)
 
-def solve_json(payload: str) -> str:
+def solve_json(payload: str, *, sections: dict | None = None) -> str:
     obj=json.loads(payload)
     if obj.get("schema")!="steel-sections/analysis-v1":
         raise ValueError("Unsupported analysis schema")
-    result=build_and_solve(parse_input(obj["input"]))
+    result=_to_native_scalars(build_and_solve(parse_input(obj["input"]),sections=sections))
     canonical=json.dumps(_numeric_canonical(obj),sort_keys=True,separators=(",",":"),allow_nan=False)
     return json.dumps({"schema":obj["schema"],"input_sha256":hashlib.sha256(canonical.encode()).hexdigest(),
                        "solver":{"name":"PyNiteFEA","version":importlib.metadata.version("PyniteFEA")},

@@ -4,7 +4,8 @@
   "python": "3.14.2",
   "numpy": "2.4.6",
   "scipy": "1.18.0",
-  "matplotlib": "3.10.8",
+  "bundle_filename": "steel-bundle.zip",
+  "matplotlib": "removed_static_svg_replaced",
   "wheel_packages": [
     {
       "filename": "prettytable-3.19.0-py3-none-any.whl",
@@ -19,5 +20,5 @@
       "sha256": "3da69048e4540d84af32131829ff948f1e022c1c6bdb8d6102117aac784f6859"
     }
   ],
-  "qualification": "Real Chromium 158.0.8127.0 and Node WASM worker. Locally served pinned assets; public Pages not deployed."
+  "qualification": "Trimmed static Pyodide WASM (numpy, scipy, micropip + pure SVG schematic, matplotlib dropped in browser). Locally verified; public Pages artifact built via scripts/build_pages.py."
 }

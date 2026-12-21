@@ -1,1 +1,1 @@
-{"pyodideModule":"../runtime/pyodide.mjs","indexURL":"../runtime/","sourceBaseURL":"../","wheelURLs":["../wheels/wcwidth-0.2.13-py2.py3-none-any.whl","../wheels/prettytable-3.19.0-py3-none-any.whl","../wheels/pynitefea-3.3.0-py3-none-any.whl"]}
+{"pyodideModule":"../runtime/pyodide.mjs","indexURL":"../runtime/","sourceBaseURL":"../","bundleURL":"../steel-bundle.zip","wheelURLs":["../wheels/wcwidth-0.2.13-py2.py3-none-any.whl","../wheels/prettytable-3.19.0-py3-none-any.whl","../wheels/pynitefea-3.3.0-py3-none-any.whl"]}

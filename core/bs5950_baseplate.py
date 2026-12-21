@@ -97,6 +97,16 @@ def _map_anchor_forces(
     }
 
 
+def _weld_strength_mpa(code_basis: str, grade: str, thickness_m: float, electrode: str) -> float:
+    """Return design weld strength (f_vw,d for Eurocode 3 or pw for BS 5950)."""
+    if code_basis == "EUROCODE_EN1993_EN1992":
+        from core.eurocode_check import get_fy_fu_ec3
+        _, fu_mpa, beta_w = get_fy_fu_ec3(grade, thickness_m)
+        return (fu_mpa / math.sqrt(3.0)) / (beta_w * 1.25)
+    from core.bs5950_welds import WELD_PW_MPA
+    return WELD_PW_MPA[electrode]
+
+
 def design_baseplate_bs5950(
     uls_rxn: dict,
     sec: BSSection,
@@ -131,10 +141,16 @@ def design_baseplate_bs5950(
     eta_group_detail: dict | None = None,
     section_rotation_deg: float = 0.,
     flexible_plate_2d: dict | None = None,
+    washer_d_mm: float | None = None,
+    code_basis: str = "BS5950_BS8110_LEGACY",
 ) -> dict:
-    """BS 5950-1:2000 Cl. 4.13.2 baseplate, Cl. 6.3.4.4 bolts, BS 8539 cone/pry-out, shear lug & base weld."""
-    from core.bs5950_check import get_py_mpa
-    pyp = get_py_mpa(plate_grade, plate_t_mm/1000.0)
+    """BS 5950-1:2000 Cl. 4.13.2 (or Eurocode 3/2) baseplate, anchor bolts, cone/pry-out, shear lug & base weld."""
+    if code_basis == "EUROCODE_EN1993_EN1992":
+        from core.eurocode_check import get_fy_fu_ec3
+        pyp, _, _ = get_fy_fu_ec3(plate_grade, plate_t_mm / 1000.0)
+    else:
+        from core.bs5950_check import get_py_mpa
+        pyp = get_py_mpa(plate_grade, plate_t_mm/1000.0)
 
     if min(plate_B_mm, plate_L_mm, plate_t_mm, edge_dist_mm, fcu_mpa, embed_depth_mm, pedestal_edge_mm) <= 0:
         raise ValueError("Nonpositive plate/anchor dimensions")
@@ -216,8 +232,7 @@ def design_baseplate_bs5950(
         # Two full-length fillets, one each side; bending couple through
         # lug thickness (no weld throat lever-arm credit).
         a=.7*weld_leg_mm
-        from core.bs5950_welds import WELD_PW_MPA
-        pw=WELD_PW_MPA["E35" if plate_grade.upper()=="S275" else "E42"]
+        pw = _weld_strength_mpa(code_basis, plate_grade, lug_thick_mm / 1000.0, "E35" if plate_grade.upper() == "S275" else "E42")
         lug_weld_ur=math.hypot(M_lug_nmm/(a*lug_width_mm*lug_thick_mm),lug_force*1000/(2*a*lug_width_mm))/pw
         ur_lug = max(ur_lug_bear, ur_lug_bend,lug_weld_ur)
         lug_note = f"{int(lug_width_mm)}x{int(lug_depth_mm)}x{int(lug_thick_mm)} mm lug: bear={f_lug_bear:.1f} MPa, bend={round(f_lug_bend,8):.1f} MPa (UR={ur_lug:.3f})"
@@ -269,7 +284,12 @@ def design_baseplate_bs5950(
     if flexible_plate_2d is not None:
         if compatible is None:raise ValueError("2D plate needs project concrete and anchor stiffnesses")
         from core.plate2d import plate2d_screen
-        flexible2d=plate2d_screen(flexible_plate_2d,plate_B_mm/1000,plate_L_mm/1000,plate_t_mm/1000,coords,af,concrete_contact_k_kn_m3,anchor_axial_k_kn_m,pyp)
+        from core.engineering_db import washer_diameter_m
+        spec2d = dict(flexible_plate_2d)
+        if "washer_d_mm" not in spec2d:
+            w_m, _ = washer_diameter_m(bolt_dia, washer_d_mm)
+            spec2d["washer_d_mm"] = w_m * 1000.0
+        flexible2d=plate2d_screen(spec2d,plate_B_mm/1000,plate_L_mm/1000,plate_t_mm/1000,coords,af,concrete_contact_k_kn_m3,anchor_axial_k_kn_m,pyp)
         Ft_bolt_kn=max(Ft_bolt_kn,max(flexible2d["tensions_kn"]),max(flexible2d["coarse_screen"]["tensions_kn"]))
         w_bear=max(w_bear,flexible2d["peak_pressure_kpa"]/1000,flexible2d["coarse_screen"]["peak_pressure_kpa"]/1000)
         ur_bearing=w_bear/f_bear_allow
@@ -394,24 +414,39 @@ def design_baseplate_bs5950(
         eta_group["linear_concrete_interaction_screen"]=tension+shear
         eta_group["governing_screen"]=max(eta_group["governing_screen"],tension+shear)
     electrode = "E35" if plate_grade.upper() == "S275" else "E42"
-    weld_res = check_fillet_weld_bs5950(
-        sec=sec,
-        axial_kn=max(Fc_kn, Ft_net_kn),
-        shear_y_kn=af["V_major_kn"],
-        shear_z_kn=af["V_minor_kn"],
-        moment_x_knm=M_maj,
-        moment_y_knm=M_min,
-        torque_knm=T_knm,
-        leg_mm=weld_leg_mm,
-        electrode=electrode,
-        joint_label="Member-to-Baseplate Weld",
-    )
+    if code_basis == "EUROCODE_EN1993_EN1992":
+        from core.eurocode_check import check_fillet_weld_ec3
+        weld_res = check_fillet_weld_ec3(
+            sec=sec,
+            axial_kn=max(Fc_kn, Ft_net_kn),
+            shear_y_kn=af["V_major_kn"],
+            shear_z_kn=af["V_minor_kn"],
+            moment_x_knm=M_maj,
+            moment_y_knm=M_min,
+            torque_knm=T_knm,
+            leg_mm=weld_leg_mm,
+            grade=plate_grade,
+            joint_label="Member-to-Baseplate Weld",
+        )
+    else:
+        weld_res = check_fillet_weld_bs5950(
+            sec=sec,
+            axial_kn=max(Fc_kn, Ft_net_kn),
+            shear_y_kn=af["V_major_kn"],
+            shear_z_kn=af["V_minor_kn"],
+            moment_x_knm=M_maj,
+            moment_y_knm=M_min,
+            torque_knm=T_knm,
+            leg_mm=weld_leg_mm,
+            electrode=electrode,
+            joint_label="Member-to-Baseplate Weld",
+        )
 
     path_check=None
     if actual_weld_path is not None:
         from core.weld_path import evaluate_weld_path
-        from core.bs5950_welds import WELD_PW_MPA
-        path_check=evaluate_weld_path(actual_weld_path,.7*weld_leg_mm,WELD_PW_MPA[electrode],
+        path_pw = _weld_strength_mpa(code_basis, plate_grade, max(sec.t, sec.T), electrode)
+        path_check=evaluate_weld_path(actual_weld_path,.7*weld_leg_mm,path_pw,
             af["normal_signed_kn"],af["Vx_signed_kn"],af["Vy_signed_kn"],
             af["first_y_knm"],-af["first_x_knm"],af["T_signed_knm"])
     flexibility=None
@@ -430,7 +465,7 @@ def design_baseplate_bs5950(
         f"Shear Lug: {lug_note}",
         f"Cl. 6.3.4.4 Anchor Bolts ({n_bolts}x {bolt_dia} Gr.{bolt_grade}): Ft={Ft_bolt_kn:.1f}/{Pt_kn:.1f} kN, Fs={Fs_bolt_kn:.1f}/{Ps_kn:.1f} kN -> Comb UR={ur_bolt_comb:.3f}",
         f"BS 8539 Cone/Pry-Out (hef={embed_depth_mm:.0f} mm, AcN/AcN0={area_ratio:.2f}, psi_s={psi_s_n:.2f}): Cone UR={ur_cone:.3f}, Pry-Out UR={ur_pryout:.3f}",
-        f"Baseplate Weld ({weld_res['Weld Spec']}): f_res={weld_res['f_res (MPa)']} MPa <= {weld_res['Allow pw (MPa)']} MPa (UR={weld_res['Weld UR']:.3f})",
+        f"Baseplate Weld ({weld_res['Weld Spec']}): f_res={weld_res['f_res (MPa)']} MPa <= {weld_res.get('Allow f_vw,d (MPa)', weld_res.get('Allow pw (MPa)'))} MPa (UR={weld_res['Weld UR']:.3f})",
     ]
 
     geometry_ok = plate_B_mm >= B_mm and plate_L_mm >= D_mm and pedestal_edge_mm > 0 and (eta_group is None or eta_group["installation_minima_met"])
@@ -460,6 +495,7 @@ def design_baseplate_bs5950(
         "Status": "FAIL" if gov_ur > 1.0 or not geometry_ok else "REVIEW",
         "weld_detail": weld_res,
         "calc_steps": calc_steps,
+        "code_basis": code_basis,
     }
 
 

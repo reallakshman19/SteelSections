@@ -1,16 +1,148 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SteelSections | Pipe support engineering</title><link rel="stylesheet" href="styles.css"></head>
-<body><header><div><h1>SteelSections</h1><p>Secondary pipe support design · BS 5950 / BS 8110 preliminary checks</p></div><span id="engine">Engine not loaded</span></header>
-<main><section class="panel"><h2>Model</h2><form id="model">
-<label>Support tag<input name="tag" value="PS-101"></label><label>Typology<select name="support_type"><option>T-Post</option><option>Cantilever</option><option>Goalpost</option><option>Inverted Goalpost</option><option>L-Type</option></select></label>
-<label>Height (m)<input type="number" step="any" name="height_m" value="2.5"></label><label>Width (m)<input type="number" step="any" name="width_m" value="1.8"></label>
-<label>Post / hanger<select name="post_section"></select></label><label>Beam / arm<select name="beam_section"></select></label><label>Brace section<select name="brace_section"></select></label>
-<label>Brace offset (m)<input type="number" step="any" name="brace_offset_m" value=".45"></label>
-<label>Vertical (kN)<input type="number" step="any" name="fy_vertical_kn" value="35"></label><label>Friction Z (kN)<input type="number" step="any" name="fz_friction_kn" value="10.5"></label><label>Lateral X (kN)<input type="number" step="any" name="fx_lateral_kn" value="8"></label><label>Hydrotest (kN)<input type="number" step="any" name="fy_hydrotest_kn" value="45"></label><label>Seismic X (kN)<input type="number" step="any" name="fx_seismic_kn" value="4"></label><label>Offset ratio<input type="number" step="any" name="load_offset_ratio" value=".5"></label>
-<label class="check"><input type="checkbox" name="include_self_weight" checked> Self weight</label><label class="check"><input type="checkbox" name="rotate_post_90"> Rotate post 90°</label><label class="check"><input type="checkbox" name="use_knee_brace"> Knee brace</label><label class="check"><input type="checkbox" name="tpost_eccentric"> Eccentric T-post</label>
-</form><details><summary>Multi-pipe schedule (JSON)</summary><p>Leave empty for a single load. Each row: label, offset_ratio, fy_vertical_kn and optional signed lateral loads.</p><textarea id="pipes" rows="4"></textarea></details>
-<details><summary>Analysis &amp; restraint settings</summary><p>Optional ltb_profiles_json: explicit actual physical beam endpoint restraints; fixed/free or positive springs. Optional section_rotation_json: role to signed principal-axis rotation in degrees (plate co-rotates); portal_joint_json: left/right rigid, major_pin or biaxial_pin. See engineering guide. </p><textarea id="settings" rows="12"></textarea></details>
-<details open><summary>Design settings — steel / baseplate / foundation</summary><div id="design-fields"></div><p>Leave project stiffness/resistance and bar layout fields blank when not established. The calculation retains preliminary warnings. Combined strip L is the end overhang. Actual top and bottom mat layouts apply to pads and combined strips. Advanced JSON accepts actual_weld_path, plate_flexibility_reference, flexible_plate_strip, flexible_plate_2d (explicit E, nu, patch dimensions, divisions, optional solver: dense or sparse and return_fields: true), eta_group_detail and starter_layout (including development) for explicit project details. Optional legacy_reference is a separate historical component-envelope input (see guide), never design credit.</p><label>Advanced design JSON (same values)<textarea id="design" rows="8"></textarea></label></details>
-<div class="actions"><button id="run">Analyze &amp; design</button><button id="cancel" class="secondary">Cancel</button><button id="save" class="secondary">Save model</button><label class="upload">Open model<input id="open" type="file" accept=".json"></label></div>
-<details><summary>Section optimization</summary><label>Candidate families &amp; target UR<textarea id="opt" rows="5"></textarea></label><div class="actions"><button id="optimize">Find lightest</button><button id="apply" disabled>Apply recommendation</button></div></details>
-<details><summary>Batch schedule</summary><p>Load a CSV schedule or an array of saved project objects in JSON. CSV uses current editable design settings for unspecified fields.</p><input id="batchfile" type="file" accept=".json,.csv"><button id="batch">Run batch</button></details></section>
-<section class="panel results"><div class="resulthead"><h2>Results</h2><span id="status" role="status">Ready to run</span></div><p id="notice" role="alert">Preliminary estimates only. Review required for unqualified resistance, actual connections and foundations.</p><div id="metrics" class="metrics"></div><canvas id="diagram" width="620" height="300" aria-label="Calculated frame elevation"></canvas><div id="tables"></div><div class="actions"><button id="export" disabled>Export results JSON</button><button id="report" disabled>Download HTML report</button></div><pre id="detail"></pre></section></main><script type="module" src="app.mjs"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SteelSections | Oil &amp; Gas Pipe Support Workbench</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SteelSections</h1>
+      <p>Secondary pipe support FEA &amp; connection workbench · BS 5950 / BS 8110 &amp; Eurocode 3 (EN 1993)</p>
+    </div>
+    <div class="header-badges">
+      <span id="code-badge" class="badge">BS5950_BS8110_LEGACY</span>
+      <span id="sw-status" class="badge muted">Offline cache: initializing</span>
+      <span id="engine" class="badge">Engine not loaded</span>
+    </div>
+  </header>
+  <main>
+    <section class="panel input-panel">
+      <div class="panel-head">
+        <h2>1. Model &amp; Design Setup</h2>
+        <nav class="jump-pills" aria-label="Jump to setup sections">
+          <a href="#sec-frame">Frame</a>
+          <a href="#sec-pipes">Pipes</a>
+          <a href="#sec-analysis">Settings</a>
+          <a href="#sec-design">Connections</a>
+          <a href="#sec-opt">Optimize</a>
+          <a href="#sec-local-db">Local DB</a>
+        </nav>
+      </div>
+      <form id="model">
+        <div id="sec-frame" class="subhead">Frame Typology &amp; Primary Actions</div>
+        <label>Support tag<input name="tag" value="PS-101"></label>
+        <label>Typology<select name="support_type"><option>T-Post</option><option>Cantilever</option><option>Goalpost</option><option>Inverted Goalpost</option><option>L-Type</option></select></label>
+        <label>Height (m)<input type="number" step="any" name="height_m" value="2.5"></label>
+        <label>Width (m)<input type="number" step="any" name="width_m" value="1.8"></label>
+        <label>Post / hanger<select name="post_section"></select></label>
+        <label>Beam / arm<select name="beam_section"></select></label>
+        <label>Brace section<select name="brace_section"></select></label>
+        <label>Brace offset (m)<input type="number" step="any" name="brace_offset_m" value=".45"></label>
+        <label>Vertical (kN)<input type="number" step="any" name="fy_vertical_kn" value="35"></label>
+        <label>Friction Z (kN)<input type="number" step="any" name="fz_friction_kn" value="10.5"></label>
+        <label>Lateral X (kN)<input type="number" step="any" name="fx_lateral_kn" value="8"></label>
+        <label>Hydrotest (kN)<input type="number" step="any" name="fy_hydrotest_kn" value="45"></label>
+        <label>Seismic X (kN)<input type="number" step="any" name="fx_seismic_kn" value="4"></label>
+        <label>Offset ratio<input type="number" step="any" name="load_offset_ratio" value=".5"></label>
+        <label class="check"><input type="checkbox" name="include_self_weight" checked> Self weight</label>
+        <label class="check"><input type="checkbox" name="rotate_post_90"> Rotate post 90°</label>
+        <label class="check"><input type="checkbox" name="use_knee_brace"> Knee brace</label>
+        <label class="check"><input type="checkbox" name="tpost_eccentric"> Eccentric T-post</label>
+      </form>
+      <details id="sec-pipes">
+        <summary>Multi-pipe schedule (JSON)</summary>
+        <p>Leave empty for a single load. Each row: label, offset_ratio, fy_vertical_kn, optional signed lateral loads, and optional shoe/pipe eccentricities (<code>eccentricity_y_m</code>, <code>eccentricity_z_m</code> for torsion).</p>
+        <textarea id="pipes" rows="4"></textarea>
+        <div class="actions"><button type="button" id="add-ecc-sample" class="secondary">Insert 2-pipe eccentric template</button></div>
+      </details>
+      <details id="sec-analysis">
+        <summary>Analysis &amp; restraint settings</summary>
+        <p>Optional <code>ltb_profiles_json</code>: explicit actual physical beam endpoint restraints; fixed/free or positive springs. Optional <code>section_rotation_json</code>: role to signed principal-axis rotation in degrees (plate co-rotates); <code>portal_joint_json</code>: left/right rigid, major_pin or biaxial_pin.</p>
+        <textarea id="settings" rows="10"></textarea>
+      </details>
+      <details id="sec-design" open>
+        <summary>Design settings — steel / baseplate / foundation</summary>
+        <div id="design-fields"></div>
+        <p class="hint">Select non-blended <code>code_basis</code> above (<code>BS5950_BS8110_LEGACY</code> or <code>EUROCODE_EN1993_EN1992</code>; <code>AISC360_ACI318_GULF</code> reserved for next PR). Leave project stiffness/resistance and bar layout fields blank when not established. Optional 2D plate accepts <code>washer_d_mm</code>, <code>divisions</code> up to 24, <code>solver</code> (dense/sparse), and <code>return_fields: true</code>.</p>
+        <label>Advanced design JSON (same values)<textarea id="design" rows="8"></textarea></label>
+      </details>
+      <div class="actions primary-actions">
+        <button id="run">Analyze &amp; design</button>
+        <button id="cancel" class="secondary">Cancel</button>
+        <button id="save" class="secondary">Save model JSON</button>
+        <label class="upload">Open model<input id="open" type="file" accept=".json"></label>
+      </div>
+      <details id="sec-opt">
+        <summary>Section optimization</summary>
+        <label>Candidate families &amp; target UR<textarea id="opt" rows="5"></textarea></label>
+        <div class="actions"><button id="optimize">Find lightest</button><button id="apply" disabled>Apply recommendation</button></div>
+      </details>
+      <details id="sec-batch">
+        <summary>Batch schedule</summary>
+        <p>Load a CSV schedule or an array of saved project objects in JSON. CSV uses current editable design settings for unspecified fields.</p>
+        <input id="batchfile" type="file" accept=".json,.csv">
+        <button id="batch">Run batch</button>
+      </details>
+      <details id="sec-local-db">
+        <summary>Local IndexedDB saves &amp; custom sections</summary>
+        <div class="db-block">
+          <div class="actions">
+            <button type="button" id="save-local" class="secondary">Save current model locally</button>
+          </div>
+          <div id="saved-list" class="saved-list"></div>
+          <hr>
+          <h4>Add Custom Unverified Section (<code>USER_SUPPLIED_UNVERIFIED</code>)</h4>
+          <p class="hint">Appended only in local browser IndexedDB and sent via <code>custom_sections</code>; locked SCI P363 89-row catalog stays unchanged.</p>
+          <div class="custom-sec-grid">
+            <label>Name<input id="cs-name" placeholder="CUST-HEB200"></label>
+            <label>Shape<select id="cs-shape"><option>UC</option><option>UB</option><option>SHS</option><option>RHS</option><option>CHS</option><option>PFC</option><option>EA</option></select></label>
+            <label>D (mm)<input id="cs-D" type="number" step="any" value="200"></label>
+            <label>B (mm)<input id="cs-B" type="number" step="any" value="200"></label>
+            <label>t web (mm)<input id="cs-t" type="number" step="any" value="9"></label>
+            <label>T flg (mm)<input id="cs-T" type="number" step="any" value="15"></label>
+            <label>Area (cm²)<input id="cs-A" type="number" step="any" value="78.1"></label>
+            <label>Ixx (cm⁴)<input id="cs-Ixx" type="number" step="any" value="5696"></label>
+            <label>Iyy (cm⁴)<input id="cs-Iyy" type="number" step="any" value="2003"></label>
+            <label>Zxx (cm³)<input id="cs-Zxx" type="number" step="any" value="570"></label>
+            <label>Zyy (cm³)<input id="cs-Zyy" type="number" step="any" value="200"></label>
+            <label>Sxx (cm³)<input id="cs-Sxx" type="number" step="any" value="643"></label>
+            <label>Syy (cm³)<input id="cs-Syy" step="any" value="306"></label>
+            <label>rx (cm)<input id="cs-rx" type="number" step="any" value="8.54"></label>
+            <label>ry (cm)<input id="cs-ry" type="number" step="any" value="5.07"></label>
+            <label>J (cm⁴)<input id="cs-J" type="number" step="any" value="59.3"></label>
+            <label>Mass (kg/m)<input id="cs-mass" type="number" step="any" value="61.3"></label>
+          </div>
+          <div class="actions"><button type="button" id="add-custom-sec" class="secondary">Add custom section</button></div>
+          <div id="custom-sec-list" class="saved-list"></div>
+        </div>
+      </details>
+    </section>
+    <section class="panel results">
+      <div class="resulthead">
+        <h2>2. Engineering Results</h2>
+        <span id="status" role="status">Ready to run</span>
+      </div>
+      <p id="notice" role="alert">Preliminary estimates only. Review required for unqualified resistance, actual connections and foundations.</p>
+      <div id="view-tabs" class="view-tabs" role="tablist" aria-label="Result view filter">
+        <button type="button" class="tab active" data-view="all">All panels</button>
+        <button type="button" class="tab" data-view="svg">Structure SVG &amp; Summary</button>
+        <button type="button" class="tab" data-view="tables">Tables &amp; 2D Plate</button>
+        <button type="button" class="tab" data-view="json">Audit JSON</button>
+      </div>
+      <div id="metrics" class="metrics" data-group="svg"></div>
+      <div id="svg-stage" data-group="svg" aria-label="Calculated steel frame elevation and connection SVG"></div>
+      <canvas id="diagram" width="620" height="300" style="display:none" aria-hidden="true"></canvas>
+      <div id="tables" data-group="tables"></div>
+      <div class="actions">
+        <button id="export" disabled>Export results JSON</button>
+        <button id="report" disabled>Download HTML report</button>
+      </div>
+      <pre id="detail" data-group="json"></pre>
+    </section>
+  </main>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

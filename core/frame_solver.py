@@ -82,17 +82,35 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
     for ln, pl in topo["applied_loads"]:
         if ln not in load_nodes:
             load_nodes.append(ln)
+        ey = pl.eccentricity_y_m
+        ez = pl.eccentricity_z_m
         model.add_node_load(ln, "FY", -pl.fy_vertical_kn, case="D")
+        if ez:
+            model.add_node_load(ln, "MX", ez * pl.fy_vertical_kn, case="D")
         model.add_node_load(ln, "FZ", pl.fz_friction_kn, case="T")
+        if ey:
+            model.add_node_load(ln, "MX", ey * pl.fz_friction_kn, case="T")
         model.add_node_load(ln, "FX", pl.fx_lateral_kn, case="W")
+        if ez:
+            model.add_node_load(ln, "MY", ez * pl.fx_lateral_kn, case="W")
+        if ey:
+            model.add_node_load(ln, "MZ", -ey * pl.fx_lateral_kn, case="W")
         if has_hydro:
             # Zero hydro input denotes an untested pipe: operating load remains.
             hydro = (pl.fy_vertical_kn + pl.fy_hydrotest_kn if cfg.hydrotest_basis == "incremental"
                      else pl.fy_hydrotest_kn if pl.fy_hydrotest_kn != 0 else pl.fy_vertical_kn)
             model.add_node_load(ln, "FY", -hydro, case="H")
+            if ez:
+                model.add_node_load(ln, "MX", ez * hydro, case="H")
         if pl.fx_seismic_kn != 0:
+            fz_seis = cfg.seismic_z_ratio * pl.fx_seismic_kn
             model.add_node_load(ln, "FX", pl.fx_seismic_kn, case="E")
-            model.add_node_load(ln, "FZ", cfg.seismic_z_ratio * pl.fx_seismic_kn, case="E")
+            model.add_node_load(ln, "FZ", fz_seis, case="E")
+            if ey:
+                model.add_node_load(ln, "MX", ey * fz_seis, case="E")
+                model.add_node_load(ln, "MZ", -ey * pl.fx_seismic_kn, case="E")
+            if ez:
+                model.add_node_load(ln, "MY", ez * pl.fx_seismic_kn, case="E")
 
     if inp.include_self_weight:
         _apply_explicit_self_weight(model, member_meta, sec_db, cfg.gravity_m_s2)
@@ -253,6 +271,46 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
         for m_name, meta in member_meta.items()
     ]
 
+    svg_scene = {
+        "support_type": inp.support_type,
+        "members": [
+            {
+                **gm,
+                "D_m": sec_db[gm["section"]].D,
+                "B_m": sec_db[gm["section"]].B,
+                "rotated_90": bool(member_meta[gm["name"]].get("rotated_90", False)),
+                "pinned": bool(member_meta[gm["name"]].get("pinned", False)),
+            }
+            for gm in geom_members
+        ],
+        "joints": topo.get("joints", []),
+        "supports": [
+            {
+                "node": sn,
+                "x": node_coords[sn][0],
+                "y": node_coords[sn][1],
+                "z": node_coords[sn][2],
+                "orientation": topo["anchor_orientation"],
+            }
+            for sn in topo["support_nodes"]
+        ],
+        "pipe_loads": [
+            {
+                "label": pl.label,
+                "x": node_coords[ln][0],
+                "y": node_coords[ln][1],
+                "z": node_coords[ln][2],
+                "fy_vertical_kn": pl.fy_vertical_kn,
+                "fz_friction_kn": pl.fz_friction_kn,
+                "fx_lateral_kn": pl.fx_lateral_kn,
+                "eccentricity_y_m": pl.eccentricity_y_m,
+                "eccentricity_z_m": pl.eccentricity_z_m,
+            }
+            for ln, pl in topo["applied_loads"]
+        ],
+        "deflection_peak": deflection_peak,
+    }
+
     from core.frame_stability import elastic_stability
     stability=elastic_stability(topo,sec_db,E,G,member_results,uls_combos)
     from core.ltb_solver import span_checks
@@ -271,6 +329,7 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
         "members": member_results,
         "diagrams": diagrams,
         "geom_members": geom_members,
+        "svg_scene": svg_scene,
         "reactions": reactions,
         "sls_combo": sls_primary,
         "action_contract_version": "PS01-1",

@@ -79,8 +79,9 @@ def generate_html_report(
     footing_res: dict | None,
     geom_members: list[dict] | None = None,
     diagrams: dict | None = None,
+    svg_scene: dict | None = None,
 ) -> str:
-    """Generate a clause-by-clause printable HTML calculation sheet with embedded schematic."""
+    """Generate a clause-by-clause printable HTML calculation sheet with embedded vector SVG schematic."""
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
 
     def dict_to_table(d: dict | None) -> str:
@@ -117,13 +118,15 @@ def generate_html_report(
             steel_traces += f"<h3>Member: {html.escape(str(sr.get('Member', '')))} ({html.escape(str(sr.get('Section', '')))})</h3>"
             steel_traces += steps_html(sr["calc_steps"])
 
-    png_bytes = render_engineering_schematic_png(
-        geom_members, diagrams, str(project_meta.get("Support Tag", "Support"))
+    from core.svg_schematic import render_engineering_schematic_svg
+    scene = svg_scene
+    if not scene and geom_members:
+        scene = {"support_type": "Frame", "members": geom_members, "joints": [], "supports": [], "pipe_loads": []}
+    svg_markup = render_engineering_schematic_svg(
+        scene, diagrams, str(project_meta.get("Support Tag", "Support"))
     )
-    img_block = ""
-    if png_bytes:
-        b64 = base64.b64encode(png_bytes).decode("ascii")
-        img_block = f"<div class='fig'><img src='data:image/png;base64,{b64}' alt='Schematic & BMD/SFD'/></div>"
+    img_block = f"<div class='fig'>{svg_markup}</div>" if svg_markup else ""
+    code_hdr = str(project_meta.get("Code Basis", "BS 4-1, BS EN 10210, BS 5950-1:2000, BS 8110-1:1997"))
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -146,8 +149,8 @@ def generate_html_report(
 </style>
 </head>
 <body>
-  <h1>BS Oil &amp; Gas Pipe Support &amp; Foundation Calculation Sheet</h1>
-  <div class="meta">Generated: {now} | Standards: BS 4-1, BS EN 10210, BS 5950-1:2000, BS 8110-1:1997</div>
+  <h1>Oil &amp; Gas Pipe Support &amp; Foundation Calculation Sheet</h1>
+  <div class="meta">Generated: {now} | Standards: {html.escape(code_hdr)}</div>
 
   <h2>1. Project &amp; Design Basis</h2>
   {dict_to_table(project_meta)}

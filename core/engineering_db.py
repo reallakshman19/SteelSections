@@ -1,0 +1,133 @@
+"""Provenance-bound static engineering databases (sections, materials, anchors)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from pathlib import Path
+
+from core.bs_sections import BSSection
+
+_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+
+def _load_json(filename: str) -> dict:
+    return json.loads((_DATA_DIR / filename).read_text(encoding="utf-8"))
+
+
+MATERIALS_CATALOG: dict = _load_json("materials_catalog.json")
+ANCHORS_CATALOG: dict = _load_json("anchors_eta_catalog.json")
+
+
+def catalog_sha256_bundle() -> dict[str, str]:
+    """Return SHA-256 digests of all static engineering catalog files."""
+    files = {
+        "sections_sha256": _DATA_DIR / "bs_sections_catalog.csv",
+        "materials_sha256": _DATA_DIR / "materials_catalog.json",
+        "anchors_sha256": _DATA_DIR / "anchors_eta_catalog.json",
+    }
+    return {k: hashlib.sha256(p.read_bytes()).hexdigest() for k, p in files.items()}
+
+
+def section_mechanics(sec: BSSection) -> dict:
+    """Return principal, leg-axis, and shear-center mechanics without mutating BS_SECTIONS."""
+    st = sec.section_type.upper()
+    if st == "EA":
+        # Equal angle: catalog Ixx/Iyy are principal moments Iuu/Ivv rotated 45 deg from leg axes.
+        i_leg = 0.5 * (sec.Ixx + sec.Iyy)
+        i_xy_leg = -0.5 * (sec.Ixx - sec.Iyy)
+        d, t = sec.D, sec.t
+        c_leg = (d * t * (d / 2.0) + (d - t) * t * (t / 2.0)) / max(2 * d * t - t * t, 1e-12)
+        return {
+            "section_type": st,
+            "Iuu_m4": sec.Ixx,
+            "Ivv_m4": sec.Iyy,
+            "I_leg_x_m4": i_leg,
+            "I_leg_y_m4": i_leg,
+            "I_xy_leg_m4": i_xy_leg,
+            "principal_angle_deg": 45.0,
+            "shear_center_x_from_centroid_m": -(c_leg - t / 2.0),
+            "shear_center_y_from_centroid_m": -(c_leg - t / 2.0),
+            "Cw_m6": 0.0,
+            "basis": "Principal moments Iuu/Ivv from catalog; sharp-corner leg-axis tensor & heel shear center",
+        }
+    if st in {"UB", "UC", "PFC"}:
+        from core.open_section_warping import sectorial_properties
+        sp = sectorial_properties(sec) or {}
+        return {
+            "section_type": st,
+            "Iuu_m4": sec.Ixx,
+            "Ivv_m4": sec.Iyy,
+            "I_xy_leg_m4": 0.0,
+            "principal_angle_deg": 0.0,
+            "shear_center_x_from_centroid_m": sp.get("shear_center_x_from_centroid_m", 0.0),
+            "shear_center_y_from_centroid_m": sp.get("shear_center_y_from_centroid_m", 0.0),
+            "Cw_m6": sp.get("Cw_m6", 0.0),
+            "basis": sp.get("basis", "Thin-walled open section"),
+        }
+    return {
+        "section_type": st,
+        "Iuu_m4": sec.Ixx,
+        "Ivv_m4": sec.Iyy,
+        "I_xy_leg_m4": 0.0,
+        "principal_angle_deg": 0.0,
+        "shear_center_x_from_centroid_m": 0.0,
+        "shear_center_y_from_centroid_m": 0.0,
+        "Cw_m6": 0.0,
+        "basis": "Doubly symmetric closed hollow section",
+    }
+
+
+def washer_diameter_m(bolt_dia: str, override_mm: float | None = None) -> tuple[float, str]:
+    """Return physical washer/nut bearing diameter (m) and provenance note."""
+    if override_mm is not None:
+        val = float(override_mm)
+        if not math.isfinite(val) or val <= 0:
+            raise ValueError("Washer diameter must be positive")
+        return val / 1000.0, f"Explicit project washer/nut diameter {val:g} mm"
+    row = ANCHORS_CATALOG["generic_metric_bolts"]["diameters_mm"].get(bolt_dia)
+    if row is not None:
+        w_mm = float(row["washer_d_default_mm"])
+        return w_mm / 1000.0, f"Standard ISO washer bearing diameter {w_mm:g} mm for {bolt_dia}"
+    if bolt_dia.startswith("M") and bolt_dia[1:].isdigit():
+        w_mm = 2.0 * float(bolt_dia[1:])
+        return w_mm / 1000.0, f"Fallback washer bearing diameter {w_mm:g} mm (2*d) for {bolt_dia}"
+    raise ValueError(f"Unknown bolt diameter: {bolt_dia}")
+
+
+def validate_custom_section(raw: dict) -> BSSection:
+    """Parse and validate a user-supplied custom section against geometric invariants."""
+    name = str(raw.get("name", "")).strip()
+    st = str(raw.get("section_type", "")).strip().upper()
+    if not name or st not in {"UC", "UB", "PFC", "SHS", "RHS", "CHS", "EA"}:
+        raise ValueError("Custom section requires valid name and family (UC/UB/PFC/SHS/RHS/CHS/EA)")
+    sec = BSSection(
+        name=name,
+        section_type=st,
+        mass_kg_m=float(raw["mass_kg_m"]),
+        D=float(raw["D"]),
+        B=float(raw["B"]),
+        t=float(raw["t"]),
+        T=float(raw["T"]),
+        A=float(raw["A"]),
+        Ixx=float(raw["Ixx"]),
+        Iyy=float(raw["Iyy"]),
+        Zxx=float(raw["Zxx"]),
+        Zyy=float(raw["Zyy"]),
+        Sxx=float(raw["Sxx"]),
+        Syy=float(raw["Syy"]),
+        rxx=float(raw["rxx"]),
+        ryy=float(raw["ryy"]),
+        J=float(raw["J"]),
+        u=float(raw.get("u", 0.85)),
+        x=float(raw.get("x", 15.0)),
+        source="USER_SUPPLIED_UNVERIFIED",
+        source_line=str(raw.get("source_line", "local-custom")),
+    )
+    if any(not math.isfinite(v) or v <= 0 for v in vars(sec).values() if isinstance(v, float)):
+        raise ValueError(f"Custom section properties must be finite and positive: {name}")
+    if any(not math.isclose(r, math.sqrt(i / sec.A), rel_tol=0.02) for r, i in ((sec.rxx, sec.Ixx), (sec.ryy, sec.Iyy))):
+        raise ValueError(f"Custom section radius/inertia inconsistency (>2%): {name}")
+    if not math.isclose(sec.mass_kg_m, 7850.0 * sec.A, rel_tol=0.02):
+        raise ValueError(f"Custom section mass/area inconsistency (>2%): {name}")
+    return sec

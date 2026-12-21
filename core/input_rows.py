@@ -11,7 +11,7 @@ def parse_pipe_rows(rows):
             if any(blank(row.get(k)) for k in ("offset_ratio","fy_vertical_kn")):
                 raise ValueError("offset and vertical load required")
             nums={k:float(0 if blank(row.get(k)) else row[k]) for k in
-                  ("offset_ratio","fy_vertical_kn","fz_friction_kn","fx_lateral_kn","fy_hydrotest_kn","fx_seismic_kn")}
+                  ("offset_ratio","fy_vertical_kn","fz_friction_kn","fx_lateral_kn","fy_hydrotest_kn","fx_seismic_kn","eccentricity_y_m","eccentricity_z_m")}
             if not all(math.isfinite(v) for v in nums.values()) or not 0<=nums["offset_ratio"]<=1:
                 raise ValueError("nonfinite force or offset outside [0,1]")
             parsed.append(PipeLoad(label=f"Pipe_{i}" if blank(row.get("label")) else str(row["label"]),**nums))

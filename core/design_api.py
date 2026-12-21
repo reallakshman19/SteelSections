@@ -5,7 +5,7 @@ from pathlib import Path
 import importlib.metadata
 from dataclasses import asdict
 from core.frame_solver import build_and_solve, SupportInput
-from core.solve_api import parse_input, solve_json, _numeric_canonical
+from core.solve_api import parse_input, solve_json, _numeric_canonical, _to_native_scalars
 from core.bs_sections import BS_SECTIONS
 from core.bs5950_check import evaluate_member_combos_bs5950
 from core.bs5950_welds import evaluate_joint_welds
@@ -14,6 +14,23 @@ from core.bs8110_footing import evaluate_pad_footing_combos_bs8110, design_combi
 from core.auto_sizer import auto_size_support, estimate_support_steel_weight_kg
 from core.report_generator import generate_html_report
 from core.member_orientation import attached_plate_rotation
+from core.engineering_db import catalog_sha256_bundle, validate_custom_section, MATERIALS_CATALOG
+
+
+VALID_CODE_BASES = {"BS5950_BS8110_LEGACY", "EUROCODE_EN1993_EN1992", "AISC360_ACI318_GULF"}
+
+
+def _resolve_sections(obj: dict) -> tuple[dict, list[str]]:
+    custom = obj.get("custom_sections")
+    if not custom:
+        return BS_SECTIONS, []
+    sec_db = dict(BS_SECTIONS)
+    names = []
+    for item in custom:
+        sec = validate_custom_section(item)
+        sec_db[sec.name] = sec
+        names.append(sec.name)
+    return sec_db, [f"Contains USER_SUPPLIED_UNVERIFIED custom section(s): {', '.join(names)}"]
 
 def design_json(payload):
     obj=json.loads(payload)
@@ -42,20 +59,34 @@ def design_json(payload):
         return json.dumps(rows,allow_nan=False)
     inp=parse_input(obj["input"])
     opts=obj["design"]
+    code_basis=opts.get("code_basis","BS5950_BS8110_LEGACY")
+    if code_basis not in VALID_CODE_BASES:
+        raise ValueError(f"Unsupported code_basis: {code_basis}")
+    if code_basis=="AISC360_ACI318_GULF":
+        raise ValueError("Code basis AISC360_ACI318_GULF is scheduled for follow-up PR (NOT_YET_QUALIFIED); select BS5950_BS8110_LEGACY or EUROCODE_EN1993_EN1992.")
+    sec_db, custom_warnings = _resolve_sections(obj)
     grade=opts["grade"];weld_leg=opts["weld_leg_mm"]
     if command=="optimize":
-        return json.dumps(auto_size_support(inp,grade=grade,weld_leg_mm=weld_leg,**obj["optimize"]),allow_nan=False)
+        return json.dumps(auto_size_support(inp,grade=grade,weld_leg_mm=weld_leg,sections=sec_db,**obj["optimize"]),allow_nan=False)
     if command!="design": raise ValueError("Unknown design command")
-    answer=json.loads(solve_json(json.dumps({"schema":"steel-sections/analysis-v1","input":obj["input"]})))
+    answer=json.loads(solve_json(json.dumps({"schema":"steel-sections/analysis-v1","input":obj["input"]}),sections=sec_db))
     res=answer["result"]
-    steel=[{"Member":name,**evaluate_member_combos_bs5950(BS_SECTIONS[m["section"]],m,grade)}
-           for name,m in res["members"].items()]
-    weld=evaluate_joint_welds(res["members"],BS_SECTIONS,weld_leg,"E35" if grade=="S275" else "E42")
-    sec=BS_SECTIONS[inp.beam_section if inp.support_type=="Cantilever" else inp.post_section]
+
+    if code_basis=="EUROCODE_EN1993_EN1992":
+        from core.eurocode_check import evaluate_member_combos_ec3, evaluate_joint_welds_ec3
+        steel=[{"Member":name,**evaluate_member_combos_ec3(sec_db[m["section"]],m,grade)}
+               for name,m in res["members"].items()]
+        weld=evaluate_joint_welds_ec3(res["members"],sec_db,weld_leg,grade)
+    else:
+        steel=[{"Member":name,**evaluate_member_combos_bs5950(sec_db[m["section"]],m,grade)}
+               for name,m in res["members"].items()]
+        weld=evaluate_joint_welds(res["members"],sec_db,weld_leg,"E35" if grade=="S275" else "E42")
+
+    sec=sec_db[inp.beam_section if inp.support_type=="Cantilever" else inp.post_section]
     failures=[]
     try:
         node,base=evaluate_baseplate_combos_bs5950(res["reactions"],sec,plate_grade=grade,
-            weld_leg_mm=weld_leg,anchor_orientation=res["anchor_orientation"],rotate_post_90=inp.rotate_post_90,section_rotation_deg=attached_plate_rotation(inp),**opts["baseplate"])
+            weld_leg_mm=weld_leg,anchor_orientation=res["anchor_orientation"],rotate_post_90=inp.rotate_post_90,section_rotation_deg=attached_plate_rotation(inp),code_basis=code_basis,**opts["baseplate"])
     except (ValueError,KeyError,TypeError,ZeroDivisionError) as ex:
         base={"Status":"ERROR","message":str(ex)};node=None;failures.append(str(ex))
     footing=None
@@ -73,8 +104,9 @@ def design_json(payload):
     statuses=[r["Status"] for r in steel]+[weld["Status"],base["Status"]]+([footing["Status"]] if footing else [])
     status="FAIL" if "FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL" or res["coupled_member_ltb"]["status"]=="FAIL" else "REVIEW"
     incomplete=[label for label,val in [("baseplate",base),("footing",footing)] if val and val.get("Status")=="ERROR"]
-    catalogue_hash=hashlib.sha256((Path(__file__).resolve().parent.parent/"data/bs_sections_catalog.csv").read_bytes()).hexdigest()
-    canonical=json.dumps(_numeric_canonical({"input":asdict(inp),"design":opts,"catalogue_sha256":catalogue_hash}),sort_keys=True,separators=(",",":"),allow_nan=False)
+    cat_bundle=catalog_sha256_bundle()
+    catalogue_hash=cat_bundle["sections_sha256"]
+    canonical=json.dumps(_numeric_canonical({"input":asdict(inp),"design":opts,"catalogue_sha256":catalogue_hash,"materials_sha256":cat_bundle["materials_sha256"],"code_basis":code_basis,"custom_sections":obj.get("custom_sections")}),sort_keys=True,separators=(",",":"),allow_nan=False)
     design_hash=hashlib.sha256(canonical.encode()).hexdigest()
     # Keep semantic design identity separate from platform-specific runtime provenance.
     runtime={k:importlib.metadata.version(k) for k in ("PyniteFEA","numpy","scipy")}
@@ -86,9 +118,35 @@ def design_json(payload):
             legacy=evaluate_legacy_reference(from_dict(opts["legacy_reference"]))
         except (TypeError,ValueError,KeyError) as ex:
             legacy={"error":str(ex),"basis":"invalid historical reference (design remains separate)"}
-    report=generate_html_report({"Support Tag":obj.get("tag",""),"Engineering status":status,
+
+    # Enrich SVG scene with member UR, connection weld/bolt details, and code basis.
+    ur_by_member = {r["Member"]: r["Gov. UR"] for r in steel}
+    bp_opts = opts.get("baseplate", {})
+    ft_opts = opts.get("footing", {})
+    scene = res.get("svg_scene")
+    if scene:
+        scene["code_basis"] = code_basis
+        scene["footing_mode"] = ft_opts.get("mode", "Isolated Pads")
+        for m in scene["members"]:
+            m["gov_ur"] = ur_by_member.get(m["name"])
+        for j in scene["joints"]:
+            if j["connection_kind"] == "welded_moment":
+                j["spec"] = f"{int(weld_leg)}mm CFW"
+        for sp in scene["supports"]:
+            sp.update({
+                "plate_B_mm": bp_opts.get("plate_B_mm", 350.0),
+                "plate_L_mm": bp_opts.get("plate_L_mm", 350.0),
+                "plate_t_mm": bp_opts.get("plate_t_mm", 25.0),
+                "bolt_dia": bp_opts.get("bolt_dia", "M20"),
+                "n_bolts": bp_opts.get("n_bolts", 4),
+                "use_shear_lug": bool(bp_opts.get("use_shear_lug", False)),
+                "weld_spec": weld.get("Weld Spec", f"{int(weld_leg)} mm CFW"),
+            })
+
+    ec_note = ["Eurocode 3 / EN 1992-4 steel & weld screening active; footing module retains BS 8110/EN 1992-4 hybrid parameters pending full EN 1992-1-1 conversion."] if code_basis == "EUROCODE_EN1993_EN1992" else []
+    report=generate_html_report({"Support Tag":obj.get("tag",""),"Code Basis":MATERIALS_CATALOG["bases"][code_basis]["label"],"Engineering status":status,
           "Analysis input hash":answer["input_sha256"],"Design SHA256":design_hash,"Catalogue SHA256":catalogue_hash,"Runtime":runtime,"Incomplete checks":incomplete,"Deflection peak":res["deflection_peak"],"FEA":answer["solver"],"Design inputs":opts},
-          steel,rxns,weld,base,footing,res["geom_members"],res["diagrams"]) if obj.get("report",False) else None
-    return json.dumps({"status":status,"checks_complete":not incomplete,"incomplete_checks":incomplete,"design_sha256":design_hash,"catalogue_sha256":catalogue_hash,"runtime":runtime,"analysis":answer,"steel":steel,"weld":weld,
-        "baseplate":base,"base_node":node,"footing":footing,"weight_kg":estimate_support_steel_weight_kg(inp),
-        "warnings":failures+res["warnings"],"legacy_reference":legacy,"report_html":report},allow_nan=False)
+          steel,rxns,weld,base,footing,res["geom_members"],res["diagrams"],svg_scene=scene) if obj.get("report",False) else None
+    return json.dumps(_to_native_scalars({"status":status,"code_basis":code_basis,"checks_complete":not incomplete,"incomplete_checks":incomplete,"design_sha256":design_hash,"catalogue_sha256":catalogue_hash,"materials_sha256":cat_bundle["materials_sha256"],"anchors_sha256":cat_bundle["anchors_sha256"],"runtime":runtime,"analysis":answer,"steel":steel,"weld":weld,
+        "baseplate":base,"base_node":node,"footing":footing,"weight_kg":estimate_support_steel_weight_kg(inp,sections=sec_db),
+        "warnings":custom_warnings+ec_note+failures+res["warnings"],"legacy_reference":legacy,"report_html":report}),allow_nan=False)

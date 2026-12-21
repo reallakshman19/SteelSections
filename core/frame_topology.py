@@ -30,6 +30,8 @@ class PipeLoad:
     fx_lateral_kn: float = 0.0
     fy_hydrotest_kn: float = 0.0
     fx_seismic_kn: float = 0.0
+    eccentricity_y_m: float = 0.0
+    eccentricity_z_m: float = 0.0
 
 @dataclass(frozen=True)
 class SupportInput:
@@ -97,7 +99,14 @@ def build_frame_topology(inp: SupportInput) -> dict:
         ]
 
     for pipe in pipes:
-        if not all(math.isfinite(v) for v in (pipe.offset_ratio, pipe.fy_vertical_kn, pipe.fz_friction_kn, pipe.fx_lateral_kn, pipe.fy_hydrotest_kn, pipe.fx_seismic_kn)) or not 0 <= pipe.offset_ratio <= 1:
+        if not all(
+            math.isfinite(v)
+            for v in (
+                pipe.offset_ratio, pipe.fy_vertical_kn, pipe.fz_friction_kn,
+                pipe.fx_lateral_kn, pipe.fy_hydrotest_kn, pipe.fx_seismic_kn,
+                pipe.eccentricity_y_m, pipe.eccentricity_z_m,
+            )
+        ) or not 0 <= pipe.offset_ratio <= 1:
             raise ValueError(f"Non-finite or invalid pipe load: {pipe.label}")
     d_br = 0.0
     if inp.use_knee_brace and inp.support_type != "Cantilever":
@@ -318,16 +327,40 @@ def build_frame_topology(inp: SupportInput) -> dict:
         raise ValueError(f"Unsupported support typology: {inp.support_type}")
 
     from core.member_orientation import connection_metadata
-    connection_metadata(inp,nodes,members)
+    _, portal_joints = connection_metadata(inp, nodes, members)
     for m in members.values():
         if m.get("section_rotation_deg",0) % 180 != 0:
             le=max(m["Le_x_m"],m["Le_y_m"],m["L_ltb_m"]);m.update(Le_x_m=le,Le_y_m=le,L_ltb_m=le)
     physical_span_metadata(inp, nodes, members)
+
+    joints_meta: list[dict] = []
+    if inp.support_type in {"T-Post", "L-Type"}:
+        nx, ny, _ = nodes["N_TOP"]
+        joints_meta.append({"node": "N_TOP", "x": nx, "y": ny, "connection_kind": "welded_moment", "restraint": "rigid", "spec": "All-around CFW"})
+    elif inp.support_type in {"Goalpost", "Inverted Goalpost"}:
+        left_n = "N_T1" if inp.support_type == "Goalpost" else "N_B1"
+        right_n = "N_T2" if inp.support_type == "Goalpost" else "N_B2"
+        for side, jnode in (("left", left_n), ("right", right_n)):
+            mode = portal_joints.get(side, "rigid")
+            jx, jy, _ = nodes[jnode]
+            if mode == "rigid":
+                joints_meta.append({"node": jnode, "x": jx, "y": jy, "connection_kind": "welded_moment", "restraint": "rigid", "spec": "Rigid CFW"})
+            else:
+                joints_meta.append({"node": jnode, "x": jx, "y": jy, "connection_kind": "bolted_pinned_cleat", "restraint": mode, "spec": f"Pin ({mode})"})
+
+    for m_name, meta in members.items():
+        if meta["role"] == "brace":
+            for end_key in ("ni", "nj"):
+                bn = meta[end_key]
+                bx, by, _ = nodes[bn]
+                joints_meta.append({"node": bn, "x": bx, "y": by, "connection_kind": "pinned_gusset", "restraint": "pinned", "spec": f"{m_name} gusset"})
+
     return {
         "nodes": nodes,
         "members": members,
         "support_nodes": support_nodes,
         "applied_loads": applied_loads,
+        "joints": joints_meta,
         "defl_ref_m": defl_ref_m,
         "anchor_orientation": get_anchor_orientation(inp.support_type),
     }
