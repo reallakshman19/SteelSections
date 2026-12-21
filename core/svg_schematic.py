@@ -49,11 +49,49 @@ def _svg_defs() -> str:
 </defs>"""
 
 
+def _est_box(x: float, y: float, text: str, fs: float, anchor: str) -> tuple[float, float, float, float]:
+    w = len(text) * fs * 0.56 + 8.0
+    if anchor == "start":
+        x0 = x - 2.0
+    elif anchor == "end":
+        x0 = x - w + 2.0
+    else:
+        x0 = x - 0.5 * w
+    return (x0, y - fs * 0.95, x0 + w, y + fs * 0.30)
+
+
+def _boxes_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float], pad: float = 2.0) -> bool:
+    return not (a[2] + pad <= b[0] or b[2] + pad <= a[0] or a[3] + pad <= b[1] or b[3] + pad <= a[1])
+
+
+def _place_clear(
+    x: float,
+    y: float,
+    text: str,
+    fs: float,
+    anchor: str,
+    placed: list[tuple[float, float, float, float]],
+    step_y: float = 15.0,
+    max_tries: int = 10,
+    min_y: float = 52.0,
+    max_y: float = 485.0,
+) -> float:
+    for i in range(max_tries):
+        cy = y + i * step_y
+        box = _est_box(x, cy, text, fs, anchor)
+        if box[1] >= min_y and box[3] <= max_y and not any(_boxes_overlap(box, p) for p in placed):
+            placed.append(box)
+            return cy
+    alt_y = min(max(y, min_y + fs), max_y - 4.0)
+    placed.append(_est_box(x, alt_y, text, fs, anchor))
+    return alt_y
+
+
 def render_structure_svg(
     scene: dict,
     support_title: str = "Pipe Support Structure & Connections",
-    width: int = 860,
-    height: int = 440,
+    width: int = 940,
+    height: int = 520,
 ) -> str:
     """Render an interactive/printable SVG elevation with typologies, joints (welded/bolted/pinned), supports, and peak deflection."""
     members = scene.get("members") or []
@@ -67,7 +105,7 @@ def render_structure_svg(
     span_x = max(max_x - min_x, 0.2)
     span_y = max(max_y - min_y, 0.2)
 
-    pad_l, pad_r, pad_t, pad_b = 95.0, 95.0, 68.0, 102.0
+    pad_l, pad_r, pad_t, pad_b = 118.0, 112.0, 116.0, 116.0
     scale = min((width - pad_l - pad_r) / span_x, (height - pad_t - pad_b) / span_y)
     draw_w = span_x * scale
     draw_h = span_y * scale
@@ -84,45 +122,58 @@ def render_structure_svg(
     ]
     subtitle = f"Typology: {scene.get('support_type', 'Frame')} | Code: {scene.get('code_basis', 'BS5950_BS8110_LEGACY')}"
     parts.append(f'<text x="16" y="38" font-size="11" fill="#475569">{_esc(subtitle)}</text>')
+    placed_boxes: list[tuple[float, float, float, float]] = [
+        (0.0, 0.0, float(width), 46.0),
+        (0.0, float(height - 38), float(width), float(height)),
+    ]
 
     # 1. Support substrates, baseplates, anchor bolts, and shear lugs
     supports = scene.get("supports") or []
     for sp in supports:
         sx, sy = px(sp["x"], sp["y"])
         ori = sp.get("orientation", "floor_post")
-        plate_w = max(min(sp.get("plate_B_mm", 350.0) / 1000.0 * scale, 64.0), 32.0)
-        plate_t = 6.0
+        plate_w = max(min(sp.get("plate_B_mm", 350.0) / 1000.0 * scale, 72.0), 34.0)
+        plate_t = max(min(sp.get("plate_t_mm", 25.0) / 3.5, 10.0), 5.0)
         n_bolts = int(sp.get("n_bolts", 4))
-        bolt_lbl = f"{n_bolts}x {sp.get('bolt_dia', 'M20')}"
+        bolt_offsets = (-plate_w * 0.36, 0.0, plate_w * 0.36) if n_bolts == 6 else (-plate_w * 0.36, plate_w * 0.36)
+        bolt_lbl = f"{n_bolts}x {sp.get('bolt_dia', 'M20')} Gr.{sp.get('bolt_grade', '8.8')}"
+        weld_leg = int(round(float(sp.get("weld_leg_mm", scene.get("weld_leg_mm", 8.0)))))
         if ori == "floor_post":
             parts.append(f'<rect x="{sx - plate_w*0.85:.1f}" y="{sy + plate_t:.1f}" width="{plate_w*1.7:.1f}" height="24" fill="url(#conc-hatch)" stroke="#475569" stroke-width="1"/>')
             parts.append(f'<rect x="{sx - plate_w/2:.1f}" y="{sy:.1f}" width="{plate_w:.1f}" height="{plate_t:.1f}" fill="#334155"/>')
-            for bx in (-plate_w * 0.36, plate_w * 0.36):
+            for bx in bolt_offsets:
                 parts.append(f'<line x1="{sx+bx:.1f}" y1="{sy-4:.1f}" x2="{sx+bx:.1f}" y2="{sy+22:.1f}" stroke="#0f172a" stroke-width="2"/>')
                 parts.append(f'<rect x="{sx+bx-3:.1f}" y="{sy-5:.1f}" width="6" height="4" fill="#0f172a"/>')
             if sp.get("use_shear_lug"):
-                parts.append(f'<rect x="{sx-4:.1f}" y="{sy+plate_t:.1f}" width="8" height="12" fill="#0f172a"/>')
+                lug_w = max(min(float(sp.get("lug_thick_mm", 20.0)) / 2.5, 14.0), 7.0)
+                lug_h = max(min(float(sp.get("lug_depth_mm", 100.0)) / 7.5, 18.0), 10.0)
+                parts.append(f'<rect x="{sx - lug_w/2:.1f}" y="{sy+plate_t:.1f}" width="{lug_w:.1f}" height="{lug_h:.1f}" fill="#0f172a"/>')
             parts.append(f'<polygon points="{sx-9:.1f},{sy:.1f} {sx-9:.1f},{sy-8:.1f} {sx-17:.1f},{sy:.1f}" fill="#0f172a"/>')
             parts.append(f'<polygon points="{sx+9:.1f},{sy:.1f} {sx+9:.1f},{sy-8:.1f} {sx+17:.1f},{sy:.1f}" fill="#0f172a"/>')
-            parts.append(f'<text x="{sx:.1f}" y="{sy+41:.1f}" text-anchor="middle" font-size="9.5" fill="#334155">{_esc(bolt_lbl)} + CFW</text>')
+            sp_txt = f"{bolt_lbl} + {weld_leg}mm CFW"
+            parts.append(f'<text x="{sx:.1f}" y="{sy+42:.1f}" text-anchor="middle" font-size="9.5" fill="#334155">{_esc(sp_txt)}</text>')
+            placed_boxes.append(_est_box(sx, sy + 42.0, sp_txt, 9.5, "middle"))
         elif ori == "overhead_hanger":
             parts.append(f'<rect x="{sx - plate_w*0.85:.1f}" y="{sy - 28:.1f}" width="{plate_w*1.7:.1f}" height="22" fill="url(#conc-hatch)" stroke="#475569" stroke-width="1"/>')
             parts.append(f'<rect x="{sx - plate_w/2:.1f}" y="{sy - plate_t:.1f}" width="{plate_w:.1f}" height="{plate_t:.1f}" fill="#334155"/>')
-            for bx in (-plate_w * 0.36, plate_w * 0.36):
+            for bx in bolt_offsets:
                 parts.append(f'<line x1="{sx+bx:.1f}" y1="{sy-22:.1f}" x2="{sx+bx:.1f}" y2="{sy+4:.1f}" stroke="#0f172a" stroke-width="2"/>')
                 parts.append(f'<rect x="{sx+bx-3:.1f}" y="{sy+1:.1f}" width="6" height="4" fill="#0f172a"/>')
             parts.append(f'<polygon points="{sx-9:.1f},{sy:.1f} {sx-9:.1f},{sy+8:.1f} {sx-17:.1f},{sy:.1f}" fill="#0f172a"/>')
             parts.append(f'<polygon points="{sx+9:.1f},{sy:.1f} {sx+9:.1f},{sy+8:.1f} {sx+17:.1f},{sy:.1f}" fill="#0f172a"/>')
-            parts.append(f'<text x="{sx:.1f}" y="{sy-33:.1f}" text-anchor="middle" font-size="9.5" fill="#334155">Overhead {_esc(bolt_lbl)}</text>')
+            sp_txt = f"Overhead {bolt_lbl}"
+            parts.append(f'<text x="{sx:.1f}" y="{sy-34:.1f}" text-anchor="middle" font-size="9.5" fill="#334155">{_esc(sp_txt)}</text>')
+            placed_boxes.append(_est_box(sx, sy - 34.0, sp_txt, 9.5, "middle"))
         elif ori == "wall_bracket":
             parts.append(f'<rect x="{sx - 28:.1f}" y="{sy - plate_w*0.8:.1f}" width="22" height="{plate_w*1.6:.1f}" fill="url(#conc-hatch)" stroke="#475569" stroke-width="1"/>')
             parts.append(f'<rect x="{sx - plate_t:.1f}" y="{sy - plate_w/2:.1f}" width="{plate_t:.1f}" height="{plate_w:.1f}" fill="#334155"/>')
-            for by in (-plate_w * 0.36, plate_w * 0.36):
+            for by in bolt_offsets:
                 parts.append(f'<line x1="{sx-22:.1f}" y1="{sy+by:.1f}" x2="{sx+4:.1f}" y2="{sy+by:.1f}" stroke="#0f172a" stroke-width="2"/>')
                 parts.append(f'<rect x="{sx+1:.1f}" y="{sy+by-3:.1f}" width="4" height="6" fill="#0f172a"/>')
             parts.append(f'<polygon points="{sx:.1f},{sy-9:.1f} {sx+8:.1f},{sy-9:.1f} {sx:.1f},{sy-17:.1f}" fill="#0f172a"/>')
             parts.append(f'<polygon points="{sx:.1f},{sy+9:.1f} {sx+8:.1f},{sy+9:.1f} {sx:.1f},{sy+17:.1f}" fill="#0f172a"/>')
             parts.append(f'<text x="{sx-32:.1f}" y="{sy+3:.1f}" text-anchor="end" font-size="9.5" fill="#334155">{_esc(bolt_lbl)}</text>')
+            placed_boxes.append(_est_box(sx - 32.0, sy + 3.0, bolt_lbl, 9.5, "end"))
 
     # Combined strip footing tie beam indicator for Goalpost
     if scene.get("support_type") == "Goalpost" and scene.get("footing_mode") == "Combined Strip" and len(supports) == 2:
@@ -131,6 +182,8 @@ def render_structure_svg(
         parts.append(f'<rect x="{min(s0x,s1x)-24:.1f}" y="{s0y+24:.1f}" width="{abs(s1x-s0x)+48:.1f}" height="12" fill="url(#conc-hatch)" stroke="#475569" stroke-width="1"/>')
 
     # 2. Steel members with scaled section depth/width silhouettes & UR color
+    beam_count = sum(1 for mm in members if mm.get("role") == "beam")
+    h_beam_idx = 0
     for m in members:
         x1, y1 = px(m["xi"], m["yi"])
         x2, y2 = px(m["xj"], m["yj"])
@@ -155,12 +208,43 @@ def render_structure_svg(
             f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{color}" stroke-width="1" stroke-dasharray="4 3"/>'
         )
         mx, my = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+        lbl = f"{m['name']} ({m['section']}{ur_str})"
+        frame_mid_x = off_x + 0.5 * draw_w
         if abs(dx) >= abs(dy):
-            parts.append(f'<text x="{mx:.1f}" y="{my - half_w - 6:.1f}" text-anchor="middle" font-size="10" font-weight="600" fill="#1e293b">{_esc(m["name"])} ({_esc(m["section"])}{_esc(ur_str)})</text>')
-        else:
-            side = -1 if x1 <= (off_x + draw_w / 2) else 1
+            is_bottom_beam = abs(m["yi"] - min_y) < 1e-6 and abs(m["yj"] - min_y) < 1e-6
+            if scene.get("support_type") == "T-Post" and beam_count >= 2:
+                ly_pref = my + half_w + 17.0
+                if mx < frame_mid_x - 2.0:
+                    lx, anchor = max(x2 - 14.0, x1 + 6.0), "end"
+                else:
+                    lx, anchor = min(x1 + 14.0, x2 - 6.0), "start"
+            elif beam_count >= 2 and seg_len < 220.0:
+                row = h_beam_idx
+                if h_beam_idx % 2 == 0:
+                    lx = min(max(off_x + 15.0, x1 + 14.0), frame_mid_x - 8.0) if draw_w >= 170.0 else frame_mid_x
+                    anchor = "start" if draw_w >= 170.0 else "middle"
+                else:
+                    lx = max(min(off_x + draw_w - 15.0, x2 - 14.0), frame_mid_x + 8.0) if draw_w >= 170.0 else frame_mid_x
+                    anchor = "end" if draw_w >= 170.0 else "middle"
+                ly_pref = my + half_w + 17.0 + row * 15.0
+                h_beam_idx += 1
+            else:
+                ly_pref = (my - half_w - 12.0) if (is_bottom_beam and scene.get("support_type") == "Cantilever") else (my + half_w + 17.0)
+                lx, anchor = mx, "middle"
+                h_beam_idx += 1
+            ly = _place_clear(lx, ly_pref, lbl, 9.5, anchor, placed_boxes, step_y=15.0, max_y=float(height - 64))
+            parts.append(f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" font-size="9.5" font-weight="600" fill="#1e293b" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">{_esc(lbl)}</text>')
+        elif abs(dx) > 4.0 and abs(dy) > 4.0:
+            side = -1.0 if mx < frame_mid_x else 1.0
             anchor = "end" if side < 0 else "start"
-            parts.append(f'<text x="{mx + side*(half_w+7):.1f}" y="{my + 3:.1f}" text-anchor="{anchor}" font-size="10" font-weight="600" fill="#1e293b">{_esc(m["name"])} ({_esc(m["section"])}{_esc(ur_str)})</text>')
+            lx = mx + side * (half_w + 9.0)
+            ly = _place_clear(lx, my + 4.0, lbl, 9.0, anchor, placed_boxes, step_y=14.0)
+            parts.append(f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" font-size="9" font-weight="600" fill="#0d9488" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">{_esc(lbl)}</text>')
+        else:
+            # Place all vertical post labels to the right (+X) so left-side H dimension never collides.
+            lx = mx + half_w + 9.0
+            ly = _place_clear(lx, my + 3.0, lbl, 9.5, "start", placed_boxes, step_y=15.0)
+            parts.append(f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="start" font-size="9.5" font-weight="600" fill="#1e293b" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">{_esc(lbl)}</text>')
         parts.append("</g>")
 
     # 3. Connection / Joint detailing glyphs (welded, bolted end-plate, bolted pinned cleat, pinned gusset)
@@ -168,20 +252,35 @@ def render_structure_svg(
         jx, jy = px(j["x"], j["y"])
         kind = j.get("connection_kind", "welded_moment")
         spec = j.get("spec", "")
+        at_left_outer = span_x > 0.2 and abs(j["x"] - min_x) < 1e-6 and kind != "pinned_gusset"
         parts.append(f'<g class="svg-joint" data-node="{_esc(j.get("node", ""))}" data-kind="{_esc(kind)}" data-spec="{_esc(spec)}">')
         if kind == "welded_moment":
             parts.append(f'<use href="#sym-weld-corner" x="{jx:.1f}" y="{jy:.1f}"/>')
-            parts.append(f'<line x1="{jx+6:.1f}" y1="{jy-6:.1f}" x2="{jx+22:.1f}" y2="{jy-20:.1f}" stroke="#0f172a" stroke-width="1"/>')
-            parts.append(f'<line x1="{jx+22:.1f}" y1="{jy-20:.1f}" x2="{jx+74:.1f}" y2="{jy-20:.1f}" stroke="#0f172a" stroke-width="1"/>')
-            parts.append(f'<polygon points="{jx+30:.1f},{jy-20:.1f} {jx+30:.1f},{jy-27:.1f} {jx+37:.1f},{jy-20:.1f}" fill="none" stroke="#0f172a" stroke-width="1.2"/>')
-            parts.append(f'<circle cx="{jx+22:.1f}" cy="{jy-20:.1f}" r="2.6" fill="none" stroke="#0f172a" stroke-width="1"/>')
-            parts.append(f'<text x="{jx+41:.1f}" y="{jy-22:.1f}" font-size="9" font-weight="600" fill="#0f172a">{_esc(spec or "CFW")}</text>')
+            s_dir = -1.0 if at_left_outer else 1.0
+            t_anchor = "end" if at_left_outer else "start"
+            j_txt = spec or "CFW"
+            jy_lbl = _place_clear(jx + 41 * s_dir, jy - 22.0, j_txt, 9.0, t_anchor, placed_boxes, step_y=-14.0)
+            parts.append(f'<line x1="{jx+6*s_dir:.1f}" y1="{jy-6:.1f}" x2="{jx+22*s_dir:.1f}" y2="{jy_lbl+2:.1f}" stroke="#0f172a" stroke-width="1"/>')
+            parts.append(f'<line x1="{jx+22*s_dir:.1f}" y1="{jy_lbl+2:.1f}" x2="{jx+74*s_dir:.1f}" y2="{jy_lbl+2:.1f}" stroke="#0f172a" stroke-width="1"/>')
+            tri_x0 = jx + 30 * s_dir
+            tri_x1 = jx + (30 + 7) * s_dir
+            parts.append(f'<polygon points="{tri_x0:.1f},{jy_lbl+2:.1f} {tri_x0:.1f},{jy_lbl-5:.1f} {tri_x1:.1f},{jy_lbl+2:.1f}" fill="none" stroke="#0f172a" stroke-width="1.2"/>')
+            parts.append(f'<circle cx="{jx+22*s_dir:.1f}" cy="{jy_lbl+2:.1f}" r="2.6" fill="none" stroke="#0f172a" stroke-width="1"/>')
+            parts.append(f'<text x="{jx+41*s_dir:.1f}" y="{jy_lbl:.1f}" text-anchor="{t_anchor}" font-size="9" font-weight="600" fill="#0f172a" paint-order="stroke" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round">{_esc(j_txt)}</text>')
         elif kind == "bolted_endplate":
             parts.append(f'<use href="#sym-bolted-moment" x="{jx:.1f}" y="{jy:.1f}"/>')
-            parts.append(f'<text x="{jx+8:.1f}" y="{jy-14:.1f}" font-size="9" font-weight="600" fill="#0f172a">{_esc(spec or "Bolted M-EP")}</text>')
+            lx_lbl = jx - 12.0 if at_left_outer else jx + 12.0
+            t_anchor = "end" if at_left_outer else "start"
+            j_txt = spec or "Bolted M-EP"
+            jy_lbl = _place_clear(lx_lbl, jy - 16.0, j_txt, 9.0, t_anchor, placed_boxes, step_y=-14.0)
+            parts.append(f'<text x="{lx_lbl:.1f}" y="{jy_lbl:.1f}" text-anchor="{t_anchor}" font-size="9" font-weight="600" fill="#0f172a" paint-order="stroke" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round">{_esc(j_txt)}</text>')
         else:
             parts.append(f'<use href="#sym-bolted-pin" x="{jx:.1f}" y="{jy:.1f}"/>')
-            parts.append(f'<text x="{jx+10:.1f}" y="{jy+14:.1f}" font-size="9" font-weight="600" fill="#b91c1c">{_esc(spec or "Pinned Bolted")}</text>')
+            lx_lbl = jx - 12.0 if at_left_outer else jx + 12.0
+            t_anchor = "end" if at_left_outer else "start"
+            j_txt = spec or "Pinned Bolted"
+            jy_lbl = _place_clear(lx_lbl, jy + 15.0, j_txt, 9.0, t_anchor, placed_boxes, step_y=14.0)
+            parts.append(f'<text x="{lx_lbl:.1f}" y="{jy_lbl:.1f}" text-anchor="{t_anchor}" font-size="9" font-weight="600" fill="#b91c1c" paint-order="stroke" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round">{_esc(j_txt)}</text>')
         parts.append("</g>")
 
     # 4. Pipe loads & eccentricity arrows
@@ -189,10 +288,13 @@ def render_structure_svg(
         lx, ly = px(pl["x"], pl["y"])
         ey = float(pl.get("eccentricity_y_m", 0.0))
         ez = float(pl.get("eccentricity_z_m", 0.0))
-        parts.append(f'<line x1="{lx:.1f}" y1="{ly-34:.1f}" x2="{lx:.1f}" y2="{ly-6:.1f}" stroke="#b91c1c" stroke-width="2" marker-end="url(#arrow-load)"/>')
-        parts.append(f'<circle cx="{lx:.1f}" cy="{ly-36:.1f}" r="4" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>')
         ecc_txt = f" e=({ey:g},{ez:g})m" if (ey or ez) else ""
-        parts.append(f'<text x="{lx:.1f}" y="{ly-43:.1f}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#b91c1c">{_esc(pl["label"])}: {pl["fy_vertical_kn"]:g}kN{_esc(ecc_txt)}</text>')
+        pl_txt = f'{pl["label"]}: {pl["fy_vertical_kn"]:g}kN{ecc_txt}'
+        lbl_y = _place_clear(lx, ly - 44.0, pl_txt, 9.5, "middle", placed_boxes, step_y=-14.0, min_y=52.0)
+        stem_top = lbl_y + 8.0
+        parts.append(f'<line x1="{lx:.1f}" y1="{stem_top:.1f}" x2="{lx:.1f}" y2="{ly-6:.1f}" stroke="#b91c1c" stroke-width="2" marker-end="url(#arrow-load)"/>')
+        parts.append(f'<circle cx="{lx:.1f}" cy="{stem_top-2:.1f}" r="4" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>')
+        parts.append(f'<text x="{lx:.1f}" y="{lbl_y:.1f}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#b91c1c" paint-order="stroke" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round">{_esc(pl_txt)}</text>')
 
     # 5. Deflection peak marker
     peak = scene.get("deflection_peak")
@@ -204,18 +306,27 @@ def render_structure_svg(
             px_m = pm["xi"] + frac * (pm["xj"] - pm["xi"])
             py_m = pm["yi"] + frac * (pm["yj"] - pm["yi"])
             gx, gy = px(px_m, py_m)
+            is_bot = abs(pm["yi"] - min_y) < 1e-6 and abs(pm["yj"] - min_y) < 1e-6
+            pk_txt = f'Peak δ={peak["max_mm"]:.2f}mm ({peak["combo"]})'
+            if pm.get("role") == "beam" and is_bot:
+                lbl_y = _place_clear(gx, gy - 54.0, pk_txt, 9.5, "middle", placed_boxes, step_y=-15.0, min_y=52.0)
+                tick_y = lbl_y + 10.0
+            else:
+                lbl_y = _place_clear(gx, gy + 66.0, pk_txt, 9.5, "middle", placed_boxes, step_y=15.0, max_y=float(height - 64))
+                tick_y = lbl_y - 11.0
+            parts.append(f'<line x1="{gx:.1f}" y1="{gy:.1f}" x2="{gx:.1f}" y2="{tick_y:.1f}" stroke="#d97706" stroke-width="1" stroke-dasharray="2 2"/>')
             parts.append(f'<polygon points="{gx:.1f},{gy-7:.1f} {gx+7:.1f},{gy:.1f} {gx:.1f},{gy+7:.1f} {gx-7:.1f},{gy:.1f}" fill="#f59e0b" stroke="#78350f" stroke-width="1.5"/>')
-            parts.append(f'<text x="{gx:.1f}" y="{gy+19:.1f}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">Peak δ={peak["max_mm"]:.2f}mm ({_esc(peak["combo"])})</text>')
+            parts.append(f'<text x="{gx:.1f}" y="{lbl_y:.1f}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e" paint-order="stroke" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round">{_esc(pk_txt)}</text>')
 
     # 6. Dimension lines (W and H) + Axis Triad + Legend
-    y_dim = off_y + draw_h + 52.0
+    y_dim = off_y + draw_h + 56.0
     x_l_edge, _ = px(min_x, min_y)
     x_r_edge, _ = px(max_x, min_y)
     if span_x > 0.05:
         parts.append(f'<line x1="{x_l_edge:.1f}" y1="{y_dim:.1f}" x2="{x_r_edge:.1f}" y2="{y_dim:.1f}" stroke="#475569" stroke-width="1" marker-start="url(#arrow-dim)" marker-end="url(#arrow-dim)"/>')
         parts.append(f'<text x="{0.5*(x_l_edge+x_r_edge):.1f}" y="{y_dim+13:.1f}" text-anchor="middle" font-size="10" fill="#334155">W = {span_x:.2f} m</text>')
     if max_y - min_y > 0.05:
-        x_dim = off_x - 52.0
+        x_dim = off_x - 68.0
         _, y_bot = px(min_x, min_y)
         _, y_top = px(min_x, max_y)
         parts.append(f'<line x1="{x_dim:.1f}" y1="{y_bot:.1f}" x2="{x_dim:.1f}" y2="{y_top:.1f}" stroke="#475569" stroke-width="1" marker-start="url(#arrow-dim)" marker-end="url(#arrow-dim)"/>')
@@ -226,9 +337,9 @@ def render_structure_svg(
     parts.append(f'<line x1="{tx}" y1="{ty}" x2="{tx+24}" y2="{ty}" stroke="#0f3d6e" stroke-width="1.6" marker-end="url(#arrow-dim)"/>')
     parts.append(f'<line x1="{tx}" y1="{ty}" x2="{tx}" y2="{ty-24}" stroke="#0f3d6e" stroke-width="1.6" marker-end="url(#arrow-dim)"/>')
     parts.append(f'<circle cx="{tx}" cy="{ty}" r="3" fill="#ffffff" stroke="#0f3d6e" stroke-width="1.4"/><circle cx="{tx}" cy="{ty}" r="1" fill="#0f3d6e"/>')
-    parts.append(f'<text x="{tx+28}" y="{ty+3}" font-size="9" font-weight="700" fill="#0f3d6e">+X</text>')
-    parts.append(f'<text x="{tx-4}" y="{ty-28}" font-size="9" font-weight="700" fill="#0f3d6e">+Y</text>')
-    parts.append(f'<text x="{tx+7}" y="{ty-7}" font-size="8.5" fill="#0f3d6e">+Z (out)</text>')
+    parts.append(f'<text x="{tx+28}" y="{ty+4}" font-size="9" font-weight="700" fill="#0f3d6e">+X</text>')
+    parts.append(f'<text x="{tx-5}" y="{ty-29}" font-size="9" font-weight="700" fill="#0f3d6e">+Y</text>')
+    parts.append(f'<text x="{tx+7}" y="{ty-12}" font-size="8.5" fill="#0f3d6e">+Z (out)</text>')
 
     # Legend (bottom right)
     lx0 = width - 465

@@ -106,7 +106,14 @@ def design_json(payload):
     incomplete=[label for label,val in [("baseplate",base),("footing",footing)] if val and val.get("Status")=="ERROR"]
     cat_bundle=catalog_sha256_bundle()
     catalogue_hash=cat_bundle["sections_sha256"]
-    canonical=json.dumps(_numeric_canonical({"input":asdict(inp),"design":opts,"catalogue_sha256":catalogue_hash,"materials_sha256":cat_bundle["materials_sha256"],"code_basis":code_basis,"custom_sections":obj.get("custom_sections")}),sort_keys=True,separators=(",",":"),allow_nan=False)
+    joint_styles=opts.get("joint_styles")
+    if joint_styles is not None:
+        if not isinstance(joint_styles,dict) or not set(joint_styles)<={"N_TOP","N_T1","N_T2","N_B1","N_B2","left","right"} or any(v not in {"welded_moment","bolted_endplate"} for v in joint_styles.values()):
+            raise ValueError("joint_styles must map joint nodes/sides to welded_moment or bolted_endplate")
+    canon_dict={"input":asdict(inp),"design":opts,"catalogue_sha256":catalogue_hash,"materials_sha256":cat_bundle["materials_sha256"],"code_basis":code_basis,"custom_sections":obj.get("custom_sections")}
+    if joint_styles:
+        canon_dict["joint_styles"]=joint_styles
+    canonical=json.dumps(_numeric_canonical(canon_dict),sort_keys=True,separators=(",",":"),allow_nan=False)
     design_hash=hashlib.sha256(canonical.encode()).hexdigest()
     # Keep semantic design identity separate from platform-specific runtime provenance.
     runtime={k:importlib.metadata.version(k) for k in ("PyniteFEA","numpy","scipy")}
@@ -124,22 +131,43 @@ def design_json(payload):
     bp_opts = opts.get("baseplate", {})
     ft_opts = opts.get("footing", {})
     scene = res.get("svg_scene")
+    bolted_ep_warnings = []
     if scene:
         scene["code_basis"] = code_basis
         scene["footing_mode"] = ft_opts.get("mode", "Isolated Pads")
+        scene["grade"] = grade
+        scene["weld_leg_mm"] = float(weld_leg)
         for m in scene["members"]:
             m["gov_ur"] = ur_by_member.get(m["name"])
         for j in scene["joints"]:
+            side_key = "left" if abs(j["x"]) < 1e-9 else "right"
+            style = (joint_styles or {}).get(j["node"]) or (joint_styles or {}).get(side_key)
             if j["connection_kind"] == "welded_moment":
-                j["spec"] = f"{int(weld_leg)}mm CFW"
+                if style == "bolted_endplate":
+                    j["connection_kind"] = "bolted_endplate"
+                    j["spec"] = f"Bolted M-EP ({grade})"
+                    if not bolted_ep_warnings:
+                        bolted_ep_warnings.append("Bolted moment end-plate style selected: PyNite treats joint as rigid; verify end-plate bending & bolt prying per SCI P398 / EN 1993-1-8.")
+                else:
+                    j["spec"] = f"{int(weld_leg)}mm CFW"
         for sp in scene["supports"]:
             sp.update({
                 "plate_B_mm": bp_opts.get("plate_B_mm", 350.0),
                 "plate_L_mm": bp_opts.get("plate_L_mm", 350.0),
                 "plate_t_mm": bp_opts.get("plate_t_mm", 25.0),
                 "bolt_dia": bp_opts.get("bolt_dia", "M20"),
+                "bolt_grade": bp_opts.get("bolt_grade", "8.8"),
                 "n_bolts": bp_opts.get("n_bolts", 4),
+                "edge_dist_mm": bp_opts.get("edge_dist_mm", 45.0),
+                "pedestal_edge_mm": bp_opts.get("pedestal_edge_mm", 95.0),
+                "embed_depth_mm": bp_opts.get("embed_depth_mm", 300.0),
+                "fcu_mpa": bp_opts.get("fcu_mpa", 35.0),
+                "washer_d_mm": bp_opts.get("washer_d_mm"),
                 "use_shear_lug": bool(bp_opts.get("use_shear_lug", False)),
+                "lug_width_mm": bp_opts.get("lug_width_mm", 150.0),
+                "lug_depth_mm": bp_opts.get("lug_depth_mm", 100.0),
+                "lug_thick_mm": bp_opts.get("lug_thick_mm", 20.0),
+                "weld_leg_mm": float(weld_leg),
                 "weld_spec": weld.get("Weld Spec", f"{int(weld_leg)} mm CFW"),
             })
 
@@ -149,4 +177,4 @@ def design_json(payload):
           steel,rxns,weld,base,footing,res["geom_members"],res["diagrams"],svg_scene=scene) if obj.get("report",False) else None
     return json.dumps(_to_native_scalars({"status":status,"code_basis":code_basis,"checks_complete":not incomplete,"incomplete_checks":incomplete,"design_sha256":design_hash,"catalogue_sha256":catalogue_hash,"materials_sha256":cat_bundle["materials_sha256"],"anchors_sha256":cat_bundle["anchors_sha256"],"runtime":runtime,"analysis":answer,"steel":steel,"weld":weld,
         "baseplate":base,"base_node":node,"footing":footing,"weight_kg":estimate_support_steel_weight_kg(inp,sections=sec_db),
-        "warnings":custom_warnings+ec_note+failures+res["warnings"],"legacy_reference":legacy,"report_html":report}),allow_nan=False)
+        "warnings":custom_warnings+bolted_ep_warnings+ec_note+failures+res["warnings"],"legacy_reference":legacy,"report_html":report}),allow_nan=False)

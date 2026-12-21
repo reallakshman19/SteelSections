@@ -1,6 +1,6 @@
 import { plateView } from "./plate-view.mjs";
 import { attachDesignFields } from "./design-fields.mjs";
-import { renderStructureSvgView } from "./svg-structure.mjs";
+import { buildPreviewSceneFromState, renderStructureSvgModeller } from "./svg-structure.mjs";
 import {
   saveProjectLocal,
   listProjectsLocal,
@@ -89,6 +89,9 @@ let recommendation;
 let baseCatalogRows = [];
 let customSectionsCache = [];
 let activeView = "all";
+let engineReady = false;
+let svgAutoSolve = true;
+let svgSelectedTarget = null;
 
 const numberKeys = [
   "height_m",
@@ -152,6 +155,127 @@ function model() {
   return payload;
 }
 
+function tryModelSnapshot() {
+  const inp = Object.fromEntries(new FormData(form));
+  const tag = inp.tag || "PS-101";
+  delete inp.tag;
+  for (const k of numberKeys) {
+    const num = Number(inp[k]);
+    inp[k] = inp[k] !== "" && Number.isFinite(num) ? num : 0;
+  }
+  for (const k of boolKeys) inp[k] = form.elements[k].checked;
+  inp.post_section = inp.post_section || "UC 152x152x30";
+  inp.beam_section = inp.beam_section || "UB 203x133x25";
+  inp.brace_section = inp.brace_section || "EA 75x75x8";
+  try { inp.analysis = JSON.parse($("settings").value); } catch { inp.analysis = { ...initialSettings }; }
+  try { inp.pipe_loads = $("pipes").value.trim() ? JSON.parse($("pipes").value) : null; } catch { inp.pipe_loads = null; }
+  let designObj = initialDesign;
+  try { designObj = JSON.parse($("design").value); } catch {}
+  return { tag, input: inp, design: designObj };
+}
+
+function getAllSectionRows() {
+  return [...baseCatalogRows, ...customSectionsCache.map((c) => ({ ...c, custom: true }))];
+}
+
+function refreshSvgModeller() {
+  const sectionOptions = getAllSectionRows();
+  const sectionMap = new Map(sectionOptions.map((r) => [r.name, r]));
+  const snap = tryModelSnapshot();
+  const hasSolvedMatch = last && lastRevision === revision && last.analysis?.result?.svg_scene;
+  const scene = hasSolvedMatch ? last.analysis.result.svg_scene : buildPreviewSceneFromState(snap, sectionMap);
+  const diagrams = hasSolvedMatch ? last.analysis.result.diagrams : last?.analysis?.result?.diagrams ?? null;
+  const svgView = renderStructureSvgModeller({
+    scene,
+    diagrams,
+    modelState: snap,
+    sectionOptions,
+    autoSolve: svgAutoSolve,
+    engineReady,
+    isStale: Boolean(last && lastRevision !== revision),
+    selectedTarget: svgSelectedTarget,
+    onAction: handleSvgAction,
+  });
+  if (svgView) {
+    $("svg-stage").replaceChildren(svgView);
+    $("diagram").style.display = "none";
+  }
+}
+
+function handleSvgAction(action) {
+  if (!action) return;
+  if (action.kind === "select") {
+    svgSelectedTarget = action.target;
+    return;
+  }
+  if (action.kind === "set_auto_solve") {
+    svgAutoSolve = Boolean(action.autoSolve);
+    return;
+  }
+  if (action.kind === "solve_now") {
+    $("run").click();
+    return;
+  }
+
+  let settingsObj;
+  let designObj;
+  try { settingsObj = JSON.parse($("settings").value); } catch { settingsObj = { ...initialSettings }; }
+  try { designObj = JSON.parse($("design").value); } catch { designObj = structuredClone(initialDesign); }
+
+  if (action.kind === "set_typology") {
+    form.elements.support_type.value = action.support_type;
+    svgSelectedTarget = null;
+    if (action.support_type !== "Goalpost" && action.support_type !== "Inverted Goalpost") {
+      settingsObj.portal_joint_json = "";
+      $("settings").value = pretty(settingsObj);
+    }
+    if (designObj.joint_styles) {
+      delete designObj.joint_styles;
+      $("design").value = pretty(designObj);
+      syncDesign();
+    }
+    invalidate();
+    if (action.triggerSolve && svgAutoSolve && engineReady) $("run").click();
+    return;
+  }
+
+  if (action.kind === "update_model") {
+    svgSelectedTarget = action.target ?? svgSelectedTarget;
+    if (action.inputPatch) {
+      for (const [k, v] of Object.entries(action.inputPatch)) {
+        if (k === "pipe_loads") {
+          $("pipes").value = v ? pretty(v) : "";
+        } else {
+          const el = form.elements[k];
+          if (el) {
+            if (el.type === "checkbox") el.checked = Boolean(v);
+            else el.value = v;
+          }
+        }
+      }
+    }
+    if (action.analysisPatch) {
+      Object.assign(settingsObj, action.analysisPatch);
+      $("settings").value = pretty(settingsObj);
+    }
+    if (action.designPatch) {
+      for (const [k, v] of Object.entries(action.designPatch)) {
+        if (v === undefined) delete designObj[k];
+        else designObj[k] = v;
+      }
+      $("design").value = pretty(designObj);
+      syncDesign();
+    }
+    if (action.baseplatePatch) {
+      designObj.baseplate = { ...(designObj.baseplate || {}), ...action.baseplatePatch };
+      $("design").value = pretty(designObj);
+      syncDesign();
+    }
+    invalidate();
+    if (action.triggerSolve && svgAutoSolve && engineReady) $("run").click();
+  }
+}
+
 function invalidate() {
   revision++;
   recommendation = undefined;
@@ -163,6 +287,7 @@ function invalidate() {
       "Previous calculation shown — not for current edited model. Saved design SHA256: " +
       (last.design_sha256 ?? "unavailable");
   }
+  refreshSvgModeller();
 }
 
 document.querySelectorAll("form input,form select,textarea").forEach((x) => x.addEventListener("input", invalidate));
@@ -200,9 +325,12 @@ async function start() {
     wheelURLs: config.wheelURLs.map(url),
   })
     .then(() => {
+      engineReady = true;
       $("engine").textContent = "PyNite ready";
+      refreshSvgModeller();
     })
     .catch((e) => {
+      engineReady = false;
       ready = undefined;
       throw e;
     });
@@ -226,12 +354,14 @@ function populateSectionSelects() {
 }
 
 async function catalog() {
+  refreshSvgModeller();
   await start();
   baseCatalogRows = await call("design", { payload: { command: "catalog" } });
   customSectionsCache = await listCustomSectionsLocal();
   populateSectionSelects();
   renderCustomSectionsList();
   renderSavedProjectsList();
+  refreshSvgModeller();
 }
 
 function text(tag, value) {
@@ -328,7 +458,18 @@ function render(r) {
     })
   );
 
-  const svgView = renderStructureSvgView(res.svg_scene, res.diagrams);
+  const sectionOptions = getAllSectionRows();
+  const svgView = renderStructureSvgModeller({
+    scene: res.svg_scene,
+    diagrams: res.diagrams,
+    modelState: lastModel || tryModelSnapshot(),
+    sectionOptions,
+    autoSolve: svgAutoSolve,
+    engineReady,
+    isStale: false,
+    selectedTarget: svgSelectedTarget,
+    onAction: handleSvgAction,
+  });
   if (svgView) {
     $("svg-stage").replaceChildren(svgView);
     $("diagram").style.display = "none";
@@ -483,6 +624,7 @@ $("run").onclick = async () => {
 
 $("cancel").onclick = () => {
   revision++;
+  engineReady = false;
   worker?.terminate();
   for (const p of pending.values()) p.reject(Error("Cancelled by user"));
   pending.clear();

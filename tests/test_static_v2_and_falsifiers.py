@@ -464,3 +464,74 @@ def test_fg4_build_pages_deterministic_bundle(tmp_path):
         assert "core/svg_schematic.py" in names
         assert "data/materials_catalog.json" in names
         assert "data/anchors_eta_catalog.json" in names
+
+
+def test_fg5_svg_modeler_joint_styles_bolts_and_layout():
+    """F-G5: joint_styles bolted_endplate, 6-bolt/shear-lug support SVG rendering, and fail-closed validation."""
+    p = _base_payload(support_type="Goalpost")
+    p["design"]["weld_leg_mm"] = 10
+    p["design"]["joint_styles"] = {"left": "bolted_endplate", "right": "welded_moment"}
+    p["design"]["baseplate"]["n_bolts"] = 6
+    p["design"]["baseplate"]["bolt_dia"] = "M24"
+    p["design"]["baseplate"]["use_shear_lug"] = True
+    out = json.loads(design_json(json.dumps(p)))
+    scene = out["analysis"]["result"]["svg_scene"]
+
+    assert scene["weld_leg_mm"] == 10.0
+    joints = {j["node"]: j for j in scene["joints"]}
+    assert joints["N_T1"]["connection_kind"] == "bolted_endplate"
+    assert "Bolted M-EP" in joints["N_T1"]["spec"]
+    assert joints["N_T2"]["connection_kind"] == "welded_moment"
+    assert joints["N_T2"]["spec"] == "10mm CFW"
+    assert any("Bolted moment end-plate style" in w for w in out["warnings"])
+
+    sp = scene["supports"][0]
+    assert sp["n_bolts"] == 6
+    assert sp["bolt_dia"] == "M24"
+    assert sp["bolt_grade"] == "8.8"
+    assert sp["embed_depth_mm"] == 300
+    assert sp["use_shear_lug"] is True
+
+    html = out["report_html"]
+    assert "sym-bolted-moment" in html
+    assert "6x M24 Gr.8.8 + 10mm CFW" in html
+
+    bad = deepcopy(p)
+    bad["design"]["joint_styles"] = {"left": "bolted_pinned_cleat"}
+    with pytest.raises(ValueError, match="joint_styles"):
+        design_json(json.dumps(bad))
+
+
+def test_fg6_goalpost_svg_labels_clear_subtitle_and_stack_cleanly():
+    """F-G6: Goalpost multi-segment beam labels, Pipe_1, and Peak deflection avoid overlap and stay in viewport."""
+    import xml.etree.ElementTree as ET
+    from core.svg_schematic import _boxes_overlap, _est_box
+
+    p = _base_payload(support_type="Goalpost")
+    p["design"]["weld_leg_mm"] = 10
+    p["design"]["joint_styles"] = {"left": "bolted_endplate", "right": "welded_moment"}
+    out = json.loads(design_json(json.dumps(p)))
+    svg_str = render_structure_svg(out["analysis"]["result"]["svg_scene"], support_title="Goalpost — Elevation & Connections")
+    root = ET.fromstring(svg_str)
+    texts = []
+    for elem in root.iter():
+        if elem.tag.endswith("text") and elem.text:
+            txt = elem.text.strip()
+            x, y = float(elem.attrib["x"]), float(elem.attrib["y"])
+            fs = float(elem.attrib.get("font-size", "9.5"))
+            anchor = elem.attrib.get("text-anchor", "start")
+            assert 0.0 <= x <= 940.0 and 0.0 <= y <= 520.0
+            texts.append((txt, x, y, _est_box(x, y, txt, fs, anchor)))
+
+    pipe_lbl = next(t for t in texts if t[0].startswith("Pipe_1"))
+    sub_lbl = next(t for t in texts if t[0].startswith("Typology:"))
+    assert pipe_lbl[2] - sub_lbl[2] >= 24.0
+
+    b1 = next(t for t in texts if t[0].startswith("Beam_1"))
+    b2 = next(t for t in texts if t[0].startswith("Beam_2"))
+    peak = next(t for t in texts if t[0].startswith("Peak"))
+    assert abs(b2[2] - b1[2]) >= 14.0
+    assert abs(peak[2] - b2[2]) >= 18.0
+    for i, a in enumerate(texts):
+        for b in texts[i + 1 :]:
+            assert not _boxes_overlap(a[3], b[3], pad=0.0), f"Overlap: {a[0]} vs {b[0]}"
