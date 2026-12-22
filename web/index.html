@@ -87,15 +87,17 @@
         <button id="batch">Run batch</button>
       </details>
       <details id="sec-local-db">
-        <summary>Local IndexedDB saves &amp; custom sections</summary>
+        <summary>Local saves &amp; custom sections</summary>
         <div class="db-block">
           <div class="actions">
             <button type="button" id="save-local" class="secondary">Save current model locally</button>
+            <button type="button" id="export-local-recovery" class="secondary" hidden>Export current model JSON</button>
           </div>
+          <p id="project-storage-status" class="hint" role="status"></p>
           <div id="saved-list" class="saved-list"></div>
           <hr>
           <h4>Add Custom Unverified Section (<code>USER_SUPPLIED_UNVERIFIED</code>)</h4>
-          <p class="hint">Appended only in local browser IndexedDB and sent via <code>custom_sections</code>; locked SCI P363 89-row catalog stays unchanged.</p>
+          <p class="hint">Committed sections are stored in this browser's IndexedDB and sent via <code>custom_sections</code>. Temporary entries are marked and must be exported to keep them; the locked catalogue stays unchanged.</p>
           <div class="custom-sec-grid">
             <label>Name<input id="cs-name" placeholder="CUST-HEB200"></label>
             <label>Shape<select id="cs-shape"><option>UC</option><option>UB</option><option>SHS</option><option>RHS</option><option>CHS</option><option>PFC</option><option>EA</option></select></label>
@@ -115,7 +117,8 @@
             <label>J (cm⁴)<input id="cs-J" type="number" step="any" value="59.3"></label>
             <label>Mass (kg/m)<input id="cs-mass" type="number" step="any" value="61.3"></label>
           </div>
-          <div class="actions"><button type="button" id="add-custom-sec" class="secondary">Add custom section</button></div>
+          <div class="actions"><button type="button" id="add-custom-sec" class="secondary">Add custom section</button><button type="button" id="export-custom-sec" class="secondary" hidden>Export entered section JSON</button><label class="upload">Open section JSON<input id="open-custom-sec" type="file" accept=".json,application/json"></label></div>
+          <p id="section-storage-status" class="hint" role="status"></p>
           <div id="custom-sec-list" class="saved-list"></div>
         </div>
       </details>

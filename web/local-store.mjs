@@ -9,43 +9,121 @@ const memProjects = new Map();
 const memSections = new Map();
 const memWorkbench = new Map();
 
+const IDB = "indexeddb";
+const TEMP = "temporary";
+
+function detail(error, fallback) {
+  return error?.message || error?.name || fallback;
+}
+
+// Scope is a UI receipt, not engineering model data. Non-enumerable metadata
+// cannot leak into JSON exports, custom section solver inputs or model hashes.
+function receipt(record, scope, reason = "") {
+  return Object.defineProperties({ ...record }, {
+    storage_scope: { value: scope },
+    storage_reason: { value: reason },
+  });
+}
+
 function openDb() {
   return new Promise((resolve) => {
-    if (typeof indexedDB === "undefined") {
-      resolve(null);
-      return;
-    }
+    let finished = false;
+    const unavailable = (reason) => {
+      if (!finished) { finished = true; resolve({ db: null, reason }); }
+    };
     try {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      // The property getter itself can throw on restricted origins.
+      const api = globalThis.indexedDB;
+      if (!api) { unavailable("IndexedDB unavailable in this tab"); return; }
+      const req = api.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
-          db.createObjectStore(STORE_PROJECTS, { keyPath: "tag" });
-        }
-        if (!db.objectStoreNames.contains(STORE_CUSTOM_SECTIONS)) {
-          db.createObjectStore(STORE_CUSTOM_SECTIONS, { keyPath: "name" });
-        }
-        if (!db.objectStoreNames.contains(STORE_WORKBENCH)) {
-          db.createObjectStore(STORE_WORKBENCH, { keyPath: "id" });
-        }
+        if (!db.objectStoreNames.contains(STORE_PROJECTS)) db.createObjectStore(STORE_PROJECTS, { keyPath: "tag" });
+        if (!db.objectStoreNames.contains(STORE_CUSTOM_SECTIONS)) db.createObjectStore(STORE_CUSTOM_SECTIONS, { keyPath: "name" });
+        if (!db.objectStoreNames.contains(STORE_WORKBENCH)) db.createObjectStore(STORE_WORKBENCH, { keyPath: "id" });
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        // A blocked upgrade may unblock later: don't leak that connection.
+        if (finished) { db.close(); return; }
+        finished = true;
+        db.onversionchange = () => db.close();
+        resolve({ db, reason: "" });
+      };
+      req.onerror = () => unavailable(detail(req.error, "IndexedDB could not be opened"));
+      req.onblocked = () => unavailable("IndexedDB upgrade blocked by another tab");
+    } catch (error) {
+      unavailable(detail(error, "IndexedDB unavailable"));
     }
   });
 }
 
 function idbTx(db, storeName, mode, fn) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, mode);
-    const store = tx.objectStore(storeName);
-    const req = fn(store);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    let tx, value, requestSucceeded = false;
+    try {
+      tx = db.transaction(storeName, mode);
+      tx.oncomplete = () => requestSucceeded ? resolve(value) : reject(Error("Storage transaction completed without a successful request"));
+      tx.onabort = () => reject(Error(detail(tx.error, "Storage transaction aborted; no commit")));
+      tx.onerror = (event) => reject(Error(detail(event.target?.error || tx.error, "Storage transaction failed; no commit")));
+      const req = fn(tx.objectStore(storeName));
+      // A successful put/delete request is NOT a committed transaction.
+      req.onsuccess = () => { value = req.result; requestSucceeded = true; };
+      req.onerror = () => reject(Error(detail(req.error, "Storage request failed; no commit")));
+    } catch (error) {
+      reject(error);
+      try { tx?.abort(); } catch { /* connection may already be closed */ }
+    }
   });
 }
+
+async function withDb(storeName, mode, fn, fallback) {
+  const { db, reason } = await openDb();
+  if (!db) return fallback(reason);
+  try { return await idbTx(db, storeName, mode, fn); }
+  finally { db.close(); }
+}
+
+async function saveRecord(storeName, memory, key, record) {
+  const result = await withDb(storeName, "readwrite", s => s.put(record), reason => {
+    // Save a snapshot, not a live reference to the editable object.
+    const copy = structuredClone(record);
+    memory.set(key, { record: copy, reason });
+    return receipt(copy, TEMP, reason);
+  });
+  if (result?.storage_scope === TEMP) return result;
+  // The IndexedDB transaction committed. Only now discard a previous draft.
+  memory.delete(key);
+  return receipt(record, IDB);
+}
+
+async function listRecords(storeName, memory, keyOf, compare) {
+  const result = await withDb(storeName, "readonly", s => s.getAll(), reason => ({ unavailable: true, reason }));
+  const unavailable = result?.unavailable === true;
+  const rows = new Map((unavailable ? [] : result || []).map(r => [keyOf(r), receipt(r, IDB)]));
+  // If access returns, keep newer temporary drafts visible and separately marked.
+  for (const [key, entry] of memory) rows.set(key, receipt(entry.record, TEMP, entry.reason));
+  const ordered = [...rows.values()].sort(compare);
+  return Object.defineProperties(ordered, {
+    storage_scope: { value: unavailable ? TEMP : IDB },
+    storage_reason: { value: unavailable ? result.reason : "" },
+  });
+}
+
+async function loadRecord(storeName, memory, key) {
+  const temporary = memory.get(key);
+  if (temporary) return receipt(structuredClone(temporary.record), TEMP, temporary.reason);
+  const row = await withDb(storeName, "readonly", s => s.get(key), () => null);
+  return row ? receipt(row, IDB) : null;
+}
+
+async function deleteRecord(storeName, memory, key) {
+  // Removing a temporary overlay must never delete an older durable record.
+  if (memory.has(key)) { memory.delete(key); return; }
+  await withDb(storeName, "readwrite", s => s.delete(key), reason => { throw Error(`Deletion not committed: ${reason}`); });
+}
+
+const byUpdated = (a,b) => String(b.updated_at).localeCompare(String(a.updated_at));
 
 export async function saveProjectLocal(tag, modelObj, summary = {}) {
   const key = String(tag || "PS-101").trim() || "PS-101";
@@ -57,29 +135,15 @@ export async function saveProjectLocal(tag, modelObj, summary = {}) {
     summary,
     model: modelObj,
   };
-  const db = await openDb();
-  if (!db) {
-    memProjects.set(key, record);
-    return record;
-  }
-  await idbTx(db, STORE_PROJECTS, "readwrite", (s) => s.put(record));
-  return record;
+  return saveRecord(STORE_PROJECTS, memProjects, key, record);
 }
 
 export async function listProjectsLocal() {
-  const db = await openDb();
-  if (!db) return [...memProjects.values()].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  const rows = await idbTx(db, STORE_PROJECTS, "readonly", (s) => s.getAll());
-  return (rows || []).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  return listRecords(STORE_PROJECTS, memProjects, r => r.tag, byUpdated);
 }
 
 export async function deleteProjectLocal(tag) {
-  const db = await openDb();
-  if (!db) {
-    memProjects.delete(tag);
-    return;
-  }
-  await idbTx(db, STORE_PROJECTS, "readwrite", (s) => s.delete(tag));
+  return deleteRecord(STORE_PROJECTS, memProjects, tag);
 }
 
 export async function saveWorkbenchLocal(id, modelObj, meta = {}) {
@@ -93,36 +157,19 @@ export async function saveWorkbenchLocal(id, modelObj, meta = {}) {
     meta,
     model: modelObj,
   };
-  const db = await openDb();
-  if (!db) {
-    memWorkbench.set(key, record);
-    return record;
-  }
-  await idbTx(db, STORE_WORKBENCH, "readwrite", (s) => s.put(record));
-  return record;
+  return saveRecord(STORE_WORKBENCH, memWorkbench, key, record);
 }
 
 export async function listWorkbenchesLocal() {
-  const db = await openDb();
-  if (!db) return [...memWorkbench.values()].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  const rows = await idbTx(db, STORE_WORKBENCH, "readonly", (s) => s.getAll());
-  return (rows || []).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  return listRecords(STORE_WORKBENCH, memWorkbench, r => r.id, byUpdated);
 }
 
 export async function loadWorkbenchLocal(id) {
-  const db = await openDb();
-  if (!db) return memWorkbench.get(id) || null;
-  const row = await idbTx(db, STORE_WORKBENCH, "readonly", (s) => s.get(id));
-  return row || null;
+  return loadRecord(STORE_WORKBENCH, memWorkbench, id);
 }
 
 export async function deleteWorkbenchLocal(id) {
-  const db = await openDb();
-  if (!db) {
-    memWorkbench.delete(id);
-    return;
-  }
-  await idbTx(db, STORE_WORKBENCH, "readwrite", (s) => s.delete(id));
+  return deleteRecord(STORE_WORKBENCH, memWorkbench, id);
 }
 
 export async function saveCustomSectionLocal(sec) {
@@ -155,27 +202,13 @@ export async function saveCustomSectionLocal(sec) {
   if (!clean.name || !Number.isFinite(clean.A) || clean.A <= 0 || !Number.isFinite(clean.Ixx) || clean.Ixx <= 0) {
     throw Error("Custom section requires valid positive name, area, and second moments of area.");
   }
-  const db = await openDb();
-  if (!db) {
-    memSections.set(clean.name, clean);
-    return clean;
-  }
-  await idbTx(db, STORE_CUSTOM_SECTIONS, "readwrite", (s) => s.put(clean));
-  return clean;
+  return saveRecord(STORE_CUSTOM_SECTIONS, memSections, clean.name, clean);
 }
 
 export async function listCustomSectionsLocal() {
-  const db = await openDb();
-  if (!db) return [...memSections.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const rows = await idbTx(db, STORE_CUSTOM_SECTIONS, "readonly", (s) => s.getAll());
-  return (rows || []).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  return listRecords(STORE_CUSTOM_SECTIONS, memSections, r => r.name, (a,b) => String(a.name).localeCompare(String(b.name)));
 }
 
 export async function deleteCustomSectionLocal(name) {
-  const db = await openDb();
-  if (!db) {
-    memSections.delete(name);
-    return;
-  }
-  await idbTx(db, STORE_CUSTOM_SECTIONS, "readwrite", (s) => s.delete(name));
+  return deleteRecord(STORE_CUSTOM_SECTIONS, memSections, name);
 }

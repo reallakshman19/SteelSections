@@ -390,7 +390,7 @@ async function catalog() {
   customSectionsCache = await listCustomSectionsLocal();
   populateSectionSelects();
   renderCustomSectionsList();
-  renderSavedProjectsList();
+  renderSavedProjectsList().catch(e=>projectStorageState(`Saved-list read failed: ${e.message || e}`,true));
   refreshSvgModeller();
 }
 
@@ -584,34 +584,54 @@ function applyLoadedModel(m) {
   invalidate();
 }
 
+function projectStorageState(message, offerExport=false) {
+  $("project-storage-status").textContent=message;
+  $("export-local-recovery").hidden=!offerExport;
+}
+function sectionStorageState(message, offerExport=false) {
+  $("section-storage-status").textContent=message;
+  $("export-custom-sec").hidden=!offerExport;
+}
+function storageNotice(rows) {
+  return rows.storage_scope === "temporary"
+    ? "IndexedDB unavailable. Temporary entries disappear when this tab is closed; previously saved entries may be inaccessible."
+    : "";
+}
+
 async function renderSavedProjectsList() {
   const listEl = $("saved-list");
   if (!listEl) return;
   const items = await listProjectsLocal();
+  const notice=storageNotice(items);
   if (!items.length) {
-    listEl.replaceChildren(text("p", "No locally saved models yet."));
+    listEl.replaceChildren(text("p", notice||"No locally saved models yet."));
     return;
   }
-  listEl.replaceChildren(
-    ...items.map((item) => {
+  listEl.replaceChildren();
+  if(notice) listEl.append(text("p",notice));
+  listEl.append(...items.map((item) => {
       const row = document.createElement("div");
       row.className = "saved-row";
-      row.append(text("span", `${item.tag} · ${item.support_type} · ${item.code_basis}`));
+      const temporary=item.storage_scope==="temporary";
+      row.append(text("span", `${item.tag} · ${item.support_type} · ${item.code_basis}${temporary?" · TEMPORARY / NOT SAVED":" · IndexedDB"}`));
       const btns = document.createElement("div");
       const loadBtn = document.createElement("button");
       loadBtn.type = "button";
       loadBtn.className = "secondary";
       loadBtn.textContent = "Load";
-      loadBtn.onclick = () => applyLoadedModel(item.model);
+      loadBtn.onclick = () => { applyLoadedModel(item.model); projectStorageState(temporary?`Loaded temporary model ${item.tag}; NOT saved to IndexedDB. Export JSON to keep it.`:`Loaded committed snapshot ${item.tag} from IndexedDB.`,temporary); };
+      const exportBtn=document.createElement("button");
+      exportBtn.type="button";exportBtn.className="secondary";exportBtn.textContent="Export JSON";
+      exportBtn.onclick=()=>download("steel-model.json",pretty(item.model));
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "danger";
-      delBtn.textContent = "Delete";
+      delBtn.textContent = temporary?"Discard temporary":"Delete";
       delBtn.onclick = async () => {
-        await deleteProjectLocal(item.tag);
-        renderSavedProjectsList();
+        try { await deleteProjectLocal(item.tag); await renderSavedProjectsList(); }
+        catch(e) { projectStorageState(`Delete failed: ${e.message || e}`,true); }
       };
-      btns.append(loadBtn, delBtn);
+      btns.append(loadBtn, exportBtn, delBtn);
       row.append(btns);
       return row;
     })
@@ -621,27 +641,35 @@ async function renderSavedProjectsList() {
 function renderCustomSectionsList() {
   const listEl = $("custom-sec-list");
   if (!listEl) return;
+  const notice=storageNotice(customSectionsCache);
   if (!customSectionsCache.length) {
-    listEl.replaceChildren(text("p", "No custom unverified sections stored."));
+    listEl.replaceChildren(text("p", notice||"No custom unverified sections stored."));
     return;
   }
-  listEl.replaceChildren(
-    ...customSectionsCache.map((cs) => {
+  listEl.replaceChildren();
+  if(notice) listEl.append(text("p",notice));
+  listEl.append(...customSectionsCache.map((cs) => {
       const row = document.createElement("div");
       row.className = "saved-row";
-      row.append(text("span", `${cs.name} (${cs.section_type}) · A=${(cs.A * 1e4).toFixed(1)} cm² [UNVERIFIED]`));
+      const temporary=cs.storage_scope==="temporary";
+      row.append(text("span", `${cs.name} (${cs.section_type}) · A=${(cs.A * 1e4).toFixed(1)} cm² [UNVERIFIED]${temporary?" · TEMPORARY / NOT SAVED":" · IndexedDB"}`));
+      const exportBtn=document.createElement("button");
+      exportBtn.type="button";exportBtn.className="secondary";exportBtn.textContent="Export JSON";
+      exportBtn.onclick=()=>download("custom-section.json",pretty(cs));
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "danger";
-      delBtn.textContent = "Remove";
+      delBtn.textContent = temporary?"Discard temporary":"Remove";
       delBtn.onclick = async () => {
-        await deleteCustomSectionLocal(cs.name);
-        customSectionsCache = await listCustomSectionsLocal();
-        populateSectionSelects();
-        renderCustomSectionsList();
-        invalidate();
+        try {
+          await deleteCustomSectionLocal(cs.name);
+          customSectionsCache = await listCustomSectionsLocal();
+          populateSectionSelects();
+          renderCustomSectionsList();
+          invalidate();
+        } catch(e) { sectionStorageState(`Remove failed: ${e.message || e}`,true); }
       };
-      row.append(delBtn);
+      row.append(exportBtn,delBtn);
       return row;
     })
   );
@@ -672,19 +700,25 @@ $("save").onclick = () => {
   }
 };
 
+$("export-local-recovery").onclick = () => $("save").click();
 $("save-local").onclick = async () => {
+  const button=$("save-local");button.disabled=true;
   try {
-    const m = model();
-    await saveProjectLocal(m.tag, m, { status: $("status").textContent });
-    await renderSavedProjectsList();
+    const m = model(); const token=revision;
+    projectStorageState("Saving model; waiting for browser storage commit…");
+    const record=await saveProjectLocal(m.tag, m, { status: $("status").textContent });
+    const temporary=record.storage_scope!=="indexeddb";
+    const changed=token!==revision?" Saved snapshot only; current edits are newer.":"";
+    projectStorageState(temporary?`NOT saved to IndexedDB (${record.storage_reason}). Temporary model ${record.tag} for this tab only; export JSON to keep it.${changed}`:`Saved model ${record.tag} locally to IndexedDB (transaction committed).${changed}`,temporary);
+    try { await renderSavedProjectsList(); }
+    catch(e) { $("project-storage-status").textContent+=` Saved-list refresh failed: ${e.message || e}`; }
   } catch (e) {
-    err(e);
-  }
+    projectStorageState(`Local save failed; NOT saved to IndexedDB. Current editable model retained. Export JSON to keep it. ${e.message || e}`,true);
+  } finally { button.disabled=false; }
 };
 
-$("add-custom-sec").onclick = async () => {
-  try {
-    await saveCustomSectionLocal({
+function enteredCustomSection() {
+  return {
       name: $("cs-name").value,
       shape: $("cs-shape").value,
       D_mm: $("cs-D").value,
@@ -702,14 +736,41 @@ $("add-custom-sec").onclick = async () => {
       ry_cm: $("cs-ry").value,
       J_cm4: $("cs-J").value,
       mass_kg_m: $("cs-mass").value,
-    });
-    customSectionsCache = await listCustomSectionsLocal();
-    populateSectionSelects();
-    renderCustomSectionsList();
-    invalidate();
-  } catch (e) {
-    err(e);
-  }
+    };
+}
+
+$("export-custom-sec").onclick=()=>download("entered-custom-section.json",pretty(enteredCustomSection()));
+$("open-custom-sec").onchange=async()=>{
+  const file=$("open-custom-sec").files[0];if(!file)return;
+  try {
+    const raw=JSON.parse(await file.text());
+    // Accept the exact entered-section JSON or canonical exported section.
+    // Import populates the editable form only; Add is the explicit save.
+    const val=(key,canonical,factor=1)=>raw[key]??(raw[canonical]==null?null:Number(raw[canonical])*factor);
+    const fields={"cs-name":raw.name,"cs-shape":raw.shape??raw.section_type,"cs-D":val("D_mm","D",1e3),"cs-B":val("B_mm","B",1e3),"cs-t":val("t_mm","t",1e3),"cs-T":val("T_mm","T",1e3),"cs-A":val("area_cm2","A",1e4),"cs-Ixx":val("Ixx_cm4","Ixx",1e8),"cs-Iyy":val("Iyy_cm4","Iyy",1e8),"cs-Zxx":val("Zxx_cm3","Zxx",1e6),"cs-Zyy":val("Zyy_cm3","Zyy",1e6),"cs-Sxx":val("Sxx_cm3","Sxx",1e6),"cs-Syy":val("Syy_cm3","Syy",1e6),"cs-rx":val("rx_cm","rxx",1e2),"cs-ry":val("ry_cm","ryy",1e2),"cs-J":val("J_cm4","J",1e8),"cs-mass":raw.mass_kg_m};
+    if(typeof fields["cs-name"]!=="string"||![...$("cs-shape").options].some(o=>o.value===fields["cs-shape"])||Object.entries(fields).some(([k,v])=>!['cs-name','cs-shape'].includes(k)&&(v==null||!['string','number'].includes(typeof v)||!Number.isFinite(Number(v)))))throw Error("Expected complete exported custom section JSON");
+    for(const [id,value] of Object.entries(fields)) $(id).value=value;
+    sectionStorageState("Section JSON loaded into editable form. Select Add custom section to save.",true);
+  } catch(e) { sectionStorageState(`Section import failed: ${e.message || e}; existing inputs retained.`,true); }
+  finally { $("open-custom-sec").value=""; }
+};
+
+$("add-custom-sec").onclick = async () => {
+  const button=$("add-custom-sec");button.disabled=true;
+  try {
+    sectionStorageState("Saving section; waiting for browser storage commit…");
+    const record=await saveCustomSectionLocal(enteredCustomSection());
+    const temporary=record.storage_scope!=="indexeddb";
+    sectionStorageState(temporary?`NOT saved to IndexedDB (${record.storage_reason}). Temporary section ${record.name} for this tab only. Export section JSON to keep it.`:`Saved section ${record.name} locally to IndexedDB (transaction committed).`,temporary);
+    try {
+      customSectionsCache = await listCustomSectionsLocal();
+      populateSectionSelects();
+      renderCustomSectionsList();
+      invalidate();
+    } catch(e) { $("section-storage-status").textContent+=` Section-list refresh failed: ${e.message || e}`; }
+  } catch(e) {
+    sectionStorageState(`Local save failed; NOT saved to IndexedDB. Entered section values retained. Export section JSON to keep them. ${e.message || e}`,true);
+  } finally {button.disabled=false;}
 };
 
 $("add-ecc-sample").onclick = () => {

@@ -115,10 +115,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="joint-list" class="wb-inspector"></div>
   </details>
   <details data-wb="local-box">
-    <summary>Saved IndexedDB Workbench Models (v2)</summary>
+    <summary>Local Workbench Models (v2)</summary>
     <div class="wb-tools">
       <button type="button" data-wb="save-local" class="secondary">Save Workbench Locally</button>
+      <button type="button" data-wb="export-storage-recovery" class="secondary" hidden>Export current model JSON</button>
     </div>
+    <p data-wb="storage-status" role="status" class="muted"></p>
     <div data-wb="saved-list" class="saved-list"></div>
   </details>
   <details><summary>Editable canonical model JSON</summary><p class="muted">Optional Eurocode column-base compression inputs: edit each support's <code>baseplate.ec3_compression</code>. Supply fck_mpa, plate_fy_mpa, grout_fck_mpa, grout_thickness_mm, alpha_cc, gamma_c, gamma_m0, sqrt_ac1_ac0 and basis_reference. This does not assess anchors, shear transfer or welds.</p><textarea data-wb="json" rows="14" aria-label="Workbench model JSON"></textarea></details>
@@ -727,19 +729,41 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
   }
 
+  function storageState(message, offerExport = false) {
+    q("storage-status").textContent = message;
+    q("export-storage-recovery").hidden = !offerExport;
+    state(message);
+  }
+
+  function exportWorkbenchModel(m) {
+    const blob = new Blob([JSON.stringify(m, null, 2)], { type: "application/json" });
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = "workbench-v2.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 2000);
+  }
+
   async function refreshSavedWorkbenches() {
     const listBox = q("saved-list");
     const rows = await listWorkbenchesLocal();
+    const unavailable = rows.storage_scope === "temporary";
+    const notice = unavailable ? "Browser storage unavailable. Any temporary drafts below disappear when this tab is closed; previously saved records may be inaccessible." : "";
     if (!rows.length) {
-      listBox.innerHTML = `<span class="muted">No saved workbenches yet.</span>`;
+      listBox.textContent = notice || "No saved workbenches yet.";
       return;
     }
-    listBox.replaceChildren(
-      ...rows.map((r) => {
+    listBox.replaceChildren();
+    if (notice) {
+      const warning = document.createElement("p"); warning.textContent=notice; listBox.append(warning);
+    }
+    listBox.append(...rows.map((r) => {
         const row = document.createElement("div");
         row.className = "saved-row";
         const span = document.createElement("span");
-        span.textContent = `${r.id} (${r.member_count} members, ${r.array_count} arrays)`;
+        const temporary = r.storage_scope === "temporary";
+        span.textContent = `${r.id} (${r.member_count} members, ${r.array_count} arrays)${temporary ? " · TEMPORARY / NOT SAVED" : " · IndexedDB"}`;
         const btns = document.createElement("div");
         btns.className = "actions";
         const loadBtn = document.createElement("button");
@@ -748,21 +772,30 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         loadBtn.dataset.wbLoadId = r.id;
         loadBtn.textContent = "Reopen";
         loadBtn.onclick = async () => {
-          const rec = await loadWorkbenchLocal(r.id);
-          if (!rec?.model) return;
-          store.replaceModel(rec.model, "load_local");
-          q("result").textContent = "";
-          state(`Reopened workbench ${r.id} from IndexedDB; solve separately.`);
+          try {
+            const rec = await loadWorkbenchLocal(r.id);
+            if (!rec?.model) { storageState("Saved record not accessible; try again or open an exported JSON.", true); return; }
+            store.replaceModel(rec.model, "load_local");
+            q("result").textContent = "";
+            const temp = rec.storage_scope === "temporary";
+            storageState(temp ? `Reopened temporary workbench ${r.id} (NOT saved to IndexedDB). Export JSON to keep it.` : `Reopened workbench ${r.id} from IndexedDB; solve separately.`, temp);
+          } catch (e) { storageState(`Reopen failed: ${e.message || e}. Current editor retained.`, true); }
         };
+        const exportBtn = document.createElement("button");
+        exportBtn.type = "button";
+        exportBtn.className = "secondary";
+        exportBtn.textContent = "Export JSON";
+        // Export this retained snapshot rather than whichever model is open.
+        exportBtn.onclick = () => exportWorkbenchModel(r.model);
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "secondary";
-        delBtn.textContent = "Delete";
+        delBtn.textContent = temporary ? "Discard temporary" : "Delete";
         delBtn.onclick = async () => {
-          await deleteWorkbenchLocal(r.id);
-          await refreshSavedWorkbenches();
+          try { await deleteWorkbenchLocal(r.id); await refreshSavedWorkbenches(); }
+          catch (e) { storageState(`Delete failed: ${e.message || e}`, true); }
         };
-        btns.append(loadBtn, delBtn);
+        btns.append(loadBtn, exportBtn, delBtn);
         row.append(span, btns);
         return row;
       })
@@ -931,16 +964,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     cancel("Cancelled by user");
     state("Analysis cancelled; ready for edit or fresh solve.");
   };
-  q("save").onclick = run(() => {
-    const m = canonicalSnapshot();
-    const blob = new Blob([JSON.stringify(m, null, 2)], { type: "application/json" });
-    const href = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = href;
-    a.download = "workbench-v2.json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(href), 2000);
-  });
+  q("save").onclick = run(() => exportWorkbenchModel(canonicalSnapshot()));
+  q("export-storage-recovery").onclick = q("save").onclick;
   q("undo").onclick = () => {
     if (store.undo()) state("Undid last workbench edit; re-solve required.");
   };
@@ -1017,15 +1042,29 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       ? `Built ${id}; draft retained. Remap missing load targets before solving: ${unresolved.map(l=>`${l.id} → ${l.target_id}`).join(", ")}.`
       : `Built Section Array ${id} (${stations.length} stations); solve separately.`);
   });
-  q("save-local").onclick = run(async () => {
-    const m = canonicalSnapshot();
-    await saveWorkbenchLocal(m.project_id || "WB-01", m);
-    await refreshSavedWorkbenches();
-    state(`Saved workbench ${m.project_id || "WB-01"} locally to IndexedDB.`);
-  });
+  q("save-local").onclick = async () => {
+    const button=q("save-local");
+    button.disabled=true;
+    let saved;
+    try {
+      const m = canonicalSnapshot();
+      const token=rev;
+      storageState("Saving workbench; waiting for browser storage commit…");
+      saved = await saveWorkbenchLocal(m.project_id || "WB-01", m);
+      const temporary=saved.storage_scope !== "indexeddb";
+      const changed=token!==rev ? " Saved snapshot only; current edits are newer." : "";
+      storageState(temporary
+        ? `NOT saved to IndexedDB (${saved.storage_reason}). Temporary workbench ${saved.id} for this tab only; export JSON to keep it.${changed}`
+        : `Saved workbench ${saved.id} locally to IndexedDB (transaction committed).${changed}`, temporary);
+      try { await refreshSavedWorkbenches(); }
+      catch (e) { q("storage-status").textContent += ` Saved-list refresh failed: ${e.message || e}`; }
+    } catch (e) {
+      storageState(`Local save failed; NOT saved to IndexedDB. Current editable model retained. Export JSON to keep it. ${e.message || e}`, true);
+    } finally { button.disabled=false; }
+  };
 
   syncWorkplaneToViews();
-  refreshSavedWorkbenches().catch(() => {});
+  refreshSavedWorkbenches().catch(e => { q("storage-status").textContent=`Saved-list read failed: ${e.message || e}`; q("export-storage-recovery").hidden=false; });
 
   return {
     getStore: () => store,
