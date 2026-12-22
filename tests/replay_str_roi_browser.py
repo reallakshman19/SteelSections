@@ -73,7 +73,7 @@ def main():
         # Reusable assembly, explicit independent placement, schedule report.
         select("members",mid);nav("assembly-library-box");lib=q("assembly-library")
         lib.get_by_label("Name",exact=True).fill("Two-load beam")
-        lib.get_by_label("Member IDs (comma or newline separated)",exact=True).fill(mid)
+        lib.get_by_label("Member IDs (comma separated)",exact=True).fill(mid)
         lib.get_by_label("Include internal loads",exact=True).check();lib.get_by_label("Include uncoupled support restraints",exact=True).check()
         lib.get_by_role("button",name="Save selected assembly").click()
         lib.get_by_label("Anchor XYZ (m)").fill("10,0,0");lib.get_by_label("Copies",exact=True).fill("2");lib.get_by_label("Repeat step XYZ (m)").fill("4,0,0")

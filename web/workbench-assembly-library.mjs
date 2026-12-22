@@ -349,7 +349,7 @@ function addLocal(s,replace){
 const el=(tag,text="")=>{const n=document.createElement(tag);n.textContent=text;return n};
 const input=(label,value="",type="text")=>{const w=el("label",label+" "),n=el("input");n.type=type;n.value=value;n.setAttribute("aria-label",label);w.append(n);return {w,n}};
 const button=(text,fn)=>{const b=el("button",text);b.type="button";b.addEventListener("click",fn);return b};
-const field=(text,entries)=>{const w=el("label",text+" "),n=el("select");
+const field=(text,entries)=>{const w=el("label",text+" "),n=el("select");n.setAttribute("aria-label",text);
  for(const [value,label] of entries){const o=el("option",label);o.value=value;n.append(o)}w.append(n);return {w,n}};
 const nums=(t,label)=>{
   const p=t.value.trim().split(/[\s,]+/);
