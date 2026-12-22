@@ -16,6 +16,7 @@ const sourcePaths = [
   "core/bs_sections.py",
   "core/contact_polygon.py",
   "core/design_api.py",
+  "core/ec3_baseplate.py",
   "core/empirical_reference.py",
   "core/engineering_db.py",
   "core/eta_group.py",

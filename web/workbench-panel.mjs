@@ -121,7 +121,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     </div>
     <div data-wb="saved-list" class="saved-list"></div>
   </details>
-  <details><summary>Editable canonical model JSON</summary><textarea data-wb="json" rows="14" aria-label="Workbench model JSON"></textarea></details>
+  <details><summary>Editable canonical model JSON</summary><p class="muted">Optional Eurocode column-base compression inputs: edit each support's <code>baseplate.ec3_compression</code>. Supply fck_mpa, plate_fy_mpa, grout_fck_mpa, grout_thickness_mm, alpha_cc, gamma_c, gamma_m0, sqrt_ac1_ac0 and basis_reference. This does not assess anchors, shear transfer or welds.</p><textarea data-wb="json" rows="14" aria-label="Workbench model JSON"></textarea></details>
   <details open data-wb="results-box"><summary>Analysis results and domain coverage (Equilibrium · Steel · Connections · Foundations · Sleepers)</summary><div data-wb="coverage-summary" class="wb-inspector" style="margin:.4rem 0">No analysis run yet.</div><div class="actions"><button type="button" data-wb="show-raw" hidden>Show raw analysis JSON</button><button type="button" data-wb="download-result" hidden>Download full analysis JSON</button></div><pre data-wb="result"></pre></details>`;
 
   let selectedId = null;
@@ -642,8 +642,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
     const comp = r.component_design || {};
     const conns = Object.entries(comp.connections || {});
+    if (comp.status) addRow("Component assessment", comp.status);
     if (conns.length) {
-      const summary = conns.map(([id, c]) => `${id}[${c.screen_tier || c.status} UR=${Number(c.gov_ur ?? 0).toFixed(2)}${c.advisory ? " +advisory" : ""}]`).join("; ");
+      const summary = conns.map(([id, c]) => {
+        const scoped = c.compression_screen;
+        const ur = scoped ? `compression UR=${Number(scoped.ur).toFixed(2)} only` :
+          c.gov_ur != null ? `UR=${Number(c.gov_ur).toFixed(2)}` : "UR not assessed";
+        return `${id} [${c.status}; ${ur}${c.reason ? "; "+c.reason : c.advisory ? "; "+c.advisory : ""}]`;
+      }).join(" | ");
       addRow("Connections (Baseplates)", summary);
     }
     const joints=comp.joint_connections||r.joint_connection_summary;

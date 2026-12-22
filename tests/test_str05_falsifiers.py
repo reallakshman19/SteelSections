@@ -6,6 +6,7 @@ import math
 import subprocess
 import sys
 import tracemalloc
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,11 +93,11 @@ def test_str05_c1_industrial_prototypes_all_load_validate_and_solve_cleanly():
     # T3: EC3/EC2 skid with continuous_strip + n_column_combined GWT, selective 2D plate + advisory, and P-Delta
     m3, r3 = models["T3_Equipment_Combined_Footing_Plate2D_EC3.json"], results["T3_Equipment_Combined_Footing_Plate2D_EC3.json"]
     conns3 = r3["component_design"]["connections"]
-    assert conns3["S_00"]["screen_tier"] == "refined_2d_plate2d"
-    assert conns3["S_10"]["screen_tier"] == "refined_2d_plate2d"
-    assert conns3["S_01"]["screen_tier"] == "analytical_rigid_screen"
-    assert conns3["S_11"]["screen_tier"] == "analytical_rigid_screen"
-    assert "concrete_contact_k_kn_m3" in (conns3["S_11"]["advisory"] or "")
+    # T3 still exercises the EC geometry and foundation. Legacy plate
+    # refinement may not be presented under its Eurocode label.
+    assert all(row["status"] == "NOT_EVALUATED" for row in conns3.values())
+    assert all(row["code_basis"] == "EUROCODE_EN1993_EN1992" for row in conns3.values())
+    assert all(row["plate2d_screen"] is None for row in conns3.values())
     fnds3 = r3["component_design"]["foundations"]
     assert fnds3["F_SKID_S"]["weights"]["water_uplift_kn"] > 0.0
     assert fnds3["F_SKID_S"]["structural_design"]["strip_force_residual_kn"] < 1e-9
@@ -190,7 +191,7 @@ def test_str05_c3_domain_separated_foundation_and_sleeper_accuracy_oracles():
 def test_str05_c4_connection_plate2d_vs_classical_and_stiffness_contract():
     """C4: Connections separate rigid analytical screen from 2D plate2d and maintain exact vertical/moment residual."""
     pm = ProjectModel(
-        code_basis="EUROCODE_EN1993_EN1992",
+        code_basis="BS5950_BS8110_LEGACY",
         joint_ports=(JointPort("B", (0, 0, 0)), JointPort("T", (0, 3, 0))),
         members=(PhysicalMember("C", "B", "T", 0, 0, 0, 0, 3, 0, "UC 152x152x30", "column"),),
         supports=(SupportAssembly("S", "B", (0, 0, 0), baseplate={"plate_B_mm": 400, "plate_L_mm": 400, "plate_t_mm": 14, "divisions": 8, "concrete_contact_k_kn_m3": 1e6, "anchor_axial_k_kn_m": 2e5}),),
@@ -201,7 +202,7 @@ def test_str05_c4_connection_plate2d_vs_classical_and_stiffness_contract():
     res = solve_workbench_v2(pm)
     conn = res["component_design"]["connections"]["S"]
     assert conn["screen_tier"] == "refined_2d_plate2d"
-    assert conn["code_basis"] == "EUROCODE_EN1993_EN1992"
+    assert conn["code_basis"] == "BS5950_BS8110_LEGACY"
     p2d = conn["plate2d_screen"]
     assert max(abs(x) for x in p2d["residual_force_moments"]) < 1e-6
     assert p2d["bending_ur"] > 0.0
@@ -246,8 +247,11 @@ def test_str05_c5_domain_accuracy_gate_scorecard_no_unconservative_averaging():
     ec = evaluate_member_combos_ec3(sec, {**fdict, "E_mpa": 210000.0, "G_mpa": 80769.23}, "S275")
     domain_errors["steel_ec3"] = abs(ec["Mcx (kNm)"] - 275e3 * sec.Sxx) / (275e3 * sec.Sxx)
 
-    r3 = solve_workbench_v2(ProjectModel.from_dict(json.loads((EXAMPLES_DIR / "T3_Equipment_Combined_Footing_Plate2D_EC3.json").read_text(encoding="utf-8"))))
-    domain_errors["connection_plate2d_res"] = max(abs(x) for x in r3["component_design"]["connections"]["S_00"]["plate2d_screen"]["residual_force_moments"])
+    m3 = ProjectModel.from_dict(json.loads((EXAMPLES_DIR / "T3_Equipment_Combined_Footing_Plate2D_EC3.json").read_text(encoding="utf-8")))
+    r3 = solve_workbench_v2(m3)
+    # Measure the legacy plate residual only on an explicitly BS calculation.
+    r3_bs = solve_workbench_v2(replace(m3, code_basis="BS5950_BS8110_LEGACY"))
+    domain_errors["connection_plate2d_res"] = max(abs(x) for x in r3_bs["component_design"]["connections"]["S_00"]["plate2d_screen"]["residual_force_moments"])
     domain_errors["foundation_strip_res_kn"] = r3["component_design"]["foundations"]["F_SKID_S"]["structural_design"]["strip_force_residual_kn"]
 
     # Every individual domain benchmark checked strictly on its own bound (NO averaging)

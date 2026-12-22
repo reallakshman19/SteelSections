@@ -45,7 +45,9 @@ def test_anchor_opt_in_explicit_project_strength_not_generic_default():
         "plate_t_mm":30.,"plate2d_mode":"off","project_anchor_resistance":resistance})
     member=PhysicalMember("M","B","T",0,0,0,0,3,0,"UC 152x152x30","column")
     r=_connection_screen(support,member,{"ULS_combos":{"weak":reaction(-10.,5.),"other":reaction()}},
-                         BS_SECTIONS,EC,"S275",8.)
+                         BS_SECTIONS,"BS5950_BS8110_LEGACY","S275",8.)
+    # Preserve this explicit weak-anchor falsifier in the legacy BS screen.
+    # The EC branch does not reuse legacy bolt demand/resistance.
     assert r["status"]=="FAIL"
     assert r["gov_ur"]==pytest.approx(150.)
     assert set(r["analytical_by_combo"])=={"weak","other"}

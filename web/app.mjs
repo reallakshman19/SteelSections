@@ -480,7 +480,9 @@ function render(r) {
   const metrics = [
     ["Steel UR", Math.max(...r.steel.map((x) => x["Gov. UR"]))],
     ["Weld UR", r.weld["Weld UR"]],
-    ["Anchor UR", r.baseplate["Gov. UR"] ?? "N/A"],
+    r.code_basis === "EUROCODE_EN1993_EN1992"
+      ? ["EC plate compression UR (only)", r.baseplate.compression_screen?.ur ?? "Not assessed"]
+      : ["Anchor UR", r.baseplate["Gov. UR"] ?? "N/A"],
     ["Deflection mm", res.max_defl_mm],
     ["Max SLS rotation (rad)", res.max_sls_rotation_rad],
     ["Elastic critical factor", factor],

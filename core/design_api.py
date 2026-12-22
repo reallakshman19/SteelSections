@@ -10,6 +10,7 @@ from core.bs_sections import BS_SECTIONS
 from core.bs5950_check import evaluate_member_combos_bs5950
 from core.bs5950_welds import evaluate_joint_welds
 from core.bs5950_baseplate import evaluate_baseplate_combos_bs5950
+from core.ec3_baseplate import EC_BASE, evaluate_ec3_baseplate_combos
 from core.bs8110_footing import evaluate_pad_footing_combos_bs8110, design_combined_goalpost_footing_bs8110
 from core.auto_sizer import auto_size_support, estimate_support_steel_weight_kg
 from core.report_generator import generate_html_report
@@ -139,28 +140,42 @@ def design_json(payload):
 
     sec=sec_db[inp.beam_section if inp.support_type=="Cantilever" else inp.post_section]
     failures=[]
-    try:
-        node,base=evaluate_baseplate_combos_bs5950(res["reactions"],sec,plate_grade=grade,
-            weld_leg_mm=weld_leg,anchor_orientation=res["anchor_orientation"],rotate_post_90=inp.rotate_post_90,section_rotation_deg=attached_plate_rotation(inp),code_basis=code_basis,**opts["baseplate"])
-    except (ValueError,KeyError,TypeError,ZeroDivisionError) as ex:
-        base={"Status":"ERROR","message":str(ex)};node=None;failures.append(str(ex))
     footing=None
-    if inp.support_type in {"T-Post","Goalpost","L-Type"}:
-        f=dict(opts["footing"])
+    footing_applicable=inp.support_type in {"T-Post","Goalpost","L-Type"}
+    if code_basis == EC_BASE:
+        node,base=evaluate_ec3_baseplate_combos(
+            res["reactions"],sec,opts.get("baseplate") or {},
+            orientation=res["anchor_orientation"],rotated_90=inp.rotate_post_90,
+            rotation_deg=attached_plate_rotation(inp),
+        )
+        if footing_applicable:
+            footing={"Status":"NOT_EVALUATED","code_basis":EC_BASE,
+                     "reason":"Legacy template has no EN 1992-1-1 footing resistance path. Use explicit Workbench EC2 foundation data; no BS 8110 fallback."}
+    else:
         try:
-            mode=f.pop("mode")
-            if inp.support_type=="Goalpost" and mode=="Combined Strip":
-                footing=design_combined_goalpost_footing_bs8110(res["reactions"]["N_B1"],res["reactions"]["N_B2"],
-                    leg_spacing_m=inp.width_m,B_width_m=f.pop("B_m"),overhang_m=f.pop("L_m"),**f)
-            else:
-                footing=evaluate_pad_footing_combos_bs8110(res["reactions"],**f)
+            node,base=evaluate_baseplate_combos_bs5950(res["reactions"],sec,plate_grade=grade,
+                weld_leg_mm=weld_leg,anchor_orientation=res["anchor_orientation"],rotate_post_90=inp.rotate_post_90,
+                section_rotation_deg=attached_plate_rotation(inp),code_basis=code_basis,**opts["baseplate"])
         except (ValueError,KeyError,TypeError,ZeroDivisionError) as ex:
-            footing={"Status":"ERROR","message":str(ex)};failures.append(str(ex))
+            base={"Status":"ERROR","message":str(ex)};node=None;failures.append(str(ex))
+        if footing_applicable:
+            try:
+                f=dict(opts["footing"])
+                mode=f.pop("mode")
+                if inp.support_type=="Goalpost" and mode=="Combined Strip":
+                    footing=design_combined_goalpost_footing_bs8110(res["reactions"]["N_B1"],res["reactions"]["N_B2"],
+                        leg_spacing_m=inp.width_m,B_width_m=f.pop("B_m"),overhang_m=f.pop("L_m"),**f)
+                else:
+                    footing=evaluate_pad_footing_combos_bs8110(res["reactions"],**f)
+            except (ValueError,KeyError,TypeError,ZeroDivisionError) as ex:
+                footing={"Status":"ERROR","message":str(ex)};failures.append(str(ex))
     statuses=[r["Status"] for r in steel]+[weld["Status"],base["Status"]]+([footing["Status"]] if footing else [])
-    status="FAIL" if "FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL" or res["coupled_member_ltb"]["status"]=="FAIL" else "REVIEW"
-    incomplete=[label for label,val in [("baseplate",base),("footing",footing)] if val and val.get("Status")=="ERROR"]
+    incomplete=[label for label,val in [("baseplate",base),("footing",footing)] if val and val.get("Status") in {"ERROR","NOT_EVALUATED"}]
     if not res["elastic_stability"]["coverage_complete"]:
         incomplete.append("elastic stability")
+    fail=("FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL"
+          or res["coupled_member_ltb"]["status"]=="FAIL")
+    status="FAIL" if fail else "ERROR" if "ERROR" in statuses else "NOT_EVALUATED" if incomplete else "REVIEW"
     cat_bundle=catalog_sha256_bundle()
     catalogue_hash=cat_bundle["sections_sha256"]
     joint_styles=opts.get("joint_styles")
@@ -228,7 +243,8 @@ def design_json(payload):
                 "weld_spec": weld.get("Weld Spec", f"{int(weld_leg)} mm CFW"),
             })
 
-    ec_note = ["Eurocode 3 / EN 1992-4 steel & weld screening active; footing module retains BS 8110/EN 1992-4 hybrid parameters pending full EN 1992-1-1 conversion."] if code_basis == "EUROCODE_EN1993_EN1992" else []
+    ec_note = (["Eurocode steel/weld screening is separate. EC baseplate compression is optional and bounded; EN 1992-4 anchorage and legacy EC footing resistance are not evaluated. No BS fallback."]
+               if code_basis == EC_BASE else [])
     report=generate_html_report({"Support Tag":obj.get("tag",""),"Code Basis":MATERIALS_CATALOG["bases"][code_basis]["label"],"Engineering status":status,
           "Analysis input hash":answer["input_sha256"],"Design SHA256":design_hash,"Catalogue SHA256":catalogue_hash,"Runtime":runtime,"Incomplete checks":incomplete,"Deflection peak":res["deflection_peak"],"FEA":answer["solver"],"Design inputs":opts},
           steel,rxns,weld,base,footing,res["geom_members"],res["diagrams"],svg_scene=scene) if obj.get("report",False) else None

@@ -7,6 +7,7 @@ dispatch baseplate assemblies to 2D Kirchhoff plate2d refinement when eccentric/
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import asdict
 import math
 from typing import Any
@@ -20,6 +21,7 @@ from core.bs8110_footing import (
     recommend_rebar,
 )
 from core.contact_polygon import solve_contact
+from core.ec3_baseplate import EC_BASE, evaluate_ec3_baseplate_combos
 from core.footing_actions import pressure_integrals
 from core.foundation_detail import (
     flexure,
@@ -30,6 +32,29 @@ from core.workbench_sleeper import sleeper_screen
 
 FORCES = ("Fx_kn", "Fy_kn", "Fz_kn")
 MOMENTS = ("Mx_knm", "My_knm", "Mz_knm")
+
+
+def _reported_status(row: dict | None) -> str:
+    if not row:
+        return "NOT_EVALUATED"
+    # Legacy individual detail receipts retain capitalised Status. Prefer
+    # the canonical key, but never let a disagreement mask a failure/error.
+    found = {row.get("status"), row.get("Status")}
+    if "FAIL" in found:
+        return "FAIL"
+    if "ERROR" in found:
+        return "ERROR"
+    status = row.get("status", row.get("Status"))
+    return status if status in {"NOT_EVALUATED", "REVIEW", "PASS"} else "NOT_EVALUATED"
+
+
+def component_status(*rows: dict) -> str:
+    """A missing/unknown scope is not a completed design (and never PASS)."""
+    statuses = {_reported_status(row) for row in rows}
+    for status in ("FAIL", "ERROR", "NOT_EVALUATED"):
+        if status in statuses:
+            return status
+    return "REVIEW" if statuses else "NOT_EVALUATED"
 
 
 def foundation_resultant(
@@ -387,7 +412,9 @@ def foundation_screen(
     for group, names in (("SLS", sls), ("ULS", uls)):
         for name in names:
             if group == "ULS" and (f.uls_dead_factor is None or f.uls_water_factor is None):
-                cases[name] = {"state": group, "status": "NOT_EVALUATED", "reason": "Explicit foundation dead/water factors required"}
+                cases[name] = {"state": group, "status": "NOT_EVALUATED", "reason": "Explicit foundation dead/water factors required",
+                               "bearing": {"status": "NOT_EVALUATED", "ur": None,
+                                           "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."}}
                 continue
             gd = 1.0 if group == "SLS" else f.uls_dead_factor
             gw = 1.0 if group == "SLS" else f.uls_water_factor
@@ -399,6 +426,14 @@ def foundation_screen(
             q = contact.q_max if contact.status == "EQUILIBRIUM" else None
             q_min = contact.q_min if contact.status == "EQUILIBRIUM" else None
             bearing = q / f.q_allow_kpa if q is not None and f.q_allow_kpa is not None and group == "SLS" else None
+            bearing_scope = "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+            if bearing is not None:
+                bearing_check = {"status": "FAIL" if bearing > 1. else "REVIEW",
+                                 "ur": bearing, "basis": bearing_scope}
+            else:
+                reason = ("ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                          if group == "ULS" else "Explicit allowable pressure and equilibrated SLS soil contact required.")
+                bearing_check = {"status": "NOT_EVALUATED", "ur": None, "basis": bearing_scope, "reason": reason}
             H = math.hypot(F[0], F[2])
             friction_capacity = f.mu_soil * P if f.mu_soil is not None and P > 0.0 else None
             sliding = H / friction_capacity if friction_capacity is not None and friction_capacity > 0.0 else None
@@ -416,6 +451,7 @@ def foundation_screen(
                 "force_kn": F.tolist(),
                 "moment_at_underside_knm": M.tolist(),
                 "bearing_ur_sls": bearing,
+                "bearing": bearing_check,
                 "sliding_ur": sliding,
                 "horizontal_kn": float(H),
                 "settlement_m": (q / f.soil_k_kn_m3) if (q is not None and f.soil_k_kn_m3 is not None and group == "SLS") else None,
@@ -425,7 +461,10 @@ def foundation_screen(
             }
 
     out: dict[str, Any] = {
-        "status": "FAIL" if any(c["status"] == "FAIL" for c in cases.values()) else "REVIEW",
+        "status": component_status(*cases.values()),
+        "bearing_sls_status": component_status(*(c["bearing"] for c in cases.values() if c["state"] == "SLS")),
+        "bearing_uls_status": "NOT_EVALUATED",
+        "bearing_basis": "Allowable bearing is SLS-only; no factored geotechnical ULS resistance implied.",
         "code_basis": code_basis,
         "basis": f"Rigid compression-only bearing, explicit soil settlement separation, and non-blended {code_basis} structural screen; no soil flexibility fed back to frame",
         "cases": cases,
@@ -451,27 +490,28 @@ def foundation_screen(
         })
         try:
             out["structural_design"] = evaluate_pad_footing_combos_bs8110({supports[0].port_id: reactions[supports[0].port_id]}, **kwargs)
-            structural_status=out["structural_design"].get("Status")
-            if structural_status=="FAIL" or (structural_status=="NOT_EVALUATED" and out["status"]!="FAIL"):
-                out["status"]=structural_status
         except (ValueError, KeyError, TypeError, ZeroDivisionError) as e:
             out["structural_design"] = {"status": "NOT_EVALUATED", "reason": str(e)}
     elif has_uls_factors:
         try:
             out["structural_design"] = _evaluate_general_foundation_rc(f, supports, reactions, uls, w, code_basis)
-            structural_status=out["structural_design"].get("Status")
-            if structural_status=="FAIL" or (structural_status=="NOT_EVALUATED" and out["status"]!="FAIL"):
-                out["status"]=structural_status
         except (ValueError, KeyError, TypeError, ZeroDivisionError) as e:
             out["structural_design"] = {"status": "NOT_EVALUATED", "reason": str(e)}
+
+    # Read both historic spellings, then expose one canonical status. Keep
+    # the legacy key for consumers of the calculation detail table.
+    structural = out["structural_design"]
+    structural_status = _reported_status(structural)
+    structural["status"] = structural["Status"] = structural_status
+    out["status"] = component_status(out, structural, {"status": out["bearing_sls_status"]})
 
     if has_uls_factors and code_basis in {"BS5950_BS8110_LEGACY","EUROCODE_EN1993_EN1992"}:
         from core.foundation_punching import audit_foundation
         try:
             audit=audit_foundation(f,supports,reactions,uls,w,cases,code_basis)
             out["control_line_audit"]=audit
-            if audit["status"]=="FAIL":out["status"]="FAIL"
-            elif code_basis=="EUROCODE_EN1993_EN1992" and out["status"]!="FAIL" and audit["status"]=="NOT_EVALUATED":out["status"]="NOT_EVALUATED"
+            if audit["status"]=="FAIL" or code_basis == EC_BASE:
+                out["status"] = component_status(out, audit)
         except (ValueError,KeyError,TypeError,ZeroDivisionError,np.linalg.LinAlgError) as exc:
             out["control_line_audit"]={"status":"NOT_EVALUATED","reason":str(exc)}
             if out["status"]!="FAIL":out["status"]="NOT_EVALUATED"
@@ -512,8 +552,26 @@ def _connection_screen(
     """Screen baseplate connection with selective 2D Kirchhoff plate2d refinement (never inventing stiffness)."""
     bp = dict(sp.baseplate or {})
     if not bp or col_member is None or col_member.section not in sec_db:
-        return {"status": "NOT_EVALUATED", "screen_tier": "not_evaluated", "reason": "Explicit baseplate dimensions and attached steel member required"}
+        return {"status": "NOT_EVALUATED", "screen_tier": "not_evaluated", "code_basis": code_basis,
+                "reason": "Explicit baseplate dimensions and attached steel member required"}
+    if not (rxn_pack.get("ULS_combos") or rxn_pack.get("ULS")):
+        return {"status": "NOT_EVALUATED", "screen_tier": "not_evaluated", "code_basis": code_basis,
+                "reason": "No corresponding concurrent ULS reactions available."}
     col_sec = sec_db[col_member.section]
+    if code_basis == EC_BASE:
+        _, bp_res = evaluate_ec3_baseplate_combos(
+            {sp.port_id: rxn_pack}, col_sec, bp, orientation=sp.orientation,
+            rotated_90=bool(col_member.rotated_90), rotation_deg=float(col_member.rotation_deg),
+        )
+        scoped = bp_res.get("compression_screen")
+        return {"status": bp_res["Status"], "screen_tier": "ec3_compression" if scoped else "not_evaluated",
+                "code_basis": EC_BASE, "gov_ur": bp_res["Gov. UR"],
+                "compression_screen": scoped, "reason": bp_res["reason"],
+                "bolt_comb_ur": None, "base_weld_ur": None, "bearing_w_mpa": None,
+                "plate2d_screen": None, "detail": bp_res}
+    if code_basis != "BS5950_BS8110_LEGACY":
+        return {"status": "NOT_EVALUATED", "screen_tier": "not_evaluated", "code_basis": code_basis,
+                "reason": "Unsupported baseplate screening code basis."}
     mode = str(bp.get("plate2d_mode", "auto")).lower()
     warranted_2d = _select_plate2d_needed(bp, rxn_pack, col_sec)
     k_conc = bp.get("concrete_contact_k_kn_m3")
@@ -574,7 +632,7 @@ def _connection_screen(
         analytical=all_cases({})
         refined={}
         if warranted_2d and has_stiff:
-            e_default=210000. if code_basis=="EUROCODE_EN1993_EN1992" else 205000.
+            e_default=205000.
             spec2d={
                 "elastic_modulus_mpa":float(bp.get("elastic_modulus_mpa",e_default)),
                 "poisson_ratio":float(bp.get("poisson_ratio",.3)),
@@ -648,17 +706,17 @@ def assess_support_components(
             port_member.setdefault(m.nj_port, m)
     connections: dict[str, Any] = {}
     for sp in model.supports:
-        if sp.baseplate and sp.port_id in reactions:
+        if sp.baseplate:
             connections[sp.id] = _connection_screen(
-                sp, port_member.get(sp.port_id), reactions[sp.port_id], sections,
+                sp, port_member.get(sp.port_id), reactions.get(sp.port_id, {}), sections,
                 model.code_basis, model.grade, model.weld_leg_mm,
             )
 
-    any_fail = any(x["status"] == "FAIL" for x in [*foundations.values(), *sleepers.values(), *connections.values()])
+    families = {"foundations": foundations, "sleepers": sleepers, "connections": connections}
     return {
-        "status": "FAIL" if any_fail else "REVIEW",
-        "foundations": foundations,
-        "sleepers": sleepers,
-        "connections": connections,
+        "status": component_status(*(row for family in families.values() for row in family.values())),
+        **families,
+        "coverage_by_family": {name: dict(Counter(_reported_status(r) for r in family.values()))
+                               for name, family in families.items()},
         "coverage": "Separate foundation, sleeper, and selective connection screens; NOT_EVALUATED fields do not count as completed design",
     }

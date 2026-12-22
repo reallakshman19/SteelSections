@@ -97,12 +97,8 @@ def _map_anchor_forces(
     }
 
 
-def _weld_strength_mpa(code_basis: str, grade: str, thickness_m: float, electrode: str) -> float:
-    """Return design weld strength (f_vw,d for Eurocode 3 or pw for BS 5950)."""
-    if code_basis == "EUROCODE_EN1993_EN1992":
-        from core.eurocode_check import get_fy_fu_ec3
-        _, fu_mpa, beta_w = get_fy_fu_ec3(grade, thickness_m)
-        return (fu_mpa / math.sqrt(3.0)) / (beta_w * 1.25)
+def _weld_strength_mpa(electrode: str) -> float:
+    """Return BS 5950 design weld strength."""
     from core.bs5950_welds import WELD_PW_MPA
     return WELD_PW_MPA[electrode]
 
@@ -144,13 +140,11 @@ def design_baseplate_bs5950(
     washer_d_mm: float | None = None,
     code_basis: str = "BS5950_BS8110_LEGACY",
 ) -> dict:
-    """BS 5950-1:2000 Cl. 4.13.2 (or Eurocode 3/2) baseplate, anchor bolts, cone/pry-out, shear lug & base weld."""
-    if code_basis == "EUROCODE_EN1993_EN1992":
-        from core.eurocode_check import get_fy_fu_ec3
-        pyp, _, _ = get_fy_fu_ec3(plate_grade, plate_t_mm / 1000.0)
-    else:
-        from core.bs5950_check import get_py_mpa
-        pyp = get_py_mpa(plate_grade, plate_t_mm/1000.0)
+    """BS 5950-1:2000 Cl. 4.13.2 legacy baseplate/anchor/lug/weld screen."""
+    if code_basis != "BS5950_BS8110_LEGACY":
+        raise ValueError("BS 5950 baseplate screen requires explicit legacy BS basis; use the separate EC screen.")
+    from core.bs5950_check import get_py_mpa
+    pyp = get_py_mpa(plate_grade, plate_t_mm / 1000.0)
 
     if min(plate_B_mm, plate_L_mm, plate_t_mm, edge_dist_mm, fcu_mpa, embed_depth_mm, pedestal_edge_mm) <= 0:
         raise ValueError("Nonpositive plate/anchor dimensions")
@@ -232,7 +226,7 @@ def design_baseplate_bs5950(
         # Two full-length fillets, one each side; bending couple through
         # lug thickness (no weld throat lever-arm credit).
         a=.7*weld_leg_mm
-        pw = _weld_strength_mpa(code_basis, plate_grade, lug_thick_mm / 1000.0, "E35" if plate_grade.upper() == "S275" else "E42")
+        pw = _weld_strength_mpa("E35" if plate_grade.upper() == "S275" else "E42")
         lug_weld_ur=math.hypot(M_lug_nmm/(a*lug_width_mm*lug_thick_mm),lug_force*1000/(2*a*lug_width_mm))/pw
         ur_lug = max(ur_lug_bear, ur_lug_bend,lug_weld_ur)
         lug_note = f"{int(lug_width_mm)}x{int(lug_depth_mm)}x{int(lug_thick_mm)} mm lug: bear={f_lug_bear:.1f} MPa, bend={round(f_lug_bend,8):.1f} MPa (UR={ur_lug:.3f})"
@@ -414,38 +408,23 @@ def design_baseplate_bs5950(
         eta_group["linear_concrete_interaction_screen"]=tension+shear
         eta_group["governing_screen"]=max(eta_group["governing_screen"],tension+shear)
     electrode = "E35" if plate_grade.upper() == "S275" else "E42"
-    if code_basis == "EUROCODE_EN1993_EN1992":
-        from core.eurocode_check import check_fillet_weld_ec3
-        weld_res = check_fillet_weld_ec3(
-            sec=sec,
-            axial_kn=max(Fc_kn, Ft_net_kn),
-            shear_y_kn=af["V_major_kn"],
-            shear_z_kn=af["V_minor_kn"],
-            moment_x_knm=M_maj,
-            moment_y_knm=M_min,
-            torque_knm=T_knm,
-            leg_mm=weld_leg_mm,
-            grade=plate_grade,
-            joint_label="Member-to-Baseplate Weld",
-        )
-    else:
-        weld_res = check_fillet_weld_bs5950(
-            sec=sec,
-            axial_kn=max(Fc_kn, Ft_net_kn),
-            shear_y_kn=af["V_major_kn"],
-            shear_z_kn=af["V_minor_kn"],
-            moment_x_knm=M_maj,
-            moment_y_knm=M_min,
-            torque_knm=T_knm,
-            leg_mm=weld_leg_mm,
-            electrode=electrode,
-            joint_label="Member-to-Baseplate Weld",
-        )
+    weld_res = check_fillet_weld_bs5950(
+        sec=sec,
+        axial_kn=max(Fc_kn, Ft_net_kn),
+        shear_y_kn=af["V_major_kn"],
+        shear_z_kn=af["V_minor_kn"],
+        moment_x_knm=M_maj,
+        moment_y_knm=M_min,
+        torque_knm=T_knm,
+        leg_mm=weld_leg_mm,
+        electrode=electrode,
+        joint_label="Member-to-Baseplate Weld",
+    )
 
     path_check=None
     if actual_weld_path is not None:
         from core.weld_path import evaluate_weld_path
-        path_pw = _weld_strength_mpa(code_basis, plate_grade, max(sec.t, sec.T), electrode)
+        path_pw = _weld_strength_mpa(electrode)
         path_check=evaluate_weld_path(actual_weld_path,.7*weld_leg_mm,path_pw,
             af["normal_signed_kn"],af["Vx_signed_kn"],af["Vy_signed_kn"],
             af["first_y_knm"],-af["first_x_knm"],af["T_signed_knm"])

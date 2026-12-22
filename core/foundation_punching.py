@@ -82,8 +82,9 @@ def control_line(contact,B,L,x,z,ped,d,a,N,Mx,Mz,dead,*,rounded=True):
             "line_segments_xz_m":segments,"basis":"Net pressure/weight and signed line equilibrium; affine peak is diagnostic, not code beta."}
 
 def ec2_concrete_screen(record,fck,rho,face=False):
-    """Screen only concentric closed lines with positive net compression.
-    At eccentric/clipped lines the average is a lower bound on peak; no beta qualification.
+    """Screen positive net compression with explicit concrete/reinforcement.
+    An eccentric/clipped line can fail on a lower bound on peak shear; the
+    reciprocal is not true. Passing the lower bound is not a beta/edge check.
     2004-generation EC2 illustrative JRC factors (not a National Annex selection).
     """
     v=record["v_mean_mpa"];d=record["effective_depth_m"]*1000
@@ -98,7 +99,7 @@ def ec2_concrete_screen(record,fck,rho,face=False):
         vr=max(.12*k*(100*min(rho,.02)*fck)**(1/3),.035*k**1.5*math.sqrt(fck))*2*d/a
     ur=v/vr
     concentric=math.hypot(*record["net_first_moments_knm"])<=1e-8
-    return {"status":"FAIL" if ur>1 and (face or (concentric and not record["clipped"])) else "REVIEW" if concentric and not record["clipped"] else "NOT_EVALUATED",
+    return {"status":"FAIL" if ur>1 else "REVIEW" if concentric and not record["clipped"] else "NOT_EVALUATED",
             "ur":ur,"resistance_mpa":vr,"basis":"JRC EN1992-1-1 first-generation average-stress screen; eccentric beta, edge rules, detailing and NA not qualified",
             "ur_kind":"mean stress lower bound" if not concentric or record["clipped"] else "concentric mean stress"}
 

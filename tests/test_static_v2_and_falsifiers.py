@@ -207,9 +207,11 @@ def test_fc4_configured_E_and_non_blended_code_basis():
     assert out_bs["code_basis"] == "BS5950_BS8110_LEGACY"
     assert out_ec["code_basis"] == "EUROCODE_EN1993_EN1992"
     assert out_ec["weld"]["Code Basis"] == "EUROCODE_EN1993_EN1992"
-    assert out_ec["baseplate"]["Status"] in {"REVIEW", "FAIL"}
+    assert out_ec["baseplate"]["Status"] == "NOT_EVALUATED"
     assert out_ec["baseplate"]["code_basis"] == "EUROCODE_EN1993_EN1992"
-    assert out_ec["baseplate"]["Base Weld UR"] > 0
+    assert out_ec["baseplate"]["Gov. UR"] is None
+    assert "Base Weld UR" not in out_ec["baseplate"]
+    assert "baseplate" in out_ec["incomplete_checks"]
     assert out_ec["steel"][0]["Gov. UR"] != pytest.approx(out_bs["steel"][0]["Gov. UR"], rel=1e-4)
     # Halving E doubles frame deflection and decreases Eurocode buckling lambda_1^(-2) capacity.
     assert out_ec_low["analysis"]["result"]["max_defl_mm"] > 1.9 * out_ec["analysis"]["result"]["max_defl_mm"]
