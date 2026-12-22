@@ -283,3 +283,14 @@ The historical-reference view separately matched 290 numerical workbook cells in
   yields no result or export. No engineering function, solver setting, or mobile mode changes.
 - Exact final 5,000×30 desktop replay returned at 468.712s, within the earlier 600s test
   window; exact full JSON downloaded (439,982,091 bytes, 105 verified blocks). No deployment.
+
+
+## STR-06–10 corrective checkpoint (22 Dec 2026; local draft only)
+Exact tested source commit c79a0c83caa227f62d0085acfa75b816ad295d07; private 154-file source manifest SHA-256 4aa5609178bb3f9bfa705cb50ac29263c79c644c973c52ee8d9f93abbf6dee34. Actual PR #2 head a9dfb473d8d0d8d0f82c351db6172161d382aab6 is the ancestor of the existing six local STR-01–05 commits; STR-06–10 candidate is the next local commit. PR #1 current head 060758781f2c531050dadebd30cccc2d293ecccb is its base; old PR1 receipt c90d2b5 is stale by one commit changing 20 files. No remote source changes or merge.
+- STR-06: pinned portal FAIL 18.84 vs 15 mm, station move verified across three planes. Bentley Weaver 60/60 source signed values; Nelson drift max 2.57% (second order); 14/16 strict physical moment gate failures remain (no tolerance relaxation).
+- STR-07: independent axial/torsional endpoint and signed transverse demand, explicit UI, 660 native/Chrome comparisons, 4/4 restraint balances. Ground lateral and RC combined interaction, warping/resistance remain unqualified.
+- STR-08 foundations: six published JRC quantities, max error 0.2066%; 48 line balances; 12,992 native/desktop values. Edge/eccentric resistance and detailing unqualified. Connections: 27 dedicated tests, five published JRC/FHWA/SCI quantities max error 0.2154%, 644 desktop/native values across T2 and SCI controls. Explicit SCI bearing source input; synthetic 130 kN REVIEW, 150 kN FAIL governing web UR 1.066 vs bolt 0.866/fin 0.684, reversed NOT_EVALUATED. No invented bearing capacity.
+- STR-09 prior exact 5,000×30 desktop run 304.343 s, 30/30 equilibrium, not rerun on this final source: no performance gain claimed. 50k stored model distinct.
+- STR-10 final exact code: 1,174 native tests +13 subtests PASS. All three packaged industrial examples, initial and exported/reopened, 7,452 result numbers agree with native, 24/24 strict frame equilibrium, all six hashes match each original. T1 (36 members) FAIL, T2 (3) REVIEW, T3 (10) FAIL. Design status and missing data preserved, no defaulted connection resistance. Windows desktop only.
+- Remaining: code-specific RC combined/edge/anchorage, full connection limit states, P-Delta physical residual; independent review and approved publication must be separate. This is an engineering prototype checkpoint, not AFC/release.
+
