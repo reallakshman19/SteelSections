@@ -1,10 +1,17 @@
-import { createSpatialView } from "./workbench-spatial.mjs";
+import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
+import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
+import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
 import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, resolveArrayTemplateId } from "./workbench-store.mjs";
 import { saveWorkbenchLocal, listWorkbenchesLocal, loadWorkbenchLocal, deleteWorkbenchLocal } from "./local-store.mjs";
 
 const ROLES = ["column", "post", "hanger", "beam", "girder", "brace", "sleeper", "tie"];
 const REL_LABELS = ["Rxi", "Ryi", "Rzi", "Rxj", "Ryj", "Rzj"];
 const REL_IDX = [3, 4, 5, 3, 4, 5];
+const ENTITY_LABELS = { members: "Member", foundations: "Foundation", sleepers: "Sleeper", supports: "Support",
+                        joint_ports: "Joint port", interface_loads: "Load" };
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+})[c]);
 
 export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = () => {}, getSections = () => [] }) {
   const q = (id) => host.querySelector(`[data-wb="${id}"]`);
@@ -29,12 +36,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <button type="button" data-wb="undo" class="secondary" disabled>Undo</button>
     <button type="button" data-wb="redo" class="secondary" disabled>Redo</button>
   </div>
-  <div class="wb-tools">
+  <div class="wb-tools" data-wb="view-tools">
     <label>View <select data-wb="view"><option>iso</option><option>rear_iso</option><option>front</option><option>back</option><option>left</option><option>right</option><option>top</option><option>bottom</option></select></label>
     <button data-wb="fit" type="button">Fit</button>
     <button data-wb="plus" type="button">Zoom +</button>
     <button data-wb="minus" type="button">Zoom −</button>
     <button data-wb="dual-toggle" type="button" class="secondary">Split Ortho View</button>
+    <button data-wb="view-actions" type="button" class="secondary" aria-haspopup="menu">View actions</button>
     <label>Shared slice <select data-wb="slice-axis"><option value="all">All</option><option value="Z">Z station</option><option value="Y">Y elev</option><option value="X">X grid</option></select></label>
     <select data-wb="slice-station" aria-label="Shared slice station" disabled><option value="">—</option></select>
   </div>
@@ -59,6 +67,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <p data-wb="selection">Select an analytical member or component.</p>
     <span data-wb="hover-coord" class="muted"></span>
   </div>
+  <div class="wb-tools">
+    <label>Entity type <select data-wb="entity-kind"><option value="">Any</option>${Object.entries(ENTITY_LABELS).map(([key,label])=>`<option value="${key}">${label}</option>`).join("")}</select></label>
+    <label>Exact entity ID <input type="text" data-wb="entity-id" autocomplete="off"></label>
+    <button type="button" data-wb="find-entity" class="secondary">Select and inspect</button>
+  </div>
+  <p class="muted">Small models: circle = joint port, triangle = support, diamond = declared load location (not load direction). Use exact ID for hidden or large-model entities.</p>
   <p data-wb="status" role="status">No workbench model loaded.</p>
   <details data-wb="inspector-box">
     <summary>Entity Inspector &amp; 6-DOF Releases</summary>
@@ -128,6 +142,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   <details open data-wb="results-box"><summary>Analysis results and domain coverage (Equilibrium · Steel · Connections · Foundations · Sleepers)</summary><div data-wb="coverage-summary" class="wb-inspector" style="margin:.4rem 0">No analysis run yet.</div><div class="actions"><button type="button" data-wb="show-raw" hidden>Show raw analysis JSON</button><button type="button" data-wb="download-result" hidden>Download full analysis JSON</button></div><pre data-wb="result"></pre></details>`;
 
   let selectedId = null;
+  let selectedKind = null;
   let rev = 0;
   let pendingStart = null;
   let secondaryEnabled = false;
@@ -142,17 +157,51 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (!selectedId) {
       q("selection").textContent = "Select an analytical member or component.";
     } else {
-      const scope = view.isEntityInSlice(selectedId) ? "" : " (outside shared slice)";
-      q("selection").textContent = `Selected entity: ${selectedId}${scope}`;
+      const scope = view.isEntityInSlice(selectedId, selectedKind) ? "" : " (outside shared slice or no drawable geometry)";
+      q("selection").textContent = `Selected entity: ${selectedId} · ${ENTITY_LABELS[selectedKind] || "Entity"}${scope}`;
     }
   }
 
-  function handleSelection(id) {
-    selectedId = id;
-    view.selectId(id);
-    if (secondaryEnabled) view2.selectId(id);
+  function handleSelection(id, kind = null) {
+    const actual = findSpatialEntity(store.getModel(), id, kind);
+    selectedId = actual?.id ?? null;
+    selectedKind = actual?.kind ?? null;
+    view.selectId(selectedId, selectedKind);
+    if (secondaryEnabled) view2.selectId(selectedId, selectedKind);
+    if (actual) {
+      q("entity-id").value = actual.id;
+      q("entity-kind").value = actual.kind;
+      q("inspector-box").open = true;
+    }
     updateSelectionText();
     renderInspector();
+  }
+
+  function menuForView({event, entity = null, owner = null}) {
+    const items = [];
+    if (entity) items.push({ label: "Select and inspect", action: () => handleSelection(entity.id, entity.kind) });
+    items.push({ label: "Fit viewports", action: () => q("fit").click() },
+      { label: "Select tool", action: () => changeTool("select") },
+      { label: "Add member tool", action: () => changeTool("add-member") },
+      { label: "Connect ports tool", action: () => changeTool("connect-ports") },
+      { label: "Add fixed support tool", action: () => changeTool("add-support") },
+      { label: "Clear pending start", disabled: !pendingStart, action: () => q("cancel-tool").click() });
+    openContextMenu({event, owner, items, label: entity ? `${ENTITY_LABELS[entity.kind]} ${entity.id}` : "Workbench view actions"});
+  }
+  function changeTool(value) {
+    if (value === q("tool").value) return;
+    q("tool").value = value;
+    q("tool").onchange();
+  }
+  function selectExactId() {
+    const id = q("entity-id").value.trim(), kind = q("entity-kind").value;
+    const model = store.getModel();
+    if (!id) { state("Enter an exact entity ID."); return; }
+    const hits = kind ? [findSpatialEntity(model, id, kind)].filter(Boolean) :
+      Object.keys(ENTITY_LABELS).map(k => findSpatialEntity(model, id, k)).filter(Boolean);
+    if (hits.length > 1) { state("That ID is shared by multiple entity types; select its type first."); return; }
+    if (!hits.length) { state(`Entity not found: ${id}`); return; }
+    handleSelection(hits[0].id, hits[0].kind);
   }
 
   function handleWorkplaneAction(snap, { toolMode }) {
@@ -186,7 +235,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       pendingStart = null;
       view.setPendingStart(null);
       view2.setPendingStart(null);
-      handleSelection(m.id);
+      handleSelection(m.id, "members");
       state(`Created member ${m.id} (${m.ni_port} -> ${m.nj_port}); re-solve required.`);
     } catch (e) {
       state(String(e.message || e));
@@ -195,6 +244,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   const view = createSpatialView(q("canvas"), {
     onSelect: handleSelection,
+    onContext: menuForView,
     onHover: (snap) => {
       q("hover-coord").textContent = snap ? `${snap.portId ? `[${snap.portId}] ` : ""}(${snap.xyz.map((v) => v.toFixed(2)).join(", ")})` : "";
     },
@@ -207,6 +257,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     width: 480,
     height: 360,
     onSelect: handleSelection,
+    onContext: menuForView,
     onHover: (snap) => {
       q("hover-coord").textContent = snap ? `${snap.portId ? `[${snap.portId}] ` : ""}(${snap.xyz.map((v) => v.toFixed(2)).join(", ")})` : "";
     },
@@ -559,10 +610,27 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   function renderInspector() {
     const box = q("inspector");
-    const m = (store.getModel().members || []).find((x) => x.id === selectedId);
+    const model = store.getModel();
+    const m = selectedKind === "members" ? findSpatialEntity(model, selectedId, "members")?.entity : null;
     if (!m) {
       inspectorMember = null;
-      box.textContent = selectedId ? `Selected component: ${selectedId} (non-member)` : "No member selected.";
+      if (selectedId && renderWorkbenchEntityInspector(box, model, selectedId, {
+        collection: selectedKind,
+        getModel: () => store.getModel(),
+        onCommit: (raw, reason) => {
+          if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
+          store.applyCanonicalEdit(raw, reason);
+        },
+        onStatus: state,
+        onRelated: kind => {
+          const key = { joint_ports: "joint-box", foundations: "foundation-rebar-box", sleepers: "sleeper-box" }[kind];
+          if (!key) return;
+          const target = q(key);
+          target.open = true;
+          target.scrollIntoView({block:"nearest"});
+        },
+      })) return;
+      box.textContent = "No entity selected.";
       return;
     }
     if (inspectorMember?.id === m.id && inspectorMember.ni_port === m.ni_port &&
@@ -595,9 +663,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (!secNames.includes(m.section)) secNames.unshift(m.section);
     box.innerHTML = `
       <div class="wb-tools" style="margin:.25rem 0">
-        <strong>${m.id}</strong> (${m.ni_port} → ${m.nj_port})
-        <label>Section <input data-wb="edit-sec" list="wb-sec-list" value="${m.section}"></label>
-        <datalist id="wb-sec-list">${secNames.slice(0, 120).map((s) => `<option value="${s}">`).join("")}</datalist>
+        <strong>${escapeHtml(m.id)}</strong> (${escapeHtml(m.ni_port)} → ${escapeHtml(m.nj_port)})
+        <label>Section <input data-wb="edit-sec" list="wb-sec-list" value="${escapeHtml(m.section)}"></label>
+        <datalist id="wb-sec-list">${secNames.slice(0, 120).map((s) => `<option value="${escapeHtml(s)}">`).join("")}</datalist>
         <label>Role <select data-wb="edit-role">${ROLES.map((r) => `<option${r === m.role ? " selected" : ""}>${r}</option>`).join("")}</select></label>
         <label>Rot° <input data-wb="edit-rot" type="number" step="5" value="${Number(m.rotation_deg || 0)}" style="width:64px"></label>
       </div>
@@ -614,6 +682,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
     q("apply-edit").onclick = () => {
       try {
+        if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
         const ri = [false, false, false, q("rel-Rxi").checked, q("rel-Ryi").checked, q("rel-Rzi").checked];
         const rj = [false, false, false, q("rel-Rxj").checked, q("rel-Ryj").checked, q("rel-Rzj").checked];
         store.updateMember(m.id, {
@@ -630,6 +699,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }
     };
     q("delete-selected").onclick = () => {
+      if (jsonEdited) { state("Apply or discard pending canonical JSON edits first."); return; }
       store.deleteEntity(m.id);
       handleSelection(null);
       state(`Deleted member ${m.id}; re-solve required.`);
@@ -860,6 +930,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   store.subscribe(({ model, reason, memberChange, canUndo, canRedo }) => {
     rev++;
+    closeContextMenu();
     q("undo").disabled = !canUndo;
     q("redo").disabled = !canRedo;
     if (["undo","redo","move_array_station","load"].includes(reason)) {
@@ -888,8 +959,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         view.setPendingStart(null);
         view2.setPendingStart(null);
       }
-      if (selectedId && (fresh || !view.hasEntity(selectedId))) {
+      if (selectedId && (fresh || !view.hasEntity(selectedId, selectedKind))) {
         selectedId = null;
+        selectedKind = null;
+        q("entity-id").value = "";
+        q("entity-kind").value = "";
         view.selectId(null);
         if (secondaryEnabled) view2.selectId(null);
       }
@@ -1027,10 +1101,19 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (secondaryEnabled) {
       view2.setModel(store.getModel(), false);
       view2.setSlice(activeSlice);
-      view2.selectId(selectedId);
+      view2.selectId(selectedId, selectedKind);
       view2.setPendingStart(pendingStart);
       view2.view(q("view2").value);
     }
+  };
+  q("view-actions").onclick = event => menuForView({event, owner: q("view-actions")});
+  q("view-tools").oncontextmenu = event => {
+    if (event.target.closest("select,input,textarea")) return;
+    menuForView({event,owner:q("view-actions")});
+  };
+  q("find-entity").onclick = selectExactId;
+  q("entity-id").onkeydown = e => {
+    if (e.key === "Enter") { e.preventDefault(); selectExactId(); }
   };
   q("slice-axis").onchange = () => populateSliceStations(store.getModel());
   q("slice-station").onchange = () => {

@@ -188,6 +188,26 @@ function lineMatchesSlice(line, slice) {
 const NAV_THRESHOLD_CSS_PX = 3;
 const PRIMARY_BUTTON = 0;
 const MIDDLE_BUTTON = 1;
+const GLYPH_LIMIT = 180;
+const GLYPH_COLLECTIONS = ["joint_ports", "supports", "interface_loads"];
+const MODEL_COLLECTIONS = ["members", "foundations", "sleepers", ...GLYPH_COLLECTIONS];
+const entityKindForLine = line => line.kind === "foundation" ? "foundations" : line.kind === "sleeper" ? "sleepers" : "members";
+const entityKey = (kind, id) => kind + ":" + id;
+
+export function findSpatialEntity(model, id, kind = null) {
+  if (!id) return null;
+  for (const group of kind ? MODEL_COLLECTIONS.filter(k => k === kind) : MODEL_COLLECTIONS) {
+    const entity = model?.[group]?.find(row => row.id === id);
+    if (entity) return { id, kind: group, entity };
+  }
+  return null;
+}
+
+export function spatialGlyphs(model) {
+  if (GLYPH_COLLECTIONS.reduce((n, kind) => n + (model?.[kind]?.length || 0), 0) > GLYPH_LIMIT) return [];
+  return GLYPH_COLLECTIONS.flatMap(kind => (model?.[kind] || [])
+    .filter(entity => finite3(entity.xyz_m)).map(entity => ({ id: entity.id, kind, xyz: entity.xyz_m })));
+}
 
 export function packLinesForSlice(rawLines, slice) {
   const active = slice && slice.axis && slice.axis !== "all" ? rawLines.filter((l) => lineMatchesSlice(l, slice)) : rawLines;
@@ -198,6 +218,7 @@ export function packLinesForSlice(rawLines, slice) {
   const primary = new Uint8Array(n);
   const entityIdx = new Int32Array(n);
   const idList = [];
+  const kindList = [];
   const idToIdx = new Map();
 
   for (let i = 0; i < n; i++) {
@@ -212,20 +233,24 @@ export function packLinesForSlice(rawLines, slice) {
     kinds[i] = KIND_CODE[l.kind] ?? 2;
     boxRadius[i] = l.boxRadius || 0;
     primary[i] = l.primary ? 1 : 0;
-    let ei = idToIdx.get(l.id);
+    const kind = entityKindForLine(l);
+    const key = entityKey(kind, l.id);
+    let ei = idToIdx.get(key);
     if (ei === undefined) {
       ei = idList.length;
       idList.push(l.id);
-      idToIdx.set(l.id, ei);
+      kindList.push(kind);
+      idToIdx.set(key, ei);
     }
     entityIdx[i] = ei;
   }
-  return { count: n, coords, kinds, boxRadius, primary, entityIdx, idList, screenBuf: new Float32Array(n * 4) };
+  return { count: n, coords, kinds, boxRadius, primary, entityIdx, idList, kindList, idToIdx, screenBuf: new Float32Array(n * 4) };
 }
 
 export function createSpatialView(host, optsOrOnSelect) {
   const opts = typeof optsOrOnSelect === "function" ? { onSelect: optsOrOnSelect } : (optsOrOnSelect || {});
   const onSelect = opts.onSelect || (() => {});
+  const onContext = opts.onContext;
   const onHover = opts.onHover || (() => {});
   const onWorkplaneClick = opts.onWorkplaneClick || (() => {});
   const W = Number(opts.width || 900);
@@ -239,6 +264,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     "touch-action": "none",
   });
   svg.style.touchAction = "none";
+  if (onContext) svg.setAttribute("tabindex", "0");
 
   const colors = { foundation: "#a59b8b", sleeper: "#b77932", steel: "#193e62", brace: "#15938b", selected: "#dc2626" };
   const viewportGroup = el("g", { "data-layer": "viewport" });
@@ -262,8 +288,8 @@ export function createSpatialView(host, optsOrOnSelect) {
   const snapRing = el("circle", { r: 6, fill: "none", stroke: "#d97706", "stroke-width": 2, visibility: "hidden" });
   const startRing = el("circle", { r: 6, fill: "#2563eb", "fill-opacity": 0.25, stroke: "#2563eb", "stroke-width": 2, visibility: "hidden" });
   const previewLine = el("line", { stroke: "#2563eb", "stroke-width": 2, "stroke-dasharray": "6 4", visibility: "hidden" });
-  const supportMarks = el("g", {});
-  overlay.append(supportMarks, previewLine, startRing, snapRing);
+  const glyphLayer = el("g", { "data-layer": "entity-glyphs", "aria-label": "Canonical support, joint port and load location markers" });
+  overlay.append(glyphLayer, previewLine, startRing, snapRing);
   svg.append(overlay);
   host.replaceChildren(svg);
 
@@ -278,6 +304,9 @@ export function createSpatialView(host, optsOrOnSelect) {
   let zoom = 1;
   let pan = [0, 0];
   let selectedId = null;
+  let selectedKind = null;
+  let glyphs = [];
+  let shownGlyphs = [];
   let frame = 0;
   let settleTimer = 0;
   let interacting = false;
@@ -334,7 +363,46 @@ export function createSpatialView(host, optsOrOnSelect) {
     return [(p[0] - cam.cx) * cam.s + W * 0.5 + cam.pan[0], (p[1] - cam.cy) * cam.s + H * 0.5 + cam.pan[1]];
   }
 
+  function setGlyphs() {
+    const next = glyphs.filter(g => pointMatchesSlice(g.xyz, sliceFilter));
+    if (selectedId && GLYPH_COLLECTIONS.includes(selectedKind)
+        && !next.some(g => g.id === selectedId && g.kind === selectedKind)) {
+      const picked = findSpatialEntity(currentModel, selectedId, selectedKind)?.entity;
+      if (finite3(picked?.xyz_m) && pointMatchesSlice(picked.xyz_m, sliceFilter)) {
+        if (next.length >= GLYPH_LIMIT) next.pop();
+        next.push({ id: selectedId, kind: selectedKind, xyz: picked.xyz_m });
+      }
+    }
+    const frag = document.createDocumentFragment();
+    shownGlyphs = next.map(g => {
+      const port = g.kind === "joint_ports", support = g.kind === "supports";
+      const shape = port ? el("circle", { cx: 0, cy: 0, r: 3.5 }) :
+        el("polygon", { points: support ? "0,-4 6,4 -6,4" : "0,-6 6,0 0,6 -6,0" });
+      const title = el("title");
+      title.textContent = (port ? "Joint port" : support ? "Support" : "Load position (not force direction)") + ": " + g.id;
+      shape.append(title);
+      const node = el("g", { "data-entity-kind": g.kind, "data-entity-id": g.id });
+      node.append(shape);
+      frag.append(node);
+      return { ...g, node, shape, yOffset: port ? 0 : support ? 9 : -9, screen: null };
+    });
+    glyphLayer.replaceChildren(frag);
+  }
+
   function updateOverlay() {
+    for (const g of shownGlyphs) {
+      const [x, y] = projectWorldPoint(g.xyz, lastCamState);
+      const sy = y + g.yOffset;
+      const visible = x >= 0 && x <= W && sy >= 0 && sy <= H;
+      g.screen = visible ? [x, sy] : null;
+      g.node.setAttribute("visibility", visible ? "visible" : "hidden");
+      if (!visible) continue;
+      g.node.setAttribute("transform", `translate(${x.toFixed(1)},${sy.toFixed(1)})`);
+      const active = selectedId === g.id && selectedKind === g.kind;
+      g.shape.setAttribute("fill", active ? "#fef2f2" : "#fff");
+      g.shape.setAttribute("stroke", active ? "#dc2626" : g.kind === "joint_ports" ? "#64748b" : g.kind === "supports" ? "#1d4ed8" : "#a16207");
+      g.shape.setAttribute("stroke-width", active ? "2.5" : "1.5");
+    }
     if (pendingStart) {
       const [sx, sy] = projectWorldPoint(pendingStart.xyz, lastCamState);
       startRing.setAttribute("cx", sx.toFixed(1));
@@ -367,6 +435,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       baseCam.pitch === pitch &&
       baseCam.sliceRev === sliceRev &&
       baseCam.selectedId === selectedId &&
+      baseCam.selectedKind === selectedKind &&
       zoom / baseCam.zoom >= 0.6 &&
       zoom / baseCam.zoom <= 1.65
     ) {
@@ -396,7 +465,8 @@ export function createSpatialView(host, optsOrOnSelect) {
     const entityIdx = packed.entityIdx;
     const idList = packed.idList;
     const screenBuf = packed.screenBuf;
-    const selectedIdx = selectedId ? idList.indexOf(selectedId) : -1;
+    const selectedIdx = selectedId && selectedKind ? packed.idToIdx.get(entityKey(selectedKind, selectedId)) ?? -1 :
+      selectedId ? idList.indexOf(selectedId) : -1;
 
     const d0 = [];
     const d1 = [];
@@ -443,7 +513,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     paths[2].setAttribute("d", d2.join(""));
     paths[3].setAttribute("d", d3.join(""));
     paths[4].setAttribute("d", d4.join(""));
-    baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], sliceRev, selectedId };
+    baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], sliceRev, selectedId, selectedKind };
     updateOverlay();
     lastFrameMs = performance.now() - tDraw0;
   }
@@ -492,6 +562,13 @@ export function createSpatialView(host, optsOrOnSelect) {
   }
 
   function pickEntityAt(sx, sy) {
+    let glyph = null, glyphDist = 7;
+    for (const g of shownGlyphs) {
+      if (!g.screen) continue;
+      const d = Math.hypot(g.screen[0] - sx, g.screen[1] - sy);
+      if (d < glyphDist) { glyph = g; glyphDist = d; }
+    }
+    if (glyph) return { id: glyph.id, kind: glyph.kind };
     // A recent fast pan/zoom can leave screenBuf in the previous path's
     // coordinates until settle. Invert SVG's transform before hit testing.
     const k = zoom / baseCam.zoom;
@@ -526,7 +603,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         bestIdx = entityIdx[i];
       }
     }
-    return bestIdx >= 0 ? packed.idList[bestIdx] : null;
+    return bestIdx >= 0 ? {id: packed.idList[bestIdx], kind: packed.kindList[bestIdx]} : null;
   }
 
   function finishDrag(pointerId) {
@@ -623,13 +700,10 @@ export function createSpatialView(host, optsOrOnSelect) {
     // Refresh projection if a navigation/model frame is still queued.
     if (frame || !baseCam) draw(true);
     if (toolMode === "select") {
-      const id = pickEntityAt(...coord);
+      const picked = pickEntityAt(...coord);
+      setSelection(picked?.id ?? null, picked?.kind ?? null);
       // Emit once for the user action; selectId replays are silent.
-      if (id !== selectedId) {
-        selectedId = id;
-        queue(false);
-      }
-      onSelect(id);
+      onSelect(picked?.id ?? null, picked?.kind ?? null);
     } else {
       const snap = findSnapPoint(...coord);
       if (snap) onWorkplaneClick(snap, { toolMode, pendingStart });
@@ -638,6 +712,31 @@ export function createSpatialView(host, optsOrOnSelect) {
 
   svg.addEventListener("pointercancel", (e) => finishDrag(e.pointerId));
   svg.addEventListener("lostpointercapture", (e) => finishDrag(e.pointerId));
+
+  if (onContext) {
+    svg.addEventListener("contextmenu", (e) => {
+      if (e.button !== 2 || e.shiftKey || drag) return;
+      const coord = svgCoords(e);
+      if (!coord || coord[0] < 0 || coord[0] > W || coord[1] < 0 || coord[1] > H) return;
+      if (frame || !baseCam) draw(true);
+      // No selection, pending connection, history or store change on opening.
+      onContext({ event: e, entity: pickEntityAt(...coord), owner: svg });
+    });
+    svg.addEventListener("keydown", (e) => {
+      if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+        onContext({event:e, entity:selectedId && selectedKind ? {id:selectedId, kind:selectedKind} : null, owner:svg});
+      }
+    });
+  }
+
+  function setSelection(id, kind) {
+    if (selectedId === id && selectedKind === kind) return;
+    const before = selectedKind;
+    selectedId = id;
+    selectedKind = kind;
+    if (GLYPH_COLLECTIONS.includes(before) || GLYPH_COLLECTIONS.includes(kind)) setGlyphs();
+    queue(false);
+  }
 
   svg.addEventListener(
     "wheel",
@@ -657,6 +756,8 @@ export function createSpatialView(host, optsOrOnSelect) {
       ports = model?.joint_ports || [];
       slicePorts = sliceFilter.axis === "all" ? ports : ports.filter(p => pointMatchesSlice(p.xyz_m, sliceFilter));
       packed = packLinesForSlice(rawLines, sliceFilter);
+      glyphs = spatialGlyphs(currentModel);
+      setGlyphs();
       sliceRev++;
       if (!preserveCamera) {
         zoom = 1;
@@ -674,8 +775,8 @@ export function createSpatialView(host, optsOrOnSelect) {
         const line = rawLines.find(x => x.id === before.id && x.kind === oldKind);
         if (!line) return false;
         line.kind = newKind;
-        const entity = packed.idList.indexOf(after.id);
-        if (entity >= 0) {
+        const entity = packed.idToIdx.get(entityKey("members", after.id));
+        if (entity !== undefined) {
           const oldCode = KIND_CODE[oldKind], newCode = KIND_CODE[newKind];
           for (let i = 0; i < packed.count; i++) {
             if (packed.entityIdx[i] === entity && packed.kinds[i] === oldCode) packed.kinds[i] = newCode;
@@ -694,6 +795,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         sliceFilter = next;
         slicePorts = next.axis === "all" ? ports : ports.filter(p => pointMatchesSlice(p.xyz_m, next));
         packed = packLinesForSlice(rawLines, next);
+        setGlyphs();
         sliceRev++;
         queue(false);
       }
@@ -742,15 +844,16 @@ export function createSpatialView(host, optsOrOnSelect) {
       if (!ptOrNull) previewLine.setAttribute("visibility", "hidden");
       updateOverlay();
     },
-    selectId(id) {
-      if (selectedId === id) return;
-      selectedId = id;
-      queue(false);
-    },
+    selectId(id, kind = null) { setSelection(id, kind); },
     getSelectedId: () => selectedId,
+    getSelectedKind: () => selectedKind,
     getSlice: () => ({ ...sliceFilter }),
-    hasEntity: id => rawLines.some(line => line.id === id),
-    isEntityInSlice: id => packed.idList.includes(id),
+    hasEntity: (id, kind = null) => Boolean(findSpatialEntity(currentModel, id, kind)),
+    isEntityInSlice(id, kind = null) {
+      if (sliceFilter.axis === "all") return this.hasEntity(id, kind);
+      return (kind ? packed.idToIdx.has(entityKey(kind, id)) : packed.idList.includes(id)) ||
+        shownGlyphs.some(g => g.id === id && (!kind || g.kind === kind));
+    },
     getStats() {
       return { totalSegments: rawLines.length, activeSliceSegments: packed.count, entities: packed.idList.length, lastFrameMs: Math.round(lastFrameMs * 100) / 100 };
     },
