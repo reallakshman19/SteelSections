@@ -598,6 +598,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       div.append(b, document.createTextNode(text));
       rows.push(div);
     };
+    if (r.analysis_status) addRow("Overall screening", r.analysis_status + " — not design qualification");
+    if (r.frame_analysis_status) addRow("Frame analysis status", r.frame_analysis_status);
+    const componentsStatus=r.component_design_status??r.component_design?.status;
+    if (componentsStatus) addRow("Component screening status", componentsStatus);
     const eqEntries = Object.entries(r.equilibrium_by_combo || {});
     if (eqEntries.length) {
       const maxF = Math.max(...eqEntries.map(([, v]) => Number(v.force_norm_kn || 0)));
@@ -607,7 +611,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       addRow(r.p_delta_active ? "Displaced Frame Equilibrium" : "Frame Equilibrium", `${allPass ? "PASS" : "FAIL"} (${passCount}/${eqEntries.length} combos, max |dF|=${maxF.toExponential(2)} kN, max |dM|=${maxM.toExponential(2)} kNm)`);
       if (r.p_delta_active) {
         const conv = Object.values(r.p_delta_convergence_by_combo || {});
-        addRow("P-Delta algebraic convergence", conv.length ? `${conv.filter(v => v.status === "CONVERGED").length}/${eqEntries.length} converged; physical balance checked separately` : "Not reported");
+        addRow("P-Delta algebraic convergence", conv.length ? `${conv.filter(v => v.status === "CONVERGED").length}/${eqEntries.length} converged; ${conv.filter(v => v.tangent_stiffness_status === "VERIFIED_POSITIVE").length}/${eqEntries.length} positive tangent verified; physical balance checked separately` : "Not reported");
       }
     }
     if (r.elastic_stability) {
@@ -628,7 +632,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (r.steel_design) {
       const sd = r.steel_design;
       const nMem = sd.member_count ?? Object.keys(sd.members || {}).length;
-      addRow("Steel Members", `${sd.code_basis || ""} ${sd.grade || ""} — ${nMem} members, max UR=${Number(sd.max_ur || 0).toFixed(3)} (${sd.status || "?"})`);
+      const ur=sd.max_ur==null||sd.status==="NOT_EVALUATED"||sd.status==="ERROR"?"not evaluated":Number(sd.max_ur).toFixed(3);
+      addRow("Steel Members", `${sd.code_basis || ""} ${sd.grade || ""} — ${nMem} members, max UR=${ur} (${sd.status || "?"})`);
     }
     if (r.component_counts) {
       for (const [group, counts] of Object.entries(r.component_counts)) {
@@ -646,7 +651,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       addRow("Internal connection coverage",joints.reason||joints.screened+"/"+joints.candidate_internal_member_ends+" member ends screened; "+joints.status);
       for(const c of joints.checks||[]) {
         const rows=Object.entries(c.cases||{}).map(([name,v])=>name+": "+v.status+" UR "+(v.ur==null?"not evaluated":Number(v.ur).toFixed(3))+"; joint balance "+(v.joint_balance?.status||"not evaluated")+(v.bearing?"; bearing "+v.bearing.status+" "+(v.bearing.parts||[]).map(p=>p.name+" "+p.status).join(", "):""));
-        addRow(c.member_id+"/"+c.end,c.status+" · "+(c.reason||rows.join(" | ")));
+        addRow(c.member_id+"/"+c.end,c.status+" · "+(c.bearing_basis_status==="RECONFIRM_REQUIRED"?"Bearing: reconfirm required. ":"")+(c.reason||rows.join(" | ")));
       }
     }
     const founds = Object.entries(comp.foundations || {});
