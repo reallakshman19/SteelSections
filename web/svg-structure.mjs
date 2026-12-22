@@ -107,10 +107,17 @@ export function readSvgPipeSchedule(inp) {
     if (!Array.isArray(supplied) || supplied.length === 0) throw Error("Explicit pipe schedule is empty or malformed.");
     return supplied.map((p, index) => {
       if (!p || typeof p !== "object" || Array.isArray(p)) throw Error("Invalid pipe schedule row " + (index + 1) + ".");
-      const label = typeof p.label === "string" && p.label.trim() ? p.label : "Pipe_" + (index + 1);
-      const row = { ...p, index, label, offset_ratio: finiteNumber(p.offset_ratio, label + " offset ratio", {ratio: true}) };
-      for (const key of [...loadKeys, ...eccentricityKeys]) {
-        row[key] = finiteNumber(p[key] === undefined && key !== "fy_vertical_kn" ? 0 : p[key], label + " " + key);
+      const label = p.label;
+      if (typeof label !== "string") throw Error("Pipe schedule row " + (index + 1) + " requires a label.");
+      const numericKeys = [ratioKey, ...loadKeys, ...eccentricityKeys];
+      if (Object.keys(p).some(key => key !== "label" && !numericKeys.includes(key))) {
+        throw Error("Pipe schedule row " + (index + 1) + " contains an unknown field.");
+      }
+      const row = { ...p, index };
+      for (const key of numericKeys) {
+        const raw = ![ratioKey, "fy_vertical_kn"].includes(key) && p[key] === undefined ? 0 : p[key];
+        if (typeof raw !== "number") throw Error("Pipe schedule row " + (index + 1) + " " + key + " must be numeric.");
+        row[key] = finiteNumber(raw, label + " " + key, {ratio: key === ratioKey});
       }
       return row;
     });

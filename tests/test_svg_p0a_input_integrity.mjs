@@ -94,7 +94,10 @@ test("invalid dimensions, invalid braces, malformed/empty schedules, unknown typ
     [{height_m:0},/Height/], [{width_m:null},/Width/], [{height_m:Infinity},/Height/],
     [{width_m:-2},/Width/], [{load_offset_ratio:null},/ratio/], [{load_offset_ratio:1.2},/ratio/],
     [{brace_offset_m:1},/Brace/], [{brace_offset_m:0},/Brace/], [{brace_offset_m:-.1},/Brace/],
-    [{pipe_loads:[]},/schedule/], [{pipe_loads:{invalidJSON:true}},/schedule/], [{pipe_loads:[{}]},/offset/],
+    [{pipe_loads:[]},/schedule/], [{pipe_loads:{invalidJSON:true}},/schedule/], [{pipe_loads:[{label:"P"}]},/offset/],
+    [{pipe_loads:[{offset_ratio:0,fy_vertical_kn:10}]},/requires a label/],
+    [{pipe_loads:[{label:"P",offset_ratio:"0",fy_vertical_kn:10}]},/must be numeric/],
+    [{pipe_loads:[{label:"P",offset_ratio:0,fy_vertical_kn:10,weight:5}]},/unknown field/],
     [{fy_hydrotest_kn:null},/hydrotest/], [{support_type:"fake"},/typology/], [{beam_section:""},/section/],
   ]) {
     const scene = view(base("Goalpost",obj));
