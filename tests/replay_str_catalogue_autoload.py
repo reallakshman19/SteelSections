@@ -60,7 +60,7 @@ def main():
         after=json.loads(modelbox.input_value())
         assert next(m for m in after["members"] if m["id"]==target)["section"]==key
         assert [m for m in after["members"] if m["id"]!=target]==[m for m in members if m["id"]!=target]
-        assert after["code_basis"]==before["code_basis"]
+        assert after["code_basis"]==before["code_basis"] and after["grade"]==before["grade"]
         assert after["interface_loads"]==before["interface_loads"]
         assert after["supports"]==before["supports"]
         page.screenshot(path=str(args.evidence/"02-member-section-assignment.png"))
@@ -85,7 +85,7 @@ def main():
         with page.expect_download() as d: page.get_by_role("button",name="Download full analysis JSON").click()
         d.value.save_as(args.evidence/"04-analysis.json")
         result=json.loads((args.evidence/"04-analysis.json").read_text())
-        eq=result.get("equilibrium_by_combo",{})
+        eq=result["result"].get("equilibrium_by_combo",{})
         assert eq and max(v["force_norm_kn"] for v in eq.values())<1e-7
         page.screenshot(path=str(args.evidence/"05-solved-workbench.png"))
         checks.append(f"Actual runtime solve, {len(eq)} equilibrium combinations")
