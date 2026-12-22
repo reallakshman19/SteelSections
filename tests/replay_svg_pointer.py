@@ -135,17 +135,26 @@ def run(chrome, evidence):
         page.mouse.click(*mid(b))
         assert stats()["selected"] == ["M0", "M0"]
 
-        # Native right clicks and drag never change geometry, selected ID, or camera.
+        # Native right clicks and drag never change geometry, selected ID, or
+        # camera. A later UI phase may offer an explicit context action menu.
+        def dismiss_context():
+            if not page.get_by_role("menu").count():
+                return False
+            page.keyboard.press("Escape")
+            return True
+
         before = stats()
         x, y = at(a, 300, 130)
         page.mouse.click(x, y, button="right")
+        with_context = dismiss_context()
         page.mouse.move(x, y)
         page.mouse.down(button="right")
         page.mouse.move(x + 28, y + 10, steps=3)
         page.mouse.up(button="right")
+        dismiss_context()
         unchanged(before)
         assert stats()["camera"] == before["camera"]
-        assert page.evaluate("probe.context.length > 0 && probe.context.every(x=>!x)")
+        assert page.evaluate("probe.context.length > 0 && probe.context[0]") == with_context
 
         # Middle click never clears selection. Middle drag only pans the source view.
         before = stats()
@@ -175,6 +184,8 @@ def run(chrome, evidence):
         point2 = at(b, 220, 190)
         for button in ("right", "middle"):
             page.mouse.click(*point1, button=button)
+            if button == "right":
+                dismiss_context()
             unchanged(before)
             assert "Start point set" not in q("status").inner_text()
         page.mouse.click(*point1)
@@ -184,6 +195,8 @@ def run(chrome, evidence):
         assert pending(a) == pending(b) == "visible"
         for button in ("right", "middle"):
             page.mouse.click(*point2, button=button)
+            if button == "right":
+                dismiss_context()
             unchanged(before)
             assert pending(a) == pending(b) == "visible"
         page.keyboard.down("Shift")
@@ -222,6 +235,8 @@ def run(chrome, evidence):
         point3 = at(a, 180, 180)
         for button in ("right", "middle"):
             page.mouse.click(*point3, button=button)
+            if button == "right":
+                dismiss_context()
             unchanged(before)
         page.mouse.click(*point3)
         assert stats()["supports"] == before["supports"] + 1
@@ -250,6 +265,7 @@ def run(chrome, evidence):
         p4 = at(a,300,150)
         for _ in range(8):
             page.mouse.click(*p4, button="right")
+            dismiss_context()
         ignore_ms = (time.perf_counter()-t)*1000
         frame()
         unchanged(before)
@@ -261,7 +277,7 @@ def run(chrome, evidence):
                   "full50k_dual_draw_ms": s50["lastFrame"], "full50k_store_and_pack_ms": load,
                   "slice50k_both_active_members": stats()["segments"],
                   "slice_render_ms_each": before["lastFrame"], "ignored_right_round_trip_ms_8": ignore_ms,
-                  "right_click_queued_no_svg_draw": True, "solver_calls": stats()["calls"], "page_errors":errors}
+                  "right_click_queued_no_svg_draw": True, "app_context_menu_available": with_context, "solver_calls": stats()["calls"], "page_errors":errors}
         print(json.dumps(result, indent=2))
         browser.close()
         return result
