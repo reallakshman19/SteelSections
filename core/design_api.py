@@ -7,6 +7,7 @@ from dataclasses import asdict
 from core.frame_solver import build_and_solve, SupportInput
 from core.solve_api import parse_input, solve_json, _numeric_canonical, _to_native_scalars
 from core.bs_sections import BS_SECTIONS
+from core.published_supplement import with_selected, support_names, workbench_names, bindings, is_reserved, verify_declared
 from core.bs5950_check import evaluate_member_combos_bs5950
 from core.bs5950_welds import evaluate_joint_welds
 from core.bs5950_baseplate import evaluate_baseplate_combos_bs5950
@@ -63,6 +64,7 @@ def design_json(payload):
     if command == "convert_to_workbench_v2":
         from core.template_converter import support_input_to_workbench_v2
         inp_conv = parse_input(obj["input"])
+        verify_declared(bindings(support_names(inp_conv)),obj.get("published_section_bindings"))
         pm = support_input_to_workbench_v2(
             inp_conv,
             obj.get("design"),
@@ -90,6 +92,8 @@ def design_json(payload):
         ul,sl=(pm.load_combinations["ULS"],pm.load_combinations["SLS"]) if pm.load_combinations else load_combinations(cfg,"H" in active,"E" in active)
         sections=dict(BS_SECTIONS)
         sections.update({c.name:c for c in map(validate_custom_section,pm.custom_sections)})
+        verify_declared(bindings(workbench_names(pm)),pm.metadata.get("published_section_bindings"))
+        sections=with_selected(sections,workbench_names(pm))
         result=assess_support_components(pm,{},ul,sl,sections)
         return json.dumps(_to_native_scalars({"schema":pm.schema,"hashes":compute_model_hashes(pm),"model_gaps":gaps,"component_design":result}),allow_nan=False)
     if command == "workbench_solve":
@@ -121,6 +125,10 @@ def design_json(payload):
     if code_basis=="AISC360_ACI318_GULF":
         raise ValueError("Code basis AISC360_ACI318_GULF is scheduled for follow-up PR (NOT_YET_QUALIFIED); select BS5950_BS8110_LEGACY or EUROCODE_EN1993_EN1992.")
     sec_db, custom_warnings = _resolve_sections(obj)
+    published=verify_declared(bindings(support_names(inp)),obj.get("published_section_bindings"))
+    if published:
+        sec_db=with_selected(sec_db,support_names(inp))
+        custom_warnings.append("Published supplementary geometry; project material grade and design coverage remain explicit.")
     grade=opts["grade"];weld_leg=opts["weld_leg_mm"]
     if command=="optimize":
         # The existing section search evaluates BS 5950 member and weld
@@ -128,8 +136,9 @@ def design_json(payload):
         if code_basis != "BS5950_BS8110_LEGACY":
             return json.dumps({"found":False,"status":"NOT_EVALUATED","code_basis":code_basis,
                                "message":"Automatic section sizing is currently BS 5950 only. Manual Eurocode member screening remains available; no BS recommendation was calculated."},allow_nan=False)
-        result=auto_size_support(inp,grade=grade,weld_leg_mm=weld_leg,sections=sec_db,**obj["optimize"])
-        return json.dumps({**result,"code_basis":code_basis},allow_nan=False)
+        if "candidate_sections" in obj["optimize"]:raise ValueError("Candidate pool is not a caller input")
+        result=auto_size_support(inp,grade=grade,weld_leg_mm=weld_leg,sections=sec_db,**({"candidate_sections":{k:v for k,v in sec_db.items() if not is_reserved(k)}} if published else {}),**obj["optimize"])
+        return json.dumps({**result,"code_basis":code_basis,**({"published_supplement_not_in_search_pool":True} if published else {})},allow_nan=False)
     if command!="design": raise ValueError("Unknown design command")
     answer=json.loads(solve_json(json.dumps({"schema":"steel-sections/analysis-v1","input":obj["input"]}),sections=sec_db))
     res=answer["result"]
@@ -189,6 +198,7 @@ def design_json(payload):
         if not isinstance(joint_styles,dict) or not set(joint_styles)<={"N_TOP","N_T1","N_T2","N_B1","N_B2","left","right"} or any(v not in {"welded_moment","bolted_endplate"} for v in joint_styles.values()):
             raise ValueError("joint_styles must map joint nodes/sides to welded_moment or bolted_endplate")
     canon_dict={"input":asdict(inp),"design":opts,"catalogue_sha256":catalogue_hash,"materials_sha256":cat_bundle["materials_sha256"],"code_basis":code_basis,"custom_sections":obj.get("custom_sections")}
+    if published: canon_dict["published_section_bindings"]=published
     if joint_styles:
         canon_dict["joint_styles"]=joint_styles
     canonical=json.dumps(_numeric_canonical(canon_dict),sort_keys=True,separators=(",",":"),allow_nan=False)
@@ -252,8 +262,8 @@ def design_json(payload):
     ec_note = (["Eurocode steel/weld screening is separate. EC baseplate compression is optional and bounded; EN 1992-4 anchorage and legacy EC footing resistance are not evaluated. No BS fallback."]
                if code_basis == EC_BASE else [])
     report=generate_html_report({"Support Tag":obj.get("tag",""),"Code Basis":MATERIALS_CATALOG["bases"][code_basis]["label"],"Engineering status":status,
-          "Analysis input hash":answer["input_sha256"],"Design SHA256":design_hash,"Catalogue SHA256":catalogue_hash,"Runtime":runtime,"Incomplete checks":incomplete,"Deflection peak":res["deflection_peak"],"FEA":answer["solver"],"Design inputs":opts},
+          "Analysis input hash":answer["input_sha256"],"Design SHA256":design_hash,"Catalogue SHA256":catalogue_hash,"Runtime":runtime,"Incomplete checks":incomplete,**({"Published section bindings":published} if published else {}),"Deflection peak":res["deflection_peak"],"FEA":answer["solver"],"Design inputs":opts},
           steel,rxns,weld,base,footing,res["geom_members"],res["diagrams"],svg_scene=scene) if obj.get("report",False) else None
-    return json.dumps(_to_native_scalars({"status":status,"code_basis":code_basis,"checks_complete":not incomplete,"incomplete_checks":incomplete,"design_sha256":design_hash,"catalogue_sha256":catalogue_hash,"materials_sha256":cat_bundle["materials_sha256"],"anchors_sha256":cat_bundle["anchors_sha256"],"runtime":runtime,"analysis":answer,"steel":steel,"weld":weld,
+    return json.dumps(_to_native_scalars({"status":status,"code_basis":code_basis,**({"published_section_bindings":published} if published else {}),"checks_complete":not incomplete,"incomplete_checks":incomplete,"design_sha256":design_hash,"catalogue_sha256":catalogue_hash,"materials_sha256":cat_bundle["materials_sha256"],"anchors_sha256":cat_bundle["anchors_sha256"],"runtime":runtime,"analysis":answer,"steel":steel,"weld":weld,
         "baseplate":base,"base_node":node,"footing":footing,"weight_kg":estimate_support_steel_weight_kg(inp,sections=sec_db),
         "warnings":custom_warnings+bolted_ep_warnings+ec_note+failures+res["warnings"],"legacy_reference":legacy,"report_html":report}),allow_nan=False)

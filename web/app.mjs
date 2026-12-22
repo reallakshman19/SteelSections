@@ -1,6 +1,9 @@
 import { attachWorkbenchPanel } from "./workbench-panel.mjs";
+import { copyCaseSections, caseSectionRows, caseSectionPayload } from "./case-catalog.mjs";
 import { plateView } from "./plate-view.mjs";
 import { attachDesignFields } from "./design-fields.mjs";
+import { readCataloguePart } from "./db-catalog.mjs";
+import {readPublishedSupplement,reservedPublishedName,publishedBindings,validateSavedBindings} from "./published-supplement.mjs";
 import { buildPreviewSceneFromState, renderStructureSvgModeller } from "./svg-structure.mjs";
 import {
   saveProjectLocal,
@@ -88,12 +91,17 @@ let lastModel;
 let lastRevision;
 let recommendation;
 let baseCatalogRows = [];
+let publishedSectionRows = [];
+let casePublishedBindings = null;
 let customSectionsCache = [];
-let activeView = "all";
+let caseCustomSections = [];
+let activeView = "svg";
+let activeMode = "single";
 let workbenchStore;
 let engineReady = false;
 let svgAutoSolve = true;
 let svgSelectedTarget = null;
+let svgWeldDraft = null;
 
 const numberKeys = [
   "height_m",
@@ -109,7 +117,7 @@ const numberKeys = [
 const boolKeys = ["include_self_weight", "rotate_post_90", "use_knee_brace", "tpost_eccentric"];
 
 function updateCodeBadge() {
-  if (activeView === "workbench") {
+  if (activeMode === "workbench") {
     $("code-badge").textContent = workbenchStore?.getModel().code_basis || "No workbench code basis declared";
     return;
   }
@@ -138,6 +146,7 @@ function registerServiceWorker() {
 }
 
 function model() {
+  if (svgWeldDraft) throw Error("Apply or discard the pending SVG edit before using the model.");
   const data = Object.fromEntries(new FormData(form));
   const tag = data.tag;
   delete data.tag;
@@ -146,19 +155,26 @@ function model() {
     data[k] = Number(data[k]);
   }
   for (const k of boolKeys) data[k] = form.elements[k].checked;
-  data.analysis = JSON.parse($("settings").value);
-  data.pipe_loads = $("pipes").value.trim() ? JSON.parse($("pipes").value) : null;
-  if (data.pipe_loads !== null && (!Array.isArray(data.pipe_loads) || !data.pipe_loads.length)) {
+  data.analysis = readObjectJSON($("settings").value, "Analysis settings");
+  const rawPipes = $("pipes").value.trim();
+  data.pipe_loads = rawPipes ? JSON.parse(rawPipes) : null;
+  if (rawPipes && (!Array.isArray(data.pipe_loads) || !data.pipe_loads.length)) {
     throw Error("Explicit multi-pipe schedule is empty or malformed");
   }
-  const designObj = JSON.parse($("design").value);
+  const designObj = readObjectJSON($("design").value, "Design settings");
   const payload = { command: "design", tag, input: data, design: designObj, report: true };
-  if (customSectionsCache.length) {
-    const usedNames = new Set([data.post_section, data.beam_section, data.brace_section]);
-    const activeCustom = customSectionsCache.filter((cs) => usedNames.has(cs.name));
-    if (activeCustom.length) payload.custom_sections = activeCustom;
-  }
+  const usedNames = new Set([data.post_section, data.beam_section, data.brace_section]);
+  const published=publishedBindings([...usedNames],publishedSectionRows,casePublishedBindings);
+  if(Object.keys(published).length)payload.published_section_bindings=published;
+  const selectedCustom = caseSectionPayload(customSectionsCache,caseCustomSections,usedNames);
+  if (selectedCustom.length) payload.custom_sections = selectedCustom;
   return payload;
+}
+
+function readObjectJSON(raw, label) {
+  const value = JSON.parse(raw);
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw Error(`${label} must be a JSON object.`);
+  return value;
 }
 
 function tryModelSnapshot() {
@@ -167,21 +183,34 @@ function tryModelSnapshot() {
   delete inp.tag;
   for (const k of numberKeys) {
     const num = Number(inp[k]);
-    inp[k] = inp[k] !== "" && Number.isFinite(num) ? num : 0;
+    inp[k] = inp[k] !== "" && Number.isFinite(num) ? num : null;
   }
   for (const k of boolKeys) inp[k] = form.elements[k].checked;
-  inp.post_section = inp.post_section || "UC 152x152x30";
-  inp.beam_section = inp.beam_section || "UB 203x133x25";
-  inp.brace_section = inp.brace_section || "EA 75x75x8";
-  try { inp.analysis = JSON.parse($("settings").value); } catch { inp.analysis = { ...initialSettings }; }
-  try { inp.pipe_loads = $("pipes").value.trim() ? JSON.parse($("pipes").value) : null; } catch { inp.pipe_loads = null; }
-  let designObj = initialDesign;
-  try { designObj = JSON.parse($("design").value); } catch {}
-  return { tag, input: inp, design: designObj };
+  const preview_errors = [];
+  for (const key of ["post_section", "beam_section", "brace_section"]) {
+    if (!inp[key] && (key === "beam_section" || (key === "post_section" && inp.support_type !== "Cantilever") || (key === "brace_section" && inp.use_knee_brace))) {
+      preview_errors.push(`Select a valid ${key.replace("_section", " section")}.`);
+    }
+  }
+  try { inp.analysis = readObjectJSON($("settings").value, "Analysis settings"); }
+  catch { inp.analysis = null; preview_errors.push("Analysis settings JSON is invalid."); }
+  try {
+    const rawPipes = $("pipes").value.trim();
+    inp.pipe_loads = rawPipes ? JSON.parse(rawPipes) : null;
+    if (rawPipes && (!Array.isArray(inp.pipe_loads) || !inp.pipe_loads.length)) throw Error("Explicit pipe schedule must be a nonempty array.");
+  }
+  catch { inp.pipe_loads = { invalidJSON: true }; preview_errors.push("Pipe schedule JSON is invalid."); }
+  let designObj = null;
+  try { designObj = readObjectJSON($("design").value, "Design settings"); }
+  catch { preview_errors.push("Design settings JSON is invalid."); }
+  return { tag, input: inp, design: designObj, preview_errors };
 }
 
+function getGlobalSectionRows() {
+  return caseSectionRows([...baseCatalogRows,...publishedSectionRows],customSectionsCache.filter(c=>!reservedPublishedName(c.name)),[]);
+}
 function getAllSectionRows() {
-  return [...baseCatalogRows, ...customSectionsCache.map((c) => ({ ...c, custom: true }))];
+  return caseSectionRows([...baseCatalogRows,...publishedSectionRows],customSectionsCache.filter(c=>!reservedPublishedName(c.name)),caseCustomSections);
 }
 
 function refreshSvgModeller() {
@@ -190,7 +219,7 @@ function refreshSvgModeller() {
   const snap = tryModelSnapshot();
   const hasSolvedMatch = last && lastRevision === revision && last.analysis?.result?.svg_scene;
   const scene = hasSolvedMatch ? last.analysis.result.svg_scene : buildPreviewSceneFromState(snap, sectionMap);
-  const diagrams = hasSolvedMatch ? last.analysis.result.diagrams : last?.analysis?.result?.diagrams ?? null;
+  const diagrams = hasSolvedMatch ? last.analysis.result.diagrams : null;
   const svgView = renderStructureSvgModeller({
     scene,
     diagrams,
@@ -200,6 +229,7 @@ function refreshSvgModeller() {
     engineReady,
     isStale: Boolean(last && lastRevision !== revision),
     selectedTarget: svgSelectedTarget,
+    pendingWeld: svgWeldDraft,
     onAction: handleSvgAction,
   });
   if (svgView) {
@@ -210,6 +240,14 @@ function refreshSvgModeller() {
 
 function handleSvgAction(action) {
   if (!action) return;
+  if (action.kind === "set_weld_draft") {
+    svgWeldDraft = action.draft ? structuredClone(action.draft) : null;
+    return;
+  }
+  if (svgWeldDraft) {
+    $("status").textContent = "Apply or discard the pending SVG edit first.";
+    return;
+  }
   if (action.kind === "select") {
     svgSelectedTarget = action.target;
     return;
@@ -225,8 +263,18 @@ function handleSvgAction(action) {
 
   let settingsObj;
   let designObj;
-  try { settingsObj = JSON.parse($("settings").value); } catch { settingsObj = { ...initialSettings }; }
-  try { designObj = JSON.parse($("design").value); } catch { designObj = structuredClone(initialDesign); }
+  try {
+    settingsObj = readObjectJSON($("settings").value, "Analysis settings");
+    designObj = readObjectJSON($("design").value, "Design settings");
+    // A graphical edit must not replace a malformed schedule with synthesized loads.
+    if ($("pipes").value.trim()) {
+      const schedule = JSON.parse($("pipes").value);
+      if (!Array.isArray(schedule) || !schedule.length) throw Error("Explicit pipe schedule is empty or malformed.");
+    }
+  } catch (e) {
+    err(Error(`Correct invalid model JSON before graphical editing: ${e.message}`));
+    return;
+  }
 
   if (action.kind === "set_typology") {
     form.elements.support_type.value = action.support_type;
@@ -292,7 +340,10 @@ function invalidate() {
     $("notice").textContent =
       "Previous calculation shown — not for current edited model. Saved design SHA256: " +
       (last.design_sha256 ?? "unavailable");
+    $("export").textContent = "Export previous results JSON";
+    $("report").textContent = "Download previous HTML report";
   }
+  renderCaseCatalogue();
   refreshSvgModeller();
 }
 
@@ -364,34 +415,86 @@ async function start() {
   return ready;
 }
 
+const initialSectionNames = {
+  post_section: "UC 152x152x30",
+  beam_section: "UB 203x133x25",
+  brace_section: "EA 75x75x8",
+};
+const catalogueStatus = { sections: "loading", published: "loading", materials: "loading", anchors: "loading" };
+const catalogueNote = text("p", "Loading same-origin catalogues…");
+catalogueNote.className = "hint";
+catalogueNote.id = "catalogue-status";
+catalogueNote.setAttribute("role", "status");
+form.before(catalogueNote);
+const caseCatalogueNote = text("div", "");
+caseCatalogueNote.id="case-catalogue-status";caseCatalogueNote.className="hint";form.before(caseCatalogueNote);
+
+function setSectionValue(select, value) {
+  if (value != null && value !== "" && !Array.from(select.options).some(o => o.value === String(value))) {
+    const option = new Option(`${value} — retained model value (not resolved in catalogue)`, value);
+    option.dataset.retained = "true";
+    select.add(option);
+  }
+  select.value = value ?? "";
+}
+
 function populateSectionSelects() {
-  const defaults = {
-    post_section: "UC 152x152x30",
-    beam_section: "UB 203x133x25",
-    brace_section: "EA 75x75x8",
-  };
-  const allRows = [...baseCatalogRows, ...customSectionsCache.map((c) => ({ name: c.name, custom: true }))];
-  for (const [key, preferred] of Object.entries(defaults)) {
+  const allRows = new Map(getAllSectionRows().map(r => [r.name, r]));
+  for (const [key, preferred] of Object.entries(initialSectionNames)) {
     const select = form.elements[key];
-    const old = select.value || preferred;
-    const rows = allRows.length ? allRows : [{ name: preferred }];
-    select.replaceChildren(
-      ...rows.map((r) => new Option(r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name))
-    );
-    select.value = old;
+    if (!select) continue;
+    const old = select.dataset.initialized ? select.value : preferred;
+    select.replaceChildren(new Option("Select section", ""), ...Array.from(allRows.values(),
+      r => new Option(r.published_supplement ? `${r.nominal_designation} · ${r.source} [Published R01]` : r.case_custom ? `${r.name} [CASE CUSTOM · UNVERIFIED]` : r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name)));
+    select.dataset.initialized = "true";
+    setSectionValue(select, old);
+  }
+  renderCaseCatalogue();
+}
+function renderCaseCatalogue() {
+  caseCatalogueNote.replaceChildren();
+  const current = new Set(getGlobalSectionRows().map(c=>c.name));
+  const selected=new Set(Object.keys(initialSectionNames).map(k=>form.elements[k]?.value));
+  for(const r of publishedSectionRows.filter(r=>selected.has(r.name))){caseCatalogueNote.append(text("div",`${r.nominal_designation} · ${r.source_line} · ${r.grade_scope}. Published section properties, not project design approval.`));}
+  for(const record of caseCustomSections){
+    const row=text("div",`${record.name} · case-embedded section (USER_SUPPLIED_UNVERIFIED). Current local/catalogue properties do not replace it.`);
+    if(current.has(record.name)){
+      const use=text("button","Use current catalogue record instead");use.type="button";use.className="secondary";
+      use.onclick=()=>{if(svgWeldDraft){err(Error("Apply or discard the pending SVG edit first."));return;}caseCustomSections=caseCustomSections.filter(c=>c.name!==record.name);populateSectionSelects();invalidate();};row.append(" ",use);
+    }
+    caseCatalogueNote.append(row);
   }
 }
 
-async function catalog() {
+function loadCatalogueAndStorage() {
   populateSectionSelects();
   refreshSvgModeller();
-  await start();
-  baseCatalogRows = await call("design", { payload: { command: "catalog" } });
-  customSectionsCache = await listCustomSectionsLocal();
-  populateSectionSelects();
-  renderCustomSectionsList();
-  renderSavedProjectsList().catch(e=>projectStorageState(`Saved-list read failed: ${e.message || e}`,true));
-  refreshSvgModeller();
+  const load = async (part, apply, describe) => {
+    try {
+      const data = part==="published" ? await readPublishedSupplement(baseCatalogRows) : await readCataloguePart(part);
+      apply(data);
+      catalogueStatus[part] = describe(data);
+    } catch (e) {
+      catalogueStatus[part] = `unavailable (${e.message || e}); existing inputs retained`;
+      if(part==="sections") catalogueStatus.published="unavailable until locked catalogue is validated";
+    }
+    catalogueNote.textContent = Object.entries(catalogueStatus).map(([k,v]) => `${k}: ${v}`).join(" · ");
+  };
+  void load("sections", data => {
+    baseCatalogRows = data;
+    populateSectionSelects();
+    refreshSvgModeller();
+    void load("published", rows=>{publishedSectionRows=rows;populateSectionSelects();refreshSvgModeller();}, rows=>`${rows.length} separately selectable published sections, opt-in by selection; grade unchanged`);
+  }, data => `${data.length} from locked CSV`);
+  void load("materials", materials => syncDesign.setCatalogue({materials}), () => "reference loaded");
+  void load("anchors", anchors => syncDesign.setCatalogue({anchors}), () => "reference loaded");
+  void listCustomSectionsLocal().then(rows => {
+    customSectionsCache = rows;
+    populateSectionSelects();
+    renderCustomSectionsList();
+    refreshSvgModeller();
+  }).catch(e => sectionStorageState(`Section-list read failed: ${e.message || e}`,true));
+  void renderSavedProjectsList().catch(e=>projectStorageState(`Saved-list read failed: ${e.message || e}`,true));
 }
 
 function text(tag, value) {
@@ -450,18 +553,67 @@ function drawFallbackCanvas(members) {
 }
 
 function applyResultTab(view) {
+  if (!['svg','all','tables','json'].includes(view)) return;
   activeView = view;
   updateCodeBadge();
   document.querySelectorAll("#view-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   document.querySelectorAll(".results [data-group]").forEach((el) => {
-    const visible = (view === "all" && el.dataset.group !== "workbench") || el.dataset.group === view;
+    const visible = view === "all" || el.dataset.group === view;
     el.classList.toggle("is-tab-hidden", !visible);
   });
+}
+
+function selectWorkspace(mode) {
+  if (!['single','workbench'].includes(mode)) return;
+  activeMode = mode;
+  const workbench = mode === "workbench";
+  $("workspace").classList.toggle("mode-single", !workbench);
+  $("workspace").classList.toggle("mode-workbench", workbench);
+  $("single-inspector").classList.toggle("is-tab-hidden", workbench);
+  $("single-results").classList.toggle("is-tab-hidden", workbench);
+  $("workbench-panel").classList.toggle("is-tab-hidden", !workbench);
+  document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  $("workspace-note").textContent = workbench ? "3D Frame / 2D Arrays · independent model" : "Single Support · independent model";
+  updateCodeBadge();
+  if (!workbench) refreshSvgModeller();
 }
 
 document.querySelectorAll("#view-tabs button").forEach((btn) => {
   btn.addEventListener("click", () => applyResultTab(btn.dataset.view));
 });
+document.querySelectorAll("[data-mode]").forEach(btn => btn.addEventListener("click", () => selectWorkspace(btn.dataset.mode)));
+
+// Display the actual returned quantities and status, never a synthetic UR or
+// inferred design approval. Large mesh/nodal arrays remain in the raw receipt.
+function domainChecks(title, value, absent = "Not reported / not evaluated") {
+  const section = document.createElement("details");
+  section.className = "domain-checks";
+  const status = value?.Status ?? value?.status ?? value?.["Overall Status"] ?? value?.["Design Status"];
+  const summary = text("summary", `${title}: ${status ?? (value == null ? absent : "reported quantities; inspect checks")}`);
+  section.append(summary);
+  if (value == null) { section.append(text("p", absent)); return section; }
+  const rows=[]; let omitted=false;
+  const visit=(v,path,depth)=>{
+    if (rows.length >= 180 || depth>7) { omitted=true; return; }
+    if (v === null || typeof v !== "object") {
+      rows.push({Quantity:path || "Value",Value:v === null ? "Not reported" : String(v)}); return;
+    }
+    if (Array.isArray(v)) {
+      if (v.length <= 12 && v.every(x=>x===null||typeof x!=="object")) rows.push({Quantity:path,Value:v.map(x=>x===null?"Not reported":String(x)).join(" · ")||"None"});
+      else { rows.push({Quantity:path,Value:`${v.length} entries — see full audit JSON`}); omitted=true; }
+      return;
+    }
+    for(const [k,x] of Object.entries(v)) {
+      if (["fields","nodes_xy_m","gauss_xy_m","elements","diagrams"].includes(k)) { omitted=true; continue; }
+      visit(x,path?`${path} / ${k}`:k,depth+1);
+      if(rows.length>=180) {omitted=true;break;}
+    }
+  };
+  visit(value,"",0);
+  if(rows.length) section.append(table("Returned check values",rows,["Quantity","Value"]));
+  if(omitted) section.append(text("p","Some detailed result records or mesh fields are retained in the audit JSON / full result download. No omitted check is counted as passing."));
+  return section;
+}
 
 function render(r) {
   last = r;
@@ -508,6 +660,7 @@ function render(r) {
     engineReady,
     isStale: false,
     selectedTarget: svgSelectedTarget,
+    pendingWeld: svgWeldDraft,
     onAction: handleSvgAction,
   });
   if (svgView) {
@@ -528,7 +681,11 @@ function render(r) {
   );
   $("tables").replaceChildren(
     table("Member resistance", r.steel, ["Member", "Section", "Gov. Combo", "Gov. UR", "Status", "Review warnings"]),
-    table("Signed ULS support reactions", reactions, ["Node", "Combo", "Fx_kn", "Fy_kn", "Fz_kn", "Mx_knm", "My_knm", "Mz_knm"])
+    table("Signed ULS support reactions", reactions, ["Node", "Combo", "Fx_kn", "Fy_kn", "Fz_kn", "Mx_knm", "My_knm", "Mz_knm"]),
+    domainChecks("Weld resistance",r.weld),
+    domainChecks(r.code_basis === "EUROCODE_EN1993_EN1992" ? "EC baseplate compression component only" : "Baseplate and anchors",r.baseplate),
+    domainChecks("Foundation",r.footing,"Not applicable or not evaluated — inspect scope"),
+    domainChecks("Elastic stability",res.elastic_stability)
   );
   const plate = plateView(r.baseplate["2D flexible plate contact screen"]);
   if (plate) $("tables").append(plate);
@@ -553,6 +710,8 @@ function render(r) {
   });
   $("export").disabled = false;
   $("report").disabled = !r.report_html;
+  $("export").textContent = "Export results JSON";
+  $("report").textContent = "Download HTML report";
   applyResultTab(activeView);
 }
 
@@ -570,10 +729,24 @@ function err(e) {
 }
 
 function applyLoadedModel(m) {
+  if (svgWeldDraft) {
+    err(Error("Apply or discard the pending SVG edit before opening another model."));
+    return false;
+  }
+  let embedded;
+  try {
+    if (!m || typeof m.input!=="object" || !m.input || !m.design || typeof m.design!=="object") throw Error("Expected a Single Support model with input and design.");
+    embedded=copyCaseSections(m.custom_sections);
+    validateSavedBindings([m.input.post_section,m.input.beam_section,m.input.brace_section],m.published_section_bindings);
+  } catch(e) { err(e); return false; }
+  caseCustomSections=embedded;
+  casePublishedBindings=m.published_section_bindings??null;
+  populateSectionSelects();
   for (const [k, v] of Object.entries({ ...m.input, tag: m.tag })) {
     const el = form.elements[k];
     if (el) {
       if (el.type === "checkbox") el.checked = v;
+      else if (Object.hasOwn(initialSectionNames,k)) setSectionValue(el,v);
       else el.value = v;
     }
   }
@@ -582,6 +755,7 @@ function applyLoadedModel(m) {
   $("design").value = pretty(m.design);
   syncDesign();
   invalidate();
+  return true;
 }
 
 function projectStorageState(message, offerExport=false) {
@@ -619,7 +793,7 @@ async function renderSavedProjectsList() {
       loadBtn.type = "button";
       loadBtn.className = "secondary";
       loadBtn.textContent = "Load";
-      loadBtn.onclick = () => { applyLoadedModel(item.model); projectStorageState(temporary?`Loaded temporary model ${item.tag}; NOT saved to IndexedDB. Export JSON to keep it.`:`Loaded committed snapshot ${item.tag} from IndexedDB.`,temporary); };
+      loadBtn.onclick = () => { if (applyLoadedModel(item.model)) projectStorageState(temporary?`Loaded temporary model ${item.tag}; NOT saved to IndexedDB. Export JSON to keep it.`:`Loaded committed snapshot ${item.tag} from IndexedDB.`,temporary); };
       const exportBtn=document.createElement("button");
       exportBtn.type="button";exportBtn.className="secondary";exportBtn.textContent="Export JSON";
       exportBtn.onclick=()=>download("steel-model.json",pretty(item.model));
@@ -868,7 +1042,10 @@ $("batch").onclick = async () => {
 };
 
 registerServiceWorker();
-catalog().catch(err);
+loadCatalogueAndStorage();
+start().catch(e => { $("engine").textContent = `Solver unavailable: ${e.message || e}`; });
 
-workbenchStore = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getAllSectionRows}).getStore();
+workbenchStore = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getGlobalSectionRows}).getStore();
 workbenchStore.subscribe(updateCodeBadge);
+selectWorkspace("single");
+applyResultTab(activeView);

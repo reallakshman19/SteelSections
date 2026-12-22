@@ -264,7 +264,7 @@ def test_str05_c5_domain_accuracy_gate_scorecard_no_unconservative_averaging():
 
 
 def test_str05_g1_bundle_and_worker_source_parity():
-    """G1: steel-bundle.zip contents match web/analysis-worker.mjs sourcePaths 1:1 (including T1..T3) and SW is v10-str05."""
+    """G1: steel-bundle.zip contents match web/analysis-worker.mjs sourcePaths 1:1 (including T1..T3) and the service worker shell has a versioned STR cache."""
     import re
     import tempfile
     import zipfile
@@ -288,6 +288,7 @@ def test_str05_g1_bundle_and_worker_source_parity():
     sw_text = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
     assert re.search(r'CACHE_VERSION = "steelsections-static-v\d+-str\d+"', sw_text)
     assert all(path in sw_text for path in ("./analysis-worker.mjs", "./workbench-store.mjs", "./workbench-panel.mjs"))
+    assert all(path in sw_text for path in ("./db-catalog.mjs", "./case-catalog.mjs", "./context-menu.mjs", "./workbench-entity-inspector.mjs", "./array-section-picker.mjs", "../data/bs_sections_catalog.csv", "../data/materials_catalog.json", "../data/anchors_eta_catalog.json"))
 
 
 def test_str05_g2_30_model_swap_memory_leak_check_and_deterministic_roundtrip():

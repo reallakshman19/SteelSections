@@ -11,7 +11,11 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def fixture(plane="XY",with_footing=True):
     d=ArrayDef("ARR","Goalpost",plane,{"height_m":3.,"width_m":2.4})
-    m=instantiate_section_array(ProjectModel(project_id="STR06-MOVE"),d,[0.,4.,8.])
+    if plane == "XZ":
+        historic = json.loads((ROOT/"tests"/"fixtures"/"legacy_xz_arrays.json").read_text())
+        m=ProjectModel.from_dict(historic["fixtures"]["str06_station_move"])
+    else:
+        m=instantiate_section_array(ProjectModel(project_id="STR06-MOVE"),d,[0.,4.,8.])
     inst=m.array_instances[1]; p=next(p for p in m.joint_ports if p.provenance.get("array_instance_id")==inst.id and not any(s.port_id==p.id for s in m.supports))
     col=next(x for x in m.members if x.provenance.get("array_instance_id")==inst.id and x.role=="column")
     m=apply_instance_override(m,inst.id,col.id,section="UC 203x203x46")

@@ -74,13 +74,43 @@ function coordsForPlane(plane, station, u, v) {
   throw Error(`Unsupported array plane: ${plane}`);
 }
 
+// Only array wire aliases: identical parametric picker names meant different shapes.
+const arrayTemplateAliases = new Map([
+  ["Goalpost", "floor_goalpost"], ["T-Post", "floor_t_post"], ["Cantilever", "floor_l_frame"],
+  ["Inverted Goalpost", "overhead_goalpost"], ["L-Type", "overhead_l_frame"],
+]);
+export const arrayTemplateChoices = Object.freeze([
+  ["floor_goalpost", "Floor-mounted goalpost portal", "floor_post"],
+  ["floor_t_post", "Floor-mounted T-post", "floor_post"],
+  ["wall_cantilever", "Wall-mounted cantilever arm (XY only)", "wall_bracket"],
+  ["floor_l_frame", "Floor-mounted L-frame (post and arm)", "floor_post"],
+  ["overhead_goalpost", "Overhead inverted goalpost", "overhead_hanger"],
+  ["overhead_l_frame", "Overhead L-frame (hanger and arm)", "overhead_hanger"],
+].map(Object.freeze));
+const arrayTemplateOrientations = new Map(arrayTemplateChoices.map(([id, , orientation]) => [id, orientation]));
+
+export function resolveArrayTemplateId(templateId, { storedLegacy = false } = {}) {
+  if (arrayTemplateOrientations.has(templateId)) return templateId;
+  if (arrayTemplateAliases.has(templateId)) return arrayTemplateAliases.get(templateId);
+  // Only previously stored unknown IDs keep the old implicit portal fallback.
+  if (storedLegacy) return "floor_goalpost";
+  throw Error("Unknown array topology: " + templateId);
+}
+
 function sectionTopology(templateId, params) {
   const h = Number(params.height_m ?? 2.5);
   const w = Number(params.width_m ?? 2.0);
   const bOff = Number(params.brace_offset_m ?? 0.45);
   const useBrace = Boolean(params.use_knee_brace);
 
-  if (templateId === "Cantilever") {
+  if (templateId === "wall_cantilever") {
+    return {
+      ports: [["WALL", 0, 0, true], ["TIP", w, 0, false]],
+      mems: [["BEAM", "WALL", "TIP", "beam", "beam_section", false]],
+    };
+  }
+
+  if (templateId === "floor_l_frame") {
     const ports = [
       ["BASE", 0, 0, true],
       ["TOP", 0, h, false],
@@ -97,7 +127,7 @@ function sectionTopology(templateId, params) {
     return { ports, mems };
   }
 
-  if (templateId === "T-Post") {
+  if (templateId === "floor_t_post") {
     return {
       ports: [
         ["BASE", 0, 0, true],
@@ -113,7 +143,7 @@ function sectionTopology(templateId, params) {
     };
   }
 
-  if (templateId === "Inverted Goalpost") {
+  if (templateId === "overhead_goalpost") {
     return {
       ports: [
         ["L_TOP", 0, h, true],
@@ -129,7 +159,7 @@ function sectionTopology(templateId, params) {
     };
   }
 
-  if (templateId === "L-Type") {
+  if (templateId === "overhead_l_frame") {
     return {
       ports: [
         ["TOP", 0, h, true],
@@ -517,8 +547,24 @@ export function createWorkbenchStore(initialModel = null) {
       if (new Set(stations).size !== stations.length) throw Error("Section array stations must be distinct");
       return commit("build_array", (draft) => {
         const id = String(arrayDefInput.id || nextUniqueId("ARR", new Set(draft.array_defs.map((d) => d.id))));
-        const plane = String(arrayDefInput.plane || "XY").toUpperCase();
-        const templateId = String(arrayDefInput.template_id || "Goalpost");
+        const oldDef = draft.array_defs.find((def) => def.id === id);
+        const plane = String(arrayDefInput.plane ?? oldDef?.plane ?? "XY").toUpperCase();
+        const requestedId = String(arrayDefInput.template_id ?? oldDef?.template_id ?? "");
+        const topologyId = resolveArrayTemplateId(requestedId, { storedLegacy: oldDef?.template_id === requestedId });
+        if (oldDef && resolveArrayTemplateId(oldDef.template_id, { storedLegacy: true }) !== topologyId) {
+          throw Error("Array " + id + " already has a different topology; use a new Array ID.");
+        }
+        const storedId = oldDef?.template_id ?? requestedId;
+        const isWall = topologyId === "wall_cantilever";
+        const legacyXZ = oldDef && !arrayTemplateOrientations.has(oldDef.template_id)
+          && String(oldDef.plane).toUpperCase() === "XZ";
+        if (legacyXZ && plane !== "XZ") throw Error("Legacy XZ array " + id + " cannot be reoriented in place; use a new Array ID.");
+        const savedXZ = legacyXZ && plane === "XZ" && draft.array_instances.some(i => i.array_def_id === id);
+        if (!savedXZ && !(plane === "XY" || (!isWall && plane === "YZ"))) {
+          throw Error("Topology " + topologyId + " requires " + (isWall ? "XY" : "XY or YZ") + "; global Y is vertical.");
+        }
+        const orientation = ["Inverted Goalpost", "L-Type"].includes(storedId)
+          ? "ceiling_hanger" : arrayTemplateOrientations.get(topologyId);
         const params = {
           height_m: 2.5,
           width_m: 2.0,
@@ -532,11 +578,13 @@ export function createWorkbenchStore(initialModel = null) {
         };
         const baseU = Number(params.origin_u_m ?? 0);
         const baseV = Number(params.origin_v_m ?? 0);
-        const { ports, mems: templates } = sectionTopology(templateId, params);
+        if (isWall && (!Number.isFinite(Number(params.width_m)) || !(Number(params.width_m) > 0))) {
+          throw Error("Wall-mounted cantilever span must be finite and positive.");
+        }
+        const { ports, mems: templates } = sectionTopology(topologyId, params);
         const mems = explicitPrimarySegments(ports, templates);
 
         const previous = draft.array_instances.filter((inst) => inst.array_def_id === id);
-        const oldDef = draft.array_defs.find((def) => def.id === id);
         const oldAxis = { XY: 2, YZ: 0, XZ: 1 }[String(oldDef?.plane || plane).toUpperCase()];
         const byStation = new Map(previous.map((inst) => [inst.station_xyz_m[oldAxis], inst]));
         if (byStation.size !== previous.length) throw Error("Array has ambiguous existing station coordinates");
@@ -563,7 +611,7 @@ export function createWorkbenchStore(initialModel = null) {
         draft.supports = draft.supports.filter((s) => ![...oldNonDetached].some((iid) => s.id.startsWith(`${iid}__`)));
         draft.array_instances = draft.array_instances.filter((inst) => inst.array_def_id !== id || inst.detached);
         draft.array_defs = draft.array_defs.filter((d) => d.id !== id);
-        draft.array_defs.push({ id, template_id: templateId, plane, parameters: params });
+        draft.array_defs.push({ id, template_id: storedId, plane, parameters: params });
 
         const portMap = new Map(draft.joint_ports.map((p) => [p.id, p]));
         const activeInstances = [];
@@ -620,7 +668,7 @@ export function createWorkbenchStore(initialModel = null) {
                   id: sid,
                   port_id: pid,
                   xyz_m: xyz,
-                  orientation: templateId === "Inverted Goalpost" || templateId === "L-Type" ? "ceiling_hanger" : "floor_post",
+                  orientation,
                   restraint_6dof: [true, true, true, true, true, true],
                   spring_stiffness_6dof: null,
                   spring_directions: {},
@@ -651,10 +699,10 @@ export function createWorkbenchStore(initialModel = null) {
               draft.members.push({ id:mid, ...coords,
                 section: (owned || overrides[`${sourceId}.section`]) ? source.section : String(params[secKey]),
                 role, rotation_deg: (owned || overrides[`${sourceId}.rotation_deg`]) ? source.rotation_deg : 0,
-                rotated_90:false,Le_x_m:null,Le_y_m:null,L_ltb_m:null,restraint_directions:{},
+                rotated_90:false,Le_x_m:isWall ? 2*length : null,Le_y_m:isWall ? 2*length : null,L_ltb_m:isWall ? length : null,restraint_directions:{},
                 releases_i:pinned ? [false,false,false,true,true,true] : [false,false,false,false,false,false],
                 releases_j:pinned ? [false,false,false,false,true,true] : [false,false,false,false,false,false],
-                is_cantilever:false,pinned,
+                is_cantilever:isWall,pinned,
               });
             }
           }

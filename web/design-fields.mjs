@@ -31,8 +31,84 @@ const fields=[
  ["soil_gamma_sat_kn_m3","Saturated soil unit weight",null],["uls_dead_factor","ULS dead factor",null],["uls_water_factor","ULS water factor",null],["top_bar_x_mm","Top X bar diameter",null],["top_bar_z_mm","Top Z bar diameter",null],["top_spacing_x_mm","Top X bar spacing",null],["top_spacing_z_mm","Top Z bar spacing",null],["bar_x_mm","Bottom X bar diameter (mm)",null],["bar_z_mm","Bottom Z bar diameter (mm)",null],["spacing_x_mm","X bar spacing (mm)",null],["spacing_z_mm","Z bar spacing (mm)",null]]]
 ];
 const get=(obj,path)=>path.reduce((v,k)=>v?.[k],obj);
+const BS = "BS5950_BS8110_LEGACY";
+const EC = "EUROCODE_EN1993_EN1992";
+// Existing checked formula paths, not catalogue credit. In particular an ETA
+// table or a 10.9 / Grade 50 reference does not qualify a solver path.
+const PATHS = {
+ code_basis: new Set([BS,EC]),
+ grade: new Set(["S275","S355"]),
+ bolt_dia: new Set(["M16","M20","M24","M30"]),
+ bolt_grade: new Set(["4.6","8.8"]),
+};
+
+export function catalogueChoices(key, fallback, data, {materials,anchors}) {
+ const basis = data.code_basis ?? BS;
+ const source = key==="code_basis" ? materials?.bases :
+   key==="grade" ? materials?.bases[basis]?.steel_grades :
+   key==="bolt_dia" ? anchors?.generic_metric_bolts?.diameters_mm :
+   key==="bolt_grade" ? anchors?.generic_metric_bolts?.grades : null;
+ const values = source ? Object.keys(source) : fallback;
+ return values.map(value => {
+   const supported = (!PATHS[key] || PATHS[key].has(value)) &&
+     (key!=="grade" || PATHS.code_basis.has(basis)) &&
+     (key!=="code_basis" || !source || ["ACTIVE_WITHDRAWN_LEGACY","ACTIVE_SCREENING"].includes(source[value]?.status));
+   let label = String(value);
+   if(key==="code_basis" && source) label = source[value].label;
+   if(!supported) label += " — reference only / unavailable for this check";
+   return {value,label,supported};
+ });
+}
+
+function updateChoices(input,key,type,data,catalogue,value) {
+ const choices = catalogueChoices(key,type,data,catalogue);
+ const retained = value == null ? "" : String(value);
+ if(!choices.some(x => String(x.value)===retained)) choices.unshift({
+   value:retained,label:retained ? `${retained} — retained model value (not selectable)` : "Not supplied",
+   supported:false
+ });
+ const signature = JSON.stringify(choices);
+ if(input.dataset.choices!==signature) {
+   input.replaceChildren(...choices.map(({value,label,supported}) => {
+     const option = new Option(label,value);
+     option.disabled = !supported;
+     return option;
+   }));
+   input.dataset.choices = signature;
+ }
+ input.value = retained;
+}
+
+function referenceLine(catalogue,data) {
+ const basis = catalogue.materials?.bases[data.code_basis ?? BS];
+ const grade = basis?.steel_grades?.[data.grade];
+ const bolt = catalogue.anchors?.generic_metric_bolts;
+ const diameter = bolt?.diameters_mm?.[data.baseplate?.bolt_dia];
+ const lines = [];
+ if(basis) {
+   lines.push(`${basis.label} · ${basis.status} · catalogue E ${basis.default_E_mpa} MPa, ν ${basis.poisson_ratio} (not applied)`);
+   if(grade?.source) lines.push(`Steel grade source: ${grade.source}`);
+   if(basis.partial_factors) lines.push("Catalogue factors (not project values): "+
+     Object.entries(basis.partial_factors).map(([k,v])=>`${k} ${v}`).join(", "));
+ }
+ if(diameter) lines.push(`Generic ${data.baseplate.bolt_dia}: Aₜ ${diameter.At_mm2} mm², reference washer Ø ${diameter.washer_d_default_mm} mm · ${bolt.source}`);
+ const product = catalogue.anchors?.product_eta_tables;
+ for(const eta of Object.values(product ?? {})) {
+   const size = eta.sizes[data.baseplate?.bolt_dia];
+   if(size) lines.push(`${eta.reference}: catalogue hₑf ${size.hef_min_mm}–${size.hef_max_mm} mm at fcu ${eta.concrete_cube_fcu_mpa} MPa; steel Nᵣₖ ${size.N_Rk_s_kn} kN, cracked/uncracked pullout ${size.N_Rk_p_cracked_kn}/${size.N_Rk_p_uncracked_kn} kN. ${eta.notes || ""} Reference only; not an installed anchor assessment.`);
+ }
+ return lines.length ? lines.join("\n") : "Reference catalogues not loaded. Entered design inputs are unchanged.";
+}
+
 export function attachDesignFields(root,textarea){
- const bindings=[];
+ const bindings=[], catalogue={};
+ const reference=document.createElement("details");
+ const heading=document.createElement("summary"), notes=document.createElement("p");
+ heading.textContent="Catalogue provenance and reference values";
+ notes.className="hint";
+ notes.style.whiteSpace="pre-line";
+ reference.append(heading,notes);
+ root.append(reference);
  for(const [caption,path,items] of fields){
   const group=document.createElement("fieldset"),legend=document.createElement("legend"),grid=document.createElement("div");legend.textContent=caption;grid.className="design-grid";group.append(legend,grid);
   for(const [key,name,type] of items){
@@ -44,6 +120,7 @@ export function attachDesignFields(root,textarea){
    input.addEventListener("input",()=>{
     let obj;
     try{obj=JSON.parse(textarea.value);}catch{textarea.reportValidity();return;}
+    if(Array.isArray(type) && input.selectedOptions[0]?.disabled) return;
     const val=type===true?input.checked:Array.isArray(type)&&typeof type[0]==="string"||type==="text"?input.value:input.value===""?null:Number(input.value);
     let scope=obj;for(const p of path){if(!scope[p]||typeof scope[p]!=="object")scope[p]={};scope=scope[p];}
     if(val===null&&type===null)delete scope[key];else if(val===""&&(type==="text"||path.includes("flexible_plate_2d")))delete scope[key];else scope[key]=val;
@@ -57,9 +134,12 @@ export function attachDesignFields(root,textarea){
  function sync(){
   let data;
   try{data=JSON.parse(textarea.value);textarea.setCustomValidity("");}catch{textarea.setCustomValidity("Invalid design JSON");return;}
+  notes.textContent=referenceLine(catalogue,data);
   for(const {input,path,key,type} of bindings){
    const value=get(data,[...path,key]);
-   if(type===true)input.checked=Boolean(value);else if(input!==document.activeElement)input.value=value??(key==="code_basis"?"BS5950_BS8110_LEGACY":"");
+   if(Array.isArray(type))updateChoices(input,key,type,data,catalogue,value??(key==="code_basis"?BS:""));
+   else if(type===true)input.checked=Boolean(value);
+   else if(input!==document.activeElement)input.value=value??"";
    const isEC=data.code_basis==="EUROCODE_EN1993_EN1992";
    const legacyOnly=path.includes("footing")||path.includes("project_anchor_resistance")||path.includes("flexible_plate_2d")||
      (path.length===1&&path[0]==="baseplate"&&!["plate_B_mm","plate_L_mm","plate_t_mm"].includes(key));
@@ -69,5 +149,6 @@ export function attachDesignFields(root,textarea){
    }
   }
  }
+ sync.setCatalogue = parts => { Object.assign(catalogue,parts); sync(); };
  textarea.addEventListener("input",sync);sync();return sync;
 }

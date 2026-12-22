@@ -1,17 +1,26 @@
-import { createSpatialView } from "./workbench-spatial.mjs";
-import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid } from "./workbench-store.mjs";
+import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
+import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
+import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
+import { ARRAY_SECTION_LIMIT, collectArraySections, arraySectionDetails } from "./array-section-picker.mjs";
+import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, resolveArrayTemplateId } from "./workbench-store.mjs";
+import {publishedBindings,validateSavedBindings} from "./published-supplement.mjs";
 import { saveWorkbenchLocal, listWorkbenchesLocal, loadWorkbenchLocal, deleteWorkbenchLocal } from "./local-store.mjs";
 
 const ROLES = ["column", "post", "hanger", "beam", "girder", "brace", "sleeper", "tie"];
 const REL_LABELS = ["Rxi", "Ryi", "Rzi", "Rxj", "Ryj", "Rzj"];
 const REL_IDX = [3, 4, 5, 3, 4, 5];
+const ENTITY_LABELS = { members: "Member", foundations: "Foundation", sleepers: "Sleeper", supports: "Support",
+                        joint_ports: "Joint port", interface_loads: "Load" };
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+})[c]);
 
 export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = () => {}, getSections = () => [] }) {
   const q = (id) => host.querySelector(`[data-wb="${id}"]`);
   const store = createWorkbenchStore(createEmptyWorkbench());
 
   host.innerHTML = `<h3>3D structural workbench (XYZ)</h3>
-  <p>Canonical XYZ editor &amp; 2D section arrays. Drag to orbit; shift-drag to pan; wheel to zoom. Select, snap-create across workplanes, edit 6-DOF releases, or slice 10k+ stations.</p>
+  <p>Canonical XYZ editor &amp; 2D section arrays. Left-click to select or build; left-drag to orbit; middle-drag or Shift + left-drag to pan; wheel to zoom. Both views share the same selection and station slice.</p>
   <div class="wb-tools">
     <button type="button" data-wb="convert">Convert current template</button>
     <label>Examples <select data-wb="example">
@@ -29,14 +38,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <button type="button" data-wb="undo" class="secondary" disabled>Undo</button>
     <button type="button" data-wb="redo" class="secondary" disabled>Redo</button>
   </div>
-  <div class="wb-tools">
+  <div class="wb-tools" data-wb="view-tools">
     <label>View <select data-wb="view"><option>iso</option><option>rear_iso</option><option>front</option><option>back</option><option>left</option><option>right</option><option>top</option><option>bottom</option></select></label>
     <button data-wb="fit" type="button">Fit</button>
     <button data-wb="plus" type="button">Zoom +</button>
     <button data-wb="minus" type="button">Zoom −</button>
     <button data-wb="dual-toggle" type="button" class="secondary">Split Ortho View</button>
-    <label>Slice <select data-wb="slice-axis"><option value="all">All</option><option value="Z">Z station</option><option value="Y">Y elev</option><option value="X">X grid</option></select></label>
-    <select data-wb="slice-station" disabled><option value="">—</option></select>
+    <button data-wb="view-actions" type="button" class="secondary" aria-haspopup="menu">View actions</button>
+    <label>Shared slice <select data-wb="slice-axis"><option value="all">All</option><option value="Z">Z station</option><option value="Y">Y elev</option><option value="X">X grid</option></select></label>
+    <select data-wb="slice-station" aria-label="Shared slice station" disabled><option value="">—</option></select>
   </div>
   <div class="wb-tools">
     <label>Tool <select data-wb="tool"><option value="select">Select / Pick</option><option value="add-member">Add Member (Snap)</option><option value="connect-ports">Connect Ports</option><option value="add-support">Add Fixed Support</option></select></label>
@@ -49,7 +59,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="canvas" class="wb-canvas-main"></div>
     <div data-wb="canvas2-wrap" class="wb-canvas-side is-tab-hidden">
       <div class="wb-tools" style="margin:.25rem 0">
-        <strong>Ortho Reference</strong>
+        <strong>Ortho Reference · Shared slice</strong>
         <select data-wb="view2"><option value="top" selected>top (XZ)</option><option value="front">front (XY)</option><option value="left">left (YZ)</option><option value="iso">iso</option></select>
       </div>
       <div data-wb="canvas2"></div>
@@ -59,6 +69,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <p data-wb="selection">Select an analytical member or component.</p>
     <span data-wb="hover-coord" class="muted"></span>
   </div>
+  <div class="wb-tools">
+    <label>Entity type <select data-wb="entity-kind"><option value="">Any</option>${Object.entries(ENTITY_LABELS).map(([key,label])=>`<option value="${key}">${label}</option>`).join("")}</select></label>
+    <label>Exact entity ID <input type="text" data-wb="entity-id" autocomplete="off"></label>
+    <button type="button" data-wb="find-entity" class="secondary">Select and inspect</button>
+  </div>
+  <p class="muted">Small models: circle = joint port, triangle = support, diamond = declared load location (not load direction). Use exact ID for hidden or large-model entities.</p>
   <p data-wb="status" role="status">No workbench model loaded.</p>
   <details data-wb="inspector-box">
     <summary>Entity Inspector &amp; 6-DOF Releases</summary>
@@ -68,17 +84,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <summary>2D Section Array Builder (Irregular Stations, Ties, Overrides &amp; Detach)</summary>
     <div class="wb-array-grid">
       <label>Array ID <input data-wb="arr-id" value="RACK1"></label>
-      <label>Template <select data-wb="arr-template"><option>Goalpost</option><option>T-Post</option><option>Cantilever</option><option>Inverted Goalpost</option><option>L-Type</option></select></label>
+      <label style="grid-column:span 2">Array topology <select data-wb="arr-template">${arrayTemplateChoices.map(([id,label]) => '<option value="' + id + '">' + label + '</option>').join("")}</select></label>
       <label>Plane <select data-wb="arr-plane"><option value="XY">XY (extrude Z)</option><option value="YZ">YZ (extrude X)</option><option value="XZ">XZ (extrude Y)</option></select></label>
       <label>Height (m) <input data-wb="arr-height" type="number" step="0.1" value="3.0"></label>
       <label>Width (m) <input data-wb="arr-width" type="number" step="0.1" value="2.4"></label>
       <label>Tiers <input data-wb="arr-tiers" type="number" min="1" max="6" value="1"></label>
-      <label>Post Section <input data-wb="arr-post" value="UC 152x152x30"></label>
-      <label>Beam Section <input data-wb="arr-beam" value="UB 203x133x25"></label>
+      <label>Section family filter <select data-wb="arr-section-family"><option value="">All families</option></select></label>
+      <label style="grid-column:span 2">Post / hanger section <input data-wb="arr-post" list="wb-array-section-list" value="UC 152x152x30" aria-describedby="wb-array-post-note"><small class="muted" id="wb-array-post-note" data-wb="arr-post-note"></small></label>
+      <label style="grid-column:span 2">Beam / arm section <input data-wb="arr-beam" list="wb-array-section-list" value="UB 203x133x25" aria-describedby="wb-array-beam-note"><small class="muted" id="wb-array-beam-note" data-wb="arr-beam-note"></small></label>
+      <datalist id="wb-array-section-list" data-wb="arr-section-list"></datalist>
+      <p class="muted" style="grid-column:1 / -1" data-wb="arr-catalog-status" aria-live="polite"></p>
+      <p class="muted" style="grid-column:1 / -1">Wall arm uses width as its span and XY only. Floor and overhead layouts use XY or YZ so Y remains vertical. Existing XZ arrays are retained as legacy geometry, not qualified templates. Use a new Array ID to change topology or reorient a legacy XZ array.</p>
       <label style="grid-column:span 2">Stations (comma m) <input data-wb="arr-stations" value="0, 4.5, 10, 14"></label>
       <label class="check"><input type="checkbox" data-wb="arr-ties" checked> Longitudinal Ties</label>
       <label class="check"><input type="checkbox" data-wb="arr-brace"> Knee Braces</label>
-      <div class="actions"><button type="button" data-wb="arr-build">Build / Update Array</button></div>
+      <div class="actions"><button type="button" class="secondary" data-wb="arr-load-settings">Load saved array settings</button><button type="button" data-wb="arr-build">Build / Update Array</button></div>
     </div>
     <div data-wb="arr-instances" class="saved-list" style="margin-top:.5rem"></div>
   </details>
@@ -127,23 +147,70 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   <details open data-wb="results-box"><summary>Analysis results and domain coverage (Equilibrium · Steel · Connections · Foundations · Sleepers)</summary><div data-wb="coverage-summary" class="wb-inspector" style="margin:.4rem 0">No analysis run yet.</div><div class="actions"><button type="button" data-wb="show-raw" hidden>Show raw analysis JSON</button><button type="button" data-wb="download-result" hidden>Download full analysis JSON</button></div><pre data-wb="result"></pre></details>`;
 
   let selectedId = null;
+  let selectedKind = null;
   let rev = 0;
   let pendingStart = null;
   let secondaryEnabled = false;
+  let activeSlice = { axis: "all", station: 0, tol: 0.05 };
   let currentResult = null;
 
   const state = (msg) => {
     q("status").textContent = msg;
   };
 
-  function handleSelection(id) {
-    selectedId = id;
-    q("selection").textContent = id ? `Selected entity: ${id}` : "Select an analytical member or component.";
-    view2.selectId(id);
+  function updateSelectionText() {
+    if (!selectedId) {
+      q("selection").textContent = "Select an analytical member or component.";
+    } else {
+      const scope = view.isEntityInSlice(selectedId, selectedKind) ? "" : " (outside shared slice or no drawable geometry)";
+      q("selection").textContent = `Selected entity: ${selectedId} · ${ENTITY_LABELS[selectedKind] || "Entity"}${scope}`;
+    }
+  }
+
+  function handleSelection(id, kind = null) {
+    const actual = findSpatialEntity(store.getModel(), id, kind);
+    selectedId = actual?.id ?? null;
+    selectedKind = actual?.kind ?? null;
+    view.selectId(selectedId, selectedKind);
+    if (secondaryEnabled) view2.selectId(selectedId, selectedKind);
+    if (actual) {
+      q("entity-id").value = actual.id;
+      q("entity-kind").value = actual.kind;
+      q("inspector-box").open = true;
+    }
+    updateSelectionText();
     renderInspector();
   }
 
+  function menuForView({event, entity = null, owner = null}) {
+    const items = [];
+    if (entity) items.push({ label: "Select and inspect", action: () => handleSelection(entity.id, entity.kind) });
+    items.push({ label: "Fit viewports", action: () => q("fit").click() },
+      { label: "Select tool", action: () => changeTool("select") },
+      { label: "Add member tool", action: () => changeTool("add-member") },
+      { label: "Connect ports tool", action: () => changeTool("connect-ports") },
+      { label: "Add fixed support tool", action: () => changeTool("add-support") },
+      { label: "Clear pending start", disabled: !pendingStart, action: () => q("cancel-tool").click() });
+    openContextMenu({event, owner, items, label: entity ? `${ENTITY_LABELS[entity.kind]} ${entity.id}` : "Workbench view actions"});
+  }
+  function changeTool(value) {
+    if (value === q("tool").value) return;
+    q("tool").value = value;
+    q("tool").onchange();
+  }
+  function selectExactId() {
+    const id = q("entity-id").value.trim(), kind = q("entity-kind").value;
+    const model = store.getModel();
+    if (!id) { state("Enter an exact entity ID."); return; }
+    const hits = kind ? [findSpatialEntity(model, id, kind)].filter(Boolean) :
+      Object.keys(ENTITY_LABELS).map(k => findSpatialEntity(model, id, k)).filter(Boolean);
+    if (hits.length > 1) { state("That ID is shared by multiple entity types; select its type first."); return; }
+    if (!hits.length) { state(`Entity not found: ${id}`); return; }
+    handleSelection(hits[0].id, hits[0].kind);
+  }
+
   function handleWorkplaneAction(snap, { toolMode }) {
+    if (jsonEdited) { state("Apply or discard pending canonical JSON edits first."); return; }
     if (toolMode === "add-support") {
       try {
         const sup = store.addSupportAt(snap.portId || snap.xyz);
@@ -174,8 +241,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       pendingStart = null;
       view.setPendingStart(null);
       view2.setPendingStart(null);
-      handleSelection(m.id);
-      view.selectId(m.id);
+      handleSelection(m.id, "members");
       state(`Created member ${m.id} (${m.ni_port} -> ${m.nj_port}); re-solve required.`);
     } catch (e) {
       state(String(e.message || e));
@@ -184,6 +250,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   const view = createSpatialView(q("canvas"), {
     onSelect: handleSelection,
+    onContext: menuForView,
     onHover: (snap) => {
       q("hover-coord").textContent = snap ? `${snap.portId ? `[${snap.portId}] ` : ""}(${snap.xyz.map((v) => v.toFixed(2)).join(", ")})` : "";
     },
@@ -196,6 +263,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     width: 480,
     height: 360,
     onSelect: handleSelection,
+    onContext: menuForView,
     onHover: (snap) => {
       q("hover-coord").textContent = snap ? `${snap.portId ? `[${snap.portId}] ` : ""}(${snap.xyz.map((v) => v.toFixed(2)).join(", ")})` : "";
     },
@@ -210,13 +278,20 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     view2.setWorkplane(plane, offset, snap);
   }
 
+  function setSharedSlice(axis, station = 0) {
+    activeSlice = { axis, station, tol: 0.05 };
+    view.setSlice(activeSlice);
+    if (secondaryEnabled) view2.setSlice(activeSlice);
+    updateSelectionText();
+  }
+
   function populateSliceStations(model) {
     const axis = q("slice-axis").value;
     const sel = q("slice-station");
     if (axis === "all") {
       sel.innerHTML = `<option value="">All stations</option>`;
       sel.disabled = true;
-      view.setSlice({ axis: "all", station: 0 });
+      setSharedSlice("all");
       return;
     }
     const g=deriveWorkbenchGrid(model);
@@ -225,6 +300,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     // Cap rendered <option> DOM nodes at 160 sampled evenly across 10k+ stations to prevent select-box reflow stall
     const step = vals.length > 160 ? Math.ceil(vals.length / 160) : 1;
     const sampled = step > 1 ? vals.filter((_, idx) => idx % step === 0) : vals;
+    // If editing elsewhere changes the sampled station grid, keep an already
+    // selected station whenever it still exists, without exceeding the cap.
+    if (old !== "" && vals.some(v => String(v) === old) && !sampled.some(v => String(v) === old)) {
+      if (sampled.length === 160) sampled.pop();
+      sampled.push(Number(old));
+      sampled.sort((a, b) => a - b);
+    }
     const frag = document.createDocumentFragment();
     for (const v of sampled) {
       const opt = document.createElement("option");
@@ -236,7 +318,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     sel.disabled = !sampled.length;
     if (sampled.length) {
       sel.value = sampled.some((v) => String(v) === old) ? old : String(sampled[0]);
-      view.setSlice({ axis, station: Number(sel.value), tol: 0.05 });
+      setSharedSlice(axis, Number(sel.value));
+    } else {
+      setSharedSlice("all");
     }
   }
 
@@ -253,7 +337,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         row.className = "saved-row";
         const ovKeys = Object.keys(inst.override_ownership || {});
         const lbl = document.createElement("span");
-        lbl.textContent = `${inst.id} @ (${inst.station_xyz_m.map((v) => Number(v).toFixed(2)).join(", ")}) · ${inst.detached ? "DETACHED" : "LINKED"}${ovKeys.length ? ` · overrides:${ovKeys.length}` : ""}`;
+        const arrayDef = model.array_defs.find(d => d.id === inst.array_def_id);
+        const shownTopology = arrayDef && arrayTemplateChoices.find(
+          ([id]) => id === resolveArrayTemplateId(arrayDef.template_id, { storedLegacy: true }))?.[1];
+        const legacyXZ = String(arrayDef?.plane).toUpperCase() === "XZ";
+        lbl.textContent = `${inst.id} @ (${inst.station_xyz_m.map((v) => Number(v).toFixed(2)).join(", ")}) · ${inst.detached ? "DETACHED" : "LINKED"}${shownTopology ? " · " + shownTopology : ""}${legacyXZ ? " · legacy XZ geometry" : ""}${ovKeys.length ? ` · overrides:${ovKeys.length}` : ""}`;
         row.append(lbl);
 
         const acts = document.createElement("div");
@@ -288,13 +376,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           ovBtn.type = "button";
           ovBtn.className = "secondary";
           ovBtn.dataset.wbInstOverride = inst.id;
-          ovBtn.textContent = "Override 1st Col -> UC 203";
+          ovBtn.textContent = "Edit selected instance member";
+          const memberSelect = document.createElement("select");
+          memberSelect.dataset.wbInstMember = inst.id;
+          memberSelect.setAttribute("aria-label", `Select member in ${inst.id}`);
+          memberSelect.append(new Option("Select actual member", ""));
+          for(const owned of model.members.filter(m => m.provenance?.array_instance_id === inst.id)) {
+            memberSelect.append(new Option(`${owned.id} · ${owned.role} · ${owned.section}`, owned.id));
+          }
+          ovBtn.disabled = true;
+          memberSelect.onchange = () => { ovBtn.disabled = !memberSelect.value; };
           ovBtn.onclick = () => {
-            const firstM = (store.getModel().members || []).find((m) => m.provenance?.array_instance_id === inst.id && m.role === "column")
-              || (store.getModel().members || []).find((m) => m.provenance?.array_instance_id === inst.id);
-            if (!firstM) return;
-            store.overrideInstanceMember(inst.id, firstM.id, { section: "UC 203x203x46" });
-            state(`Applied instance_override on ${firstM.id} (${inst.id}); preserved across ArrayDef edits.`);
+            const current = store.getModel().members.find(m => m.id === memberSelect.value && m.provenance?.array_instance_id === inst.id);
+            if (!current) { state("Select an actual member in this array instance."); return; }
+            handleSelection(current.id,"members");
+            state(`Inspect ${current.id}. Apply Member Edit to create its explicit instance override; selection alone changes nothing.`);
           };
 
           const detBtn = document.createElement("button");
@@ -306,7 +402,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
             store.detachArrayInstance(inst.id);
             state(`Detached ${inst.id} from parent ArrayDef.`);
           };
-          acts.append(ovBtn, detBtn);
+          acts.append(memberSelect, ovBtn, detBtn);
         }
         row.append(acts);
         return row;
@@ -332,12 +428,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     return sectionsDigestPending;
   }
   function bearingContext(model, port) {
+    const published=new Map(getSections().filter(r=>r.published_supplement).map(r=>[r.name,r.supplement_sha256]));
     const p=(model.joint_ports||[]).find(j=>j.id===port);
     if (!p) return null;
     const custom=new Map((model.custom_sections||[]).map(c=>[c.name,c]));
     const members=(model.members||[]).filter(m=>m.ni_port===port||m.nj_port===port).map(m=>({
       member_id:m.id,end:m.ni_port===port?"i":"j",other_port_id:m.ni_port===port?m.nj_port:m.ni_port,
       section:m.section,custom_section:custom.get(m.section)??null,
+      ...(published.has(m.section)?{published_section_sha256:published.get(m.section)}:{}),
       rotation_deg:Number(m.rotation_deg||0),rotated_90:Boolean(m.rotated_90),
       chord_xyz_m:[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m]
     })).sort((a,b)=>a.member_id<b.member_id?-1:a.member_id>b.member_id?1:0);
@@ -395,7 +493,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     // any edits the user has started in the connection input fields.
     loadBearingCatalog().then(()=>refreshJointList(store.getModel())).catch(()=>{});
   }});
-  q("joint-use-selected").onclick=()=>{if(selectedId){q("joint-member").value=selectedId;loadJointSelection();}};
+  q("joint-use-selected").onclick=()=>{
+    if (selectedKind !== "members" || !selectedId) { state("Select a member before opening its connection."); return; }
+    q("joint-member").value=selectedId;loadJointSelection();
+  };
   q("joint-load").onclick=loadJointSelection;
   q("joint-member").onchange=loadJointSelection;q("joint-end").onchange=loadJointSelection;
   q("joint-type").onchange=()=>renderJointParams();
@@ -529,10 +630,27 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   function renderInspector() {
     const box = q("inspector");
-    const m = (store.getModel().members || []).find((x) => x.id === selectedId);
+    const model = store.getModel();
+    const m = selectedKind === "members" ? findSpatialEntity(model, selectedId, "members")?.entity : null;
     if (!m) {
       inspectorMember = null;
-      box.textContent = selectedId ? `Selected component: ${selectedId} (non-member)` : "No member selected.";
+      if (selectedId && renderWorkbenchEntityInspector(box, model, selectedId, {
+        collection: selectedKind,
+        getModel: () => store.getModel(),
+        onCommit: (raw, reason) => {
+          if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
+          store.applyCanonicalEdit(raw, reason);
+        },
+        onStatus: state,
+        onRelated: kind => {
+          const key = { joint_ports: "joint-box", foundations: "foundation-rebar-box", sleepers: "sleeper-box" }[kind];
+          if (!key) return;
+          const target = q(key);
+          target.open = true;
+          target.scrollIntoView({block:"nearest"});
+        },
+      })) return;
+      box.textContent = "No entity selected.";
       return;
     }
     if (inspectorMember?.id === m.id && inspectorMember.ni_port === m.ni_port &&
@@ -565,9 +683,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (!secNames.includes(m.section)) secNames.unshift(m.section);
     box.innerHTML = `
       <div class="wb-tools" style="margin:.25rem 0">
-        <strong>${m.id}</strong> (${m.ni_port} → ${m.nj_port})
-        <label>Section <input data-wb="edit-sec" list="wb-sec-list" value="${m.section}"></label>
-        <datalist id="wb-sec-list">${secNames.slice(0, 120).map((s) => `<option value="${s}">`).join("")}</datalist>
+        <strong>${escapeHtml(m.id)}</strong> (${escapeHtml(m.ni_port)} → ${escapeHtml(m.nj_port)})
+        <label>Section <input data-wb="edit-sec" list="wb-sec-list" value="${escapeHtml(m.section)}"></label>
+        <datalist id="wb-sec-list">${secNames.slice(0, 120).map((s) => `<option value="${escapeHtml(s)}">`).join("")}</datalist>
         <label>Role <select data-wb="edit-role">${ROLES.map((r) => `<option${r === m.role ? " selected" : ""}>${r}</option>`).join("")}</select></label>
         <label>Rot° <input data-wb="edit-rot" type="number" step="5" value="${Number(m.rotation_deg || 0)}" style="width:64px"></label>
       </div>
@@ -584,22 +702,28 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
     q("apply-edit").onclick = () => {
       try {
-        const ri = [false, false, false, q("rel-Rxi").checked, q("rel-Ryi").checked, q("rel-Rzi").checked];
-        const rj = [false, false, false, q("rel-Rxj").checked, q("rel-Ryj").checked, q("rel-Rzj").checked];
-        store.updateMember(m.id, {
-          section: q("edit-sec").value.trim() || inspectorMember.section,
-          role: q("edit-role").value,
-          rotation_deg: Number(q("edit-rot").value || 0),
-          releases_i: ri,
-          releases_j: rj,
-          pinned: ri[4] && ri[5] && rj[4] && rj[5],
-        });
-        state(`Updated member ${m.id}; re-solve required.`);
+        if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
+        const current=store.getModel().members.find(member=>member.id===m.id);
+        if(!current)throw Error("Member no longer exists.");
+        const ri = [...(current.releases_i||[false,false,false,false,false,false])];
+        const rj = [...(current.releases_j||[false,false,false,false,false,false])];
+        for(const [idx,label] of REL_LABELS.entries())(idx<3?ri:rj)[REL_IDX[idx]]=q(`rel-${label}`).checked;
+        if((ri[0]&&rj[0])||(ri[3]&&rj[3]))throw Error("Double axial/torsional release is prohibited");
+        const rotation=q("edit-rot");
+        if(rotation.validity.badInput||rotation.value.trim()===""||!Number.isFinite(Number(rotation.value)))throw Error("Enter a finite section rotation; blank is not zero.");
+        const section=q("edit-sec").value.trim();if(!section)throw Error("Select a section explicitly.");
+        const patch={section,role:q("edit-role").value,rotation_deg:Number(rotation.value),releases_i:ri,releases_j:rj};
+        if(JSON.stringify(ri)!==JSON.stringify(current.releases_i)||JSON.stringify(rj)!==JSON.stringify(current.releases_j))patch.pinned=ri[4]&&ri[5]&&rj[4]&&rj[5];
+        if(Object.entries(patch).every(([key,value])=>JSON.stringify(value)===JSON.stringify(current[key]))) {state("No member changes.");return;}
+        const owning=store.getModel().array_instances.find(i=>i.id===current.provenance?.array_instance_id&&!i.detached);
+        if(owning)store.overrideInstanceMember(owning.id,current.id,patch);else store.updateMember(current.id,patch);
+        state(owning?`Updated ${current.id}; explicit instance override persists across array rebuilds. Re-solve required.`:`Updated member ${current.id}; re-solve required.`);
       } catch (e) {
         state(String(e.message || e));
       }
     };
     q("delete-selected").onclick = () => {
+      if (jsonEdited) { state("Apply or discard pending canonical JSON edits first."); return; }
       store.deleteEntity(m.id);
       handleSelection(null);
       state(`Deleted member ${m.id}; re-solve required.`);
@@ -775,6 +899,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           try {
             const rec = await loadWorkbenchLocal(r.id);
             if (!rec?.model) { storageState("Saved record not accessible; try again or open an exported JSON.", true); return; }
+            validateSavedBindings([...(rec.model.members||[]).map(x=>x.section),...(rec.model.sleepers||[]).map(x=>x.section)],rec.model.metadata?.published_section_bindings);
             store.replaceModel(rec.model, "load_local");
             q("result").textContent = "";
             const temp = rec.storage_scope === "temporary";
@@ -830,6 +955,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   store.subscribe(({ model, reason, memberChange, canUndo, canRedo }) => {
     rev++;
+    closeContextMenu();
     q("undo").disabled = !canUndo;
     q("redo").disabled = !canRedo;
     if (["undo","redo","move_array_station","load"].includes(reason)) {
@@ -847,11 +973,25 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const method = String(model.metadata?.analysis_method ?? "linear").toLowerCase();
     q("method").value = ["p_delta_second_order","p-delta"].includes(method) ? "p_delta" : method;
     resetResult();
+    const fresh = reason === "load" || reason === "convert" || reason === "load_local";
     if (memberChange && view.applyMemberChange(model, memberChange)) {
-      if (secondaryEnabled && !view2.applyMemberChange(model, memberChange)) view2.setModel(model, false);
+      if (secondaryEnabled && !view2.applyMemberChange(model, memberChange)) view2.setModel(model);
     } else {
-      view.setModel(model, reason !== "load" && reason !== "convert" && reason !== "load_local");
-      if (secondaryEnabled) view2.setModel(model, false);
+      view.setModel(model, !fresh);
+      if (secondaryEnabled) view2.setModel(model, !fresh);
+      if (fresh) {
+        pendingStart = null;
+        view.setPendingStart(null);
+        view2.setPendingStart(null);
+      }
+      if (selectedId && (fresh || !view.hasEntity(selectedId, selectedKind))) {
+        selectedId = null;
+        selectedKind = null;
+        q("entity-id").value = "";
+        q("entity-kind").value = "";
+        view.selectId(null);
+        if (secondaryEnabled) view2.selectId(null);
+      }
       populateSliceStations(model);
       renderArrayInstances(model);
     }
@@ -859,6 +999,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   });
 
   const load = (m, msg = "Draft model loaded; solve separately.") => {
+    validateSavedBindings([...(m.members||[]).map(x=>x.section),...(m.sleepers||[]).map(x=>x.section)],m.metadata?.published_section_bindings);
     store.replaceModel(m, "load");
     state(msg);
   };
@@ -897,7 +1038,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   };
   const canonicalSnapshot = () => {
     if (jsonEdited) store.applyCanonicalEdit(readJsonField());
-    return store.getModel();
+    const m=store.getModel();
+    const names=[...(m.members||[]).map(x=>x.section),...(m.sleepers||[]).map(x=>x.section)];
+    const old=m.metadata?.published_section_bindings;
+    const published=publishedBindings(names,getSections(),old);
+    if(!Object.keys(published).length&&!old)return m;
+    const metadata={...m.metadata};
+    if(Object.keys(published).length)metadata.published_section_bindings=published;
+    else delete metadata.published_section_bindings;
+    return {...m,metadata};
   };
   q("json").oninput = () => {
     jsonEdited = true;
@@ -985,12 +1134,24 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("canvas2-wrap").classList.toggle("is-tab-hidden", !secondaryEnabled);
     if (secondaryEnabled) {
       view2.setModel(store.getModel(), false);
+      view2.setSlice(activeSlice);
+      view2.selectId(selectedId, selectedKind);
+      view2.setPendingStart(pendingStart);
       view2.view(q("view2").value);
     }
   };
+  q("view-actions").onclick = event => menuForView({event, owner: q("view-actions")});
+  q("view-tools").oncontextmenu = event => {
+    if (event.target.closest("select,input,textarea")) return;
+    menuForView({event,owner:q("view-actions")});
+  };
+  q("find-entity").onclick = selectExactId;
+  q("entity-id").onkeydown = e => {
+    if (e.key === "Enter") { e.preventDefault(); selectExactId(); }
+  };
   q("slice-axis").onchange = () => populateSliceStations(store.getModel());
   q("slice-station").onchange = () => {
-    view.setSlice({ axis: q("slice-axis").value, station: Number(q("slice-station").value), tol: 0.05 });
+    if (q("slice-station").value !== "") setSharedSlice(q("slice-axis").value, Number(q("slice-station").value));
   };
   q("tool").onchange = () => {
     pendingStart = null;
@@ -1009,29 +1170,120 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     view2.setPendingStart(null);
     state("Cleared pending connection start point.");
   };
+  function refreshArrayCatalogue() {
+    let catalog;
+    try { catalog = getSections(); } catch { catalog = []; }
+    if (!Array.isArray(catalog)) catalog = [];
+    const catalogueReady = catalog.some(item => item && !item.custom && typeof item.name === "string" && item.name.trim());
+    const model = store.getModel();
+    const rows = collectArraySections(catalog, model.custom_sections);
+    const filter = q("arr-section-family");
+    const family = filter.value;
+    const families = [...new Set(rows.map(row => row.family))];
+    if (families.join("|") !== Array.from(filter.options).slice(1).map(o => o.value).join("|")) {
+      filter.replaceChildren(new Option("All families", ""), ...families.map(f => new Option(f, f)));
+      filter.value = families.includes(family) ? family : "";
+    }
+    const filtered = rows.filter(row => !filter.value || row.family === filter.value);
+    const shown = filtered.slice(0, ARRAY_SECTION_LIMIT);
+    const list = q("arr-section-list");
+    const labels = shown.map(row => arraySectionDetails(row));
+    if (shown.length !== list.options.length || shown.some((row,i) =>
+        row.name !== list.options[i].value || labels[i] !== list.options[i].label)) {
+      list.replaceChildren(...shown.map((row,i) => {
+        const o = document.createElement("option");
+        o.value = row.name;
+        o.label = labels[i];
+        return o;
+      }));
+    }
+    q("arr-catalog-status").textContent = catalogueReady
+      ? shown.length + " of " + filtered.length + " matching suggestions. Filter or type an exact name. Material grade is unchanged."
+      : "Section catalogue unavailable or still loading. Exact entries are kept; no automatic substitution.";
+    for (const part of ["post","beam"]) {
+      const value = q("arr-" + part).value;
+      const row = rows.find(item => item.name === value);
+      q("arr-" + part + "-note").textContent = row ? arraySectionDetails(row)
+        : !value.trim() ? "Enter an exact section name; no automatic substitution."
+        : catalogueReady ? "Not in the loaded catalogue or Workbench custom definitions; name retained, not verified."
+        : "Catalogue not loaded; name retained, not verified.";
+    }
+  }
+  q("arrays-box").addEventListener("toggle", () => { if (q("arrays-box").open) refreshArrayCatalogue(); });
+  q("arr-section-family").onchange = refreshArrayCatalogue;
+  for (const part of ["post","beam"]) {
+    q("arr-" + part).addEventListener("focus", refreshArrayCatalogue);
+    q("arr-" + part).addEventListener("input", refreshArrayCatalogue);
+  }
+
+  const targetArrayId = () => q("arr-id").value.trim() || "RACK1";
+  let loadedArraySettings = null;
+  const arraySettingsToken = (model, definition) => JSON.stringify([model.project_id, definition]);
+  store.subscribe(({ reason }) => {
+    if (["load", "load_local", "convert", "undo", "redo"].includes(reason)) loadedArraySettings = null;
+  });
+  q("arr-load-settings").onclick = run(() => {
+    const model = store.getModel();
+    const saved = model.array_defs.find(d => d.id === targetArrayId());
+    if (!saved) throw Error("No saved array found for that Array ID.");
+    q("arr-template").value = resolveArrayTemplateId(saved.template_id, { storedLegacy: true });
+    q("arr-plane").value = saved.plane.toUpperCase();
+    const parameters = saved.parameters || {};
+    q("arr-height").value = parameters.height_m ?? 2.5;
+    q("arr-width").value = parameters.width_m ?? 2;
+    q("arr-tiers").value = parameters.tiers ?? 1;
+    q("arr-post").value = parameters.post_section ?? "UC 152x152x30";
+    q("arr-beam").value = parameters.beam_section ?? "UB 203x133x25";
+    q("arr-brace").checked = Boolean(parameters.use_knee_brace);
+    const axis = { XY: 2, YZ: 0, XZ: 1 }[saved.plane.toUpperCase()];
+    q("arr-stations").value = model.array_instances.filter(i => i.array_def_id === saved.id)
+      .map(i => i.station_xyz_m[axis]).sort((a,b) => a-b).join(", ");
+    const ties = model.members.filter(m => m.role === "tie" && m.provenance?.array_def_id === saved.id);
+    q("arr-ties").checked = ties.length > 0;
+    refreshArrayCatalogue();
+    loadedArraySettings = arraySettingsToken(model, saved);
+    state("Loaded existing array settings for " + saved.id + "; its saved topology identity is unchanged.");
+  });
   q("arr-build").onclick = run(() => {
     const fields = q("arr-stations").value.split(",").map(s => s.trim());
     if (fields.some(s => !s || !Number.isFinite(Number(s)))) throw Error("Enter only comma-separated finite stations.");
     const stations = fields.map(Number);
-    canonicalSnapshot();
+    const source = canonicalSnapshot();
+    const saved = source.array_defs.find(d => d.id === targetArrayId());
+    if (saved && loadedArraySettings !== arraySettingsToken(source, saved)) {
+      throw Error("Load saved array settings before updating this Array ID.");
+    }
+    const ties = saved ? source.members.filter(m => m.role === "tie" && m.provenance?.array_def_id === saved.id) : [];
+    const tieSections = new Set(ties.map(m => m.section));
+    const tieModes = new Set(ties.map(m => Boolean(m.pinned)));
+    if (q("arr-ties").checked && (tieSections.size > 1 || tieModes.size > 1)) {
+      throw Error("Saved ties have mixed sections or end conditions; an array rebuild cannot replace those assumptions.");
+    }
+    const post = q("arr-post").value;
+    const beam = q("arr-beam").value;
+    if (!beam.trim() || (!post.trim() && q("arr-template").value !== "wall_cantilever")) {
+      throw Error("Enter an exact name for each required section; no automatic substitution.");
+    }
     const id = store.buildSectionArray(
       {
-        id: q("arr-id").value.trim() || "RACK1",
+        id: targetArrayId(),
         template_id: q("arr-template").value,
         plane: q("arr-plane").value,
         parameters: {
+          ...(saved?.parameters || {}),
           height_m: Number(q("arr-height").value || 3),
           width_m: Number(q("arr-width").value || 2.4),
           tiers: Number(q("arr-tiers").value || 1),
-          post_section: q("arr-post").value.trim() || "UC 152x152x30",
-          beam_section: q("arr-beam").value.trim() || "UB 203x133x25",
+          post_section: post,
+          beam_section: beam,
           use_knee_brace: q("arr-brace").checked,
         },
       },
       stations,
-      { connect_ties: q("arr-ties").checked }
+      { connect_ties: q("arr-ties").checked, tie_section: ties[0]?.section, pinned_ties: ties[0]?.pinned }
     );
     const current = store.getModel();
+    loadedArraySettings = arraySettingsToken(current, current.array_defs.find(d => d.id === id));
     const validTargets = {
       port:new Set(current.joint_ports.map(p=>p.id)),
       member:new Set(current.members.map(m=>m.id)),

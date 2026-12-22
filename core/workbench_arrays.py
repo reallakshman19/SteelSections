@@ -15,6 +15,29 @@ from core.workbench_schema import (
 )
 
 
+# Only array wire aliases: identical parametric picker names meant different shapes.
+_ARRAY_ALIASES = {
+    "Goalpost": "floor_goalpost", "T-Post": "floor_t_post", "Cantilever": "floor_l_frame",
+    "Inverted Goalpost": "overhead_goalpost", "L-Type": "overhead_l_frame",
+}
+_ARRAY_ORIENTATIONS = {
+    "floor_goalpost": "floor_post", "floor_t_post": "floor_post", "floor_l_frame": "floor_post",
+    "wall_cantilever": "wall_bracket",
+    "overhead_goalpost": "overhead_hanger", "overhead_l_frame": "overhead_hanger",
+}
+
+
+def _resolve_array_topology(template_id: str, *, stored_legacy: bool = False) -> str:
+    if template_id in _ARRAY_ORIENTATIONS:
+        return template_id
+    if template_id in _ARRAY_ALIASES:
+        return _ARRAY_ALIASES[template_id]
+    if stored_legacy:
+        # Previously generated unknown IDs used the old portal fallback.
+        return "floor_goalpost"
+    raise ValueError(f"Unknown array topology: {template_id!r}")
+
+
 def _coords_for_plane(plane: str, station_m: float, u: float, v: float) -> tuple[float, float, float]:
     """Map local (u, v) in array section plane onto global XYZ (Y vertical)."""
     p = plane.upper()
@@ -50,7 +73,12 @@ def _section_topology(template_id: str, params: dict[str, Any]) -> tuple[
     use_brace = bool(params.get("use_knee_brace", False))
     tip = template_id
 
-    if tip == "Cantilever":
+    if tip == "wall_cantilever":
+        # Parametric Cantilever meaning: a single arm from the XY wall datum.
+        return ([("WALL", 0.0, 0.0, True), ("TIP", w, 0.0, False)],
+                [("BEAM", "WALL", "TIP", "beam", "beam_section", False)])
+
+    if tip == "floor_l_frame":
         ports = [("BASE", 0.0, 0.0, True), ("TOP", 0.0, h, False), ("TIP", w, h, False)]
         mems = [
             ("COL", "BASE", "TOP", "column", "post_section", False),
@@ -61,7 +89,7 @@ def _section_topology(template_id: str, params: dict[str, Any]) -> tuple[
             mems.append(("BRACE", "BRC_P", "BRC_B", "brace", "brace_section", True))
         return ports, mems
 
-    if tip == "T-Post":
+    if tip == "floor_t_post":
         ports = [("BASE", 0.0, 0.0, True), ("TOP", 0.0, h, False), ("L_TIP", -0.5 * w, h, False), ("R_TIP", 0.5 * w, h, False)]
         mems = [
             ("COL", "BASE", "TOP", "column", "post_section", False),
@@ -70,7 +98,7 @@ def _section_topology(template_id: str, params: dict[str, Any]) -> tuple[
         ]
         return ports, mems
 
-    if tip == "Inverted Goalpost":
+    if tip == "overhead_goalpost":
         ports = [
             ("L_TOP", 0.0, h, True),
             ("R_TOP", w, h, True),
@@ -84,7 +112,7 @@ def _section_topology(template_id: str, params: dict[str, Any]) -> tuple[
         ]
         return ports, mems
 
-    if tip == "L-Type":
+    if tip == "overhead_l_frame":
         ports = [("TOP", 0.0, h, True), ("BOT", 0.0, 0.0, False), ("TIP", w, 0.0, False)]
         mems = [
             ("HANGER", "TOP", "BOT", "hanger", "post_section", False),
@@ -201,13 +229,32 @@ def instantiate_section_array(
     }
     base_u = float(params.get("origin_u_m", 0.0))
     base_v = float(params.get("origin_v_m", 0.0))
-    ports_spec, templates = _section_topology(array_def.template_id, params)
+    old_def = next((d for d in model.array_defs if d.id == array_def.id), None)
+    topology = _resolve_array_topology(
+        array_def.template_id, stored_legacy=bool(old_def and old_def.template_id == array_def.template_id))
+    if old_def and _resolve_array_topology(old_def.template_id, stored_legacy=True) != topology:
+        raise ValueError(f"Array {array_def.id} already has a different topology; use a new Array ID.")
+    stored_id = old_def.template_id if old_def else array_def.template_id
+    is_wall = topology == "wall_cantilever"
+    plane = array_def.plane.upper()
+    legacy_xz = bool(old_def and old_def.template_id not in _ARRAY_ORIENTATIONS
+                     and old_def.plane.upper() == "XZ")
+    if legacy_xz and plane != "XZ":
+        raise ValueError(f"Legacy XZ array {array_def.id} cannot be reoriented in place; use a new Array ID.")
+    saved_xz = (legacy_xz and plane == "XZ"
+                and any(i.array_def_id == array_def.id for i in model.array_instances))
+    permitted = {"XY"} if is_wall else {"XY", "YZ"}
+    if plane not in permitted and not saved_xz:
+        raise ValueError(f"Topology {topology} requires {' or '.join(sorted(permitted))}; global Y is vertical.")
+    if is_wall and (not math.isfinite(float(params["width_m"])) or float(params["width_m"]) <= 0):
+        raise ValueError("Wall-mounted cantilever span must be finite and positive.")
+    orientation = ("ceiling_hanger" if stored_id in {"Inverted Goalpost", "L-Type"} else _ARRAY_ORIENTATIONS[topology])
+    ports_spec, templates = _section_topology(topology, params)
     mems_spec = list(_explicit_primary_segments(ports_spec, templates))
 
     new_ports: list[JointPort] = list(model.joint_ports)
     new_members: list[PhysicalMember] = list(model.members)
     new_supports: list[SupportAssembly] = list(model.supports)
-    old_def = next((d for d in model.array_defs if d.id == array_def.id), None)
     old_axis = {"XY": 2, "YZ": 0, "XZ": 1}[(old_def or array_def).plane.upper()]
     previous = [i for i in model.array_instances if i.array_def_id == array_def.id]
     by_station = {i.station_xyz_m[old_axis]: i for i in previous}
@@ -290,7 +337,7 @@ def instantiate_section_array(
                         id=sid,
                         port_id=pid,
                         xyz_m=xyz,
-                        orientation="ceiling_hanger" if array_def.template_id in {"Inverted Goalpost", "L-Type"} else "floor_post",
+                        orientation=orientation,
                         restraint_6dof=(True, True, True, True, True, True),
                     ))
 
@@ -303,6 +350,10 @@ def instantiate_section_array(
                 id=mid, ni_port=_port_id(inst_id, ni_s), nj_port=_port_id(inst_id, nj_s),
                 xi_m=xa, yi_m=ya, zi_m=za, xj_m=xb, yj_m=yb, zj_m=zb,
                 section=str(params[sec_key]), role=role, pinned=pinned,
+                is_cantilever=is_wall,
+                Le_x_m=2.0*length if is_wall else None,
+                Le_y_m=2.0*length if is_wall else None,
+                L_ltb_m=length if is_wall else None,
                 releases_i=(False, False, False, True, True, True) if pinned else (False,)*6,
                 releases_j=(False, False, False, False, True, True) if pinned else (False,)*6,
                 physical_span_id=parent_id,
@@ -377,7 +428,7 @@ def instantiate_section_array(
     grid = replace(model.grid, x_stations_m=xs, y_elevations_m=ys, z_stations_m=zs)
     # Persist the high-water mark even when the highest station was removed.
     params["_next_station_id"] = next_id
-    new_defs = [d for d in model.array_defs if d.id != array_def.id] + [replace(array_def, parameters=params)]
+    new_defs = [d for d in model.array_defs if d.id != array_def.id] + [replace(array_def, template_id=stored_id, parameters=params)]
     return replace(
         model,
         grid=grid,
