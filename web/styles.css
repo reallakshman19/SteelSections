@@ -595,3 +595,13 @@ canvas {
 
 .reference-catalogue-link { color:#fff; border:1px solid #a9c4dd; border-radius:4px; padding:.45rem .85rem; text-decoration:none; }
 .reference-catalogue-link:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+
+/* A shared, desktop section catalogue for selection and source inspection. */
+.catalogue-controls{display:flex;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin:.5rem 0}
+.catalogue-controls label{display:grid;gap:.25rem}.catalogue-controls input{min-width:16rem}
+.catalogue-scroll{overflow:auto;max-height:46vh;border:1px solid #a9b7c6;border-radius:4px}
+.section-catalogue-table{width:100%;border-collapse:collapse;font-size:.83rem;white-space:nowrap}
+.section-catalogue-table th,.section-catalogue-table td{padding:.4rem .55rem;border-bottom:1px solid #c9d4df;text-align:left}
+.section-catalogue-table th{position:sticky;top:0;z-index:1;background:#e1ebf5;color:#17324d}
+.section-catalogue-table td:first-child button{padding:.25rem .4rem;text-align:left}
+.section-catalogue-table button[aria-pressed="true"]{outline:2px solid #205798;outline-offset:1px;font-weight:700}
