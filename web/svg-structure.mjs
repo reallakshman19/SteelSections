@@ -500,6 +500,7 @@ export function renderStructureSvgModeller(opts) {
 
     const addField = (label, ctrl, full = false) => {
       const f = htm("label", { className: full ? "full" : "" }, label);
+      ctrl.setAttribute("aria-label", label);
       f.append(ctrl);
       grid.append(f);
       return ctrl;
