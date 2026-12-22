@@ -185,12 +185,14 @@ def bearing_context(model,port):
     """
     p=next(j for j in model.joint_ports if j.id==port)
     custom={c.get("name"):c for c in model.custom_sections}
+    from core.published_supplement import bindings
     parts=[]
     for m in model.members:
         if port not in (m.ni_port,m.nj_port):continue
         parts.append({"member_id":m.id,"end":"i" if m.ni_port==port else "j",
                       "other_port_id":m.nj_port if m.ni_port==port else m.ni_port,
                       "section":m.section,"custom_section":custom.get(m.section),
+                      **({"published_section_sha256":bindings([m.section])[m.section]} if bindings([m.section]) else {}),
                       "rotation_deg":m.rotation_deg,"rotated_90":m.rotated_90,
                       "chord_xyz_m":[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m]})
     from core.engineering_db import catalog_sha256_bundle

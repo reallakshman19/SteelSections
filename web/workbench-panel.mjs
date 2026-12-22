@@ -3,6 +3,7 @@ import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
 import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
 import { ARRAY_SECTION_LIMIT, collectArraySections, arraySectionDetails } from "./array-section-picker.mjs";
 import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, resolveArrayTemplateId } from "./workbench-store.mjs";
+import {publishedBindings,validateSavedBindings} from "./published-supplement.mjs";
 import { saveWorkbenchLocal, listWorkbenchesLocal, loadWorkbenchLocal, deleteWorkbenchLocal } from "./local-store.mjs";
 
 const ROLES = ["column", "post", "hanger", "beam", "girder", "brace", "sleeper", "tie"];
@@ -427,12 +428,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     return sectionsDigestPending;
   }
   function bearingContext(model, port) {
+    const published=new Map(getSections().filter(r=>r.published_supplement).map(r=>[r.name,r.supplement_sha256]));
     const p=(model.joint_ports||[]).find(j=>j.id===port);
     if (!p) return null;
     const custom=new Map((model.custom_sections||[]).map(c=>[c.name,c]));
     const members=(model.members||[]).filter(m=>m.ni_port===port||m.nj_port===port).map(m=>({
       member_id:m.id,end:m.ni_port===port?"i":"j",other_port_id:m.ni_port===port?m.nj_port:m.ni_port,
       section:m.section,custom_section:custom.get(m.section)??null,
+      ...(published.has(m.section)?{published_section_sha256:published.get(m.section)}:{}),
       rotation_deg:Number(m.rotation_deg||0),rotated_90:Boolean(m.rotated_90),
       chord_xyz_m:[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m]
     })).sort((a,b)=>a.member_id<b.member_id?-1:a.member_id>b.member_id?1:0);
@@ -896,6 +899,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           try {
             const rec = await loadWorkbenchLocal(r.id);
             if (!rec?.model) { storageState("Saved record not accessible; try again or open an exported JSON.", true); return; }
+            validateSavedBindings([...(rec.model.members||[]).map(x=>x.section),...(rec.model.sleepers||[]).map(x=>x.section)],rec.model.metadata?.published_section_bindings);
             store.replaceModel(rec.model, "load_local");
             q("result").textContent = "";
             const temp = rec.storage_scope === "temporary";
@@ -995,6 +999,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   });
 
   const load = (m, msg = "Draft model loaded; solve separately.") => {
+    validateSavedBindings([...(m.members||[]).map(x=>x.section),...(m.sleepers||[]).map(x=>x.section)],m.metadata?.published_section_bindings);
     store.replaceModel(m, "load");
     state(msg);
   };
@@ -1033,7 +1038,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   };
   const canonicalSnapshot = () => {
     if (jsonEdited) store.applyCanonicalEdit(readJsonField());
-    return store.getModel();
+    const m=store.getModel();
+    const names=[...(m.members||[]).map(x=>x.section),...(m.sleepers||[]).map(x=>x.section)];
+    const old=m.metadata?.published_section_bindings;
+    const published=publishedBindings(names,getSections(),old);
+    if(!Object.keys(published).length&&!old)return m;
+    const metadata={...m.metadata};
+    if(Object.keys(published).length)metadata.published_section_bindings=published;
+    else delete metadata.published_section_bindings;
+    return {...m,metadata};
   };
   q("json").oninput = () => {
     jsonEdited = true;

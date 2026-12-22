@@ -38,7 +38,9 @@ def _workbench_result(obj, sections=None):
     model = ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
     result = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"))
     hashes = compute_model_hashes(model)
-    return {"schema":"steel-sections/workbench-v2","input_sha256":hashes["canonical_sha256"],"hashes":hashes,
+    from core.published_supplement import bindings,workbench_names
+    published=bindings(workbench_names(model))
+    return {"schema":"steel-sections/workbench-v2",**({"published_section_bindings":published} if published else {}),"input_sha256":hashes["canonical_sha256"],"hashes":hashes,
             "solver":{"name":"PyNiteFEA","version":importlib.metadata.version("PyNiteFEA")},"result":result}
 
 
@@ -123,8 +125,13 @@ def solve_json(payload: str, *, sections: dict | None = None) -> str:
         return json.dumps(_to_native_scalars(_workbench_result(obj,sections)),allow_nan=False)
     if schema!="steel-sections/analysis-v1":
         raise ValueError("Unsupported analysis schema")
-    result=_to_native_scalars(build_and_solve(parse_input(obj["input"]),sections=sections))
-    canonical=json.dumps(_numeric_canonical(obj),sort_keys=True,separators=(",",":"),allow_nan=False)
+    from core.published_supplement import bindings,support_names,with_selected,verify_declared
+    from core.bs_sections import BS_SECTIONS
+    inp=parse_input(obj["input"])
+    published=verify_declared(bindings(support_names(inp)),obj.get("published_section_bindings"))
+    if published: sections=with_selected(sections or BS_SECTIONS,support_names(inp))
+    result=_to_native_scalars(build_and_solve(inp,sections=sections))
+    canonical=json.dumps(_numeric_canonical({**obj,**({"published_section_bindings":published} if published else {})}),sort_keys=True,separators=(",",":"),allow_nan=False)
     return json.dumps({"schema":obj["schema"],"input_sha256":hashlib.sha256(canonical.encode()).hexdigest(),
                        "solver":{"name":"PyNiteFEA","version":importlib.metadata.version("PyniteFEA")},
-                       "result":result},allow_nan=False)
+                       "result":result,**({"published_section_bindings":published} if published else {})},allow_nan=False)
