@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SteelSections · Reference catalogue</title>
+<style>
+:root{font:15px system-ui,sans-serif;color:#142c46;background:#f2f5f9}*{box-sizing:border-box}
+body{margin:0}header{background:#163d60;color:white;padding:18px 28px}h1{font-size:24px;margin:0 0 6px}header p{margin:0}
+main{max-width:1600px;margin:auto;padding:20px 28px}.warning{background:#fff3d5;border:1px solid #bd8a28;padding:12px 16px;border-radius:6px;margin-bottom:16px}
+.controls{display:flex;align-items:end;gap:16px;flex-wrap:wrap;padding:15px;background:white;border:1px solid #ccd7e3;border-radius:6px;margin-bottom:12px}
+label{display:grid;gap:5px;font-weight:600}input,select,button{font:inherit;padding:9px;border:1px solid #8da4b7;border-radius:5px;background:white;color:inherit}
+button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #1878bc;outline-offset:2px}
+#search{width:300px}#summary{margin:10px 0;font-weight:600}.grid{display:grid;grid-template-columns:minmax(550px,2fr) minmax(330px,1fr);gap:15px}
+.table-wrap,.detail{background:white;border:1px solid #ccd7e3;border-radius:6px;overflow:auto;max-height:61vh}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:13px}th,td{padding:9px 10px;vertical-align:top;border-bottom:1px solid #dbe3ed}
+th{background:#e8f0f9;position:sticky;top:0;z-index:1}tr:nth-child(even){background:#f6f8fb}
+tr.selected{background:#deefff}td button{padding:5px 8px;text-align:left;color:#174e7b}
+.detail{padding:14px}h2{font-size:16px;margin:0 0 10px}.detail pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+#status{overflow-wrap:anywhere}#error{color:#a11616;font-weight:600}.muted{color:#4c6377;font-size:13px}footer{margin-top:16px;color:#4c6377}
+</style></head>
+<body><header><h1>Engineering reference catalogue</h1><p>SteelSections · isolated research overlay · desktop</p></header>
+<main>
+<div class="warning"><strong>REFERENCE ONLY — not used by the solver.</strong> Candidate values may be incomplete or conflicting. Blank means not supplied; it does not mean zero. Nominal name correspondences do not establish product identity. No import alters the existing 89-section runtime catalogue, model or defaults.</div>
+<div class="controls">
+<label>Open local reference JSON<input type="file" id="file" accept=".json,application/json"></label>
+<label>Dataset<select id="dataset" disabled></select></label>
+<label>Search rows<input id="search" type="search" placeholder="Name, grade, source, value…" disabled></label>
+<button id="clear" disabled>Clear reference</button>
+</div>
+<div id="error" role="alert"></div><div id="status" class="muted" role="status">Open a staged reference JSON to inspect its records. No data is sent to a server.</div>
+<div id="summary" aria-live="polite"></div>
+<div class="grid"><div class="table-wrap"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<aside class="detail"><h2>Record details &amp; source</h2><p id="detail-note" class="muted">Choose a row to see full values, original source identifiers, and any nominal baseline match.</p><pre id="details"></pre></aside></div>
+<footer>Source access labels reproduce the supplied research register; an archive checksum is not verification of a cited standard. Reload or close this page to discard the in-memory reference.</footer>
+</main>
+<script id="embedded-reference" type="application/json">null</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const labels={intake_findings:"Independent intake findings",sections:"Candidate sections",protected_baseline_sections:"Protected baseline sections (reference copy)",section_extensions:"Section properties / axis extensions",section_extensions_unequal_angles_candidate:"Unequal angle extension",material_bases:"Material bases",anchor_products:"Product ETA records",generic_bolt_reference:"Generic bolt reference",fasteners:"Fasteners / washers",weld_consumables:"Weld consumables",concrete_rebar:"Concrete / reinforcing bars",design_parameters:"Design parameters",typologies:"Starting support typologies",benchmark_references:"Benchmark references",pending_published_examples:"Missing published examples",sources:"Source register",provenance:"Field provenance",issue_register:"Producer issue register"};
+const columns={intake_findings:["id","scope","finding","disposition"],sections:["name","section_type","mass_kg_m","nominal_match","forming_process","source_access"],protected_baseline_sections:["name","section_type","mass_kg_m","D","B","A","source"],material_bases:["basis_id","code_basis","edition","national_annex","E_MPa","primary_pdf_verified"],anchor_products:["product","diameter","material","eta_number","evidence_status"],sources:["source_id","title","edition","access_status","redistribution_status"],provenance:["dataset","record_id","field","normalized_value","normalized_unit","source_id","evidence_status"],design_parameters:["parameter","value","unit","code_basis","edition","condition","source_id"],fasteners:["designation","property_class","washer_type","tensile_stress_area_mm2","source_id"],concrete_rebar:["category","grade","rebar_grade","bar_diameter_mm","fck_cylinder_MPa","fcu_cube_MPa","source_id"]};
+let overlay=null,selected=null;
+const string=v=>v===null||v===undefined?"—":typeof v==="object"?JSON.stringify(v):String(v);
+function validate(d){
+ if(!d||d.schema!=="steel-sections/reference-overlay-v1"||d.disposition!=="REFERENCE_ONLY"||
+ !/^[a-f0-9]{64}$/.test(d.archive_sha256||"")||!/^[a-f0-9]{64}$/.test(d.baseline_sha256||"")||
+ !d.datasets||typeof d.datasets!=="object"||Array.isArray(d.datasets)||!Array.isArray(d.datasets.sections))throw Error("Not a SteelSections reference overlay");
+ for(const [k,rs] of Object.entries(d.datasets)){
+  if(!Object.hasOwn(labels,k)||!Array.isArray(rs)||rs.length>10000||rs.some(r=>!r||typeof r!=="object"||Array.isArray(r)))throw Error("Invalid dataset: "+k);
+ }
+ if(d.datasets.sections.some(r=>r.reference_state!=="REFERENCE_ONLY"))throw Error("Only reference-only sections are accepted");
+ return d;
+}
+function resetDetail(){selected=null;$("details").textContent="";$("detail-note").textContent="Choose a row to see full values, original source identifiers, and any nominal baseline match."}
+function show(d){
+ overlay=validate(d);resetDetail();$("error").textContent="";$("dataset").replaceChildren();
+ for(const [k,label] of Object.entries(labels))if(Object.hasOwn(d.datasets,k))$("dataset").append(new Option(label+" ("+d.datasets[k].length+")",k));
+ $("dataset").value="sections";$("dataset").disabled=false;$("search").disabled=false;$("clear").disabled=false;$("search").value="";
+ $("status").textContent=d.archive_name+" · source SHA-256 "+d.archive_sha256+" · declared archive manifest: "+Object.keys(d.source_manifest||{}).length+" entries · baseline SHA-256 "+d.baseline_sha256;
+ render();
+}
+function recordDetails(r){
+ const ids=[r.source_id,r.source,r.target_source_id,r.candidate_extension?.source_id,r.record?.source_id].filter(x=>typeof x==="string");
+ const sources=(overlay.datasets.sources||[]).filter(s=>ids.includes(s.source_id));
+ $("detail-note").textContent="Reference copy — no Apply action. Full record and matching source register entries:";
+ $("details").textContent=JSON.stringify({record:r,source_register:sources},null,2);
+}
+function render(){
+ const key=$("dataset").value, rows=overlay.datasets[key]||[],query=$("search").value.trim().toLowerCase();
+ const filtered=rows.filter(r=>!query||JSON.stringify(r).toLowerCase().includes(query));
+ const fields=columns[key]||Object.keys(rows[0]||{}).slice(0,7);
+ $("summary").textContent=filtered.length+" of "+rows.length+" records · "+labels[key];
+ const h=document.createElement("tr");for(const k of fields){const th=document.createElement("th");th.scope="col";th.textContent=k;h.append(th)}$("head").replaceChildren(h);
+ $("body").replaceChildren();const frag=document.createDocumentFragment();
+ for(const r of filtered){
+  const tr=document.createElement("tr");if(r===selected)tr.classList.add("selected");
+  fields.forEach((k,i)=>{const td=document.createElement("td"),s=string(r[k]);if(i===0){const button=document.createElement("button");button.type="button";button.textContent=s;button.addEventListener("click",()=>{selected=r;recordDetails(r);for(const el of $("body").rows)el.classList.remove("selected");tr.classList.add("selected")});td.append(button)}else{td.textContent=s.length>160?s.slice(0,157)+"…":s;td.title=s}tr.append(td)});
+  frag.append(tr)
+ }$("body").append(frag)
+}
+$("dataset").addEventListener("change",()=>{resetDetail();render()});
+$("search").addEventListener("input",()=>{resetDetail();render()});
+$("clear").addEventListener("click",()=>{overlay=null;resetDetail();$("dataset").replaceChildren();$("head").replaceChildren();$("body").replaceChildren();$("summary").textContent="";$("status").textContent="Reference cleared. Runtime catalogue untouched.";for(const k of ["dataset","search","clear"])$(k).disabled=true;$("search").value="";$("file").value="";$("error").textContent=""});
+let importGeneration=0;
+$("clear").addEventListener("click",()=>{importGeneration++});
+$("file").addEventListener("change",async()=>{
+ const f=$("file").files[0],g=++importGeneration;if(!f)return;
+ try{if(f.size>20*1024*1024)throw Error("Reference file exceeds 20 MiB");const d=JSON.parse(await f.text());if(g===importGeneration)show(d)}
+ catch(e){if(g===importGeneration)$("error").textContent="Import rejected; previous reference retained. "+e.message}
+ $("file").value="";
+});
+try{const d=JSON.parse($("embedded-reference").textContent);if(d!==null)show(d)}catch(e){$("error").textContent="Embedded reference rejected. "+e.message}
+</script></body></html>
