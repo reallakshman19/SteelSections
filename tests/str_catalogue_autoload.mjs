@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {webcrypto} from 'node:crypto';
+import {loadBuiltInCatalogue,filterCatalogue,catalogueCells,catalogueRows} from '../web/section-catalogue-table.mjs';
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+const fetcher=async url=>{
+  const bytes=await fs.readFile(url);
+  return {ok:true,text:async()=>bytes.toString('utf8'),arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};
+};
+const stages=[];
+await loadBuiltInCatalogue((r,s)=>stages.push({r,s}),fetcher);
+assert.deepEqual(stages.map(s=>s.r.length),[89,95]);
+const rows=stages.at(-1).r;
+assert.equal(new Set(rows.map(r=>r.name)).size,95);
+const published=rows.filter(r=>r.published_supplement);
+assert.equal(published.length,6);
+assert.equal(filterCatalogue(rows,'','CHS').length,19);
+const selected=filterCatalogue(rows,'76.1x5','CHS');
+assert.equal(selected.length,1);
+assert.equal(selected[0].name,'SUP-R01 | CHS 76.1x5 | Celsius 355');
+assert.equal(catalogueCells(selected[0])[2],'76.1');
+assert.equal(catalogueCells(selected[0])[6],String(Number((selected[0].A*1e4).toPrecision(6))));
+assert.equal(catalogueRows([...rows,{name:'CUSTOM',section_type:'UB',custom:true}]).length,95);
+const failed=[];
+await loadBuiltInCatalogue((r,s)=>failed.push({r,s}),async url=>String(url).endsWith('published_supplement_r01.json')?{ok:false,status:404}:fetcher(url));
+assert.deepEqual(failed.map(s=>s.r.length),[89,89]);
+assert.match(failed.at(-1).s,/unavailable/);
+console.log('95 unique repository sections; exact published identity, search, units, custom isolation and supplement failure fallback passed');

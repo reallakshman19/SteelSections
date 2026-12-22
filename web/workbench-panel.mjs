@@ -3,6 +3,7 @@ import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
 import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
 import { ARRAY_SECTION_LIMIT, collectArraySections, arraySectionDetails } from "./array-section-picker.mjs";
 import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, resolveArrayTemplateId } from "./workbench-store.mjs";
+import {mountSectionCatalogue} from "./section-catalogue-table.mjs";
 import {publishedBindings,validateSavedBindings} from "./published-supplement.mjs";
 import { saveWorkbenchLocal, listWorkbenchesLocal, loadWorkbenchLocal, deleteWorkbenchLocal } from "./local-store.mjs";
 
@@ -15,7 +16,7 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
 })[c]);
 
-export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = () => {}, getSections = () => [] }) {
+export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = () => {}, getSections = () => [], getSectionStatus = () => "" }) {
   const q = (id) => host.querySelector(`[data-wb="${id}"]`);
   const store = createWorkbenchStore(createEmptyWorkbench());
 
@@ -79,6 +80,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   <details data-wb="inspector-box">
     <summary>Entity Inspector &amp; 6-DOF Releases</summary>
     <div data-wb="inspector" class="wb-inspector">No entity selected.</div>
+  </details>
+  <details data-wb="section-catalogue-box">
+    <summary>Section catalogue (repository) — use in member / array</summary>
+    <p class="muted">Select a row, then choose the target. Member assignment is an undoable edit; array fields are staged until Build / Update Array. Project grade and design settings are unchanged.</p>
+    <div data-wb="section-catalogue"></div>
   </details>
   <details data-wb="arrays-box">
     <summary>2D Section Array Builder (Irregular Stations, Ties, Overrides &amp; Detach)</summary>
@@ -153,12 +159,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let secondaryEnabled = false;
   let activeSlice = { axis: "all", station: 0, tol: 0.05 };
   let currentResult = null;
+  let catalogueTable = null;
 
   const state = (msg) => {
     q("status").textContent = msg;
   };
 
   function updateSelectionText() {
+    catalogueTable?.updateTarget();
     if (!selectedId) {
       q("selection").textContent = "Select an analytical member or component.";
     } else {
@@ -1222,6 +1230,46 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("arr-" + part).addEventListener("input", refreshArrayCatalogue);
   }
 
+  catalogueTable = mountSectionCatalogue(q("section-catalogue"),{
+    actions:[{id:"member",label:"Apply to selected member"},{id:"post",label:"Use for array post / hanger"},{id:"beam",label:"Use for array beam / arm"}],
+    getTarget:()=>selectedKind==="members"&&store.getModel().members.some(m=>m.id===selectedId)?selectedId:"",
+    onUse:(target,record)=>{
+      if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
+      const model=store.getModel();
+      if(model.custom_sections?.some(r=>r.name===record.name))throw Error("A model-embedded custom definition has this name. Resolve the explicit identity first.");
+      if(target==="member"){
+        const member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
+        if(!member)throw Error("Select an actual member.");
+        if(member.section===record.name)return "Member already uses this section.";
+        const owning=model.array_instances.find(i=>i.id===member.provenance?.array_instance_id&&!i.detached);
+        if(owning)store.overrideInstanceMember(owning.id,member.id,{section:record.name});
+        else store.updateMember(member.id,{section:record.name});
+        state(`Updated ${member.id}; re-solve required.`);
+        return `Assigned ${record.name} to ${member.id}. Material grade unchanged; re-solve required.`;
+      }
+      q("arr-"+target).value=record.name;
+      refreshArrayCatalogue();
+      q("arrays-box").open=true;
+      return "Section staged in the array builder. Build / Update Array to apply.";
+    }
+  });
+  function refreshSectionCatalogue(){
+    const rows=getSections();
+    catalogueTable.setRows(rows,getSectionStatus() || (rows.some(r=>!r.custom)
+      ?"Repository sections loaded automatically; project grade unchanged."
+      :"Repository catalogue unavailable or still loading. No substitution."));
+    refreshArrayCatalogue();
+    // Catalogue loading must not reset a pending member inspector edit.
+    const list=q("inspector").querySelector("datalist");
+    if(list && q("edit-sec")){
+      const value=q("edit-sec").value;
+      const names=getSections().slice(0,120).map(r=>r.name);
+      if(value&&!names.includes(value))names.unshift(value);
+      list.replaceChildren(...names.slice(0,120).map(name=>new Option(name,name)));
+    }
+  }
+  q("section-catalogue-box").addEventListener("toggle",()=>{if(q("section-catalogue-box").open)refreshSectionCatalogue();});
+
   const targetArrayId = () => q("arr-id").value.trim() || "RACK1";
   let loadedArraySettings = null;
   const arraySettingsToken = (model, definition) => JSON.stringify([model.project_id, definition]);
@@ -1326,6 +1374,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   return {
     getStore: () => store,
+    refreshSectionCatalogue,
     getView: () => view,
     getView2: () => view2,
   };

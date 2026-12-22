@@ -98,6 +98,7 @@ let caseCustomSections = [];
 let activeView = "svg";
 let activeMode = "single";
 let workbenchStore;
+let workbenchPanel;
 let engineReady = false;
 let svgAutoSolve = true;
 let svgSelectedTarget = null;
@@ -450,6 +451,7 @@ function populateSectionSelects() {
     setSectionValue(select, old);
   }
   renderCaseCatalogue();
+  workbenchPanel?.refreshSectionCatalogue();
 }
 function renderCaseCatalogue() {
   caseCatalogueNote.replaceChildren();
@@ -479,6 +481,7 @@ function loadCatalogueAndStorage() {
       if(part==="sections") catalogueStatus.published="unavailable until locked catalogue is validated";
     }
     catalogueNote.textContent = Object.entries(catalogueStatus).map(([k,v]) => `${k}: ${v}`).join(" · ");
+    if(part==="sections"||part==="published")workbenchPanel?.refreshSectionCatalogue();
   };
   void load("sections", data => {
     baseCatalogRows = data;
@@ -1051,7 +1054,9 @@ registerServiceWorker();
 loadCatalogueAndStorage();
 start().catch(e => { $("engine").textContent = `Solver unavailable: ${e.message || e}`; });
 
-workbenchStore = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getGlobalSectionRows}).getStore();
+workbenchPanel = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getGlobalSectionRows,getSectionStatus:()=>`Existing: ${catalogueStatus.sections} · Published: ${catalogueStatus.published}`});
+workbenchStore = workbenchPanel.getStore();
+workbenchPanel.refreshSectionCatalogue();
 workbenchStore.subscribe(updateCodeBadge);
 selectWorkspace("single");
 applyResultTab(activeView);

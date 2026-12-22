@@ -42,11 +42,11 @@ def check_reject_corrupt_or_unbound(tmp_path,kw):
     else: raise AssertionError("Invalid archive accepted")
 
 def check_viewer_is_separate_from_solver_and_cached_shell():
-    html=(ROOT/"web/reference-catalogue.html").read_text()
+    html=(ROOT/"web/research-overlay.html").read_text()
     app=(ROOT/"web/index.html").read_text()
     assert 'id="embedded-reference" type="application/json">null<' in html
     assert "reference-catalogue.html" in app and 'target="_blank" rel="noopener"' in app
-    assert "./reference-catalogue.html" in (ROOT/"web/sw.js").read_text()
+    assert "./research-overlay.html" in (ROOT/"web/sw.js").read_text()
     assert "fetch(" not in html and "indexedDB" not in html and "localStorage" not in html
     assert "REFERENCE ONLY" in html
 
