@@ -285,6 +285,8 @@ def solve_workbench_v2(
     if req_method not in {"linear", "p_delta", "p_delta_second_order", "p-delta"}:
         raise ValueError(f"Unsupported workbench analysis method: {req_method}")
     use_p_delta = req_method != "linear"
+    from core.workbench_physical_stub import check_physical_stubs
+    physical_stubs = check_physical_stubs(model,req_method)
     hashes = compute_model_hashes(model)
     t1 = time.perf_counter()
 
@@ -668,6 +670,8 @@ def solve_workbench_v2(
 
     translation_ratio = max_defl_mm / (1000.0 * max(defl_ref_m, 1e-6))
     warnings = list(ready["gaps"]) + bracing_warnings
+    if any(x["status"]=="REVIEW" for x in physical_stubs.values()):
+        warnings.append("Physical stub: equivalent first-order host actions only. Local connection, host flange, coupled stability, self-weight and higher-order response are not evaluated.")
     if inactive_ports:
         shown = ", ".join(inactive_ports[:8])
         warnings.append(f"INACTIVE_UNREFERENCED_PORTS: {len(inactive_ports)} draft port(s) excluded from frame assembly ({shown})")
@@ -701,11 +705,14 @@ def solve_workbench_v2(
         scopes.append(components)
     if not model.metadata.get("skip_steel_design", False):
         scopes.append(steel_design)
+    if any(x["status"]=="REVIEW" for x in physical_stubs.values()):
+        scopes.append({"status":"NOT_EVALUATED"})
     overall_status = component_status(*scopes)
 
     return {
         "analysis_status": overall_status,
         "frame_analysis_status": frame_status,
+        "physical_stubs": physical_stubs,
         "analysis_warnings": warnings,
         "phase_timings_ms": {
             "validate": validate_ms,

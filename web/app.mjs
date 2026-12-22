@@ -1054,7 +1054,7 @@ registerServiceWorker();
 loadCatalogueAndStorage();
 start().catch(e => { $("engine").textContent = `Solver unavailable: ${e.message || e}`; });
 
-workbenchPanel = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getGlobalSectionRows,getSectionStatus:()=>`Existing: ${catalogueStatus.sections} · Published: ${catalogueStatus.published}`});
+workbenchPanel = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getGlobalSectionRows,getReportSections:()=>[...baseCatalogRows,...publishedSectionRows],getSectionStatus:()=>`Existing: ${catalogueStatus.sections} · Published: ${catalogueStatus.published}`});
 workbenchStore = workbenchPanel.getStore();
 workbenchPanel.refreshSectionCatalogue();
 workbenchStore.subscribe(updateCodeBadge);

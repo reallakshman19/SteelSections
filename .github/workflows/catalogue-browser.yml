@@ -10,6 +10,7 @@ on:
       - 'tests/replay_str_ir2_examples_browser.py'
       - 'tests/replay_str_ir2_converted_arrays_browser.py'
       - 'tests/replay_str_ux_authoring_browser.py'
+      - 'tests/replay_str_roi_browser.py'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
@@ -38,6 +39,8 @@ jobs:
         run: python tests/replay_str_ir2_examples_browser.py --site _site --evidence evidence/industrial
       - name: Replay actual authoring and eccentric load journeys
         run: python tests/replay_str_ux_authoring_browser.py --site _site --evidence evidence/authoring
+      - name: Replay nine ROI workbench workflows
+        run: python tests/replay_str_roi_browser.py --site _site --evidence evidence/roi --base-model evidence/authoring/two-loads.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
