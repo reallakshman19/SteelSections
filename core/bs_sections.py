@@ -20,17 +20,45 @@ class BSSection:
     Iyy: float         # Minor-axis 2nd moment of area (m^4)
     Zxx: float         # Major elastic modulus (m^3)
     Zyy: float         # Minor elastic modulus (m^3)
-    Sxx: float         # Major plastic modulus (m^3)
-    Syy: float         # Minor plastic modulus (m^3)
+    Sxx: float | None  # Major plastic modulus (m^3)
+    Syy: float | None  # Minor plastic modulus (m^3)
     rxx: float         # Major radius of gyration (m)
     ryy: float         # Minor radius of gyration (m)
     J: float           # Torsional constant It (m^4)
-    u: float           # Buckling parameter u
-    x: float           # Torsional index x
+    u: float | None    # Buckling parameter u
+    x: float | None    # Torsional index x
     source: str = "User-supplied section properties"
     source_line: str = ""
     root_radius_m: float | None = None  # Rolled root fillet, not a gyration radius
     root_radius_source: str = ""
+
+
+# A blank is meaningful only where neither supported design check consumes the
+# property. Both checks intentionally use elastic moduli for EA; CHS/SHS use
+# closed-section LTB treatment, RHS/EA use the elastic torsional reference.
+NONAPPLICABLE_FIELDS = {
+    "CHS": frozenset(("u", "x")), "SHS": frozenset(("u", "x")),
+    "RHS": frozenset(("u", "x")), "EA": frozenset(("u", "x", "Sxx", "Syy")),
+}
+
+
+def parse_section_number(value, field: str, family: str) -> float | None:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if field in NONAPPLICABLE_FIELDS.get(family, ()):
+            return None
+        raise ValueError(f"Required section property missing: {family}.{field}")
+    result = float(value)
+    if not math.isfinite(result) or result <= 0:
+        raise ValueError(f"Invalid positive section property: {family}.{field}")
+    return result
+
+
+def reject_unmodelled_process(value):
+    # The existing hollow-section buckling treatment does not qualify cold-
+    # formed product curves. Do not turn a supplied cold section into a hot one.
+    process = str(value or "").strip().lower().replace("-", " ")
+    if "cold" in process:
+        raise ValueError("Cold-formed section process is reference-only; unsupported design basis")
 
 
 def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
@@ -41,9 +69,11 @@ def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
         for row in reader:
             name = row["name"].strip()
             if not name or name in sections: raise ValueError(f"Duplicate or blank section: {name}")
+            family = row["section_type"].strip().upper()
+            reject_unmodelled_process(row.get("forming_process"))
             sections[name] = BSSection(
                 name=name,
-                section_type=row["section_type"].strip().upper(),
+                section_type=family,
                 mass_kg_m=float(row["mass_kg_m"]),
                 D=float(row["D"]),
                 B=float(row["B"]),
@@ -54,13 +84,13 @@ def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
                 Iyy=float(row["Iyy"]),
                 Zxx=float(row["Zxx"]),
                 Zyy=float(row["Zyy"]),
-                Sxx=float(row["Sxx"]),
-                Syy=float(row["Syy"]),
+                Sxx=parse_section_number(row["Sxx"], "Sxx", family),
+                Syy=parse_section_number(row["Syy"], "Syy", family),
                 rxx=float(row["rxx"]),
                 ryy=float(row["ryy"]),
                 J=float(row["J"]),
-                u=float(row["u"]),
-                x=float(row["x"]),
+                u=parse_section_number(row["u"], "u", family),
+                x=parse_section_number(row["x"], "x", family),
                 source=row.get("source") or "",
                 source_line=row.get("source_line", ""),
                 root_radius_m=float(row["root_radius_m"]) if row.get("root_radius_m") else None,
