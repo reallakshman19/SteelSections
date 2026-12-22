@@ -52,8 +52,14 @@ test('same ID consolidates different cases and complementary component rows only
   assert.match(validateBulkLoadRegister(model,rows).rows[2].warnings[0],/nonzero combination/);
   const a=applyBulkLoadRegister(model,rows,[2,1,0]).interface_loads.at(-1);
   assert.deepEqual(a.actions_by_case,{T:{FY:-14,FX:3},H:{FY:-21}});
-  const partial=applyBulkLoadRegister(model,rows,[0,2]).interface_loads.at(-1);
-  assert.deepEqual(partial.actions_by_case,{T:{FY:-14},H:{FY:-21}});
+  const before=JSON.stringify(model);
+  assert.throws(()=>applyBulkLoadRegister(model,rows,[0,2]),/every valid row belonging to named load/);
+  assert.throws(()=>applyBulkLoadRegister(model,rows,[0]),/every valid row belonging to named load/);
+  assert.equal(JSON.stringify(model),before);
+  const other=row({load_id:"P-independent",load_name:"Independent",station_mm:"1560"},5);
+  const all=[...rows,other];
+  assert.deepEqual(applyBulkLoadRegister(model,all,[3]).interface_loads.at(-1).id,"P-independent");
+  assert.deepEqual(applyBulkLoadRegister(model,all,[0,1,2]).interface_loads.at(-1).actions_by_case,{T:{FY:-14,FX:3},H:{FY:-21}});
 });
 test('held groups report ambiguous identity, conflicting component and repeat; existing and wrong target held, valid selection stays independent',()=>{
   const rows=[row(),row({station_mm:'501'},3),row({load_id:'repeat'},4),row({load_id:'repeat'},5),

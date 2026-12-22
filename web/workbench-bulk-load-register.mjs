@@ -149,6 +149,12 @@ export function applyBulkLoadRegister(model,rows,selectedIndices){
   const checked=validateBulkLoadRegister(model,rows);
   const valid=new Set(checked.validIndices);
   if(selectedIndices.some(i=>!valid.has(i)))err('Selection includes a held row. Correct it, then validate again.');
+  // Named physical load IDs are indivisible transactions: importing only
+  // some explicitly supplied cases/components would create a misleading
+  // incomplete load that can still produce a balanced frame solve.
+  const selectedIds=new Set(checked.rows.filter(r=>selected.has(r.index)).map(r=>r.canonical.id));
+  for(const row of checked.rows)if(row.canonical&&selectedIds.has(row.canonical.id)&&!selected.has(row.index))
+    err("Select every valid row belonging to named load "+row.canonical.id+". Other independent load IDs may be applied separately.");
   const loads=new Map();
   for(const {index,canonical} of checked.rows){
     if(!selected.has(index))continue;
@@ -196,7 +202,7 @@ export function renderBulkLoadRegister(host,{model,getModel=()=>model,onCommit=(
   };
   paste.addEventListener('input',invalidate);
   const copy=button('Copy TSV template',async()=>{try{await win.navigator.clipboard.writeText(BULK_LOAD_TEMPLATE);say('Copied template with two example rows. Replace EXAMPLE_MEMBER with an exact model member ID.');}catch{say('Clipboard unavailable; use Download TSV template.');}});
-  box.append(n('h4','Pipe load register'),n('p','Paste the template with exact headers. Distances and global offsets are mm; signed actions are global kN / kN·m. Supply all three offsets (explicit zero is allowed). Existing load IDs are not overwritten. Only checked valid rows are applied.','muted'),
+  box.append(n('h4','Pipe load register'),n('p','Paste the template with exact headers. Distances and global offsets are mm; signed actions are global kN / kN·m. Supply all three offsets (explicit zero is allowed). Existing load IDs are not overwritten. Selecting a row selects its complete named load, including all supplied cases and components. Independent valid loads may be applied separately.','muted'),
     copy,button('Download TSV template',tabForSave),pasteLabel,button('Preview register',guarded(begin)),notice,preview,editor,commitSummary);
   host.replaceChildren(box);
   function refresh() {
@@ -206,12 +212,17 @@ export function renderBulkLoadRegister(host,{model,getModel=()=>model,onCommit=(
     for(const text of ['Apply','Line','Member / Load','Station / Global XYZ (m)','Case actions','Review','Edit']){
       const h=n('th',text);h.scope='col';header.append(h);
     }
-    const body=table.createTBody(), valid=new Set(checked.validIndices), boxes=[];
-    const tally=n('output','0 rows selected','wb-bulk-load-count');
+    const body=table.createTBody(), valid=new Set(checked.validIndices), boxes=[],groupById=new Map();
+    for(const info of checked.rows)if(valid.has(info.index)){
+      if(!groupById.has(info.canonical.id))groupById.set(info.canonical.id,[]);
+      groupById.get(info.canonical.id).push(info.index);
+    }
+    const tally=n('output','0 rows / 0 named loads selected','wb-bulk-load-count');
     const apply=button('Apply selected valid rows',guarded(()=>{
       confirmModel(); if(paste.value!==sourceText)err('Paste changed. Preview again.');
       const ids=[...selected];const next=applyBulkLoadRegister(baseModel,rows,ids);
       const names=[...new Set(ids.map(i=>checked.rows[i].canonical.id))];
+      const caseSummary=names.map(id=>id+': '+[...new Set(ids.filter(i=>checked.rows[i].canonical.id===id).flatMap(i=>Object.keys(checked.rows[i].canonical.actions_by_case)))].join('/')).join('; ');
       const warnings=[...new Set(ids.flatMap(i=>checked.rows[i].warnings))];
       if(onCommit(next,'bulk_create_member_loads')===false)err('The model did not accept these rows.');
       baseModel=getModel();preview.replaceChildren();editor.replaceChildren();checked=null;selected.clear();
@@ -219,18 +230,18 @@ export function renderBulkLoadRegister(host,{model,getModel=()=>model,onCommit=(
       // them against the newly committed snapshot so a partial identity
       // never silently overwrites a load just created by this action.
       const applied=new Set(ids); rows=rows.filter((_,i)=>!applied.has(i));
-      const change=n('p','Added '+names.length+' named load(s) from '+ids.length+' selected row(s). Re-run analysis.');
+      const change=n('p','Added '+names.length+' named load(s) from '+ids.length+' selected row(s) ('+caseSummary+'). Re-run analysis.');
       commitSummary.replaceChildren(change);
       for(const id of names)commitSummary.append(button('Locate load '+id,()=>onSelect(id)));
       if(rows.length)refresh();
       say(change.textContent+(rows.length?' '+rows.length+' unselected/held row(s) retained for review.':'')+(warnings.length?' '+warnings.join(' '):''));
     }));
-    const count=()=>{tally.textContent=selected.size+' rows selected';apply.disabled=!selected.size;};
+    const count=()=>{const names=new Set([...selected].map(i=>checked.rows[i].canonical.id));tally.textContent=selected.size+' rows / '+names.size+' named loads selected';apply.disabled=!selected.size;};
     for(const info of checked.rows){
       const r=body.insertRow(),v=info.values;
       const pick=n('input');pick.type='checkbox';pick.disabled=!valid.has(info.index);
       pick.setAttribute('aria-label','Apply register line '+info.line);
-      pick.onchange=()=>{if(pick.checked)selected.add(info.index);else selected.delete(info.index);count();};
+      pick.onchange=()=>{const checkedValue=pick.checked;for(const i of groupById.get(info.canonical?.id)||[]){if(checkedValue)selected.add(i);else selected.delete(i);const box=boxes.find(([j])=>j===i)?.[1];if(box)box.checked=checkedValue;}count();};
       r.insertCell().append(pick);boxes.push([info.index,pick]);
       for (const text of [String(info.line),v.member_id+' / '+v.load_id,
         v.from_end+' + '+v.station_mm+' mm'+(info.preview?' → '+info.preview.map(x=>Number(x.toPrecision(10))).join(', '):''),

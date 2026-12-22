@@ -35,16 +35,22 @@ def main():
             return r
         upload(model0);nav("bulk-load-box");q("hud-wide").click();box=q("bulk-load-register")
         headers=["member_id","load_id","load_name","from_end","station_mm","interface_kind","action_reference","ecc_x_mm","ecc_y_mm","ecc_z_mm","case","FX","FY","FZ","MX","MY","MZ"]
-        rows=[[mid,"P1","Large pipe","i","500","shoe","target","0","0","0","D","","-10","","","",""],[mid,"P2","Small bore","i","1560","shoe","target","0","0","0","D","","-3","","","",""],[mid,"P3","Far end invalid","i","2100","shoe","target","0","0","0","D","","-1","","","",""]]
+        rows=[[mid,"P1","Large pipe","i","500","shoe","target","0","0","0","D","","-10","","","",""],[mid,"P1","Large pipe","i","500","shoe","target","0","0","0","T","","0","","","",""],[mid,"P2","Small bore","i","1560","shoe","target","0","0","0","D","","-3","","","",""],[mid,"P3","Far end invalid","i","2100","shoe","target","0","0","0","D","","-1","","","",""]]
         paste=io.StringIO();w=csv.writer(paste,delimiter="\t",lineterminator="\n");w.writerow(headers);w.writerows(rows)
         box.get_by_label("Paste Excel TSV or CSV").fill(paste.getvalue());box.get_by_role("button",name="Preview register").click()
-        expect(box.get_by_text("2 valid · 1 held",exact=True)).to_be_visible()
+        expect(box.get_by_text("3 valid · 1 held",exact=True)).to_be_visible()
+        box.get_by_label("Apply register line 2",exact=True).check()
+        expect(box.get_by_label("Apply register line 3",exact=True)).to_be_checked()
+        expect(box.get_by_text("2 rows / 1 named loads selected",exact=True)).to_be_visible()
+        box.get_by_label("Apply register line 3",exact=True).uncheck()
+        expect(box.get_by_label("Apply register line 2",exact=True)).not_to_be_checked()
         box.get_by_role("button",name="Select all valid rows").click();page.screenshot(path=str(a.evidence/"01-pipe-register.png"))
         box.get_by_role("button",name="Apply selected valid rows").click()
         expect(box.get_by_text("0 valid · 1 held",exact=True)).to_be_visible()
         assert len(model()["interface_loads"])==2
+        assert set(model()["interface_loads"][0]["actions_by_case"])=={"D","T"}
         original=model();assert close(original["interface_loads"][0]["xyz_m"],[4.5,0,0]) and close(original["interface_loads"][1]["xyz_m"],[5.56,0,0])
-        checks.append({"H2":"two applied, invalid held row retained","load_positions_mm":[500,1560]});q("hud-wide").click()
+        checks.append({"H2":"two named loads applied with all cases, invalid held row retained","load_positions_mm":[500,1560]});q("hud-wide").click()
         # Visual preflight must flag intentionally independent coincident ports.
         nav("create-member-box");f=q("create-member-editor")
         for key,value in {"i X (mm)":"4000","i Y (mm)":"0","i Z (mm)":"0","j X (mm)":"4000","j Y (mm)":"0","j Z (mm)":"1000"}.items():f.get_by_label(key,exact=True).fill(value)
