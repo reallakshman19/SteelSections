@@ -162,6 +162,7 @@ def main():
             # Separate weld definition sketch, no fabricated capacity saved.
             q("joint-context").get_by_role("button",name="Open weld / bolt assessment").click()
             q("joint-type").select_option("weld")
+            expect(q("joint-bearing-wrap")).to_be_hidden()
             q("joint-geometry-table").get_by_role("button",name="Add actual weld line").click()
             for idx,value in enumerate(["0","0","50","0"]):q("joint-geometry-table").locator("input").nth(idx).fill(value)
             assert q("joint-geometry").input_value()=="0,0,50,0"

@@ -1456,10 +1456,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     );
     if (token !== rev) return;
     currentResult=result;
-    const size = (m.members?.length || 0) * (Object.keys((result.result ?? result).combination_factors?.ULS || {}).length || 1);
     if (result.resultExport) q("result").textContent = "Full verified results are available through Download full analysis JSON.";
-    else if (size > 4000 || (m.members?.length || 0) > 1000) q("show-raw").hidden = false;
-    else q("result").textContent = JSON.stringify(result,null,2);
+    else q("show-raw").hidden = false; // keep engineering summary prominent; raw data is opt-in
     q("download-result").hidden = false;
     renderCoverageSummary(result);
     showHud("results-box");
