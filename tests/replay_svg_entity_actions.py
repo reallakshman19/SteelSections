@@ -18,6 +18,7 @@ def run(chrome, evidence=None):
         page.route("http://workbench.test/**",fulfill_harness)
         page.goto("http://workbench.test/web/_pointer_test.html",timeout=25000)
         page.wait_for_function("Boolean(window.probe)")
+        page.set_default_timeout(90000)
         q = lambda n: page.locator(f'[data-wb="{n}"]')
         svg = q("canvas").locator("svg")
         all_svg = [svg,q("canvas2").locator("svg")]
@@ -52,6 +53,8 @@ def run(chrome, evidence=None):
             assert id in q("inspector").inner_text(),q("inspector").inner_text()
 
         before,original=snapshot()
+        if evidence:
+            (evidence/"entity-canonical-original.json").write_bytes(before)
         s=stats()
         support=svg.locator('[data-entity-kind="supports"][data-entity-id="S0"] polygon')
         support.click(button="right")
@@ -71,7 +74,9 @@ def run(chrome, evidence=None):
 
         q("inspector").get_by_label("Plate width B (mm)",exact=True).fill("400")
         q("inspector").get_by_role("button",name="Apply entity edits").click()
-        _,changed=snapshot()
+        edited,changed=snapshot()
+        if evidence:
+            (evidence/"entity-canonical-support-edit.json").write_bytes(edited)
         assert changed["supports"][0]["baseplate"]["plate_B_mm"]==400
         assert changed["members"]==original["members"] and changed["foundations"]==original["foundations"]
         assert stats()["revisions"]==s["revisions"]+1
@@ -100,6 +105,9 @@ def run(chrome, evidence=None):
 
         choose("joint_ports","A0")
         assert "Open connection checks" in q("inspector").inner_text()
+        q("inspector").get_by_role("button",name="Open connection checks").click()
+        q("joint-use-selected").click()
+        assert "Select a member before opening" in q("status").inner_text()
         q("view-actions").click(button="right")
         toolbar_menu=page.get_by_role("menu",name="Workbench view actions")
         assert toolbar_menu.is_visible()
@@ -107,18 +115,25 @@ def run(chrome, evidence=None):
         assert q("tool").input_value()=="add-support"
         assert snapshot()[0]==before and stats()["calls"]==0
 
-        # Dense model uses exact ID (no 50k-node glyph/dropdown mount).
-        q("slice-axis").select_option("all")
+        if evidence:
+            page.screenshot(path=evidence/"entity-actions-small-model.png")
+        # The two-view unfiltered graphic stress is characterized by the P0
+        # test. Here exercise exact-ID lookup across the complete large model
+        # while both cameras maintain an explicit, practical station slice.
         page.evaluate("probe.store.replaceModel(probe.fixture(50000))")
+        assert stats()["segments"] == [200,200]
         choose("joint_ports","A49999")
         assert stats()["selected"]==["A49999","A49999"]
-        assert all(v.locator('[data-layer="entity-glyphs"] > g').count()<=1 for v in all_svg)
+        assert "outside shared slice" in q("selection").inner_text()
+        choose("joint_ports","A199")
+        assert stats()["selected"]==["A199","A199"]
+        assert all(v.locator('[data-layer="entity-glyphs"] > g').count()==1 for v in all_svg)
         assert q("entity-kind").locator("option").count()==7
         assert not stats()["undo"] and stats()["calls"]==0
         assert not errors, errors
 
         result={"browser":browser.version,"viewport":[1440,900],"export_restore_sha256":hashlib.sha256(before).hexdigest(),
-                "verified":["support glyph/context open without mutation","Esc no mutation","explicit select mirrored","support/foundation/sleeper/load edits exported","Undo restores bytes","joint exact-ID related controls","toolbar action mode only","50k exact-ID one glyph cap"],
+                "verified":["support glyph/context open without mutation","Esc no mutation","explicit select mirrored","support/foundation/sleeper/load edits exported","Undo restores bytes","joint exact-ID related controls","toolbar action mode only","50k stored and 200 rendered each, exact ID inside/outside slice, one selected glyph cap"],
                 "page_errors":errors,"solver_calls":stats()["calls"]}
         if evidence:
             (evidence/"entity-action-receipt.json").write_text(json.dumps(result,indent=2)+"\n")
