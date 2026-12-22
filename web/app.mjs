@@ -90,7 +90,8 @@ let lastRevision;
 let recommendation;
 let baseCatalogRows = [];
 let customSectionsCache = [];
-let activeView = "all";
+let activeView = "svg";
+let activeMode = "single";
 let workbenchStore;
 let engineReady = false;
 let svgAutoSolve = true;
@@ -111,7 +112,7 @@ const numberKeys = [
 const boolKeys = ["include_self_weight", "rotate_post_90", "use_knee_brace", "tpost_eccentric"];
 
 function updateCodeBadge() {
-  if (activeView === "workbench") {
+  if (activeMode === "workbench") {
     $("code-badge").textContent = workbenchStore?.getModel().code_basis || "No workbench code basis declared";
     return;
   }
@@ -524,18 +525,67 @@ function drawFallbackCanvas(members) {
 }
 
 function applyResultTab(view) {
+  if (!['svg','all','tables','json'].includes(view)) return;
   activeView = view;
   updateCodeBadge();
   document.querySelectorAll("#view-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   document.querySelectorAll(".results [data-group]").forEach((el) => {
-    const visible = (view === "all" && el.dataset.group !== "workbench") || el.dataset.group === view;
+    const visible = view === "all" || el.dataset.group === view;
     el.classList.toggle("is-tab-hidden", !visible);
   });
+}
+
+function selectWorkspace(mode) {
+  if (!['single','workbench'].includes(mode)) return;
+  activeMode = mode;
+  const workbench = mode === "workbench";
+  $("workspace").classList.toggle("mode-single", !workbench);
+  $("workspace").classList.toggle("mode-workbench", workbench);
+  $("single-inspector").classList.toggle("is-tab-hidden", workbench);
+  $("single-results").classList.toggle("is-tab-hidden", workbench);
+  $("workbench-panel").classList.toggle("is-tab-hidden", !workbench);
+  document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  $("workspace-note").textContent = workbench ? "3D Frame / 2D Arrays · independent model" : "Single Support · independent model";
+  updateCodeBadge();
+  if (!workbench) refreshSvgModeller();
 }
 
 document.querySelectorAll("#view-tabs button").forEach((btn) => {
   btn.addEventListener("click", () => applyResultTab(btn.dataset.view));
 });
+document.querySelectorAll("[data-mode]").forEach(btn => btn.addEventListener("click", () => selectWorkspace(btn.dataset.mode)));
+
+// Display the actual returned quantities and status, never a synthetic UR or
+// inferred design approval. Large mesh/nodal arrays remain in the raw receipt.
+function domainChecks(title, value, absent = "Not reported / not evaluated") {
+  const section = document.createElement("details");
+  section.className = "domain-checks";
+  const status = value?.Status ?? value?.status ?? value?.["Overall Status"] ?? value?.["Design Status"];
+  const summary = text("summary", `${title}: ${status ?? (value == null ? absent : "reported quantities; inspect checks")}`);
+  section.append(summary);
+  if (value == null) { section.append(text("p", absent)); return section; }
+  const rows=[]; let omitted=false;
+  const visit=(v,path,depth)=>{
+    if (rows.length >= 180 || depth>7) { omitted=true; return; }
+    if (v === null || typeof v !== "object") {
+      rows.push({Quantity:path || "Value",Value:v === null ? "Not reported" : String(v)}); return;
+    }
+    if (Array.isArray(v)) {
+      if (v.length <= 12 && v.every(x=>x===null||typeof x!=="object")) rows.push({Quantity:path,Value:v.map(x=>x===null?"Not reported":String(x)).join(" · ")||"None"});
+      else { rows.push({Quantity:path,Value:`${v.length} entries — see full audit JSON`}); omitted=true; }
+      return;
+    }
+    for(const [k,x] of Object.entries(v)) {
+      if (["fields","nodes_xy_m","gauss_xy_m","elements","diagrams"].includes(k)) { omitted=true; continue; }
+      visit(x,path?`${path} / ${k}`:k,depth+1);
+      if(rows.length>=180) {omitted=true;break;}
+    }
+  };
+  visit(value,"",0);
+  if(rows.length) section.append(table("Returned check values",rows,["Quantity","Value"]));
+  if(omitted) section.append(text("p","Some detailed result records or mesh fields are retained in the audit JSON / full result download. No omitted check is counted as passing."));
+  return section;
+}
 
 function render(r) {
   last = r;
@@ -603,7 +653,11 @@ function render(r) {
   );
   $("tables").replaceChildren(
     table("Member resistance", r.steel, ["Member", "Section", "Gov. Combo", "Gov. UR", "Status", "Review warnings"]),
-    table("Signed ULS support reactions", reactions, ["Node", "Combo", "Fx_kn", "Fy_kn", "Fz_kn", "Mx_knm", "My_knm", "Mz_knm"])
+    table("Signed ULS support reactions", reactions, ["Node", "Combo", "Fx_kn", "Fy_kn", "Fz_kn", "Mx_knm", "My_knm", "Mz_knm"]),
+    domainChecks("Weld resistance",r.weld),
+    domainChecks(r.code_basis === "EUROCODE_EN1993_EN1992" ? "EC baseplate compression component only" : "Baseplate and anchors",r.baseplate),
+    domainChecks("Foundation",r.footing,"Not applicable or not evaluated — inspect scope"),
+    domainChecks("Elastic stability",res.elastic_stability)
   );
   const plate = plateView(r.baseplate["2D flexible plate contact screen"]);
   if (plate) $("tables").append(plate);
@@ -956,3 +1010,5 @@ start().catch(e => { $("engine").textContent = `Solver unavailable: ${e.message 
 
 workbenchStore = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getAllSectionRows}).getStore();
 workbenchStore.subscribe(updateCodeBadge);
+selectWorkspace("single");
+applyResultTab(activeView);

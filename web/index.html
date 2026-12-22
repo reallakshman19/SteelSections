@@ -17,11 +17,16 @@
       <span id="sw-status" class="badge muted">Offline cache: initializing</span>
       <span id="engine" class="badge">Engine not loaded</span>
     </div>
+    <nav class="workspace-modes" aria-label="Active engineering workspace">
+      <button type="button" data-mode="single" aria-pressed="true" aria-controls="single-results single-inspector">Single Support</button>
+      <button type="button" data-mode="workbench" data-view="workbench" aria-pressed="false" aria-controls="workbench-panel">3D Workbench</button>
+      <span id="workspace-note">Single Support · editable sample / project</span>
+    </nav>
   </header>
-  <main>
-    <section class="panel input-panel">
+  <main id="workspace" class="mode-single">
+    <section id="single-inspector" class="panel input-panel">
       <div class="panel-head">
-        <h2>1. Model &amp; Design Setup</h2>
+        <h2>Support inspector</h2>
         <nav class="jump-pills" aria-label="Jump to setup sections">
           <a href="#sec-frame">Frame</a>
           <a href="#sec-pipes">Pipes</a>
@@ -63,11 +68,11 @@
         <p>Optional <code>ltb_profiles_json</code>: explicit actual physical beam endpoint restraints; fixed/free or positive springs. Optional <code>section_rotation_json</code>: role to signed principal-axis rotation in degrees (plate co-rotates); <code>portal_joint_json</code>: left/right rigid, major_pin or biaxial_pin.</p>
         <textarea id="settings" rows="10"></textarea>
       </details>
-      <details id="sec-design" open>
+      <details id="sec-design">
         <summary>Design settings — steel / baseplate / foundation</summary>
         <div id="design-fields"></div>
         <p class="hint">Select non-blended <code>code_basis</code> above (<code>BS5950_BS8110_LEGACY</code> or <code>EUROCODE_EN1993_EN1992</code>; <code>AISC360_ACI318_GULF</code> reserved for next PR). Leave project stiffness/resistance and bar layout fields blank when not established. Optional 2D plate accepts <code>washer_d_mm</code>, <code>divisions</code> up to 24, <code>solver</code> (dense/sparse), and <code>return_fields: true</code>.</p>
-        <label>Advanced design JSON (same values)<textarea id="design" rows="8"></textarea></label>
+        <details><summary>Advanced design JSON (same values)</summary><label>Audit / edit JSON<textarea id="design" rows="8"></textarea></label></details>
       </details>
       <div class="actions primary-actions">
         <button id="run">Analyze &amp; design</button>
@@ -123,22 +128,20 @@
         </div>
       </details>
     </section>
-    <section class="panel results">
+    <section id="single-results" class="panel results">
       <div class="resulthead">
-        <h2>2. Engineering Results</h2>
+        <h2>Structure &amp; engineering results</h2>
         <span id="status" role="status">Ready to run</span>
       </div>
       <p id="notice" role="alert">Preliminary estimates only. Review required for unqualified resistance, actual connections and foundations.</p>
       <div id="view-tabs" class="view-tabs" role="tablist" aria-label="Result view filter">
-        <button type="button" class="tab active" data-view="all">All panels</button>
-        <button type="button" class="tab" data-view="svg">Structure SVG &amp; Summary</button>
-        <button type="button" class="tab" data-view="workbench">3D Workbench</button>
+        <button type="button" class="tab active" data-view="svg">Structure SVG &amp; Summary</button>
+        <button type="button" class="tab" data-view="all">All panels</button>
         <button type="button" class="tab" data-view="tables">Tables &amp; 2D Plate</button>
         <button type="button" class="tab" data-view="json">Audit JSON</button>
       </div>
-      <div id="metrics" class="metrics" data-group="svg"></div>
-      <section id="workbench-panel" data-group="workbench" class="is-tab-hidden"></section>
       <div id="svg-stage" data-group="svg" aria-label="Calculated steel frame elevation and connection SVG"></div>
+      <div id="metrics" class="metrics" data-group="svg"></div>
       <canvas id="diagram" width="620" height="300" style="display:none" aria-hidden="true"></canvas>
       <div id="tables" data-group="tables"></div>
       <div class="actions">
@@ -147,6 +150,7 @@
       </div>
       <pre id="detail" data-group="json"></pre>
     </section>
+    <section id="workbench-panel" class="panel wb-mode-panel is-tab-hidden" aria-label="3D workbench and section arrays"></section>
   </main>
   <script type="module" src="app.mjs"></script>
 </body>
