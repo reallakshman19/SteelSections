@@ -698,3 +698,42 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-project-basis { color:#264b6c; font-size:11.5px; font-weight:700; background:#edf4fb; border:1px solid #cbdae6; border-radius:4px; padding:.2rem .35rem; }
 /* Conditional engineering fields must not become visible via generic label/grid rules. */
 #workbench-panel [hidden] { display:none !important; }
+.wb-health-summary { background:#eaf2fa;border:1px solid #c5d6e7; border-radius:4px;padding:.4rem;font-weight:700;color:#173d63; }
+.wb-health-list { display:grid;gap:.35rem;margin-top:.4rem; }
+.wb-health-issue { border:1px solid #cbd9e6;border-left:4px solid #6e879c;border-radius:4px;padding:.35rem .45rem;overflow-wrap:anywhere; }
+.wb-health-error { border-left-color:#b91c1c; }.wb-health-warning { border-left-color:#b77915; }
+.wb-health-issue p { margin:.2rem 0; }.wb-health-issue .muted { margin-top:.3rem;font-size:11px; }
+.wb-health-issue button { font-size:11px;padding:.3rem .4rem; }
+.wb-bulk-load-register textarea { width:100%; min-height:85px;font:11.5px ui-monospace,monospace; }
+.wb-bulk-load-preview { overflow:auto;max-width:100%; }
+.wb-bulk-load-table { border-collapse:collapse;width:100%;font-size:11px; }
+.wb-bulk-load-table td,.wb-bulk-load-table th { border:1px solid #d2deea;padding:.3rem;vertical-align:top; }
+.wb-bulk-load-table th { background:#e8f1f9; }
+.wb-bulk-load-edit { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem; }
+.wb-bulk-load-edit label { display:flex;flex-direction:column;gap:2px;min-width:0; }
+.wb-bulk-load-edit input,.wb-bulk-load-edit select { width:100%;min-width:0; }
+.wb-bulk-load-status,.wb-bulk-load-count { font-weight:700;color:#174e7d; }
+.wb-hud [data-wb=joint-templates] fieldset { border:1px solid #bfd0df;border-radius:4px;padding:.4rem;min-width:0;margin:.35rem 0; }
+.wb-hud [data-wb=joint-templates] fieldset label { display:flex;gap:.3rem;justify-content:space-between;align-items:center;margin:.3rem 0;font-size:11.5px; }
+.wb-hud [data-wb=joint-templates] input { max-width:95px; }
+.wb-hud [data-wb=joint-template-review] { background:#fffae9;border:1px solid #d5af58;padding:.35rem;margin:.35rem 0;border-radius:4px; }
+.wb-results-explorer { font-size:12px;overflow:auto; }
+.wb-results-explorer h3,.wb-results-explorer h4 { margin:.4rem 0;color:#173d63; }
+.wb-results-explorer select,.wb-results-explorer input { width:100%; }
+.wb-results-explorer form { display:flex;gap:.3rem;align-items:end;margin:.3rem 0; }
+.wb-results-explorer form label { flex:1 1 auto;min-width:0; }
+.wb-results-explorer table { border-collapse:collapse;font-size:11px;min-width:100%; }
+.wb-results-explorer td,.wb-results-explorer th { padding:.25rem;border:1px solid #cbd9e6;text-align:right; }
+.wb-results-explorer th { background:#e8f1f9; }
+.wb-results-explorer ul { padding-left:1.2rem; }
+.wb-hud [data-wb=physical-stub-editor] fieldset,.wb-hud [data-wb=assembly-library] fieldset { border:1px solid #bfd0df;border-radius:4px;padding:.4rem;min-width:0;margin:.35rem 0; }
+.wb-hud [data-wb=physical-stub-editor] legend,.wb-hud [data-wb=assembly-library] legend { font-weight:700;font-size:12px;color:#173d63; }
+.wb-hud [data-wb=assembly-library] label { display:flex;flex-direction:column;gap:.15rem;margin:.25rem 0; }
+.wb-hud [data-wb=assembly-library] input:not([type=checkbox]),.wb-hud [data-wb=assembly-library] select { width:100%;min-width:0; }
+.wb-hud [data-wb=schedule-report] .table-wrap { overflow:auto;max-width:100%; }
+.wb-hud [data-wb=schedule-report] table { border-collapse:collapse;font-size:11px; }
+.wb-hud [data-wb=schedule-report] th,.wb-hud [data-wb=schedule-report] td { border:1px solid #cbd9e6;padding:.3rem;white-space:nowrap; }
+.wb-hud [data-wb=schedule-report] th { background:#e8f1f9; }
+.wb-desktop-workspace.wb-hud-wide:not(.wb-hud-hidden) { --hud-width:clamp(550px,52vw,1000px); }
+.wb-hud-size { display:flex;gap:4px;align-items:center; }
+.wb-bulk-load-table { min-width:630px; }

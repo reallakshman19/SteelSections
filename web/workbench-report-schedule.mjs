@@ -1,0 +1,304 @@
+// Reporting only: no edits, catalogue lookup fallback, factored-load invention,
+// or solver calls. Mass excludes sleepers, connections and allowances.
+import {reservedPublishedName,PUBLISHED_SHA256_R01} from "./published-supplement.mjs";
+const known = n => typeof n==="number" && Number.isFinite(n);
+const pos = n => known(n) && n>0;
+const has = (o,k) => o!=null && Object.hasOwn(o,k);
+const arr = v => Array.isArray(v)?v:[];
+const blank = "Not supplied";
+const na = "Not evaluated";
+const norm = (a,b) => Math.hypot(...a.map((x,i)=>x-b[i]));
+const point = a => Array.isArray(a)&&a.length===3&&a.every(known);
+const actionKeys = ["FX","FY","FZ","MX","MY","MZ"];
+const units = ["kN","kN","kN","kN·m","kN·m","kN·m"];
+const rels = a=>["Dx","Dy","Dz","Rx","Ry","Rz"].filter((_,i)=>a?.[i]).join(", ");
+const fmt = x => known(x)?String(x):x??"";
+const safe = s=>String(s).replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&#39;"}[c]));
+const canonical = value=>JSON.stringify(value,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+
+function resolveSection(model, locked, custom, key) {
+  const embedded=custom.get(key), row=locked.get(key);
+  const bindings=model.metadata?.published_section_bindings;
+  if(reservedPublishedName(key)){
+    const digest=bindings?.[key];
+    if(embedded||!row?.published_supplement||digest!==PUBLISHED_SHA256_R01||row.supplement_sha256!==digest)
+      return {record:null,identity:"Unresolved published binding",source:"Published R01 identity must match the model binding",binding:digest};
+    return {record:row,identity:"Published supplement R01",source:row.source,binding:digest};
+  }
+  if(embedded) return {record:embedded,identity:"Embedded custom — unverified",source:"Model custom_sections; "+(embedded.source_line||"no source locator declared")};
+  if(row&&!row.published_supplement) return {record:row,identity:"Locked catalogue",source:row.source};
+  return {record:null,identity:"Unresolved section",source:"Not present in the model or loaded locked catalogue"};
+}
+
+export function buildWorkbenchSchedules(model,sectionRows=[]) {
+  const locked=new Map(arr(sectionRows).filter(r=>r?.name&&!r.custom&&!r.case_custom).map(r=>[r.name,r]));
+  const custom=new Map(arr(model.custom_sections).filter(r=>r?.name).map(r=>[r.name,r]));
+  const ports=new Map(arr(model.joint_ports).map(p=>[p.id,p]));
+  const members=[],groups=new Map(),sectionGroups=new Map(),connected=new Map(),ids=new Set();
+  const linked=(id,end)=>{if(!connected.has(id))connected.set(id,[]);connected.get(id).push(end);};
+  for(const m of arr(model.members)){
+    const span=m.physical_span_id||m.id;
+    const a=ports.get(m.ni_port)?.xyz_m,b=ports.get(m.nj_port)?.xyz_m;
+    const ma=[m.xi_m,m.yi_m,m.zi_m],mb=[m.xj_m,m.yj_m,m.zj_m];
+    const coordsValid=point(a)&&point(b)&&point(ma)&&point(mb)&&norm(a,ma)<=1e-6&&norm(b,mb)<=1e-6&&norm(a,b)>0;
+    const duplicate=ids.has(m.id);
+    ids.add(m.id);
+    const length=coordsValid?norm(a,b):null;
+    const src=resolveSection(model,locked,custom,m.section),s=src.record;
+    const massPerM=pos(s?.mass_kg_m)?s.mass_kg_m:null;
+    const row={id:m.id,span,section:m.section,grade:model.grade,role:m.role,ni:m.ni_port,nj:m.nj_port,
+      a,b,length,massPerM,mass:length!==null&&massPerM!==null?length*massPerM:null,
+      source:src.source,sourceLine:s?.source_line,binding:src.binding,identity:src.identity,
+      depth:s?.D,width:s?.B,area:s?.A,majorInertia:s?.Ixx,minorInertia:s?.Iyy,product:s?.product_standard,
+      rotation:m.rotation_deg??0,rotated90:m.rotated_90===true,endI:rels(m.releases_i),endJ:rels(m.releases_j),pin:m.pinned===true,
+      geometry:!coordsValid?"Unresolved endpoint geometry":duplicate?"Duplicate member ID":""};
+    members.push(row);
+    if(!groups.has(span))groups.set(span,[]);
+    groups.get(span).push(row);
+    linked(m.ni_port,m.id+" i");linked(m.nj_port,m.id+" j");
+  }
+  const physicalSpans=[];
+  for(const [id,segments] of groups){
+    let warning=segments.find(m=>m.geometry)?.geometry||"";
+    if(!warning&&segments.length>1){
+      const first=segments[0];
+      const axis=first.b.map((x,i)=>(x-first.a[i])/first.length);
+      const project=p=>p.reduce((sum,x,i)=>sum+(x-first.a[i])*axis[i],0);
+      const offset=(p,t)=>norm(p,first.a.map((x,i)=>x+t*axis[i]));
+      const sections=segments.map(m=>{
+        const x=project(m.a),y=project(m.b);
+        return {m,a:Math.min(x,y),b:Math.max(x,y),off:Math.max(offset(m.a,x),offset(m.b,y))};
+      });
+      if(sections.some(s=>s.off>1e-6)) warning="Split span is not collinear; quantities withheld";
+      else {
+        sections.sort((a,b)=>a.a-b.a);
+        for(let i=1;i<sections.length;i++){
+          const gap=sections[i].a-sections[i-1].b;
+          if(gap<-1e-6){warning="Overlapping segments; quantities withheld";break;}
+          if(gap>1e-6){warning="Disconnected split segments; quantities withheld";break;}
+        }
+      }
+    }
+    if(warning) for(const r of segments)r.geometry=warning;
+    const length=warning?null:segments.reduce((n,r)=>n+r.length,0);
+    const knownMass=warning?0:segments.reduce((n,r)=>n+(r.mass??0),0);
+    const mass=warning||segments.some(r=>r.mass===null)?null:knownMass;
+    physicalSpans.push({id,segments:segments.map(s=>s.id),sections:[...new Set(segments.map(s=>s.section))],length,mass,knownMass,warning:warning||(mass===null?"Missing verified section mass":"")});
+    for(const r of segments){
+      const key=JSON.stringify([r.section,r.grade,r.identity,r.binding,r.source,r.massPerM]);
+      let entry=sectionGroups.get(key);
+      if(!entry){
+        entry={section:r.section,grade:r.grade,identity:r.identity,binding:r.binding,source:r.source,sourceLine:r.sourceLine,
+          massPerM:r.massPerM,spans:new Set(),segments:0,knownLength:0,knownMass:0,unresolved:0};
+        sectionGroups.set(key,entry);
+      }
+      entry.spans.add(id);entry.segments++;
+      if(!warning&&r.length!==null)entry.knownLength+=r.length;
+      if(warning||r.mass===null)entry.unresolved++;
+      else entry.knownMass+=r.mass;
+    }
+  }
+  const takeoff=[...sectionGroups.values()].map(e=>({...e,spans:e.spans.size,
+    mass:e.unresolved?null:e.knownMass}));
+  const loads=arr(model.interface_loads).flatMap(l=>{
+    const rows=Object.entries(l.actions_by_case||{});
+    return (rows.length?rows:[["No load case",{}]]).map(([loadCase,v])=>({id:l.id,label:l.label,kind:l.interface_kind,
+      target:l.target_id,targetType:l.target_type,station:l.station_ratio,position:l.xyz_m,eccentricity:l.eccentricity_xyz_m,
+      reference:l.action_reference,friction:l.friction_mu,loadCase,...Object.fromEntries(actionKeys.map(k=>[k,has(v,k)&&known(v[k])?v[k]:null]))}));
+  });
+  const supportIds=new Map();
+  for(const s of arr(model.supports)){
+    if(!supportIds.has(s.port_id))supportIds.set(s.port_id,[]);
+    supportIds.get(s.port_id).push(s);
+  }
+  const joints=arr(model.joint_ports).map(p=>({id:p.id,position:p.xyz_m,kind:p.connection_kind,spec:p.spec,
+    eccentricity:p.eccentric_offset_xyz_m,releases:rels(p.releases_6dof),members:connected.get(p.id)||[],
+    supports:(supportIds.get(p.id)||[]).map(s=>s.id),stiffness:p.stiffness_6dof??null}));
+  const excluded=physicalSpans.filter(s=>s.length===null).length;
+  return {members,physicalSpans,takeoff,loads,joints,totals:{
+    spans:physicalSpans.length,segments:members.length,excluded,
+    knownLength:physicalSpans.reduce((n,s)=>n+(s.length??0),0),
+    knownMass:physicalSpans.reduce((n,s)=>n+s.knownMass,0),
+    completeMass:physicalSpans.every(s=>s.mass!==null),
+  }};
+}
+
+const memberFields=[
+ ["Member","id"],["Physical span","span"],["From port","ni"],["To port","nj"],["From XYZ (m)","a"],["To XYZ (m)","b"],["Role","role"],["Section","section"],["Model grade","grade"],
+ ["Segment length (m)","length"],["Mass per metre (kg/m)","massPerM"],["Segment mass (kg)","mass"],["Depth (m)","depth"],["Width (m)","width"],
+ ["Area (m²)","area"],["Ixx (m⁴)","majorInertia"],["Iyy (m⁴)","minorInertia"],["Product standard","product"],
+ ["Rotation (°)","rotation"],["Rotated 90°","rotated90"],["Pinned","pin"],["End i releases (local)","endI"],["End j releases (local)","endJ"],
+ ["Section identity","identity"],["Source","source"],["Source locator","sourceLine"],["Published binding SHA-256","binding"],["Geometry status","geometry"],
+];
+const spanFields=[["Physical span","id"],["Analytical segments","segments"],["Sections","sections"],["Span length (m)","length"],["Span mass (kg)","mass"],["Known mass subtotal (kg)","knownMass"],["Coverage","warning"]];
+const mtoFields=[["Section","section"],["Model grade","grade"],["Section identity","identity"],["Physical spans represented","spans"],["Segments","segments"],
+ ["Known centreline length (m)","knownLength"],["Mass per metre (kg/m)","massPerM"],["Known mass subtotal (kg)","knownMass"],["Total mass (kg)","mass"],
+ ["Unresolved segments","unresolved"],["Source","source"],["Source locator","sourceLine"],["Published binding SHA-256","binding"]];
+const loadFields=[["Load","id"],["Label","label"],["Interface kind","kind"],["Target kind","targetType"],["Target","target"],["Station ratio","station"],
+ ["Global XYZ (m)","position"],["Eccentricity XYZ (m)","eccentricity"],["Action reference","reference"],["Friction μ","friction"],["Case","loadCase"],
+ ...actionKeys.map((k,i)=>[k+" ("+units[i]+")",k])];
+const jointFields=[["Port","id"],["Global XYZ (m)","position"],["Connection kind","kind"],["Specification","spec"],["Eccentricity XYZ (m)","eccentricity"],
+ ["Released DOFs","releases"],["Connected member ends","members"],["Supports","supports"],["Declared stiffness (model units)","stiffness"]];
+const SCHEDULES=[
+ ["Member segments","members",memberFields],["Physical spans","physicalSpans",spanFields],["Material takeoff","takeoff",mtoFields],
+ ["Entered interface actions (unfactored, signed)","loads",loadFields],["Joint-port register","joints",jointFields],
+];
+
+function field(row,key){
+  const val=row[key];
+  if(Array.isArray(val))return val.map(fmt).join(" | ");
+  if(val&&typeof val==="object")return JSON.stringify(val);
+  if(val===null||val===undefined)return blank;
+  return fmt(val);
+}
+const csvCell=(value,numeric=false)=>{
+  let s=String(value);
+  if(!numeric&&/^[\u0000-\u0020]*[=+@-]/.test(s))s="'"+s; // Untrusted text; preserve signed numeric cells.
+  return '"'+s.replaceAll('"','""')+'"';
+};
+export function workbenchScheduleCSV(kind,schedule){
+  const fields=SCHEDULES.find(([,k])=>k===kind)?.[2];
+  if(!fields)throw Error("Unknown schedule: "+kind);
+  return [fields.map(([h])=>csvCell(h)).join(","),...schedule[kind].map(row=>fields.map(([,k])=>csvCell(field(row,k),known(row[k]))).join(","))].join("\r\n")+"\r\n";
+}
+
+export function matchingWorkbenchResult(model,bound){
+  const {model:solved,payload}=bound||{};
+  if(!solved||!payload?.result||canonical(model)!==canonical(solved))return null;
+  if(typeof payload.input_sha256!=="string"||!payload.input_sha256||payload.hashes?.canonical_sha256&&payload.hashes.canonical_sha256!==payload.input_sha256)return null;
+  return payload;
+}
+
+// Keep desktop and print tables legible; CSV and raw JSON retain all fields.
+const SHOWN = {
+  members:new Set(["id","span","ni","nj","section","grade","length","massPerM","mass","identity","geometry"]),
+  takeoff:new Set(["section","grade","identity","knownLength","massPerM","knownMass","mass","source","sourceLine","unresolved"]),
+  loads:new Set(["id","target","station","reference","loadCase",...actionKeys]),
+  joints:new Set(["id","position","kind","spec","releases","members","supports"]),
+};
+const displayColumns=(key,columns)=>columns.filter(([,k])=>!SHOWN[key]||SHOWN[key].has(k));
+const displayNumber=n=>known(n)?String(Number(n.toPrecision(10))):n;
+function table(rows,cols,limit=Infinity){
+  if(!rows.length)return "<p>No rows.</p>";
+  return "<table><thead><tr>"+cols.map(([h])=>"<th>"+safe(h)+"</th>").join("")+"</tr></thead><tbody>"+
+    rows.slice(0,limit).map(r=>"<tr>"+cols.map(([,k])=>"<td>"+safe(known(r[k])?displayNumber(r[k]):field(r,k))+"</td>").join("")+"</tr>").join("")+"</tbody></table>"+
+    (rows.length>limit?"<p>First "+limit+" of "+rows.length+" rows shown. Use source CSV / full analysis JSON for complete records.</p>":"");
+}
+function visual(svg){
+  if(!svg||svg.localName!=="svg"||typeof XMLSerializer==="undefined")return "";
+  const clone=svg.cloneNode(true);
+  clone.querySelectorAll("script,style,foreignObject,image,use,a,animate,set,animateTransform,iframe").forEach(n=>n.remove());
+  for(const el of [clone,...clone.querySelectorAll("*")]){
+    for(const attr of Array.from(el.attributes)){
+      if(/^on|(?:^|:)href$|^style$/i.test(attr.name)||/url\(\s*['"]?(?!#)/i.test(attr.value))el.removeAttribute(attr.name);
+    }
+  }
+  clone.setAttribute("xmlns","http://www.w3.org/2000/svg");
+  if(!clone.hasAttribute("viewBox")&&pos(Number(svg.clientWidth))&&pos(Number(svg.clientHeight)))clone.setAttribute("viewBox","0 0 "+svg.clientWidth+" "+svg.clientHeight);
+  return '<figure><img alt="Current Workbench SVG view; view and slice may crop the model" src="data:image/svg+xml,'+
+    safe(encodeURIComponent(new XMLSerializer().serializeToString(clone)))+'"><figcaption>Current Workbench view; not a fabrication drawing.</figcaption></figure>';
+}
+const facts = values=>"<dl>"+values.map(([k,v])=>"<dt>"+safe(k)+"</dt><dd>"+safe(v??blank)+"</dd>").join("")+"</dl>";
+function quantities(t){
+  return `${t.spans} physical spans · ${t.segments} analytical segments · ${displayNumber(t.knownLength)} m known centreline length · ${displayNumber(t.knownMass)} kg ${t.completeMass?"modelled member mass":"known mass subtotal only"}${t.excluded?` · ${t.excluded} span geometries withheld`:""}`;
+}
+
+export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDigest}={}){
+  const payload=matchingWorkbenchResult(model,bound);
+  const result=payload?.result;
+  const sections=SCHEDULES.map(([name,key,columns])=>"<section><h2>"+safe(name)+"</h2>"+table(schedule[key],displayColumns(key,columns),300)+"</section>").join("");
+  const parts=[facts([["Project",model.project_id],["Model schema",model.schema],["Model revision",model.revision],["Declared code basis",model.code_basis],["Declared material grade",model.grade],["Units",JSON.stringify(model.units??null)],["Axes",JSON.stringify(model.axes??null)],["Analysis method",model.metadata?.analysis_method??result?.analysis_method],["Report input SHA-256 (sorted JSON)",snapshotDigest??"Not available"],["Verified solver input hash",payload?.input_sha256??"Not available for this snapshot"],...Object.entries(payload?.hashes??{}).filter(([k])=>k!=="canonical_sha256")])];
+  const stubRecords=Object.entries(model.metadata?.physical_stubs??{});
+  if(stubRecords.length){
+    const rows=stubRecords.map(([id,r])=>({id,section:r.stub_section,host:r.host_id,station:r.host_station_mm,height:r.height_mm,
+      base:JSON.stringify(r.base_xyz_m??null),tip:JSON.stringify(r.tip_xyz_m??null),force:JSON.stringify(r.force_xyz_m??null),state:result?.physical_stubs?.[id]?.status??"NOT_EVALUATED"}));
+    parts.push("<h3>Declared physical stub equivalents (not FE members or member MTO)</h3><p>Independent first-order physical stub loads exclude stub self-weight and artificial stiffness. Local weld, host-face resistance and coupled stability are not assessed. Declared geometry is not a current result.</p>"+table(rows,[["ID","id"],["Section","section"],["Host","host"],["Station mm","station"],["H mm","height"],["Base XYZ m","base"],["Tip XYZ m","tip"],["Force XYZ m","force"],["Local status","state"]]));
+    if(result?.physical_stubs){
+      const cases=[];for(const [id,r] of Object.entries(result.physical_stubs))for(const [caseName,d] of Object.entries(r.by_case??{}))cases.push({id,caseName,hostM:JSON.stringify(d.host_moment_global_knm),relative:JSON.stringify(d.relative_tip_axial_bending_mm),stress:JSON.stringify(d.nominal_stress_components_mpa)});
+      parts.push("<h4>Current independently recomputed raw-case elastic stub response</h4>"+table(cases,[["ID","id"],["Raw case","caseName"],["Host moment kN·m","hostM"],["Relative tip displacement mm","relative"],["Nominal elastic stress components MPa","stress"]]));
+    }
+  }
+  if(!result)parts.push("<p><strong>Results withheld:</strong> no verified solver result matches this exact model snapshot. Input schedules only.</p>");
+  else {
+    parts.push(facts([["Overall screening",result.overall_status??result.analysis_status??na],["Frame analysis",result.frame_analysis_status??na],
+      ["Component coverage",result.component_design?.status??na],["Steel screening",result.steel_design?.status??na],
+      ["Declared method",result.analysis_method],["Max deflection (mm)",result.max_defl_mm],["Deflection limit (mm)",result.defl_limit_mm],
+      ["Solver",payload.solver?.name?payload.solver.name+" "+(payload.solver.version??""):undefined]]));
+    parts.push("<h3>Named load combinations</h3><pre>"+safe(JSON.stringify(result.combination_factors??model.load_combinations??{},null,2))+"</pre>");
+    const balances=Object.entries(result.equilibrium_by_combo??{}).map(([combo,v])=>({combo,status:v.status,F:v.force_norm_kn,M:v.moment_norm_kn}));
+    parts.push("<h3>Equilibrium</h3>"+table(balances,[["Combination","combo"],["Status","status"],["Force residual (kN)","F"],["Moment residual (kN·m)","M"]]));
+    const checks=Object.entries(result.steel_design?.members??{}).map(([member,v])=>({member,combo:v["Gov. Combo"],ur:v["Gov. UR"],status:v.Status}));
+    parts.push("<h3>Member screening: governing checks reported by solver</h3>"+table(checks,[["Member","member"],["Governing combination","combo"],["UR","ur"],["Status","status"]],300));
+    const reactions=[];
+    for(const [port,record] of Object.entries(result.reactions??{}))for(const name of ["ULS","SLS"])for(const [combo,v] of Object.entries(record[name+"_combos"]??{})){
+      reactions.push({port,limitState:name,combo,...v});
+    }
+    parts.push("<h3>Signed global support reactions, concurrent by named combination</h3><p>Support on structure. No mixed envelope used.</p>"+
+      table(reactions,[["Port","port"],["State","limitState"],["Combination","combo"],...["Fx_kn","Fy_kn","Fz_kn","Mx_knm","My_knm","Mz_knm"].map((k,i)=>[actionKeys[i]+" ("+units[i]+")",k])],300));
+    const endRows=[];
+    for(const c of checks){
+      const a=result.member_local_end_actions?.[c.combo]?.[c.member];
+      if(arr(a).length!==12)continue;
+      for(const [j,end] of ["i","j"].entries())endRows.push({member:c.member,combo:c.combo,end,...Object.fromEntries(actionKeys.map((k,i)=>[k,a[j*6+i]]))});
+    }
+    parts.push("<h3>Signed local member nodal-end actions, at the governing screening combination</h3><p>"+
+      safe(result.member_end_action_basis??"Nodal end actions, not section cut forces.")+"</p>"+
+      table(endRows,[["Member","member"],["Combination","combo"],["End","end"],...actionKeys.map((k,i)=>[k+" ("+units[i]+")",k])],300));
+    parts.push("<h3>Component coverage and model gaps</h3><pre>"+safe(JSON.stringify({model_gaps:result.model_gaps??[],elastic_stability:result.elastic_stability??null,
+       component_status:result.component_design?.status??na,component_coverage:result.component_design?.coverage_by_family??null},null,2))+"</pre>");
+  }
+  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:"><title>SteelSections engineering screening report</title>'+
+    "<style>body{font:14px system-ui;margin:24px;color:#14293f}main{max-width:1400px;margin:auto}h1{margin-bottom:.4rem}h2{break-after:avoid}table{border-collapse:collapse;width:100%;font-size:11px;overflow-wrap:anywhere}td,th{border:1px solid #a7b4c5;padding:4px;text-align:left}thead{background:#e5edf4;display:table-header-group}dt{font-weight:bold}dd{margin:0 0 5px;overflow-wrap:anywhere}dl{display:grid;grid-template-columns:minmax(140px,25%) 1fr;gap:4px}figure{margin:12px 0}img{max-width:100%;max-height:440px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}tr{break-inside:avoid}.warning{border:2px solid #8b4100;padding:8px} @page{size:A4 landscape;margin:12mm}@media print{body{margin:0}table{font-size:8px}}</style>"+
+    "<main><h1>SteelSections engineering screening report</h1><p class=warning>Preliminary screening only. Not construction documentation, design certification, or approval. Missing, out-of-scope, and not-evaluated items are not passes.</p>"+
+    "<p>"+safe(quantities(schedule.totals))+". Centreline frame-member quantities only: excludes physical-stub equivalents, sleepers, foundations, connections, coatings, cutting waste, and fabrication allowances. Physical-span subtotals are grouped without adding segment totals again. Complete-precision values, properties, provenance, and coordinates are in the schedule CSV files.</p>"+
+    visual(svg)+parts.join("")+sections+"<details><summary>Actual model input snapshot (JSON)</summary><pre>"+safe(JSON.stringify(model,null,2))+"</pre></details></main></html>";
+}
+
+function element(tag,text){
+  const el=document.createElement(tag);
+  if(text!=null)el.textContent=text;
+  return el;
+}
+function download(content,name,type){
+  const url=URL.createObjectURL(new Blob([content],{type}));
+  const a=element("a");
+  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+
+export function renderScheduleReport(host,{model,result,sections,getModel,onStatus,getSvg}){
+  const read=()=>getModel?.()??model;
+  const build=m=>buildWorkbenchSchedules(m,typeof sections==="function"?sections():sections);
+  const currentlyBound=()=>typeof result==="function"?result():result;
+  const refresh=()=>{
+    const m=read(),schedule=build(m),bound=currentlyBound();
+    host.replaceChildren();
+    host.append(element("p",quantities(schedule.totals)),element("p","Quantities are centreline FE member estimates, not fabrication quantities. Physical-stub equivalents are listed separately in the report. Blank and unresolved data are not zero."));
+    const actions=element("div");actions.className="actions";
+    const guarded=fn=>async()=>{try{await fn();}catch(e){onStatus?.(String(e.message||e));}};
+    for(const [label,key] of SCHEDULES){
+      const b=element("button",label+" CSV");b.type="button";b.className="secondary";
+      b.onclick=guarded(()=>download(workbenchScheduleCSV(key,build(read())),"steel-workbench-"+key+".csv","text/csv;charset=utf-8"));
+      actions.append(b);
+    }
+    const report=element("button","Export printable engineering report (HTML)");report.type="button";
+    report.onclick=guarded(async()=>{
+      const current=structuredClone(read()), currentResult=currentlyBound(), svg=getSvg?.()?.cloneNode?.(true);
+      const bytes=new TextEncoder().encode(canonical(current));
+      const hash=globalThis.crypto?.subtle?await crypto.subtle.digest("SHA-256",bytes):null;
+      const snapshotDigest=hash?Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join(""):null;
+      const html=createWorkbenchReportHTML(current,build(current),currentResult,svg,{snapshotDigest});
+      download(html,"steel-workbench-screening-report.html","text/html;charset=utf-8");
+      onStatus?.("Printable report saved. Open it offline and use browser Print / Save as PDF.");
+    });actions.append(report);
+    host.append(actions,element("p",matchingWorkbenchResult(m,bound)?"Current solver results available in report.":"Input schedules only until this exact snapshot is solved."));
+    for(const [label,key,fields] of SCHEDULES){
+      const details=element("details"), overview=element("summary",label+` (${schedule[key].length})`);
+      const body=element("div");body.className="table-wrap";
+      body.innerHTML=table(schedule[key],displayColumns(key,fields),24);
+      details.append(overview,body);host.append(details);
+    }
+  };
+  try{refresh();}catch(e){host.replaceChildren(element("p","Schedule unavailable: "+String(e.message||e)));}
+  return refresh;
+}

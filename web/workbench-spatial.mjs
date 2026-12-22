@@ -1,4 +1,5 @@
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
+import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
 const NS = "http://www.w3.org/2000/svg";
 const V = (x, y, z) => [x, y, z];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -295,6 +296,29 @@ export function createSpatialView(host, optsOrOnSelect) {
     paths.push(p);
     viewportGroup.append(p);
   }
+  const resultLayer=el("g",{"data-layer":"result-overlay","pointer-events":"none"});
+  let resultOverlay=null;
+  let resultPaths={};
+  function initResultLayer(mode){
+    resultLayer.replaceChildren();
+    resultPaths={};
+    paths[4].setAttribute("stroke",mode==="utilization"?"#81bce8":colors.selected);
+    paths[4].setAttribute("stroke-width",mode==="utilization"?"7":"4");
+    if(mode==="off"){resultLayer.remove();return;}
+    resultLayer.setAttribute("aria-label", mode==="deflection"?"Exaggerated displaced nodal chords; not interior bending shape":
+      mode==="reactions"?"Signed global support force arrows":"Member utilization and review status");
+    const styles=mode==="utilization"?UTILIZATION_KEYS:mode==="deflection"?
+      {deflection:{stroke:"#6e41a5",dash:"5 4"}}:{reactions:{stroke:"#2058a5",dash:"none"}};
+    for(const [k,v]of Object.entries(styles)){
+      const path=el("path",{fill:"none",stroke:v.stroke,"stroke-dasharray":v.dash,"stroke-width":"2.8","data-result-kind":k});
+      resultPaths[k]=path;resultLayer.append(path);
+    }
+    if(mode==="utilization")viewportGroup.append(resultLayer);else viewportGroup.insertBefore(resultLayer,paths[4]);
+  }
+  function dropResultLayer(){
+    if(resultOverlay){resultOverlay=null;initResultLayer("off");return true;}
+    return false;
+  }
   svg.append(viewportGroup);
 
   // Single <g> overlay preserves exact count of 5 top-level <path> elements.
@@ -303,7 +327,8 @@ export function createSpatialView(host, optsOrOnSelect) {
   const startRing = el("circle", { r: 6, fill: "#2563eb", "fill-opacity": 0.25, stroke: "#2563eb", "stroke-width": 2, visibility: "hidden" });
   const previewLine = el("line", { stroke: "#2563eb", "stroke-width": 2, "stroke-dasharray": "6 4", visibility: "hidden" });
   const glyphLayer = el("g", { "data-layer": "entity-glyphs", "aria-label": "Canonical support, joint port and load location markers" });
-  overlay.append(glyphLayer, previewLine, startRing, snapRing);
+  const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
+  overlay.append(physicalStubLayer,glyphLayer, previewLine, startRing, snapRing);
   svg.append(overlay);
   host.replaceChildren(svg);
 
@@ -425,7 +450,33 @@ export function createSpatialView(host, optsOrOnSelect) {
     glyphLayer.replaceChildren(frag);
   }
 
+  function updatePhysicalStubGeometry(){
+    const list=Object.entries(currentModel?.metadata?.physical_stubs??{});
+    const frag=document.createDocumentFragment();
+    const loadMap=new Map((currentModel?.interface_loads??[]).map(l=>[l.id,l]));
+    const memberMap=new Map((currentModel?.members??[]).map(m=>[m.id,m]));
+    for(const [id,r] of list.slice(0,180)){
+      if(!r||typeof r!=="object")continue;
+      const load=loadMap.get(id),m=memberMap.get(r.host_id);
+      const same=(a,b)=>finite3(a)&&finite3(b)&&Math.hypot(...a.map((v,i)=>v-b[i]))<1e-6;
+      if(!m||!load||load.target_id!==m.id||load.target_type!=="member"||load.action_reference!=="interface"||
+         !same(load.xyz_m,r.host_xyz_m)||!same(m&&[m.xi_m,m.yi_m,m.zi_m],r.host_i_m)||!same(m&&[m.xj_m,m.yj_m,m.zj_m],r.host_j_m)||
+         m.section!==r.host_section||!finite3(r.base_xyz_m)||!finite3(r.tip_xyz_m)||!finite3(r.force_xyz_m)||
+         !same(add(load.xyz_m,load.eccentricity_xyz_m??[0,0,0]),r.force_xyz_m)||!pointMatchesSlice(r.host_xyz_m,sliceFilter))continue;
+      const a=projectWorldPoint(r.host_xyz_m,lastCamState),b=projectWorldPoint(r.base_xyz_m,lastCamState),c=projectWorldPoint(r.tip_xyz_m,lastCamState);
+      const g=el("g",{"data-physical-stub":id});
+      const line=(p,q,dash,width)=>el("line",{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:"#8c4b10","stroke-dasharray":dash,"stroke-width":width});
+      g.append(line(a,b,"3 3",2),line(b,c,"7 3",3),el("circle",{cx:b[0],cy:b[1],r:3,fill:"#fff",stroke:"#8c4b10","stroke-width":1.5}));
+      const title=el("title");title.textContent=id+" · physical geometry only, equivalent first-order loads; not an FE member";g.append(title);
+      if(list.length<20||selectedId===m.id||selectedId===id){
+        const t=el("text",{x:c[0]+5,y:c[1]-5,"font-size":11,fill:"#743e0e",stroke:"#fff","stroke-width":3,"paint-order":"stroke"});t.textContent="Stub "+r.height_mm+" mm (equiv.)";g.append(t);
+      }
+      frag.append(g);
+    }
+    physicalStubLayer.replaceChildren(frag);
+  }
   function updateOverlay() {
+    if(Object.keys(currentModel?.metadata?.physical_stubs??{}).length||physicalStubLayer.childElementCount)updatePhysicalStubGeometry();
     for (const g of shownGlyphs) {
       const [x, y] = projectWorldPoint(g.xyz, lastCamState);
       const sy = y + g.yOffset;
@@ -528,6 +579,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     const d2 = [];
     const d3 = [];
     const d4 = [];
+    const rpaths=resultOverlay?Object.fromEntries(Object.keys(resultPaths).map(k=>[k,[]])):null;
     const useQuantized = interacting && !precise && n > 600;
     const overviewSimplify = n > 1200;
 
@@ -560,9 +612,36 @@ export function createSpatialView(host, optsOrOnSelect) {
       else if (k === 1) d1.push(seg);
       else if (k === 2) d2.push(seg);
       else d3.push(seg);
+      if(resultOverlay&&k>=2&&packed.kindList[ei]==="members"){
+        const id=idList[ei];
+        if(resultOverlay.mode==="utilization") rpaths[resultOverlay.utilization.get(id)??"missing"].push(seg);
+        else if(resultOverlay.mode==="deflection"){
+          const move=resultOverlay.deflected.get(id);
+          if(move){
+            const a=projectWorldPoint(add(Array.from(coords.subarray(b,b+3)),move[0]),lastCamState);
+            const z=projectWorldPoint(add(Array.from(coords.subarray(b+3,b+6)),move[1]),lastCamState);
+            if(a.every(Number.isFinite)&&z.every(Number.isFinite))rpaths.deflection.push(`M${a[0].toFixed(1)},${a[1].toFixed(1)}L${z[0].toFixed(1)},${z[1].toFixed(1)}`);
+          }
+        }
+      }
       if (ei === selectedIdx) d4.push(seg);
     }
 
+    if(resultOverlay?.mode==="reactions"){
+      const r=resultOverlay;
+      for(const [point,force]of r.reactions){
+        if(!pointMatchesSlice(point,sliceFilter))continue;
+        const [x,y]=projectWorldPoint(point,lastCamState);
+        if(x<0||x>W||y<0||y>H)continue;
+        const dx=dot(force,axes.right),dy=-dot(force,axes.up),norm=Math.hypot(dx,dy);
+        if(norm<=r.max*1e-9)continue; // normal-to-view or zero force; no invented direction
+        const length=47*norm/r.max, u=dx/norm,v=dy/norm,tx=x+u*length,ty=y+v*length;
+        const h=Math.min(6,length*.4);
+        const points=[[x,y],[tx,ty],[tx-h*u+h*.55*v,ty-h*v-h*.55*u],[tx-h*u-h*.55*v,ty-h*v+h*.55*u]].map(p=>p.map(z=>z.toFixed(1)).join(","));
+        rpaths.reactions.push(`M${points[0]}L${points[1]}L${points[2]}M${points[1]}L${points[3]}`);
+      }
+    }
+    if(rpaths)for(const [k,path]of Object.entries(resultPaths))path.setAttribute("d",rpaths[k].join(""));
     paths[0].setAttribute("d", d0.join(""));
     paths[1].setAttribute("d", d1.join(""));
     paths[2].setAttribute("d", d2.join(""));
@@ -806,6 +885,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   return {
     setModel(model, preserveCamera = true) {
       if (drag) finishDrag(drag.pointerId);
+      if(currentModel!==model)dropResultLayer();
       currentModel = model;
       rawLines = sceneLines(model);
       ports = model?.joint_ports || [];
@@ -840,7 +920,41 @@ export function createSpatialView(host, optsOrOnSelect) {
           queue(false);
         }
       }
+      const removed=dropResultLayer();
       currentModel = model;
+      if(removed){baseCam=null;queue(false);}
+      return true;
+    },
+    setResultOverlay(next) {
+      if(!next||next.mode==="off"||next.model!==currentModel||!next.result){
+        if(dropResultLayer()){baseCam=null;queue(false);}
+        return false;
+      }
+      const {mode,combo,group,result,scale=1}=next;
+      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale)return true;
+      const out={mode,combo,group,result,scale};
+      if(mode==="utilization"){
+        out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
+      }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
+        out.deflected=new Map();
+        for(const m of currentModel.members||[]){
+          const a=nodeTranslation(result,m.ni_port,combo),b=nodeTranslation(result,m.nj_port,combo);
+          if(a&&b)out.deflected.set(m.id,[scaleVec(a,scale),scaleVec(b,scale)]);
+        }
+      }else if(mode==="reactions"&&(group==="ULS"||group==="SLS")){
+        out.max=0;out.reactions=[];
+        for(const sup of currentModel.supports||[]){
+          const f=solvedReactions(result,sup.port_id,combo,group)?.slice(0,3);
+          if(finite3(f)&&finite3(sup.xyz_m)){
+            const n=Math.hypot(...f);
+            if(n>0){out.max=Math.max(n,out.max);out.reactions.push([sup.xyz_m,f]);}
+          }
+        }
+      }else {
+        if(dropResultLayer()){baseCam=null;queue(false);}
+        return false;
+      }
+      resultOverlay=out;initResultLayer(mode);baseCam=null;queue(false);
       return true;
     },
     setLoadCase(caseId,show=true) { loadCase=String(caseId??"");showForceCues=Boolean(show);draw(true); },
