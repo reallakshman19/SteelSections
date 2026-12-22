@@ -38,7 +38,10 @@ try:
         q("arr-ties").uncheck()
         q("arr-build").click()
         # Detach the first instance and apply the real column-override control.
+        page.locator('[data-wb-inst-member="A_S2"]').select_option("A_S2__COL_L1_SEG1")
         page.locator('[data-wb-inst-override="A_S2"]').click()
+        q("edit-sec").fill("UC 203x203x46")
+        q("apply-edit").click()
         page.locator('[data-wb-inst-detach="A_S1"]').click()
         q("arr-stations").fill("0,2,5,10")
         q("arr-height").fill("4")

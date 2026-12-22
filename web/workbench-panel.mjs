@@ -375,13 +375,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           ovBtn.type = "button";
           ovBtn.className = "secondary";
           ovBtn.dataset.wbInstOverride = inst.id;
-          ovBtn.textContent = "Override 1st Col -> UC 203";
+          ovBtn.textContent = "Edit selected instance member";
+          const memberSelect = document.createElement("select");
+          memberSelect.dataset.wbInstMember = inst.id;
+          memberSelect.setAttribute("aria-label", `Select member in ${inst.id}`);
+          memberSelect.append(new Option("Select actual member", ""));
+          for(const owned of model.members.filter(m => m.provenance?.array_instance_id === inst.id)) {
+            memberSelect.append(new Option(`${owned.id} · ${owned.role} · ${owned.section}`, owned.id));
+          }
+          ovBtn.disabled = true;
+          memberSelect.onchange = () => { ovBtn.disabled = !memberSelect.value; };
           ovBtn.onclick = () => {
-            const firstM = (store.getModel().members || []).find((m) => m.provenance?.array_instance_id === inst.id && m.role === "column")
-              || (store.getModel().members || []).find((m) => m.provenance?.array_instance_id === inst.id);
-            if (!firstM) return;
-            store.overrideInstanceMember(inst.id, firstM.id, { section: "UC 203x203x46" });
-            state(`Applied instance_override on ${firstM.id} (${inst.id}); preserved across ArrayDef edits.`);
+            const current = store.getModel().members.find(m => m.id === memberSelect.value && m.provenance?.array_instance_id === inst.id);
+            if (!current) { state("Select an actual member in this array instance."); return; }
+            handleSelection(current.id,"members");
+            state(`Inspect ${current.id}. Apply Member Edit to create its explicit instance override; selection alone changes nothing.`);
           };
 
           const detBtn = document.createElement("button");
@@ -393,7 +401,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
             store.detachArrayInstance(inst.id);
             state(`Detached ${inst.id} from parent ArrayDef.`);
           };
-          acts.append(ovBtn, detBtn);
+          acts.append(memberSelect, ovBtn, detBtn);
         }
         row.append(acts);
         return row;
@@ -692,17 +700,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("apply-edit").onclick = () => {
       try {
         if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
-        const ri = [false, false, false, q("rel-Rxi").checked, q("rel-Ryi").checked, q("rel-Rzi").checked];
-        const rj = [false, false, false, q("rel-Rxj").checked, q("rel-Ryj").checked, q("rel-Rzj").checked];
-        store.updateMember(m.id, {
-          section: q("edit-sec").value.trim() || inspectorMember.section,
-          role: q("edit-role").value,
-          rotation_deg: Number(q("edit-rot").value || 0),
-          releases_i: ri,
-          releases_j: rj,
-          pinned: ri[4] && ri[5] && rj[4] && rj[5],
-        });
-        state(`Updated member ${m.id}; re-solve required.`);
+        const current=store.getModel().members.find(member=>member.id===m.id);
+        if(!current)throw Error("Member no longer exists.");
+        const ri = [...(current.releases_i||[false,false,false,false,false,false])];
+        const rj = [...(current.releases_j||[false,false,false,false,false,false])];
+        for(const [idx,label] of REL_LABELS.entries())(idx<3?ri:rj)[REL_IDX[idx]]=q(`rel-${label}`).checked;
+        if((ri[0]&&rj[0])||(ri[3]&&rj[3]))throw Error("Double axial/torsional release is prohibited");
+        const rotation=q("edit-rot");
+        if(rotation.validity.badInput||rotation.value.trim()===""||!Number.isFinite(Number(rotation.value)))throw Error("Enter a finite section rotation; blank is not zero.");
+        const section=q("edit-sec").value.trim();if(!section)throw Error("Select a section explicitly.");
+        const patch={section,role:q("edit-role").value,rotation_deg:Number(rotation.value),releases_i:ri,releases_j:rj};
+        if(JSON.stringify(ri)!==JSON.stringify(current.releases_i)||JSON.stringify(rj)!==JSON.stringify(current.releases_j))patch.pinned=ri[4]&&ri[5]&&rj[4]&&rj[5];
+        if(Object.entries(patch).every(([key,value])=>JSON.stringify(value)===JSON.stringify(current[key]))) {state("No member changes.");return;}
+        const owning=store.getModel().array_instances.find(i=>i.id===current.provenance?.array_instance_id&&!i.detached);
+        if(owning)store.overrideInstanceMember(owning.id,current.id,patch);else store.updateMember(current.id,patch);
+        state(owning?`Updated ${current.id}; explicit instance override persists across array rebuilds. Re-solve required.`:`Updated member ${current.id}; re-solve required.`);
       } catch (e) {
         state(String(e.message || e));
       }
