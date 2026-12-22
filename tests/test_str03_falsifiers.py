@@ -160,7 +160,9 @@ def test_str03_c2_second_order_pdelta_matches_closed_form_within_1pct():
 
 def test_str03_c3_mechanism_and_rank_diagnostics_fail_cleanly():
     """C3: Zero-stiffness DOF and rank-deficient rotational release mechanisms raise named diagnostic errors."""
-    # Isolated unrestrained node creates zero stiffness diagonal
+    # An isolated, unreferenced draft marker is not an active analysis DOF.
+    # Preserve its geometry and explicitly report omission; a declared load
+    # (even zero) makes it an active, unrestrained mechanism.
     m_iso = ProjectModel(
         joint_ports=(
             JointPort("A", (0, 0, 0)),
@@ -171,8 +173,15 @@ def test_str03_c3_mechanism_and_rank_diagnostics_fail_cleanly():
         supports=(SupportAssembly("S", "A", (0, 0, 0), restraint_6dof=(True, True, True, True, True, True)),),
         interface_loads=(InterfaceLoad("L", "P", "port", "B", (0, 3, 0), action_reference="target", actions_by_case={"D": {"FY": -10.0}}),),
     )
-    with pytest.raises(ValueError, match="ISO\\."):
-        solve_workbench_v2(m_iso)
+    draft=solve_workbench_v2(m_iso)
+    assert draft["inactive_unreferenced_ports"] == ["ISO"]
+    assert tuple(draft["node_coords"]["ISO"]) == (5.,0.,0.)
+    assert all("ISO" not in case for case in draft["node_displacements_all"].values())
+    bound=replace(m_iso,interface_loads=(*m_iso.interface_loads,
+        InterfaceLoad("ISO_LOAD","declared zero target","port","ISO",(5,0,0),
+                      action_reference="target",actions_by_case={"D":{"FX":0.}})))
+    with pytest.raises(ValueError, match="ISO\\.|[Mm]echanism"):
+        solve_workbench_v2(bound)
 
     # Pinned-base pin-top portal creates sway/hinge mechanism without zero diagonal (fails in LU/mechanism check)
     m_mech = ProjectModel(
