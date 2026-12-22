@@ -189,3 +189,23 @@ def test_overall_screening_distinguishes_unconfigured_optional_and_incomplete_de
     assert summary["frame_analysis_status"] == "REVIEW"
     assert summary["analysis_status"] == summary["component_design_status"] == "NOT_EVALUATED"
     assert summary["component_scope_declared"] is True
+
+
+@pytest.mark.parametrize("method", ["linear", "p_delta"])
+def test_unreferenced_draft_port_is_not_an_analytical_mechanism(method):
+    base = _portal((True,)*6, 0.)
+    marker = JointPort("DRAFT_UNBOUND", (0., 17., 3.))
+    draft = replace(base, joint_ports=(*base.joint_ports, marker))
+    outcome = solve_workbench_v2(draft, analysis_method=method)
+    witness = solve_workbench_v2(base, analysis_method=method)
+    assert outcome["inactive_unreferenced_ports"] == [marker.id]
+    assert tuple(outcome["node_coords"][marker.id]) == marker.xyz_m
+    assert outcome["node_displacements_all"] == witness["node_displacements_all"]
+    assert all(marker.id not in case for case in outcome["node_displacements_all"].values())
+    # Merely declaring a zero-load analytical target binds the port. Its
+    # active unrestrained DOFs are not removed to manufacture a solve.
+    load = InterfaceLoad("ZERO", "declared target", "port", marker.id, marker.xyz_m,
+                         action_reference="target", actions_by_case={"D":{"FX":0.}})
+    bound = replace(draft, interface_loads=(*draft.interface_loads, load))
+    with pytest.raises(ValueError, match="[Mm]echanism"):
+        solve_workbench_v2(bound, analysis_method=method)

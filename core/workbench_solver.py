@@ -311,7 +311,16 @@ def solve_workbench_v2(
                 fe.add_section(s_key, A=sec.A, Iy=sec.Iyy, Iz=sec.Ixx, J=sec.J)
             added_sections.add(s_key)
 
-    for p in model.joint_ports:
+    # A draft port with no physical or declared analytical reference is only
+    # model geometry. Do not create six fictitious free DOFs for that marker.
+    # Once referenced, all its unrestrained DOFs remain in the positivity
+    # check, irrespective of the magnitude or direction of the load.
+    referenced_ports = {p for m in model.members for p in (m.ni_port, m.nj_port)}
+    referenced_ports.update(sp.port_id for sp in model.supports)
+    referenced_ports.update(ld.target_id for ld in model.interface_loads if ld.target_type == "port")
+    analysis_ports = [p for p in model.joint_ports if p.id in referenced_ports]
+    inactive_ports = [p.id for p in model.joint_ports if p.id not in referenced_ports]
+    for p in analysis_ports:
         fe.add_node(p.id, p.xyz_m[0], p.xyz_m[1], p.xyz_m[2])
 
     dof_names = ("DX", "DY", "DZ", "RX", "RY", "RZ")
@@ -491,7 +500,7 @@ def solve_workbench_v2(
     else:
         cache_key = (
             hashes["stiffness_sha256"],
-            tuple(p.id for p in model.joint_ports),
+            tuple(p.id for p in analysis_ports),
             float(E),
             float(G),
         )
@@ -593,7 +602,7 @@ def solve_workbench_v2(
     node_coords = {p.id: p.xyz_m for p in model.joint_ports}
     node_disp_sls = {n_name: (n.DX[sls_primary], n.DY[sls_primary], n.DZ[sls_primary]) for n_name, n in fe.nodes.items()}
     topo_compat = {
-        "nodes": node_coords,
+        "nodes": {p.id: p.xyz_m for p in analysis_ports},
         "members": member_meta,
         "support_nodes": support_nodes,
         "support_restraints": {
@@ -659,6 +668,9 @@ def solve_workbench_v2(
 
     translation_ratio = max_defl_mm / (1000.0 * max(defl_ref_m, 1e-6))
     warnings = list(ready["gaps"]) + bracing_warnings
+    if inactive_ports:
+        shown = ", ".join(inactive_ports[:8])
+        warnings.append(f"INACTIVE_UNREFERENCED_PORTS: {len(inactive_ports)} draft port(s) excluded from frame assembly ({shown})")
     mapped = {case for factors in all_combos.values() for case, factor in factors.items() if factor != 0.0}
     for case in sorted(active_cases - mapped):
         warnings.append(f"UNMAPPED_ACTION_CASE: {case!r} is absent from all evaluated combinations")
@@ -722,6 +734,7 @@ def solve_workbench_v2(
         "support_nodes": support_nodes,
         "load_nodes": load_nodes,
         "node_coords": node_coords,
+        "inactive_unreferenced_ports": inactive_ports,
         "node_disp_sls": node_disp_sls,
         "node_displacements_all": displacements,
         "member_local_end_actions": ends,
