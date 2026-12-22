@@ -1,6 +1,7 @@
 import { attachWorkbenchPanel } from "./workbench-panel.mjs";
 import { plateView } from "./plate-view.mjs";
 import { attachDesignFields } from "./design-fields.mjs";
+import { readCataloguePart } from "./db-catalog.mjs";
 import { buildPreviewSceneFromState, renderStructureSvgModeller } from "./svg-structure.mjs";
 import {
   saveProjectLocal,
@@ -404,34 +405,67 @@ async function start() {
   return ready;
 }
 
+const initialSectionNames = {
+  post_section: "UC 152x152x30",
+  beam_section: "UB 203x133x25",
+  brace_section: "EA 75x75x8",
+};
+const catalogueStatus = { sections: "loading", materials: "loading", anchors: "loading" };
+const catalogueNote = text("p", "Loading same-origin catalogues…");
+catalogueNote.className = "hint";
+catalogueNote.id = "catalogue-status";
+catalogueNote.setAttribute("role", "status");
+form.before(catalogueNote);
+
+function setSectionValue(select, value) {
+  if (value != null && value !== "" && !Array.from(select.options).some(o => o.value === String(value))) {
+    const option = new Option(`${value} — retained model value (not resolved in catalogue)`, value);
+    option.dataset.retained = "true";
+    select.add(option);
+  }
+  select.value = value ?? "";
+}
+
 function populateSectionSelects() {
-  const defaults = {
-    post_section: "UC 152x152x30",
-    beam_section: "UB 203x133x25",
-    brace_section: "EA 75x75x8",
-  };
-  const allRows = [...baseCatalogRows, ...customSectionsCache.map((c) => ({ name: c.name, custom: true }))];
-  for (const [key, preferred] of Object.entries(defaults)) {
+  const allRows = new Map(getAllSectionRows().map(r => [r.name, r]));
+  for (const [key, preferred] of Object.entries(initialSectionNames)) {
     const select = form.elements[key];
-    const old = select.value || preferred;
-    const rows = allRows.length ? allRows : [{ name: preferred }];
-    select.replaceChildren(
-      ...rows.map((r) => new Option(r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name))
-    );
-    select.value = old;
+    if (!select) continue;
+    const old = select.dataset.initialized ? select.value : preferred;
+    select.replaceChildren(new Option("Select section", ""), ...Array.from(allRows.values(),
+      r => new Option(r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name)));
+    select.dataset.initialized = "true";
+    setSectionValue(select, old);
   }
 }
 
-async function catalog() {
+function loadCatalogueAndStorage() {
   populateSectionSelects();
   refreshSvgModeller();
-  await start();
-  baseCatalogRows = await call("design", { payload: { command: "catalog" } });
-  customSectionsCache = await listCustomSectionsLocal();
-  populateSectionSelects();
-  renderCustomSectionsList();
-  renderSavedProjectsList().catch(e=>projectStorageState(`Saved-list read failed: ${e.message || e}`,true));
-  refreshSvgModeller();
+  const load = async (part, apply, describe) => {
+    try {
+      const data = await readCataloguePart(part);
+      apply(data);
+      catalogueStatus[part] = describe(data);
+    } catch (e) {
+      catalogueStatus[part] = `unavailable (${e.message || e}); existing inputs retained`;
+    }
+    catalogueNote.textContent = Object.entries(catalogueStatus).map(([k,v]) => `${k}: ${v}`).join(" · ");
+  };
+  void load("sections", data => {
+    baseCatalogRows = data;
+    populateSectionSelects();
+    refreshSvgModeller();
+  }, data => `${data.length} from locked CSV`);
+  void load("materials", materials => syncDesign.setCatalogue({materials}), () => "reference loaded");
+  void load("anchors", anchors => syncDesign.setCatalogue({anchors}), () => "reference loaded");
+  void listCustomSectionsLocal().then(rows => {
+    customSectionsCache = rows;
+    populateSectionSelects();
+    renderCustomSectionsList();
+    refreshSvgModeller();
+  }).catch(e => sectionStorageState(`Section-list read failed: ${e.message || e}`,true));
+  void renderSavedProjectsList().catch(e=>projectStorageState(`Saved-list read failed: ${e.message || e}`,true));
 }
 
 function text(tag, value) {
@@ -621,6 +655,7 @@ function applyLoadedModel(m) {
     const el = form.elements[k];
     if (el) {
       if (el.type === "checkbox") el.checked = v;
+      else if (Object.hasOwn(initialSectionNames,k)) setSectionValue(el,v);
       else el.value = v;
     }
   }
@@ -916,7 +951,8 @@ $("batch").onclick = async () => {
 };
 
 registerServiceWorker();
-catalog().catch(err);
+loadCatalogueAndStorage();
+start().catch(e => { $("engine").textContent = `Solver unavailable: ${e.message || e}`; });
 
 workbenchStore = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getAllSectionRows}).getStore();
 workbenchStore.subscribe(updateCodeBadge);

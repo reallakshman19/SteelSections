@@ -1,12 +1,16 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v11-str06";
+const CACHE_VERSION = "steelsections-static-v12-catalogue";
 const SHELL_ASSETS = [
   "./index.html",
   "./styles.css",
   "./app.mjs",
   "./analysis-worker.mjs",
   "./design-fields.mjs",
+  "./db-catalog.mjs",
+  "../data/bs_sections_catalog.csv",
+  "../data/materials_catalog.json",
+  "../data/anchors_eta_catalog.json",
   "./plate-view.mjs",
   "./svg-structure.mjs",
   "./workbench-panel.mjs",
@@ -31,7 +35,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
-      .then((cache) => cache.addAll(SHELL_ASSETS).catch(() => undefined))
+      .then((cache) => Promise.allSettled(SHELL_ASSETS.map(asset => cache.add(asset))))
       .then(() => self.skipWaiting())
   );
 });
@@ -41,7 +45,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k)))
+        Promise.all(keys.filter((k) => k.startsWith("steelsections-static-") && k !== CACHE_VERSION).map((k) => caches.delete(k)))
       )
       .then(() => self.clients.claim())
   );
