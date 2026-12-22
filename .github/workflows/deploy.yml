@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # Only build/test draft branches. Deployment remains restricted to main pushes.
     paths:
       - '.github/workflows/deploy.yml'
       - 'scripts/build_pages.py'

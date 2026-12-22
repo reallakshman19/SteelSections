@@ -56,10 +56,10 @@ try:
             page.get_by_role("button",name="3D Workbench").click()
             q("convert").click()
             page.wait_for_function("document.querySelector('[data-wb=status]').textContent.includes('Draft model loaded')",timeout=120000)
+            page.locator('[data-hud="local-box"]').click()
             if not q("json").locator("xpath=..").evaluate("(el)=>el.open"):
                 q("json").locator("xpath=..").locator("summary").click()
-            if not q("arrays-box").evaluate("(el)=>el.open"):
-                q("arrays-box").locator("summary").click()
+            page.locator('[data-hud="arrays-box"]').click()
             fresh=model()
             assert fresh["array_defs"][0]["template_id"]==identity
             assert fresh["array_defs"][0]["parameters"]["_source_kind"]=="parametric_snapshot"

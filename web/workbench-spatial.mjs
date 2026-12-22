@@ -203,6 +203,20 @@ export function findSpatialEntity(model, id, kind = null) {
   return null;
 }
 
+// A displayed arrow is a direction cue, not a magnitude-scaled vector.
+export function loadForceCue(load,caseId,axes) {
+  const a=load?.actions_by_case?.[caseId];
+  if (!a || !axes) return null;
+  const f=[a.FX??0,a.FY??0,a.FZ??0];
+  if(!finite3(f))return null;
+  const magnitude=Math.hypot(...f);
+  if(!magnitude)return null;
+  const [x,y]=projectPoint(f,axes),projected=Math.hypot(x,y);
+  const interfaceDatum=load.action_reference==="interface" && finite3(load.eccentricity_xyz_m);
+  return {magnitude,unit:projected>magnitude*1e-6?[x/projected,y/projected]:null,
+    point:interfaceDatum?add(load.xyz_m,load.eccentricity_xyz_m):load.xyz_m};
+}
+
 export function spatialGlyphs(model) {
   if (GLYPH_COLLECTIONS.reduce((n, kind) => n + (model?.[kind]?.length || 0), 0) > GLYPH_LIMIT) return [];
   return GLYPH_COLLECTIONS.flatMap(kind => (model?.[kind] || [])
@@ -307,6 +321,8 @@ export function createSpatialView(host, optsOrOnSelect) {
   let selectedKind = null;
   let glyphs = [];
   let shownGlyphs = [];
+  let loadCase = "";
+  let showForceCues = true;
   let frame = 0;
   let settleTimer = 0;
   let interacting = false;
@@ -373,18 +389,38 @@ export function createSpatialView(host, optsOrOnSelect) {
         next.push({ id: selectedId, kind: selectedKind, xyz: picked.xyz_m });
       }
     }
+    // Keep explicitly selected member loads visible even when the overview
+    // suppresses glyphs on dense scenes.
+    if(selectedKind==="members" && selectedId) {
+      for(const ld of currentModel?.interface_loads||[]) {
+        if(ld.target_type!=="member"||ld.target_id!==selectedId||!finite3(ld.xyz_m)||!pointMatchesSlice(ld.xyz_m,sliceFilter)||next.some(g=>g.kind==="interface_loads"&&g.id===ld.id))continue;
+        if(next.length>=GLYPH_LIMIT)break;
+        next.push({id:ld.id,kind:"interface_loads",xyz:ld.xyz_m});
+      }
+    }
     const frag = document.createDocumentFragment();
     shownGlyphs = next.map(g => {
       const port = g.kind === "joint_ports", support = g.kind === "supports";
       const shape = port ? el("circle", { cx: 0, cy: 0, r: 3.5 }) :
         el("polygon", { points: support ? "0,-4 6,4 -6,4" : "0,-6 6,0 0,6 -6,0" });
       const title = el("title");
-      title.textContent = (port ? "Joint port" : support ? "Support" : "Load position (not force direction)") + ": " + g.id;
+      title.textContent = (port ? "Joint port" : support ? "Support" : "Load target") + ": " + g.id;
       shape.append(title);
       const node = el("g", { "data-entity-kind": g.kind, "data-entity-id": g.id });
       node.append(shape);
+      let cue=null;
+      if(g.kind==="interface_loads"){
+        const load=currentModel?.interface_loads?.find(ld=>ld.id===g.id);
+        const link=el("line",{stroke:"#ad7915","stroke-dasharray":"3 3","stroke-width":"1.2"});
+        const shaft=el("line",{stroke:"#a16207","stroke-width":"2.2","stroke-linecap":"round"});
+        const head=el("polygon",{fill:"#a16207"});
+        const text=el("text",{"font-size":"12","font-weight":"600",fill:"#715014",stroke:"#ffffff","stroke-width":"2.8","paint-order":"stroke","pointer-events":"none"});
+        const group=el("g",{"data-force-cue":g.id,"pointer-events":"none",visibility:"hidden"});
+        group.append(link,shaft,head,text);node.prepend(group);
+        cue={load,group,link,shaft,head,text};
+      }
       frag.append(node);
-      return { ...g, node, shape, yOffset: port ? 0 : support ? 9 : -9, screen: null };
+      return { ...g, node, shape, cue, yOffset: port ? 0 : support ? 9 : -9, screen: null };
     });
     glyphLayer.replaceChildren(frag);
   }
@@ -402,6 +438,25 @@ export function createSpatialView(host, optsOrOnSelect) {
       g.shape.setAttribute("fill", active ? "#fef2f2" : "#fff");
       g.shape.setAttribute("stroke", active ? "#dc2626" : g.kind === "joint_ports" ? "#64748b" : g.kind === "supports" ? "#1d4ed8" : "#a16207");
       g.shape.setAttribute("stroke-width", active ? "2.5" : "1.5");
+      if(g.cue){
+        const c=g.cue,q=showForceCues?loadForceCue(c.load,loadCase,lastCamState.axes):null;
+        c.group.setAttribute("visibility",q?"visible":"hidden");
+        if(q){
+          const [px,py]=projectWorldPoint(q.point,lastCamState),tx=px-x,ty=py-sy;
+          const setLine=(line,x1,y1,x2,y2)=>{for(const [k,v] of Object.entries({x1,y1,x2,y2}))line.setAttribute(k,v.toFixed(2));};
+          setLine(c.link,0,-g.yOffset,tx,ty);
+          const [ux,uy]=q.unit??[0,0],lx=tx-ux*43,ly=ty-uy*43;
+          setLine(c.shaft,lx,ly,tx,ty);
+          c.shaft.setAttribute("visibility",q.unit?"visible":"hidden");
+          c.head.setAttribute("visibility",q.unit?"visible":"hidden");
+          c.head.setAttribute("points",[[tx,ty],[tx-ux*8-uy*4,ty-uy*8+ux*4],[tx-ux*8+uy*4,ty-uy*8-ux*4]].map(p=>p.map(a=>a.toFixed(1)).join(",")).join(" "));
+          // Label selected/nearby small model loads, with legible direction and exact case.
+          const showLabel=active||selectedKind==="members"&&c.load?.target_id===selectedId||shownGlyphs.length<40;
+          c.text.setAttribute("visibility",showLabel?"visible":"hidden");
+          c.text.setAttribute("x",lx+6);c.text.setAttribute("y",ly-6);
+          c.text.textContent=`${c.load?.label||g.id} · ${loadCase} ${Number(q.magnitude.toPrecision(4))} kN${q.unit?"":" (normal to view)"}`;
+        }
+      }
     }
     if (pendingStart) {
       const [sx, sy] = projectWorldPoint(pendingStart.xyz, lastCamState);
@@ -734,7 +789,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     const before = selectedKind;
     selectedId = id;
     selectedKind = kind;
-    if (GLYPH_COLLECTIONS.includes(before) || GLYPH_COLLECTIONS.includes(kind)) setGlyphs();
+    if (GLYPH_COLLECTIONS.includes(before) || GLYPH_COLLECTIONS.includes(kind) || before==="members" || kind==="members") setGlyphs();
     queue(false);
   }
 
@@ -788,6 +843,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       currentModel = model;
       return true;
     },
+    setLoadCase(caseId,show=true) { loadCase=String(caseId??"");showForceCues=Boolean(show);draw(true); },
     setSlice(slice) {
       const next = { axis: slice?.axis || "all", station: Number(slice?.station || 0), tol: Number(slice?.tol ?? 0.05) };
       if (next.axis !== sliceFilter.axis || next.station !== sliceFilter.station || next.tol !== sliceFilter.tol) {

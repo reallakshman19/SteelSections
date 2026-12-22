@@ -50,7 +50,7 @@ def main():
         page.locator('[data-wb="entity-kind"]').select_option("members")
         page.locator('[data-wb="entity-id"]').fill(target)
         page.get_by_role("button",name="Select and inspect",exact=True).click()
-        page.locator('[data-wb="section-catalogue-box"] > summary').click()
+        page.locator('[data-hud="section-catalogue-box"]').click()
         table=page.locator('[data-wb="section-catalogue"]')
         expect(table.locator('[data-cat=count]')).to_contain_text("95 of 95")
         table.get_by_label("Search sections").fill("76.1x5")
