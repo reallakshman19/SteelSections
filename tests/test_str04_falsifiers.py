@@ -139,7 +139,7 @@ def test_str04_c3_three_sleeper_families_rc_and_steel_capacity():
     assert sleeper_screen(sl_ped, [l_up_anch], ULS, SLS, BS_SECTIONS, cfg, include_self_weight=False)["status"] == "FAIL"
 
     # Benchmark 9: pedestal_steel beam (4m span UB 254x146x37, FY=-40 kN at mid -> M = 40 kNm, hand UR)
-    sl_st = SleeperSpec("SL_ST", "pedestal_steel", (0, 0, 0), (4, 0, 0), section="UB 254x146x37", pedestal_stations_m=(0.0, 4.0))
+    sl_st = SleeperSpec("SL_ST", "pedestal_steel", (0, 0, 0), (4, 0, 0), section="UB 254x146x37", pedestal_stations_m=(0.0, 4.0), pedestal_restraints={"axial":"none","transverse":"both","torsion":"none"})
     l_st = InterfaceLoad("LS", "Pipe", "sleeper", "SL_ST", (2, 0, 0), station_ratio=0.5, interface_kind="stop", actions_by_case={"D": {"FY": -40.0, "FZ": 6.0}})
     res_st_bs = sleeper_screen(sl_st, [l_st], ULS, SLS, BS_SECTIONS, cfg, include_self_weight=False, code_basis="BS5950_BS8110_LEGACY", grade="S275")
     res_st_ec = sleeper_screen(sl_st, [l_st], ULS, SLS, BS_SECTIONS, cfg, include_self_weight=False, code_basis="EUROCODE_EN1993_EN1992", grade="S275")
@@ -150,7 +150,7 @@ def test_str04_c3_three_sleeper_families_rc_and_steel_capacity():
 def test_str04_c4_sleeper_shoe_friction_never_double_counted():
     """C4 (Benchmark 10): Explicit lateral force on shoe is NOT added to mu*N; missing lateral does not invent a direction."""
     cfg = AnalysisSettings()
-    sl = SleeperSpec("SL", "pedestal_steel", (0, 0, 0), (4, 0, 0), section="UB 203x133x25", pedestal_stations_m=(0.0, 4.0))
+    sl = SleeperSpec("SL", "pedestal_steel", (0, 0, 0), (4, 0, 0), section="UB 203x133x25", pedestal_stations_m=(0.0, 4.0), pedestal_restraints={"axial":"none","transverse":"both","torsion":"none"})
     # Explicit FZ = 4.0 kN supplied AND friction_mu = 0.30 on FY = -20.0 (mu*N = 6.0 kN): must keep 4.0, NOT 4.0+6.0=10.0!
     l_explicit = InterfaceLoad("L1", "Shoe", "sleeper", "SL", (2, 0, 0), station_ratio=0.5, interface_kind="shoe", friction_mu=0.30, actions_by_case={"D": {"FY": -20.0, "FZ": 4.0}})
     r_exp = sleeper_screen(sl, [l_explicit], ULS, SLS, BS_SECTIONS, cfg, include_self_weight=False)

@@ -47,7 +47,10 @@ def parse_section_number(value, field: str, family: str) -> float | None:
         if field in NONAPPLICABLE_FIELDS.get(family, ()):
             return None
         raise ValueError(f"Required section property missing: {family}.{field}")
-    result = float(value)
+    try:
+        result = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid numeric section property: {family}.{field}") from exc
     if not math.isfinite(result) or result <= 0:
         raise ValueError(f"Invalid positive section property: {family}.{field}")
     return result
@@ -74,23 +77,23 @@ def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
             sections[name] = BSSection(
                 name=name,
                 section_type=family,
-                mass_kg_m=float(row["mass_kg_m"]),
-                D=float(row["D"]),
-                B=float(row["B"]),
-                t=float(row["t"]),
-                T=float(row["T"]),
-                A=float(row["A"]),
-                Ixx=float(row["Ixx"]),
-                Iyy=float(row["Iyy"]),
-                Zxx=float(row["Zxx"]),
-                Zyy=float(row["Zyy"]),
-                Sxx=parse_section_number(row["Sxx"], "Sxx", family),
-                Syy=parse_section_number(row["Syy"], "Syy", family),
-                rxx=float(row["rxx"]),
-                ryy=float(row["ryy"]),
-                J=float(row["J"]),
-                u=parse_section_number(row["u"], "u", family),
-                x=parse_section_number(row["x"], "x", family),
+                mass_kg_m=parse_section_number(row.get("mass_kg_m"), "mass_kg_m", family),
+                D=parse_section_number(row.get("D"), "D", family),
+                B=parse_section_number(row.get("B"), "B", family),
+                t=parse_section_number(row.get("t"), "t", family),
+                T=parse_section_number(row.get("T"), "T", family),
+                A=parse_section_number(row.get("A"), "A", family),
+                Ixx=parse_section_number(row.get("Ixx"), "Ixx", family),
+                Iyy=parse_section_number(row.get("Iyy"), "Iyy", family),
+                Zxx=parse_section_number(row.get("Zxx"), "Zxx", family),
+                Zyy=parse_section_number(row.get("Zyy"), "Zyy", family),
+                Sxx=parse_section_number(row.get("Sxx"), "Sxx", family),
+                Syy=parse_section_number(row.get("Syy"), "Syy", family),
+                rxx=parse_section_number(row.get("rxx"), "rxx", family),
+                ryy=parse_section_number(row.get("ryy"), "ryy", family),
+                J=parse_section_number(row.get("J"), "J", family),
+                u=parse_section_number(row.get("u"), "u", family),
+                x=parse_section_number(row.get("x"), "x", family),
                 source=row.get("source") or "",
                 source_line=row.get("source_line", ""),
                 root_radius_m=float(row["root_radius_m"]) if row.get("root_radius_m") else None,

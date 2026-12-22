@@ -26,8 +26,11 @@ def assess(row):
         core["root_radius_source"]=""
     if fam=="EA":
         principal=row.get("principal_properties")
-        if not isinstance(principal,dict) or any(principal.get(k) is None for k in PRINCIPAL_FIELDS) or not principal.get("source_locator"):
-            return {"name":core["name"],"forming_process":core["forming_process"],"status":"REFERENCE_ONLY","format_result":"REJECTED","reason":"EA principal-axis inertias, radii, elastic moduli and J required","geometry_reference":geometry}
+        supplied=principal if isinstance(principal,dict) else {}
+        missing=[f"principal_properties.{k}" for k in PRINCIPAL_FIELDS if supplied.get(k) is None]
+        if not supplied.get("source_locator"): missing.append("principal_properties.source_locator")
+        if missing:
+            return {"name":core["name"],"forming_process":core["forming_process"],"status":"REFERENCE_ONLY","format_result":"REJECTED","reason":"EA principal-axis inertias, radii, elastic moduli and J required","geometry_reference":geometry,"missing_required":missing}
         core.update({k:principal[k] for k in PRINCIPAL_FIELDS})
         core["source_line"]=str(core["source_line"] or "")+"; principal field locator: "+str(principal["source_locator"])
     result={"name":core["name"],"forming_process":core["forming_process"],"status":"REFERENCE_ONLY",

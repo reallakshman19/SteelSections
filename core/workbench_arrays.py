@@ -38,6 +38,50 @@ def _resolve_array_topology(template_id: str, *, stored_legacy: bool = False) ->
     raise ValueError(f"Unknown array topology: {template_id!r}")
 
 
+def _is_parametric_snapshot(model: ProjectModel, definition: ArrayDef) -> bool:
+    if definition.parameters.get("_source_kind") == "parametric_snapshot":
+        return True
+    # Legacy converter used this exact pair and kept the instance tag on
+    # members only. Do not infer the parametric shape from a bare alias.
+    if definition.id != "ADEF-01" or definition.template_id not in _ARRAY_ALIASES:
+        return False
+    if not any(i.id == "ARR-01" and i.array_def_id == definition.id for i in model.array_instances):
+        return False
+    source = model.metadata.get("source_template_input")
+    if isinstance(source, dict) and source.get("support_type") == definition.template_id:
+        return True
+    return (any(m.provenance.get("array_instance_id") == "ARR-01"
+                and not m.provenance.get("array_def_id") for m in model.members)
+            and any(p.provenance.get("template_node") == p.id
+                    and p.provenance.get("support_type") == definition.template_id for p in model.joint_ports))
+
+
+def _station_port_ids(model: ProjectModel, instance: ArrayInstance, definition: ArrayDef) -> set[str]:
+    linked = {p.id for p in model.joint_ports if p.provenance.get("array_instance_id") == instance.id}
+    if not _is_parametric_snapshot(model, definition):
+        return linked
+    if definition.parameters.get("_source_kind") == "parametric_snapshot":
+        expected = {pid for m in model.members
+                    if m.provenance.get("array_instance_id") == instance.id
+                    and m.provenance.get("template_member") == m.id
+                    for pid in (m.ni_port, m.nj_port)}
+        if not expected <= linked:
+            raise ValueError("Converted station has incomplete source port ownership; restore its source model before moving.")
+        return linked
+    # The old snapshot owned actual endpoint IDs, not the generic slot names.
+    # Recover only source-tagged endpoints, never coordinate coincidences.
+    endpoints = {pid for m in model.members if m.provenance.get("array_instance_id") == instance.id
+                 and not m.provenance.get("array_def_id") for pid in (m.ni_port, m.nj_port)}
+    recoverable = {p.id for p in model.joint_ports if p.id in endpoints
+                   and p.provenance.get("template_node") == p.id
+                   and p.provenance.get("support_type") == definition.template_id
+                   and p.provenance.get("array_instance_id") in (None, instance.id)
+                   and p.provenance.get("array_def_id") in (None, definition.id)}
+    if not endpoints or recoverable != endpoints:
+        raise ValueError("Legacy converted station ownership is incomplete; restore its source model before moving.")
+    return linked | recoverable
+
+
 def _coords_for_plane(plane: str, station_m: float, u: float, v: float) -> tuple[float, float, float]:
     """Map local (u, v) in array section plane onto global XYZ (Y vertical)."""
     p = plane.upper()
@@ -230,6 +274,10 @@ def instantiate_section_array(
     base_u = float(params.get("origin_u_m", 0.0))
     base_v = float(params.get("origin_v_m", 0.0))
     old_def = next((d for d in model.array_defs if d.id == array_def.id), None)
+    if old_def and _is_parametric_snapshot(model, old_def):
+        raise ValueError(
+            f"Converted array {array_def.id} retains its source geometry and cannot be rebuilt by the generic builder. "
+            "Use Move station for translation; reconvert the parametric template or create a separate array with a new ID.")
     topology = _resolve_array_topology(
         array_def.template_id, stored_legacy=bool(old_def and old_def.template_id == array_def.template_id))
     if old_def and _resolve_array_topology(old_def.template_id, stored_legacy=True) != topology:
@@ -248,7 +296,7 @@ def instantiate_section_array(
         raise ValueError(f"Topology {topology} requires {' or '.join(sorted(permitted))}; global Y is vertical.")
     if is_wall and (not math.isfinite(float(params["width_m"])) or float(params["width_m"]) <= 0):
         raise ValueError("Wall-mounted cantilever span must be finite and positive.")
-    orientation = ("ceiling_hanger" if stored_id in {"Inverted Goalpost", "L-Type"} else _ARRAY_ORIENTATIONS[topology])
+    orientation = ("ceiling_hanger" if saved_xz and stored_id in {"Inverted Goalpost", "L-Type"} else _ARRAY_ORIENTATIONS[topology])
     ports_spec, templates = _section_topology(topology, params)
     mems_spec = list(_explicit_primary_segments(ports_spec, templates))
 
@@ -520,7 +568,7 @@ def move_array_station(model: ProjectModel, instance_id: str, station_m: float, 
                 raise ValueError("Station cannot cross or coincide with another station; connectivity must be edited explicitly")
     def shift(xyz):
         a=list(xyz);a[axis]=round(a[axis]+delta,6);return tuple(a)
-    moved={p.id for p in model.joint_ports if p.provenance.get("array_instance_id")==inst.id}
+    moved=_station_port_ids(model, inst, definition)
     if not moved:
         raise ValueError("Station has no bound ports")
     ports=tuple(replace(p,xyz_m=shift(p.xyz_m)) if p.id in moved else p for p in model.joint_ports)

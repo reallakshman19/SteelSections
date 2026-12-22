@@ -9,7 +9,7 @@ _TEXT=("support_type","post_section","beam_section","brace_section")
 _NUM=("height_m","width_m","fy_vertical_kn","fz_friction_kn","fx_lateral_kn","fy_hydrotest_kn","fx_seismic_kn","load_offset_ratio","brace_offset_m")
 _BOOL=("use_knee_brace","rotate_post_90","include_self_weight","tpost_eccentric")
 _FOOT={"B_pad_m":"B_m","L_pad_m":"L_m","h_pad_m":"h_m","q_allow_kpa":"q_allow_kpa","gwt_depth_m":"gwt_depth_m"}
-_ALLOWED=set(_TEXT+_NUM+_BOOL+tuple(_FOOT)+("support_tag","grade","footing_mode","use_shear_lug"))
+_ALLOWED=set(_TEXT+_NUM+_BOOL+tuple(_FOOT)+("support_tag","grade","footing_mode","use_shear_lug","combined_overhang_m"))
 
 def _boolean(raw,key):
     value=raw.strip().lower()
@@ -46,13 +46,27 @@ def projects_from_csv(csv_text,template):
             for k in _BOOL:
                 if str(row.get(k) or "").strip(): inp[k]=_boolean(row[k],k)
             if row.get("grade"): design["grade"]=row["grade"]
-            if row.get("footing_mode"): footing["mode"]=row["footing_mode"]
+            if str(row.get("footing_mode") or "").strip():
+                raw_mode=row["footing_mode"].strip().casefold()
+                modes={"isolated pads":"Isolated Pads","combined strip":"Combined Strip"}
+                if raw_mode not in modes: raise ValueError("footing_mode must be Isolated Pads or Combined Strip")
+                footing["mode"]=modes[raw_mode]
             if str(row.get("use_shear_lug") or "").strip(): design["baseplate"]["use_shear_lug"]=_boolean(row["use_shear_lug"],"use_shear_lug")
             for k,v in _FOOT.items():
                 if str(row.get(k) or "").strip():
                     value=float(row[k])
                     if not math.isfinite(value): raise ValueError(f"{k} nonfinite")
                     footing[v]=value
+            # The legacy interactive field L_m is explicitly labelled overhang
+            # for a combined strip. A CSV column named L_pad_m is not that field.
+            if inp["support_type"]=="Goalpost" and footing.get("mode")=="Combined Strip":
+                raw=str(row.get("combined_overhang_m") or "").strip()
+                value=float(raw) if raw else None
+                if value is not None and (not math.isfinite(value) or value<=0):
+                    raise ValueError("combined_overhang_m must be finite and positive")
+                footing["combined_overhang_m"]=value
+            elif str(row.get("combined_overhang_m") or "").strip():
+                raise ValueError("combined_overhang_m is only for a Goalpost Combined Strip")
             inp["pipe_loads"]=None
             projects.append(p)
         except (KeyError,TypeError,ValueError) as ex:

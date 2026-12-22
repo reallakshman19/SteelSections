@@ -88,7 +88,11 @@ def test_str05_c1_industrial_prototypes_all_load_validate_and_solve_cleanly():
     assert slp["SL_WINK"]["summary_urs"]["sliding_ur"] is not None
     assert slp["SL_PED_RC"]["basis"].startswith("pedestal_rc")
     assert slp["SL_PED_STL"]["basis"].startswith("pedestal_steel")
-    assert slp["SL_PED_STL"]["steel_design"]["Code Basis"] == "EUROCODE_EN1993_EN1992"
+    assert slp["SL_PED_STL"]["code_basis"] == "EUROCODE_EN1993_EN1992"
+    assert slp["SL_PED_STL"]["steel_design"] is None  # explicit pedestal action paths missing
+    u2=slp["SL_PED_STL"]["cases"]["U2"]
+    assert u2["lateral_moment_knm"] is None and "steel_screen" not in u2
+    assert u2["unrestrained_lateral_reference"]["max_abs_moment_knm"] == 6.75
 
     # T3: EC3/EC2 skid with continuous_strip + n_column_combined GWT, selective 2D plate + advisory, and P-Delta
     m3, r3 = models["T3_Equipment_Combined_Footing_Plate2D_EC3.json"], results["T3_Equipment_Combined_Footing_Plate2D_EC3.json"]
@@ -180,7 +184,7 @@ def test_str05_c3_domain_separated_foundation_and_sleeper_accuracy_oracles():
     assert rf["structural_design"]["strip_force_residual_kn"] < 1e-9
 
     cfg = AnalysisSettings()
-    sl_st = SleeperSpec("SS", "pedestal_steel", (0, 0, 0), (4, 0, 0), section="UB 254x146x37", pedestal_stations_m=(0.0, 4.0))
+    sl_st = SleeperSpec("SS", "pedestal_steel", (0, 0, 0), (4, 0, 0), section="UB 254x146x37", pedestal_stations_m=(0.0, 4.0), pedestal_restraints={"axial":"none","transverse":"both","torsion":"none"})
     l_exp = InterfaceLoad("LS", "Shoe", "sleeper", "SS", (2, 0, 0), station_ratio=0.5, interface_kind="shoe", friction_mu=0.30, action_reference="target", actions_by_case={"D": {"FY": -40.0, "FZ": 5.0}})
     rs = sleeper_screen(sl_st, [l_exp], uls, sls, BS_SECTIONS, cfg, include_self_weight=False, code_basis="EUROCODE_EN1993_EN1992")
     assert abs(rs["cases"]["U1"]["max_abs_moment_knm"] - 40.0) < 1e-6

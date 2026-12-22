@@ -1,4 +1,4 @@
-Static preview: serve the repository root with the pinned runtime and wheel files in sibling /runtime and /wheels directories (see runtime-manifest.json). Visit /web/. The Page client uses the same real Python core, no server-side Streamlit or mock. No Pages deployment is authorized yet. The packaging and public replay will be validated before release; native PDF remains available in Streamlit, browser offers HTML/print and JSON. The initial editable values are the existing sample project and legacy settings, not project-approved values. Review status is not a design certificate.
+Static preview: serve the repository root with the pinned runtime and wheel files in sibling /runtime and /wheels directories (see runtime-manifest.json). Visit /web/. The Page client uses the same real Python core, no server-side Streamlit or mock. GitHub Pages publishes the verified static artifact after successful main builds; native PDF remains available in Streamlit, browser offers HTML/print and JSON. The initial editable values are the existing sample project and legacy settings, not project-approved values. Review status is not a design certificate.
 
 ### Explicit Eurocode baseplate compression screen
 
@@ -24,3 +24,6 @@ column flange/web resistance, uplift/tension T-stubs, prying, anchors
 explicit inputs or out-of-scope cases are not a zero utilisation or a BS
 fallback. Existing Workbench EC2 foundation screens remain bounded; the
 legacy Eurocode template does not assess footing resistance.
+
+### Batch footing dimensions
+CSV `L_pad_m` is isolated pad length. A Goalpost Combined Strip row supplies its own positive `combined_overhang_m` on each end. Blank overhang retains frame calculations but marks the strip footing NOT_EVALUATED; never infer overhang from pad length. The interactive Single Support form retains its explicit, mode-labelled pad-length/overhang field.

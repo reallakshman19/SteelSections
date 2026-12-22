@@ -2,7 +2,7 @@ import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
 import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
 import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
 import { ARRAY_SECTION_LIMIT, collectArraySections, arraySectionDetails } from "./array-section-picker.mjs";
-import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, resolveArrayTemplateId } from "./workbench-store.mjs";
+import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, savedArrayTopologyId, isParametricSnapshot, arrayStationPortIds, convertedArrayRebuildMessage } from "./workbench-store.mjs";
 import {mountSectionCatalogue} from "./section-catalogue-table.mjs";
 import {publishedBindings,validateSavedBindings} from "./published-supplement.mjs";
 import { saveWorkbenchLocal, listWorkbenchesLocal, loadWorkbenchLocal, deleteWorkbenchLocal } from "./local-store.mjs";
@@ -347,9 +347,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         const lbl = document.createElement("span");
         const arrayDef = model.array_defs.find(d => d.id === inst.array_def_id);
         const shownTopology = arrayDef && arrayTemplateChoices.find(
-          ([id]) => id === resolveArrayTemplateId(arrayDef.template_id, { storedLegacy: true }))?.[1];
+          ([id]) => id === savedArrayTopologyId(model, arrayDef))?.[1];
+        const converted = isParametricSnapshot(model, arrayDef);
         const legacyXZ = String(arrayDef?.plane).toUpperCase() === "XZ";
-        lbl.textContent = `${inst.id} @ (${inst.station_xyz_m.map((v) => Number(v).toFixed(2)).join(", ")}) · ${inst.detached ? "DETACHED" : "LINKED"}${shownTopology ? " · " + shownTopology : ""}${legacyXZ ? " · legacy XZ geometry" : ""}${ovKeys.length ? ` · overrides:${ovKeys.length}` : ""}`;
+        lbl.textContent = `${inst.id} @ (${inst.station_xyz_m.map((v) => Number(v).toFixed(2)).join(", ")}) · ${inst.detached ? "DETACHED" : "LINKED"}${shownTopology ? " · " + shownTopology : ""}${converted ? " · converted source snapshot " + arrayDef.id + " (no generic rebuild)" : ""}${legacyXZ ? " · legacy XZ geometry" : ""}${ovKeys.length ? ` · overrides:${ovKeys.length}` : ""}`;
         row.append(lbl);
 
         const acts = document.createElement("div");
@@ -360,7 +361,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           const stationInput = document.createElement("input");
           stationInput.type="number"; stationInput.step="0.1"; stationInput.value=String(inst.station_xyz_m[axis]);
           stationInput.setAttribute("aria-label", `New station ${inst.id} (m)`); stationInput.dataset.wbInstStation=inst.id;
-          const linkedPorts=new Set(model.joint_ports.filter(p=>p.provenance?.array_instance_id===inst.id).map(p=>p.id));
+          let linkedPorts, stationBindingError;
+          try { linkedPorts=arrayStationPortIds(model,inst.id); }
+          catch(e) { linkedPorts=new Set();stationBindingError=String(e.message||e); }
           const hasFooting=model.supports.some(s=>linkedPorts.has(s.port_id)&&s.foundation_id);
           let footingPolicy=null;
           if(hasFooting){
@@ -371,6 +374,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           }
           const moveBtn=document.createElement("button"); moveBtn.type="button"; moveBtn.className="secondary";
           moveBtn.dataset.wbInstMove=inst.id; moveBtn.textContent="Move station";
+          if(stationBindingError) {
+            moveBtn.disabled=true;
+            const note=document.createElement("span");note.className="muted";note.textContent=stationBindingError;
+            acts.append(note);
+          }
           moveBtn.onclick=()=>{
             try {
               store.moveArrayStation(inst.id,stationInput.value,{foundationPolicy:footingPolicy?.value||null});
@@ -1280,7 +1288,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const model = store.getModel();
     const saved = model.array_defs.find(d => d.id === targetArrayId());
     if (!saved) throw Error("No saved array found for that Array ID.");
-    q("arr-template").value = resolveArrayTemplateId(saved.template_id, { storedLegacy: true });
+    q("arr-template").value = savedArrayTopologyId(model, saved);
     q("arr-plane").value = saved.plane.toUpperCase();
     const parameters = saved.parameters || {};
     q("arr-height").value = parameters.height_m ?? 2.5;
@@ -1296,7 +1304,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("arr-ties").checked = ties.length > 0;
     refreshArrayCatalogue();
     loadedArraySettings = arraySettingsToken(model, saved);
-    state("Loaded existing array settings for " + saved.id + "; its saved topology identity is unchanged.");
+    state(isParametricSnapshot(model,saved) ? convertedArrayRebuildMessage(saved.id)
+      : "Loaded existing array settings for " + saved.id + "; its saved topology identity is unchanged.");
   });
   q("arr-build").onclick = run(() => {
     const fields = q("arr-stations").value.split(",").map(s => s.trim());
@@ -1304,6 +1313,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const stations = fields.map(Number);
     const source = canonicalSnapshot();
     const saved = source.array_defs.find(d => d.id === targetArrayId());
+    if (isParametricSnapshot(source,saved)) throw Error(convertedArrayRebuildMessage(targetArrayId()));
     if (saved && loadedArraySettings !== arraySettingsToken(source, saved)) {
       throw Error("Load saved array settings before updating this Array ID.");
     }

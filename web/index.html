@@ -88,7 +88,8 @@
       </details>
       <details id="sec-batch">
         <summary>Batch schedule</summary>
-        <p>Load a CSV schedule or an array of saved project objects in JSON. CSV uses current editable design settings for unspecified fields.</p>
+        <p>Load a CSV schedule or an array of saved project objects in JSON. CSV uses current editable design settings for unspecified fields, except combined strip overhang: supply <code>combined_overhang_m</code> explicitly. Blank leaves strip resistance unassessed, without blocking frame results.</p>
+        <p><a href="../data/sample_batch_supports.csv" download>Download sample CSV</a></p>
         <input id="batchfile" type="file" accept=".json,.csv">
         <button id="batch">Run batch</button>
       </details>

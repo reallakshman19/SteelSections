@@ -156,22 +156,22 @@ def generate_html_report(
   {dict_to_table(project_meta)}
   {img_block}
 
-  <h2>2. BS 5950-1:2000 Steel Member &amp; Torsion Checks</h2>
+  <h2>2. Steel Member &amp; Torsion Checks</h2>
   {list_to_table(steel_rows)}
   {steel_traces}
 
-  <h2>3. BS 5950-1:2000 Section 6.8 Joint Fillet Weld Check</h2>
+  <h2>3. Joint Fillet Weld Check</h2>
   {dict_to_table(joint_weld_res)}
   {steps_html(joint_weld_res.get("calc_steps") if joint_weld_res else None)}
 
   <h2>4. Enveloped ULS Support Reactions</h2>
   {list_to_table(rxn_rows)}
 
-  <h2>5. BS 5950-1:2000 Baseplate, Anchor Bolts &amp; Base Weld</h2>
+  <h2>5. Baseplate, Anchor Bolts &amp; Base Weld</h2>
   {dict_to_table(baseplate_res)}
   {steps_html(baseplate_res.get("calc_steps") if baseplate_res else None)}
 
-  <h2>6. BS 8110-1:1997 Foundation &amp; Pedestal Design</h2>
+  <h2>6. Foundation &amp; Pedestal Design</h2>
   {dict_to_table(footing_res)}
   {steps_html(footing_res.get("calc_steps") if footing_res else None)}
 
@@ -216,7 +216,7 @@ def generate_pdf_report(
     story = [
         Paragraph("BS Oil & Gas Pipe Support & Foundation Calculation Sheet", styles["Title"]),
         Paragraph(
-            f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')} | BS 4-1 / BS EN 10210 / BS 5950-1:2000 / BS 8110-1:1997",
+            f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')} | {project_meta.get('Code Basis', 'BS 4-1 / BS EN 10210 / BS 5950-1:2000 / BS 8110-1:1997')}",
             styles["Normal"],
         ),
         Spacer(1, 8),
@@ -304,11 +304,11 @@ def generate_pdf_report(
         story.append(Image(io.BytesIO(png_bytes), width=usable_w, height=usable_w * 0.36))
         story.append(Spacer(1, 8))
 
-    add_list_section("2. BS 5950-1:2000 Steel Member & Torsion Checks", steel_rows, include_steps=True)
-    add_kv_section("3. BS 5950-1:2000 Section 6.8 Joint Fillet Weld Check", joint_weld_res)
+    add_list_section("2. Steel Member & Torsion Checks", steel_rows, include_steps=True)
+    add_kv_section("3. Joint Fillet Weld Check", joint_weld_res)
     add_list_section("4. Enveloped ULS Support Reactions", rxn_rows)
-    add_kv_section("5. BS 5950-1:2000 Baseplate, Anchor Bolts & Base Weld", baseplate_res)
-    add_kv_section("6. BS 8110-1:1997 Foundation & Pedestal Design", footing_res)
+    add_kv_section("5. Baseplate, Anchor Bolts & Base Weld", baseplate_res)
+    add_kv_section("6. Foundation & Pedestal Design", footing_res)
 
     doc.build(story)
     return buf.getvalue()

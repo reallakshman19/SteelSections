@@ -97,15 +97,19 @@ def _integrate_strip_axis(contact,B,L,axis,ped_offsets_and_loads,uniform_dead_kn
         at.update(x for x in (xc,xc-half,xc+half,xc-half-d_m,xc+half+d_m) if lo<=x<=hi)
 
     @lru_cache(maxsize=1024)
-    def cut(x):
+    def cut(x, right_limit=False):
         if axis==0:
             force,first,_=pressure_integrals(contact,B,L,lo,x,-L/2.,L/2.)
         else:
             force,_,first=pressure_integrals(contact,B,L,-B/2.,B/2.,lo,x)
         dead=uniform_dead_kn_m2*ortho*(x-lo)
-        left=[(xc,n,m) for xc,n,m in ped_offsets_and_loads if xc < x-1e-9]
+        left=[(xc,n,m) for xc,n,m in ped_offsets_and_loads if xc<x or (right_limit and xc==x)]
         shear=force-dead-sum(n for _,n,_ in left)
-        moment=force*x-first-dead*(x-lo)/2.-sum(n*(x-xc)+m for xc,n,m in left)
+        # m is the signed pressure first-moment contribution at the
+        # underside, not a downward load times a positive lever.  About
+        # the cut, the corresponding left-segment applied couple adds to
+        # -N*(x-xc) in both the x and the z strip conventions.
+        moment=force*x-first-dead*(x-lo)/2.-sum(n*(x-xc)-m for xc,n,m in left)
         return moment/ortho,shear/ortho
 
     # Evaluate exact pressure at geometry cut stations and continuous-zero shear roots.
@@ -114,8 +118,11 @@ def _integrate_strip_axis(contact,B,L,axis,ped_offsets_and_loads,uniform_dead_kn
         mid=(x+y)/2.
         if any(abs(mid-xc)<half-1e-9 for xc,_,_ in ped_offsets_and_loads):
             continue
-        if cut(x)[1]*cut(y)[1] < 0.:
-            at.add(brentq(lambda z:cut(z)[1],x,y))
+        # Bracket inside the open interval, not across a point-load jump
+        # at an endpoint; do not manufacture an extremum at that jump.
+        v1,v2=cut(x,True)[1],cut(y)[1]
+        if v1*v2 < 0.:
+            at.add(brentq(lambda z:cut(z,z==x)[1],x,y))
     moments,shears=[],[]
     for x in sorted(at):
         m,v=cut(x)
@@ -123,7 +130,9 @@ def _integrate_strip_axis(contact,B,L,axis,ped_offsets_and_loads,uniform_dead_kn
             moments.append(m)
         if not any(abs(x-xc)<half+d_m-1e-9 for xc,_,_ in ped_offsets_and_loads):
             shears.append(abs(v))
-    return max([0.,*moments]),max([0.,*(-m for m in moments)]),max(shears,default=None),abs(cut(hi)[1])*ortho
+    end_m,end_v=cut(hi,True)
+    return (max([0.,*moments]),max([0.,*(-m for m in moments)]),
+            max(shears,default=None),end_v*ortho,end_m*ortho)
 
 
 def _general_punching_check(
@@ -222,7 +231,8 @@ def _evaluate_general_foundation_rc(
     vu_z_max = 0.0
     v_punch_max = None
     max_ped_ur = 0.0
-    max_res_kn = 0.0
+    max_res_kn = max_res_knm = 0.0
+    strip_equilibrium = {}
     punch_mult = 2.0 if is_ec2 else 1.5
     ped_starter = None
     all_eq = True
@@ -281,8 +291,21 @@ def _evaluate_general_foundation_rc(
                 max_ped_ur=max(max_ped_ur,float(ped_chk.get("Pedestal UR",0.)))
                 ped_starter=ped_chk.get("Starter Bars",ped_starter)
 
-        mx_strip,mx_top,vx_strip,res_x = _integrate_strip_axis(contact,f.B_m,f.L_m,0,x_loads,uniform_dead,f.pedestal_m,min(d_x,d_top_x)/1000.)
-        mz_strip,mz_top,vz_strip,res_z = _integrate_strip_axis(contact,f.B_m,f.L_m,1,z_loads,uniform_dead,f.pedestal_m,min(d_z,d_top_z)/1000.)
+        mx_strip,mx_top,vx_strip,res_x,res_mx = _integrate_strip_axis(contact,f.B_m,f.L_m,0,x_loads,uniform_dead,f.pedestal_m,min(d_x,d_top_x)/1000.)
+        mz_strip,mz_top,vz_strip,res_z,res_mz = _integrate_strip_axis(contact,f.B_m,f.L_m,1,z_loads,uniform_dead,f.pedestal_m,min(d_z,d_top_z)/1000.)
+        force_scale=max(1.,abs(P),abs(uniform_dead*area)+sum(abs(n) for _,n,_ in x_loads))
+        moment_scale=max(1.,force_scale*max(f.B_m,f.L_m),
+                         sum(abs(m) for _,_,m in x_loads),sum(abs(m) for _,_,m in z_loads))
+        eq_ok=max(abs(res_x),abs(res_z))<=1e-7*force_scale and max(abs(res_mx),abs(res_mz))<=1e-7*moment_scale
+        strip_equilibrium[cname]={"status":"PASS" if eq_ok else "FAIL",
+            "force_residual_kn":{"x":float(res_x),"z":float(res_z)},
+            "moment_residual_knm":{"x":float(res_mx),"z":float(res_mz)}}
+        max_res_kn = max(max_res_kn,abs(res_x),abs(res_z))
+        max_res_knm = max(max_res_knm,abs(res_mx),abs(res_mz))
+        if not eq_ok:
+            all_eq=False
+            missing.add("Signed free-edge strip force/moment equilibrium did not close")
+            continue
         mu_x_top=max(mu_x_top,mx_top)
         mu_z_top=max(mu_z_top,mz_top)
         if vx_strip is None or vz_strip is None:
@@ -291,7 +314,6 @@ def _evaluate_general_foundation_rc(
         mu_z_max = max(mu_z_max, mz_strip)
         vu_x_max = max(vu_x_max,vx_strip or 0.)
         vu_z_max = max(vu_z_max,vz_strip or 0.)
-        max_res_kn = max(max_res_kn, res_x, res_z)
 
     if is_ec2:
         fck = 0.80 * f.fcu_mpa
@@ -367,6 +389,8 @@ def _evaluate_general_foundation_rc(
         "Pedestal UR":round(max_ped_ur,4) if not is_ec2 else None,
         "Pedestal Bars": ped_starter,
         "strip_force_residual_kn": float(max_res_kn),
+        "strip_moment_residual_knm": float(max_res_knm),
+        "strip_equilibrium_by_combo":strip_equilibrium,
     }
 
 
@@ -558,9 +582,12 @@ def _connection_screen(
         return {"status": "NOT_EVALUATED", "screen_tier": "not_evaluated", "code_basis": code_basis,
                 "reason": "No corresponding concurrent ULS reactions available."}
     col_sec = sec_db[col_member.section]
+    # Old array files used this spelling for the same documented overhead
+    # plate axes. Keep their canonical JSON intact; normalize only at dispatch.
+    orientation = "overhead_hanger" if sp.orientation == "ceiling_hanger" else sp.orientation
     if code_basis == EC_BASE:
         _, bp_res = evaluate_ec3_baseplate_combos(
-            {sp.port_id: rxn_pack}, col_sec, bp, orientation=sp.orientation,
+            {sp.port_id: rxn_pack}, col_sec, bp, orientation=orientation,
             rotated_90=bool(col_member.rotated_90), rotation_deg=float(col_member.rotation_deg),
         )
         scoped = bp_res.get("compression_screen")
@@ -599,7 +626,7 @@ def _connection_screen(
         "washer_d_mm": bp.get("washer_d_mm"),
         "plate_grade": grade,
         "weld_leg_mm": float(bp.get("weld_leg_mm", weld_leg_mm)),
-        "anchor_orientation": sp.orientation,
+        "anchor_orientation": orientation,
         "rotate_post_90": bool(col_member.rotated_90),
         "section_rotation_deg": float(col_member.rotation_deg),
         "code_basis": code_basis,
@@ -678,8 +705,16 @@ def assess_support_components(
     sections: dict[str, Any],
 ) -> dict[str, Any]:
     supports = {s.id: s for s in model.supports}
+    # Historical horizontal XZ arrays remain loadable. Their template
+    # anchorage has no declared vertical-plane footing/plate orientation.
+    xz_defs = {d.id for d in model.array_defs if d.plane == "XZ"}
+    xz_ports = {p.id for p in model.joint_ports if p.provenance.get("array_def_id") in xz_defs}
+    def hold_xz():
+        return {"status":"NOT_EVALUATED","code_basis":model.code_basis,"screen_tier":"not_evaluated",
+                "reason":"Historical XZ array anchor/footing orientation is not qualified."}
     foundations = {
-        f.id: foundation_screen(f, [supports[x] for x in f.support_ids], reactions, uls, sls, model.code_basis)
+        f.id: hold_xz() if any(supports[x].port_id in xz_ports for x in f.support_ids)
+        else foundation_screen(f, [supports[x] for x in f.support_ids], reactions, uls, sls, model.code_basis)
         for f in model.foundations
     }
     sleepers = {
@@ -707,7 +742,7 @@ def assess_support_components(
     connections: dict[str, Any] = {}
     for sp in model.supports:
         if sp.baseplate:
-            connections[sp.id] = _connection_screen(
+            connections[sp.id] = hold_xz() if sp.port_id in xz_ports else _connection_screen(
                 sp, port_member.get(sp.port_id), reactions.get(sp.port_id, {}), sections,
                 model.code_basis, model.grade, model.weld_leg_mm,
             )
