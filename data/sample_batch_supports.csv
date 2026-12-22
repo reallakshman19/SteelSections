@@ -1,0 +1,6 @@
+support_tag,support_type,height_m,width_m,post_section,beam_section,grade,use_knee_brace,use_shear_lug,footing_mode,gwt_depth_m,fy_vertical_kn,fy_hydrotest_kn,fz_friction_kn,fx_lateral_kn,fx_seismic_kn,load_offset_ratio,B_pad_m,L_pad_m,h_pad_m,q_allow_kpa
+PS-101,T-Post,2.5,1.8,UC 152x152x30,UB 203x133x25,S275,No,No,Isolated Pads,,35.0,45.0,10.5,8.0,4.0,0.5,1.8,1.8,0.45,150.0
+PS-102,Cantilever,1.0,1.4,UC 152x152x30,UB 203x133x30,S275,No,No,Isolated Pads,,20.0,26.0,6.0,4.0,2.5,0.8,1.5,1.5,0.45,150.0
+PS-103,Goalpost,3.2,2.6,UC 203x203x46,UB 254x146x37,S275,Yes,Yes,Combined Strip,0.6,65.0,85.0,19.5,12.0,6.5,0.5,1.6,0.6,0.50,150.0
+PS-104,Inverted Goalpost,2.2,2.4,SHS 120x120x6.3,UB 254x146x31,S355,Yes,No,Isolated Pads,,40.0,52.0,12.0,8.0,4.5,0.5,1.5,1.5,0.45,150.0
+PS-105,L-Type,2.4,1.2,CHS 168.3x8,SHS 150x150x8,S355,Yes,No,Isolated Pads,0.5,25.0,32.0,7.5,5.0,3.0,0.8,1.8,1.8,0.45,150.0

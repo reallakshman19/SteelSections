@@ -1,0 +1,95 @@
+{
+  "schema": "steel-sections/materials-catalog-v1",
+  "bases": {
+    "BS5950_BS8110_LEGACY": {
+      "label": "BS 5950-1:2000 / BS 8110-1:1997 (Legacy Stipulated)",
+      "status": "ACTIVE_WITHDRAWN_LEGACY",
+      "default_E_mpa": 205000.0,
+      "poisson_ratio": 0.30,
+      "steel_grades": {
+        "S275": {
+          "source": "BS 5950-1:2000 Table 9",
+          "fu_mpa": 410.0,
+          "thickness_steps_mm": [
+            {"max_t_mm": 16.0, "py_mpa": 275.0},
+            {"max_t_mm": 40.0, "py_mpa": 265.0},
+            {"max_t_mm": 63.0, "py_mpa": 255.0},
+            {"max_t_mm": 999.0, "py_mpa": 255.0}
+          ],
+          "weld_electrode": "E35",
+          "weld_pw_mpa": 220.0
+        },
+        "S355": {
+          "source": "BS 5950-1:2000 Table 9",
+          "fu_mpa": 470.0,
+          "thickness_steps_mm": [
+            {"max_t_mm": 16.0, "py_mpa": 355.0},
+            {"max_t_mm": 40.0, "py_mpa": 345.0},
+            {"max_t_mm": 63.0, "py_mpa": 335.0},
+            {"max_t_mm": 999.0, "py_mpa": 335.0}
+          ],
+          "weld_electrode": "E42",
+          "weld_pw_mpa": 250.0
+        },
+        "Grade 50": {
+          "source": "Historical BS 4360 Grade 50 / BS 5950 Table 9 legacy",
+          "fu_mpa": 490.0,
+          "thickness_steps_mm": [
+            {"max_t_mm": 16.0, "py_mpa": 355.0},
+            {"max_t_mm": 40.0, "py_mpa": 345.0},
+            {"max_t_mm": 63.0, "py_mpa": 335.0},
+            {"max_t_mm": 999.0, "py_mpa": 335.0}
+          ],
+          "weld_electrode": "E42",
+          "weld_pw_mpa": 250.0
+        }
+      }
+    },
+    "EUROCODE_EN1993_EN1992": {
+      "label": "Eurocode 3 (EN 1993-1-1 / -1-8) & Eurocode 2 (EN 1992-1-1 / -4)",
+      "status": "ACTIVE_SCREENING",
+      "default_E_mpa": 210000.0,
+      "poisson_ratio": 0.30,
+      "partial_factors": {
+        "gamma_M0": 1.0,
+        "gamma_M1": 1.0,
+        "gamma_M2": 1.25,
+        "gamma_c": 1.5,
+        "gamma_s": 1.15
+      },
+      "steel_grades": {
+        "S275": {
+          "source": "EN 10025-2 / BS EN 1993-1-1 Table 3.1",
+          "beta_w": 0.85,
+          "thickness_steps_mm": [
+            {"max_t_mm": 40.0, "fy_mpa": 275.0, "fu_mpa": 430.0},
+            {"max_t_mm": 80.0, "fy_mpa": 255.0, "fu_mpa": 410.0},
+            {"max_t_mm": 999.0, "fy_mpa": 255.0, "fu_mpa": 410.0}
+          ],
+          "weld_electrode": "E35"
+        },
+        "S355": {
+          "source": "EN 10025-2 / BS EN 1993-1-1 Table 3.1",
+          "beta_w": 0.90,
+          "thickness_steps_mm": [
+            {"max_t_mm": 40.0, "fy_mpa": 355.0, "fu_mpa": 510.0},
+            {"max_t_mm": 80.0, "fy_mpa": 335.0, "fu_mpa": 470.0},
+            {"max_t_mm": 999.0, "fy_mpa": 335.0, "fu_mpa": 470.0}
+          ],
+          "weld_electrode": "E42"
+        }
+      }
+    },
+    "AISC360_ACI318_GULF": {
+      "label": "AISC 360 / ACI 318 Ch. 17 / PIP STC01015 (Scheduled Follow-Up PR)",
+      "status": "NOT_YET_QUALIFIED",
+      "default_E_mpa": 200000.0,
+      "poisson_ratio": 0.30,
+      "steel_grades": {
+        "ASTM A36": {"fy_mpa": 250.0, "fu_mpa": 400.0},
+        "ASTM A992": {"fy_mpa": 345.0, "fu_mpa": 450.0},
+        "ASTM A500 Gr.B": {"fy_mpa": 290.0, "fu_mpa": 400.0}
+      }
+    }
+  }
+}

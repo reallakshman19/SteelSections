@@ -1,0 +1,225 @@
+// Real compute adapter for static hosting; no substitute solver or simulated outputs.
+// Supply pinned Pyodide and the content-addressed solver ZIP; null explicitly selects source preview.
+let engine;
+let initialized = false;
+const sourcePaths = [
+  "core/__init__.py",
+  "core/analysis_settings.py",
+  "core/anchor_group.py",
+  "core/auto_sizer.py",
+  "core/batch_designer.py",
+  "core/batch_transport.py",
+  "core/bs5950_baseplate.py",
+  "core/bs5950_check.py",
+  "core/bs5950_welds.py",
+  "core/bs8110_footing.py",
+  "core/bs_sections.py",
+  "core/contact_polygon.py",
+  "core/design_api.py",
+  "core/ec3_baseplate.py",
+  "core/empirical_reference.py",
+  "core/engineering_db.py",
+  "core/eta_group.py",
+  "core/eta_reference.py",
+  "core/eurocode_check.py",
+  "core/flexible_plate.py",
+  "core/footing_actions.py",
+  "core/foundation_detail.py",
+  "core/foundation_punching.py",
+  "core/frame_solver.py",
+  "core/frame_stability.py",
+  "core/frame_topology.py",
+  "core/input_rows.py",
+  "core/ltb_solver.py",
+  "core/member_deflection.py",
+  "core/member_orientation.py",
+  "core/open_section_warping.py",
+  "core/plate2d.py",
+  "core/plate_contact.py",
+  "core/plate_strip_reference.py",
+  "core/rc_section.py",
+  "core/report_generator.py",
+  "core/signed_actions.py",
+  "core/solve_api.py",
+  "core/starter_bars.py",
+  "core/strip_actions.py",
+  "core/svg_schematic.py",
+  "core/template_converter.py",
+  "core/weld_geometry.py",
+  "core/weld_path.py",
+  "core/workbench_schema.py",
+  "core/workbench_solver.py",
+  "core/workbench_p_delta.py",
+  "core/workbench_validation.py",
+  "core/workbench_actions.py",
+  "core/workbench_arrays.py",
+  "core/workbench_foundation.py",
+  "core/workbench_joint_connections.py",
+  "core/workbench_sleeper.py",
+  "core/spatial_axes.py",
+  "data/anchors_eta_catalog.json",
+  "data/bs_sections_catalog.csv",
+  "data/materials_catalog.json",
+  "data/examples/T1_2Tier_Rack_BS5950.json",
+  "data/examples/T2_Mixed_Sleeper_Corridor_EC3.json",
+  "data/examples/T3_Equipment_Combined_Footing_Plate2D_EC3.json"
+];
+
+async function sha256(bytes) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+    x => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function discardBadCachedBundle(url, expected) {
+  // An older cache-first service worker can store a 200 response before the
+  // analysis worker verifies it. Remove only this exact, proven-wrong key
+  // from SteelSections caches; never clear a cache or discard other assets.
+  if (!globalThis.caches) return;
+  try {
+    for (const name of await caches.keys()) {
+      if (!name.startsWith("steelsections-static-")) continue;
+      const cache = await caches.open(name);
+      const hit = await cache.match(url);
+      if (hit && await sha256(await hit.arrayBuffer()) !== expected) await cache.delete(url);
+    }
+  } catch {
+    // Cache access is best effort. Bytes still must match before any solve.
+  }
+}
+
+async function verifiedBundle(url) {
+  const selected = new URL(url, self.location.href);
+  const expected = selected.pathname.match(/-([a-f0-9]{64})\.zip$/)?.[1];
+  if (selected.origin !== self.location.origin || !expected || selected.search || selected.hash) {
+    throw Error("Static solver bundle must use a same-origin, versioned ZIP URL.");
+  }
+  if (!globalThis.crypto?.subtle) throw Error("Solver bundle verification requires HTTPS or localhost.");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    // The first request honors already-verified offline cache use. On actual
+    // mismatch, evict only the bad entry and request the same version once.
+    const response = await fetch(selected, { cache: attempt ? "reload" : "default" });
+    if (!response.ok) throw Error(`Versioned solver bundle unavailable (HTTP ${response.status}).`);
+    const bytes = await response.arrayBuffer();
+    if (await sha256(bytes) === expected) return bytes;
+    await discardBadCachedBundle(selected, expected);
+  }
+  throw Error("Solver bundle checksum mismatch. No calculation was run.");
+}
+
+async function loadCoreFiles(data, bundleBytes) {
+  engine.FS.mkdirTree("/steel/core");
+  engine.FS.mkdirTree("/steel/data");
+  if (bundleBytes !== null) {
+    engine.unpackArchive(bundleBytes, "zip", { extractDir: "/steel" });
+    return "bundle";
+  }
+  // Unbundled source checkout only. Never fall back after a built ZIP fails.
+  const files = await Promise.all(
+    sourcePaths.map(async (path) => {
+      const response = await fetch(new URL(path, data.sourceBaseURL));
+      if (!response.ok) throw Error("Source fetch failed: " + path);
+      return [path, new Uint8Array(await response.arrayBuffer())];
+    })
+  );
+  for (const [path, bytes] of files) {
+    const target = "/steel/" + path;
+    engine.FS.mkdirTree(target.slice(0, target.lastIndexOf("/")));
+    engine.FS.writeFile(target, bytes);
+  }
+  return "files";
+}
+
+let requests = Promise.resolve();
+self.onmessage = (event) => { requests = requests.then(() => handleRequest(event)); };
+
+async function handleRequest({ data }) {
+  const { id, kind } = data;
+  try {
+    if (kind === "init") {
+      initialized = false;
+      if (data.bundleURL !== null && (typeof data.bundleURL !== "string" || !data.bundleURL)) {
+        throw Error("Solver configuration lacks an explicit bundle selection.");
+      }
+      const bundleBytes = data.bundleURL === null ? null : await verifiedBundle(data.bundleURL);
+      const { loadPyodide } = await import(data.pyodideModule);
+      engine = await loadPyodide({ indexURL: data.indexURL });
+      await engine.loadPackage(["numpy", "scipy", "micropip"]);
+      engine.globals.set(
+        "wheel_sources",
+        JSON.stringify(data.wheelURLs ?? ["PyniteFEA==3.3.0", "prettytable==3.19.0", "wcwidth==0.2.13"])
+      );
+      await engine.runPythonAsync("import micropip, json\nawait micropip.install(json.loads(wheel_sources), deps=False)");
+      const sourceMode = await loadCoreFiles(data, bundleBytes);
+      engine.runPython(`
+import importlib.util, sys, types
+sys.path.insert(0, '/steel')
+if importlib.util.find_spec("matplotlib") is None:
+    # PyniteFEA 3.3.0 ShearWall imports matplotlib at module import time despite SteelSections never calling ShearWall plots.
+    class _TrimmedMatplotlib(types.ModuleType):
+        def __getattr__(self, name):
+            if name.startswith("__"):
+                raise AttributeError(name)
+            if name == "Rectangle":
+                return lambda *a, **kw: None
+            raise RuntimeError(f"matplotlib.{name} is unavailable in trimmed static SVG browser build")
+    _mpl = _TrimmedMatplotlib("matplotlib")
+    _mpl.__path__ = []
+    _mpl.pyplot = _TrimmedMatplotlib("matplotlib.pyplot")
+    _mpl.patches = _TrimmedMatplotlib("matplotlib.patches")
+    sys.modules.setdefault("matplotlib", _mpl)
+    sys.modules.setdefault("matplotlib.pyplot", _mpl.pyplot)
+    sys.modules.setdefault("matplotlib.patches", _mpl.patches)
+from core.solve_api import solve_json, write_workbench_result
+from core.design_api import design_json
+`);
+      initialized = true;
+      self.postMessage({ id, kind: "ready", sourceMode });
+    } else if (kind === "solve" || kind === "design") {
+      if (!initialized) throw Error("Worker has not loaded a verified solver.");
+      self.postMessage({ id, kind: "progress", phase: kind === "solve" ? "Compiling FE model & solving..." : "Running engineering solver & checks..." });
+      engine.globals.set("request_json",JSON.stringify(data.payload));
+      const model = data.payload.workbench;
+      const members = model?.members?.length || 0;
+      const combinations = Object.keys(model?.load_combinations?.ULS || {}).length
+        + Object.keys(model?.load_combinations?.SLS || {}).length;
+      let answer;
+      if (kind === "design" && data.payload.command === "workbench_solve" &&
+          (members >= 1000 || members * combinations > 4000)) {
+        const path = "/tmp/steel-complete-result.json";
+        try {
+          const info = JSON.parse(engine.runPython("write_workbench_result(request_json, '/tmp/steel-complete-result.json')"));
+          const actualSize = engine.FS.stat(path).size;
+          if (info.block_size !== 4*1024*1024 || !Number.isSafeInteger(info.size) ||
+              info.size < 1 || actualSize !== info.size ||
+              info.digests.length !== Math.ceil(info.size / info.block_size)) {
+            throw Error("Incomplete full analysis export.");
+          }
+          self.postMessage({ id, kind:"progress", phase:"Verifying full result export..." });
+          const parts = [];
+          const stream = engine.FS.open(path,"r");
+          try {
+            for (let i=0, offset=0; offset<info.size; i++, offset+=info.block_size) {
+              const bytes = new Uint8Array(Math.min(info.block_size,info.size-offset));
+              if (engine.FS.read(stream,bytes,0,bytes.length,offset) !== bytes.length ||
+                  await sha256(bytes) !== info.digests[i]) throw Error(`Full result block ${i+1} failed verification.`);
+              parts.push(bytes);
+            }
+          } finally {
+            engine.FS.close(stream);
+          }
+          const exportBlob = new Blob(parts,{type:"application/json"});
+          if (exportBlob.size !== info.size) throw Error("Full result export size mismatch.");
+          answer = {...info.summary, resultExport:{blob:exportBlob, sha256:info.sha256, bytes:info.size, blocks:parts.length}};
+        } finally {
+          if (engine.FS.analyzePath(path).exists) engine.FS.unlink(path);
+        }
+      } else {
+        answer=JSON.parse(engine.runPython(kind==="solve"?"solve_json(request_json)":"design_json(request_json)"));
+      }
+      self.postMessage({ id, kind: "progress", phase: "Finalizing results..." });
+      self.postMessage({id,kind:"result",answer});
+    } else throw Error("Unsupported worker request");
+  } catch (e) {
+    self.postMessage({id,kind:"error",message:String(e)});
+  }
+}

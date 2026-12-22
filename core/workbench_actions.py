@@ -1,0 +1,126 @@
+"""Canonical six-component load transport at actual target station."""
+from __future__ import annotations
+import numpy as np
+from core.workbench_validation import ACTIONS
+
+
+def actions_at_target(load, case):
+    a = load.actions_by_case.get(case,{})
+    f=np.array([a.get(k,0.) for k in ACTIONS[:3]],dtype=float)
+    m=np.array([a.get(k,0.) for k in ACTIONS[3:]],dtype=float)
+    if load.action_reference=="interface":
+        m+=np.cross(np.array(load.eccentricity_xyz_m,dtype=float),f)
+    elif any(load.eccentricity_xyz_m) and load.action_reference!="target":
+        raise ValueError(f"Load {load.id}: undeclared reference for eccentric actions")
+    return {k:float(v) for k,v in zip(ACTIONS,np.r_[f,m])}
+
+
+def member_station_m(load, length):
+    ratio=load.station_ratio
+    if ratio is None or not 0<=ratio<=1:
+        raise ValueError(f"Load {load.id}: station ratio outside [0,1]")
+    return float(ratio)*length
+
+
+def gravity_uses_distributed(member, pinned):
+    """Vertical and pin-ended axial idealizations retain nodal equivalent weight;
+    other inclined/nonvertical flexural members receive consistent line load."""
+    horizontal=abs(member.i_node.Y-member.j_node.Y)<1e-6
+    vertical=abs(member.i_node.X-member.j_node.X)<1e-6 and abs(member.i_node.Z-member.j_node.Z)<1e-6
+    return horizontal or (not pinned and not vertical)
+
+
+def _node_translation(fe, port_id, combo):
+    node = fe.nodes[port_id]
+    return np.array([node.DX[combo], node.DY[combo], node.DZ[combo]], dtype=float)
+
+
+def _member_translation(fe, member_id, ratio, combo):
+    member = fe.members[member_id]
+    # The canonical compiler has one sub-member per explicit edge. Nodal
+    # positions are authoritative at the endpoints; interior recovery uses
+    # the actual released element's local solution, transformed into XYZ.
+    if ratio == 0.:
+        return _node_translation(fe, member.i_node.name, combo)
+    if ratio == 1.:
+        return _node_translation(fe, member.j_node.name, combo)
+    sub, = member.sub_members.values()
+    local = np.array([sub.deflection(axis, ratio*sub.L(), combo)
+                      for axis in ("dx", "dy", "dz")], dtype=float)
+    return sub.T()[:3, :3].T @ local
+
+
+def _gravity_translation(fe, member_id, pinned, combo):
+    member = fe.members[member_id]
+    if not gravity_uses_distributed(member, pinned):
+        return .5*(_node_translation(fe, member.i_node.name, combo) +
+                   _node_translation(fe, member.j_node.name, combo))
+    # Integrate the displaced centroid of the actual consistent line load
+    # across the member's load segments (including point-load breakpoints).
+    sub, = member.sub_members.values()
+    sub.deflection("dx", 0., combo)
+    pts, weights = np.polynomial.legendre.leggauss(4)
+    result = np.zeros(3)
+    for seg in sub.SegmentsZ:
+        a, b = seg.x1/sub.L(), seg.x2/sub.L()
+        for q, w in zip(pts, weights):
+            result += .5*(b-a)*w*_member_translation(
+                fe, member_id, .5*(a+b)+.5*(b-a)*q, combo)
+    return result
+
+
+def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe=None):
+    """Compute independent totals about global origin for each frame combination."""
+    receipt={}
+    for cname,factors in combinations.items():
+        F=np.zeros(3);M=np.zeros(3);M_shift=np.zeros(3)
+        applied=0.;applied_moment=0.
+        for l in model.interface_loads:
+            if l.target_type=="sleeper":
+                continue
+            for case,factor in factors.items():
+                a=actions_at_target(l,case)
+                f=factor*np.array([a[k] for k in ACTIONS[:3]])
+                m=factor*np.array([a[k] for k in ACTIONS[3:]])+np.cross(l.xyz_m,f)
+                F+=f;M+=m;applied+=np.linalg.norm(f);applied_moment+=np.linalg.norm(m)
+                if deformed_fe is not None and np.any(f):
+                    u = (_node_translation(deformed_fe,l.target_id,cname)
+                         if l.target_type=="port" else
+                         _member_translation(deformed_fe,l.target_id,l.station_ratio,cname))
+                    M_shift+=np.cross(u,f)
+        if model.metadata.get("include_self_weight",True):
+            has_hydro=any("H" in l.actions_by_case for l in model.interface_loads)
+            factor=factors.get("D",0.)+(factors.get("H",0.) if has_hydro else 0.)
+            for member in model.members:
+                sec=sections[member.section]
+                f=np.array([0.,-factor*sec.mass_kg_m*model.analysis.gravity_m_s2*member.length_m/1000,0.])
+                a=np.array([member.xi_m,member.yi_m,member.zi_m])
+                b=np.array([member.xj_m,member.yj_m,member.zj_m])
+                M+=np.cross((a+b)/2,f);F+=f
+                applied+=np.linalg.norm(f);applied_moment+=np.linalg.norm(np.cross((a+b)/2,f))
+                if deformed_fe is not None and np.any(f):
+                    M_shift+=np.cross(_gravity_translation(deformed_fe,member.id,member.pinned,cname),f)
+        for s in model.supports:
+            r=reactions[s.port_id]
+            all_cases={**r["ULS_combos"],**r["SLS_combos"]}
+            rx=all_cases[cname]
+            f=np.array([rx[k] for k in ("Fx_kn","Fy_kn","Fz_kn")])
+            m=np.array([rx[k] for k in ("Mx_knm","My_knm","Mz_knm")])
+            F+=f;M+=m+np.cross(s.xyz_m,f)
+            if deformed_fe is not None:
+                M_shift+=np.cross(_node_translation(deformed_fe,s.port_id,cname),f)
+        M_reference=M.copy()
+        M+=M_shift
+        eF=float(np.linalg.norm(F));eM=float(np.linalg.norm(M))
+        receipt[cname]={"force_residual_kn":F.tolist(),"moment_residual_knm":M.tolist(),
+            "force_norm_kn":eF,"moment_norm_knm":eM,
+            "status":"PASS" if eF<=1e-7*max(1.,applied) and eM<=1e-7*max(1.,applied_moment) else "FAIL"}
+        if deformed_fe is not None:
+            receipt[cname].update({
+                "equilibrium_basis": "displaced_geometry_dead_loads_small_rotation",
+                "reference_moment_residual_knm": M_reference.tolist(),
+                "displacement_moment_shift_knm": M_shift.tolist(),
+                "force_tolerance_kn": 1e-7*max(1.,applied),
+                "moment_tolerance_knm": 1e-7*max(1.,applied_moment),
+            })
+    return receipt

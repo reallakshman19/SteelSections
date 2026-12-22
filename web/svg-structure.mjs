@@ -1,0 +1,1052 @@
+// Interactive CAD-style SVG Structural Modeler (Live Pre-Solve + Solved UR Overlay + Direct In-SVG Editing).
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function el(tag, attrs = {}, textContent = null) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v !== undefined && v !== null) node.setAttribute(k, String(v));
+  }
+  if (textContent !== null) node.textContent = String(textContent);
+  return node;
+}
+
+function htm(tag, attrs = {}, textContent = null) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "className") node.className = v;
+    else if (v !== undefined && v !== null) node.setAttribute(k, String(v));
+  }
+  if (textContent !== null) node.textContent = String(textContent);
+  return node;
+}
+
+function urColor(ur, role) {
+  if (typeof ur === "number" && Number.isFinite(ur)) {
+    if (ur > 1.0) return "#dc2626";
+    if (ur >= 0.7) return "#d97706";
+    return "#1d4ed8";
+  }
+  return role === "brace" ? "#0d9488" : "#0f3d6e";
+}
+
+function buildDefs() {
+  const defs = el("defs");
+  const pat = el("pattern", { id: "ui-conc-hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+  pat.append(el("rect", { width: 8, height: 8, fill: "#e2e8f0" }), el("line", { x1: 0, y1: 0, x2: 0, y2: 8, stroke: "#64748b", "stroke-width": 1.2 }));
+  defs.append(pat);
+
+  const mkLoad = el("marker", { id: "ui-arrow-load", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" });
+  mkLoad.append(el("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: "#b91c1c" }));
+  const mkDim = el("marker", { id: "ui-arrow-dim", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 5, markerHeight: 5, orient: "auto-start-reverse" });
+  mkDim.append(el("path", { d: "M 0 2 L 10 5 L 0 8 z", fill: "#475569" }));
+  defs.append(mkLoad, mkDim);
+
+  const weld = el("g", { id: "ui-sym-weld-corner" });
+  weld.append(el("polygon", { points: "0,0 8,0 0,8", fill: "#0f172a" }), el("polygon", { points: "0,0 -8,0 0,-8", fill: "#0f172a" }));
+
+  const boltM = el("g", { id: "ui-sym-bolted-moment" });
+  boltM.append(
+    el("rect", { x: -3.5, y: -18, width: 7, height: 36, fill: "#334155", rx: 1 }),
+    el("circle", { cx: 0, cy: -11, r: 3, fill: "#f8fafc", stroke: "#0f172a", "stroke-width": 1.4 }),
+    el("circle", { cx: 0, cy: 11, r: 3, fill: "#f8fafc", stroke: "#0f172a", "stroke-width": 1.4 })
+  );
+
+  const boltPin = el("g", { id: "ui-sym-bolted-pin" });
+  boltPin.append(
+    el("rect", { x: -2, y: -11, width: 10, height: 22, fill: "#cbd5e1", stroke: "#334155", "stroke-width": 1 }),
+    el("circle", { cx: 3, cy: -5, r: 2, fill: "#0f172a" }),
+    el("circle", { cx: 3, cy: 5, r: 2, fill: "#0f172a" }),
+    el("circle", { cx: 0, cy: 0, r: 4.5, fill: "#ffffff", stroke: "#b91c1c", "stroke-width": 1.8 })
+  );
+
+  defs.append(weld, boltM, boltPin);
+  return defs;
+}
+
+function parseJsonSafe(raw, fallback = {}) {
+  try {
+    return raw && String(raw).trim() ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function buildPreviewSceneFromState(state, sectionMap = new Map()) {
+  const inp = state?.input || {};
+  const dgn = state?.design || {};
+  const bp = dgn.baseplate || {};
+  const typ = inp.support_type || "T-Post";
+  const H = Math.max(Number(inp.height_m) || 2.5, 0.2);
+  const W = Math.max(Number(inp.width_m) || 1.8, 0.2);
+  const dBrRaw = Number(inp.brace_offset_m) || 0.45;
+  const dBr = inp.use_knee_brace && typ !== "Cantilever" ? Math.min(dBrRaw, 0.45 * H, (typ === "T-Post" ? 0.45 : 0.9) * (typ === "T-Post" ? W / 2 : W)) : 0;
+
+  const analysis = inp.analysis || {};
+  const spins = parseJsonSafe(analysis.section_rotation_json, {});
+  const portalJoints = parseJsonSafe(analysis.portal_joint_json, {});
+  const jointStyles = dgn.joint_styles || {};
+  const weldLeg = Number(dgn.weld_leg_mm) || 8;
+  const grade = dgn.grade || "S275";
+
+  const secDim = (name) => {
+    const s = sectionMap.get(name);
+    return { D_m: s?.D ?? 0.15, B_m: s?.B ?? 0.15 };
+  };
+  const makeMember = (name, ni, nj, xi, yi, xj, yj, section, role) => ({
+    name,
+    ni,
+    nj,
+    xi,
+    yi,
+    xj,
+    yj,
+    section,
+    role,
+    rotated_90: role === "post" && (Boolean(inp.rotate_post_90) || (spins[role] ?? 0) % 180 !== 0),
+    ...secDim(section),
+  });
+
+  const pipeSchedule = (() => {
+    if (Array.isArray(inp.pipe_loads) && inp.pipe_loads.length) {
+      return inp.pipe_loads.map((p, idx) => ({
+        index: idx,
+        label: p.label || `Pipe_${idx + 1}`,
+        offset_ratio: Number(p.offset_ratio ?? 0.5),
+        fy_vertical_kn: Number(p.fy_vertical_kn ?? 0),
+        fz_friction_kn: Number(p.fz_friction_kn ?? 0),
+        fx_lateral_kn: Number(p.fx_lateral_kn ?? 0),
+        eccentricity_y_m: Number(p.eccentricity_y_m ?? 0),
+        eccentricity_z_m: Number(p.eccentricity_z_m ?? 0),
+      }));
+    }
+    const fy = Number(inp.fy_vertical_kn ?? 35);
+    const fz = Number(inp.fz_friction_kn ?? 10.5);
+    const fx = Number(inp.fx_lateral_kn ?? 8);
+    if (typ === "T-Post") {
+      return [
+        { index: -1, label: "Pipe_L", offset_ratio: 0.0, fy_vertical_kn: fy / 2, fz_friction_kn: fz / 2, fx_lateral_kn: fx / 2, eccentricity_y_m: 0, eccentricity_z_m: 0 },
+        { index: -1, label: "Pipe_R", offset_ratio: 1.0, fy_vertical_kn: fy / 2, fz_friction_kn: fz / 2, fx_lateral_kn: fx / 2, eccentricity_y_m: 0, eccentricity_z_m: 0 },
+      ];
+    }
+    return [
+      { index: -1, label: "Pipe_1", offset_ratio: Number(inp.load_offset_ratio ?? 0.5), fy_vertical_kn: fy, fz_friction_kn: fz, fx_lateral_kn: fx, eccentricity_y_m: 0, eccentricity_z_m: 0 },
+    ];
+  })();
+
+  const postSec = inp.post_section || "UC 152x152x30";
+  const beamSec = inp.beam_section || "UB 203x133x25";
+  const braceSec = inp.brace_section || "EA 75x75x8";
+  const members = [];
+  const joints = [];
+  const supports = [];
+  let pipe_loads = [];
+
+  const resolveJoint = (nodeName, sideKey, x, y, canPin = false) => {
+    const pinMode = canPin ? portalJoints[sideKey] || "rigid" : "rigid";
+    if (canPin && pinMode !== "rigid") {
+      return { node: nodeName, side: sideKey, x, y, connection_kind: "bolted_pinned_cleat", restraint: pinMode, spec: `Pin (${pinMode})`, can_pin: true };
+    }
+    const style = jointStyles[nodeName] || jointStyles[sideKey] || "welded_moment";
+    if (style === "bolted_endplate") {
+      return { node: nodeName, side: sideKey, x, y, connection_kind: "bolted_endplate", restraint: "rigid", spec: `Bolted M-EP (${grade})`, can_pin: canPin };
+    }
+    return { node: nodeName, side: sideKey, x, y, connection_kind: "welded_moment", restraint: "rigid", spec: `${Math.round(weldLeg)}mm CFW`, can_pin: canPin };
+  };
+
+  if (typ === "T-Post") {
+    members.push(makeMember("Post_1", "N_BASE", "N_TOP", 0, 0, 0, H, postSec, "post"));
+    members.push(makeMember("Arm_1", "N_L", "N_TOP", -W / 2, H, 0, H, beamSec, "beam"));
+    members.push(makeMember("Arm_2", "N_TOP", "N_R", 0, H, W / 2, H, beamSec, "beam"));
+    if (dBr > 0) {
+      members.push(makeMember("Brace_L", "N_BRL_P", "N_BRL_B", 0, H - dBr, -dBr, H, braceSec, "brace"));
+      members.push(makeMember("Brace_R", "N_BRR_P", "N_BRR_B", 0, H - dBr, dBr, H, braceSec, "brace"));
+      joints.push({ node: "N_BRL_P", x: 0, y: H - dBr, connection_kind: "pinned_gusset", restraint: "pinned", spec: "Brace_L gusset", can_pin: false });
+      joints.push({ node: "N_BRR_B", x: dBr, y: H, connection_kind: "pinned_gusset", restraint: "pinned", spec: "Brace_R gusset", can_pin: false });
+    }
+    joints.push(resolveJoint("N_TOP", "N_TOP", 0, H, false));
+    supports.push({ node: "N_BASE", x: 0, y: 0, orientation: "floor_post" });
+    pipe_loads = pipeSchedule.map((p) => ({ ...p, x: (p.offset_ratio - 0.5) * W, y: H }));
+  } else if (typ === "Cantilever") {
+    members.push(makeMember("Beam", "N_SUP", "N_TIP", 0, 0, W, 0, beamSec, "beam"));
+    supports.push({ node: "N_SUP", x: 0, y: 0, orientation: "wall_bracket" });
+    pipe_loads = pipeSchedule.map((p) => ({ ...p, x: p.offset_ratio * W, y: 0 }));
+  } else if (typ === "Goalpost") {
+    members.push(makeMember("Post_1", "N_B1", "N_T1", 0, 0, 0, H, postSec, "post"));
+    members.push(makeMember("Post_2", "N_B2", "N_T2", W, 0, W, H, postSec, "post"));
+    members.push(makeMember("Beam", "N_T1", "N_T2", 0, H, W, H, beamSec, "beam"));
+    if (dBr > 0) {
+      members.push(makeMember("Brace_L", "N_BRL_P", "N_BRL_B", 0, H - dBr, dBr, H, braceSec, "brace"));
+      members.push(makeMember("Brace_R", "N_BRR_P", "N_BRR_B", W, H - dBr, W - dBr, H, braceSec, "brace"));
+      joints.push({ node: "N_BRL_B", x: dBr, y: H, connection_kind: "pinned_gusset", restraint: "pinned", spec: "Brace_L gusset", can_pin: false });
+      joints.push({ node: "N_BRR_B", x: W - dBr, y: H, connection_kind: "pinned_gusset", restraint: "pinned", spec: "Brace_R gusset", can_pin: false });
+    }
+    joints.push(resolveJoint("N_T1", "left", 0, H, true));
+    joints.push(resolveJoint("N_T2", "right", W, H, true));
+    supports.push({ node: "N_B1", x: 0, y: 0, orientation: "floor_post" });
+    supports.push({ node: "N_B2", x: W, y: 0, orientation: "floor_post" });
+    pipe_loads = pipeSchedule.map((p) => ({ ...p, x: p.offset_ratio * W, y: H }));
+  } else if (typ === "Inverted Goalpost") {
+    members.push(makeMember("Hanger_L", "N_T1", "N_B1", 0, H, 0, 0, postSec, "hanger"));
+    members.push(makeMember("Hanger_R", "N_T2", "N_B2", W, H, W, 0, postSec, "hanger"));
+    members.push(makeMember("Beam", "N_B1", "N_B2", 0, 0, W, 0, beamSec, "beam"));
+    if (dBr > 0) {
+      members.push(makeMember("Brace_L", "N_BRL_H", "N_BRL_B", 0, dBr, dBr, 0, braceSec, "brace"));
+      members.push(makeMember("Brace_R", "N_BRR_H", "N_BRR_B", W, dBr, W - dBr, 0, braceSec, "brace"));
+      joints.push({ node: "N_BRL_B", x: dBr, y: 0, connection_kind: "pinned_gusset", restraint: "pinned", spec: "Brace_L gusset", can_pin: false });
+      joints.push({ node: "N_BRR_B", x: W - dBr, y: 0, connection_kind: "pinned_gusset", restraint: "pinned", spec: "Brace_R gusset", can_pin: false });
+    }
+    joints.push(resolveJoint("N_B1", "left", 0, 0, true));
+    joints.push(resolveJoint("N_B2", "right", W, 0, true));
+    supports.push({ node: "N_T1", x: 0, y: H, orientation: "overhead_hanger" });
+    supports.push({ node: "N_T2", x: W, y: H, orientation: "overhead_hanger" });
+    pipe_loads = pipeSchedule.map((p) => ({ ...p, x: p.offset_ratio * W, y: 0 }));
+  } else {
+    members.push(makeMember("Post", "N_BASE", "N_TOP", 0, 0, 0, H, postSec, "post"));
+    members.push(makeMember("Arm", "N_TOP", "N_TIP", 0, H, W, H, beamSec, "beam"));
+    if (dBr > 0) {
+      members.push(makeMember("Brace_1", "N_BR_P", "N_BR_B", 0, H - dBr, dBr, H, braceSec, "brace"));
+      joints.push({ node: "N_BR_B", x: dBr, y: H, connection_kind: "pinned_gusset", restraint: "pinned", spec: "Brace_1 gusset", can_pin: false });
+    }
+    joints.push(resolveJoint("N_TOP", "N_TOP", 0, H, false));
+    supports.push({ node: "N_BASE", x: 0, y: 0, orientation: "floor_post" });
+    pipe_loads = pipeSchedule.map((p) => ({ ...p, x: p.offset_ratio * W, y: H }));
+  }
+
+  for (const sp of supports) {
+    Object.assign(sp, {
+      plate_B_mm: bp.plate_B_mm ?? 350,
+      plate_L_mm: bp.plate_L_mm ?? 350,
+      plate_t_mm: bp.plate_t_mm ?? 25,
+      bolt_dia: bp.bolt_dia ?? "M20",
+      bolt_grade: bp.bolt_grade ?? "8.8",
+      n_bolts: bp.n_bolts ?? 4,
+      edge_dist_mm: bp.edge_dist_mm ?? 45,
+      pedestal_edge_mm: bp.pedestal_edge_mm ?? 95,
+      embed_depth_mm: bp.embed_depth_mm ?? 300,
+      fcu_mpa: bp.fcu_mpa ?? 35,
+      washer_d_mm: bp.washer_d_mm ?? null,
+      use_shear_lug: Boolean(bp.use_shear_lug),
+      lug_width_mm: bp.lug_width_mm ?? 150,
+      lug_depth_mm: bp.lug_depth_mm ?? 100,
+      lug_thick_mm: bp.lug_thick_mm ?? 20,
+      weld_leg_mm: weldLeg,
+      weld_spec: `${Math.round(weldLeg)} mm CFW`,
+    });
+  }
+
+  return {
+    support_type: typ,
+    width_m: W,
+    height_m: H,
+    code_basis: dgn.code_basis || "BS5950_BS8110_LEGACY",
+    footing_mode: dgn.footing?.mode || "Isolated Pads",
+    grade,
+    weld_leg_mm: weldLeg,
+    members,
+    joints,
+    supports,
+    pipe_loads,
+    preview_only: true,
+  };
+}
+
+export function renderStructureSvgModeller(opts) {
+  const scene = opts?.scene;
+  if (!scene?.members?.length) return null;
+  const diagrams = opts?.diagrams || null;
+  const state = opts?.modelState || null;
+  const sectionOptions = opts?.sectionOptions || [];
+  const onAction = opts?.onAction || null;
+  const interactive = Boolean(onAction && state);
+
+  let selectedTarget = opts?.selectedTarget || null;
+  let viewMode = opts?.viewMode || "elev";
+
+  const wrap = htm("section", { className: "svg-viewer-wrap" });
+
+  // Toolbar with inline typology switcher & Auto-solve controls when interactive
+  const toolbar = htm("div", { className: "svg-toolbar" });
+  const titleWrap = htm("div", { className: "svg-title-group" });
+  const heading = htm("strong", {}, interactive ? "Interactive SVG Structural Modeler" : "Interactive Steel Structure & Connection Detail (SVG)");
+  const stateBadge = htm("span", { className: `svg-mode-pill ${scene.preview_only ? "preview" : "solved"}` }, scene.preview_only ? "Live Preview" : opts?.isStale ? "Modified — Stale FEA" : "Solved FEA");
+  titleWrap.append(heading, stateBadge);
+  toolbar.append(titleWrap);
+
+  if (interactive) {
+    const typSel = htm("select", { className: "svg-typ-select", "aria-label": "Support Typology" });
+    for (const t of ["T-Post", "Cantilever", "Goalpost", "Inverted Goalpost", "L-Type"]) {
+      typSel.append(new Option(t, t));
+    }
+    typSel.value = state.input.support_type;
+    typSel.addEventListener("change", () => {
+      onAction({ kind: "set_typology", support_type: typSel.value, triggerSolve: true });
+    });
+
+    const autoLbl = htm("label", { className: "svg-auto-check" });
+    const autoChk = htm("input", { type: "checkbox" });
+    autoChk.checked = Boolean(opts.autoSolve);
+    autoChk.addEventListener("change", () => onAction({ kind: "set_auto_solve", autoSolve: autoChk.checked }));
+    autoLbl.append(autoChk, document.createTextNode(" Auto-solve"));
+
+    const solveNowBtn = htm("button", { type: "button", className: "svg-solve-btn" }, opts.engineReady ? "Re-run FEA" : "Run FEA");
+    solveNowBtn.addEventListener("click", () => onAction({ kind: "solve_now" }));
+    toolbar.append(typSel, autoLbl, solveNowBtn);
+  }
+
+  const btnElev = htm("button", { type: "button", className: "secondary" }, "Structure + Connections");
+  const btnBmd = htm("button", { type: "button", className: "secondary" }, "Governing BMD / SFD");
+  if (diagrams && Object.keys(diagrams).length) {
+    toolbar.append(btnElev, btnBmd);
+  }
+  wrap.append(toolbar);
+
+  const stageHost = htm("div", { className: "svg-stage-host" });
+  const stage = htm("div", { className: "svg-stage-inner" });
+  const popoverHost = htm("div", { className: "svg-popover-host" });
+  stageHost.append(stage, popoverHost);
+  const info = htm("p", { className: "svg-inspector" }, "Click any member, joint, support baseplate/bolts, pipe load, or H/W dimension directly in the SVG to inspect or edit it.");
+
+  function renderPopover() {
+    popoverHost.replaceChildren();
+    if (!interactive || !selectedTarget || viewMode !== "elev") return;
+
+    const card = htm("div", { className: "svg-modeler-popover", role: "dialog", "aria-label": "In-SVG Structural Editor" });
+    const closeBtn = htm("button", { type: "button", className: "popover-close", "aria-label": "Close editor" }, "×");
+    closeBtn.addEventListener("click", () => {
+      selectedTarget = null;
+      onAction({ kind: "select", target: null });
+      drawElevation();
+    });
+
+    const head = htm("div", { className: "popover-head" });
+    const titleEl = htm("strong");
+    head.append(titleEl, closeBtn);
+    card.append(head);
+
+    const grid = htm("div", { className: "popover-grid" });
+    const inp = state.input;
+    const dgn = state.design;
+    const bp = dgn.baseplate;
+    const isPortal = inp.support_type === "Goalpost" || inp.support_type === "Inverted Goalpost";
+
+    const addField = (label, ctrl, full = false) => {
+      const f = htm("label", { className: full ? "full" : "" }, label);
+      f.append(ctrl);
+      grid.append(f);
+      return ctrl;
+    };
+
+    const mkSelect = (options, value, onChange) => {
+      const s = htm("select");
+      for (const opt of options) {
+        const o = typeof opt === "string" ? new Option(opt, opt) : new Option(opt.label, opt.value);
+        if (opt.disabled) o.disabled = true;
+        s.append(o);
+      }
+      s.value = value;
+      s.addEventListener("change", () => onChange(s.value));
+      return s;
+    };
+
+    const mkNum = (val, step = "any") => htm("input", { type: "number", step, value: val ?? "" });
+
+    if (selectedTarget.type === "member") {
+      const m = scene.members.find((x) => x.name === selectedTarget.key) || scene.members[0];
+      const fieldName = m.role === "beam" ? "beam_section" : m.role === "brace" ? "brace_section" : "post_section";
+      titleEl.textContent = `Edit Member: ${m.name} (${m.role})`;
+
+      const secOpts = sectionOptions.length ? sectionOptions.map((r) => ({ value: r.name, label: r.custom ? `${r.name} [Custom]` : r.name })) : [{ value: inp[fieldName], label: inp[fieldName] }];
+      addField("Section Profile", mkSelect(secOpts, inp[fieldName], (v) => {
+        onAction({ kind: "update_model", target: selectedTarget, inputPatch: { [fieldName]: v }, triggerSolve: true });
+      }), true);
+
+      const spins = parseJsonSafe(inp.analysis?.section_rotation_json, {});
+      const curSpin = m.role === "post" && inp.rotate_post_90 ? 90 : (spins[m.role] ?? 0);
+      addField("Axis Rotation", mkSelect([
+        { value: "0", label: "0° (Standard)" },
+        { value: "90", label: "90° (Weak/Strong Swap)" },
+        { value: "37", label: "37° (Inclined Pipe Shoe)" },
+        { value: "-37", label: "-37° (Opposite Roll)" },
+      ], String(curSpin), (v) => {
+        const ang = Number(v);
+        const nextSpins = { ...spins };
+        let rot90 = Boolean(inp.rotate_post_90);
+        if (m.role === "post" && (ang === 0 || ang === 90)) {
+          delete nextSpins.post;
+          rot90 = ang === 90;
+        } else {
+          if (m.role === "post") rot90 = false;
+          if (ang === 0) delete nextSpins[m.role];
+          else nextSpins[m.role] = ang;
+        }
+        onAction({
+          kind: "update_model",
+          target: selectedTarget,
+          inputPatch: { rotate_post_90: rot90 },
+          analysisPatch: { section_rotation_json: Object.keys(nextSpins).length ? JSON.stringify(nextSpins) : "" },
+          triggerSolve: true,
+        });
+      }));
+
+      addField("Steel Grade", mkSelect(["S275", "S355"], dgn.grade || "S275", (v) => {
+        onAction({ kind: "update_model", target: selectedTarget, designPatch: { grade: v }, triggerSolve: true });
+      }));
+
+      if (inp.support_type !== "Cantilever") {
+        const kbChk = htm("input", { type: "checkbox" });
+        kbChk.checked = Boolean(inp.use_knee_brace);
+        kbChk.addEventListener("change", () => {
+          onAction({ kind: "update_model", target: selectedTarget, inputPatch: { use_knee_brace: kbChk.checked }, triggerSolve: true });
+        });
+        const kbLbl = htm("label", { className: "check-inline full" });
+        kbLbl.append(kbChk, document.createTextNode(" Include 45° Knee Bracing"));
+        grid.append(kbLbl);
+      }
+
+      card.append(grid);
+    } else if (selectedTarget.type === "joint") {
+      const j = (scene.joints || []).find((x) => x.node === selectedTarget.key) || (scene.joints || [])[0];
+      const canPin = isPortal && j.connection_kind !== "pinned_gusset";
+      const sideKey = isPortal ? (Math.abs(j.x) < 1e-9 ? "left" : "right") : j.node;
+      titleEl.textContent = `Edit Joint: ${j.node}`;
+
+      if (j.connection_kind === "pinned_gusset") {
+        addField("Brace Section", mkSelect(
+          sectionOptions.map((r) => ({ value: r.name, label: r.name })),
+          inp.brace_section,
+          (v) => onAction({ kind: "update_model", target: selectedTarget, inputPatch: { brace_section: v }, triggerSolve: true })
+        ), true);
+        const legIn = mkNum(dgn.weld_leg_mm ?? 8);
+        addField("Weld Leg (mm)", legIn);
+        const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Weld");
+        applyBtn.addEventListener("click", () => {
+          onAction({ kind: "update_model", target: selectedTarget, designPatch: { weld_leg_mm: Number(legIn.value) || 8 }, triggerSolve: true });
+        });
+        card.append(grid, applyBtn);
+      } else {
+        const portalJoints = parseJsonSafe(inp.analysis?.portal_joint_json, {});
+        const curConn = canPin && portalJoints[sideKey] && portalJoints[sideKey] !== "rigid"
+          ? portalJoints[sideKey]
+          : (dgn.joint_styles?.[j.node] || dgn.joint_styles?.[sideKey] || "welded_moment");
+
+        const connOpts = [
+          { value: "welded_moment", label: "Welded Moment (Rigid CFW)" },
+          { value: "bolted_endplate", label: "Bolted End-Plate (Rigid Moment)" },
+          { value: "major_pin", label: canPin ? "Bolted Fin Plate (Major Pin)" : "Bolted Pin (Portal Frames Only)", disabled: !canPin },
+          { value: "biaxial_pin", label: canPin ? "Bolted Cleat (Biaxial Pin)" : "Biaxial Pin (Portal Frames Only)", disabled: !canPin },
+        ];
+        addField("Connection Type", mkSelect(connOpts, curConn, (v) => {
+          const nextStyles = { ...(dgn.joint_styles || {}) };
+          const nextPortal = { ...portalJoints };
+          if (v === "major_pin" || v === "biaxial_pin") {
+            nextPortal[sideKey] = v;
+            delete nextStyles[j.node];
+            delete nextStyles[sideKey];
+          } else {
+            if (isPortal) delete nextPortal[sideKey];
+            if (v === "bolted_endplate") nextStyles[sideKey] = "bolted_endplate";
+            else {
+              delete nextStyles[j.node];
+              delete nextStyles[sideKey];
+            }
+          }
+          onAction({
+            kind: "update_model",
+            target: selectedTarget,
+            analysisPatch: { portal_joint_json: Object.keys(nextPortal).length ? JSON.stringify(nextPortal) : "" },
+            designPatch: { joint_styles: Object.keys(nextStyles).length ? nextStyles : undefined },
+            triggerSolve: true,
+          });
+        }), true);
+
+        const legIn = mkNum(dgn.weld_leg_mm ?? 8);
+        addField("Fillet Weld Leg (mm)", legIn);
+        addField("Steel Grade", mkSelect(["S275", "S355"], dgn.grade || "S275", (v) => {
+          onAction({ kind: "update_model", target: selectedTarget, designPatch: { grade: v }, triggerSolve: true });
+        }));
+
+        const note = htm("p", { className: "popover-note" },
+          !canPin
+            ? "T-Post / L-Type crown requires moment continuity (pinning would form a mechanism)."
+            : curConn === "bolted_endplate"
+              ? "PyNite treats bolted end-plate as moment-rigid; verify end-plate prying separately per SCI P398 / EN 1993-1-8."
+              : "Moment release and weld throat update structural stiffness & resistance checks directly."
+        );
+        const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Weld & Solve");
+        applyBtn.addEventListener("click", () => {
+          onAction({ kind: "update_model", target: selectedTarget, designPatch: { weld_leg_mm: Number(legIn.value) || 8 }, triggerSolve: true });
+        });
+        card.append(grid, note, applyBtn);
+      }
+    } else if (selectedTarget.type === "support") {
+      const sp = (scene.supports || []).find((x) => x.node === selectedTarget.key) || (scene.supports || [])[0];
+      titleEl.textContent = `Edit Baseplate & Bolts: ${sp.node}`;
+
+      const bIn = mkNum(bp.plate_B_mm ?? 350);
+      const lIn = mkNum(bp.plate_L_mm ?? 350);
+      const tIn = mkNum(bp.plate_t_mm ?? 25);
+      const hefIn = mkNum(bp.embed_depth_mm ?? 300);
+      const edgeIn = mkNum(bp.edge_dist_mm ?? 45);
+      const weldIn = mkNum(dgn.weld_leg_mm ?? 8);
+      const liveNumbers = () => ({
+        designPatch: { weld_leg_mm: Number(weldIn.value) || 8 },
+        baseplatePatch: {
+          plate_B_mm: Number(bIn.value) || 350,
+          plate_L_mm: Number(lIn.value) || 350,
+          plate_t_mm: Number(tIn.value) || 25,
+          embed_depth_mm: Number(hefIn.value) || 300,
+          edge_dist_mm: Number(edgeIn.value) || 45,
+        },
+      });
+
+      addField("Bolt Dia", mkSelect(["M16", "M20", "M24", "M30"], bp.bolt_dia || "M20", (v) => {
+        const live = liveNumbers();
+        onAction({ kind: "update_model", target: selectedTarget, designPatch: live.designPatch, baseplatePatch: { ...live.baseplatePatch, bolt_dia: v }, triggerSolve: true });
+      }));
+      addField("Bolt Grade", mkSelect(["4.6", "8.8"], bp.bolt_grade || "8.8", (v) => {
+        const live = liveNumbers();
+        onAction({ kind: "update_model", target: selectedTarget, designPatch: live.designPatch, baseplatePatch: { ...live.baseplatePatch, bolt_grade: v }, triggerSolve: true });
+      }));
+      addField("Bolt Count", mkSelect([{ value: "4", label: "4 Anchors (2×2)" }, { value: "6", label: "6 Anchors (3×2)" }], String(bp.n_bolts || 4), (v) => {
+        const live = liveNumbers();
+        onAction({ kind: "update_model", target: selectedTarget, designPatch: live.designPatch, baseplatePatch: { ...live.baseplatePatch, n_bolts: Number(v) }, triggerSolve: true });
+      }));
+
+      addField("Plate B (mm)", bIn);
+      addField("Plate L (mm)", lIn);
+      addField("Plate t (mm)", tIn);
+      addField("Embed hef (mm)", hefIn);
+      addField("Edge Dist (mm)", edgeIn);
+      addField("Base Weld Leg (mm)", weldIn);
+
+      if ((sp.orientation ?? "floor_post") === "floor_post") {
+        const lugChk = htm("input", { type: "checkbox" });
+        lugChk.checked = Boolean(bp.use_shear_lug);
+        lugChk.addEventListener("change", () => {
+          const live = liveNumbers();
+          onAction({ kind: "update_model", target: selectedTarget, designPatch: live.designPatch, baseplatePatch: { ...live.baseplatePatch, use_shear_lug: lugChk.checked }, triggerSolve: true });
+        });
+        const lugLbl = htm("label", { className: "check-inline full" });
+        lugLbl.append(lugChk, document.createTextNode(" Include Welded Shear Lug"));
+        grid.append(lugLbl);
+      }
+
+      const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Plate, Bolts & Weld");
+      applyBtn.addEventListener("click", () => {
+        const live = liveNumbers();
+        onAction({
+          kind: "update_model",
+          target: selectedTarget,
+          designPatch: live.designPatch,
+          baseplatePatch: live.baseplatePatch,
+          triggerSolve: true,
+        });
+      });
+      card.append(grid, applyBtn);
+    } else if (selectedTarget.type === "load") {
+      const idx = Number(selectedTarget.index ?? -1);
+      const pl = (scene.pipe_loads || []).find((p, i) => p.label === selectedTarget.key || i === selectedTarget.plIdx) || (scene.pipe_loads || [])[0];
+      titleEl.textContent = `Edit Pipe Load: ${pl.label}`;
+      const isSched = Array.isArray(inp.pipe_loads) && idx >= 0 && inp.pipe_loads[idx];
+      const src = isSched ? inp.pipe_loads[idx] : {
+        fy_vertical_kn: inp.fy_vertical_kn,
+        fz_friction_kn: inp.fz_friction_kn,
+        fx_lateral_kn: inp.fx_lateral_kn,
+        offset_ratio: inp.load_offset_ratio,
+        eccentricity_y_m: 0,
+        eccentricity_z_m: 0,
+      };
+      const fyIn = mkNum(src.fy_vertical_kn ?? 35);
+      const fzIn = mkNum(src.fz_friction_kn ?? 10.5);
+      const fxIn = mkNum(src.fx_lateral_kn ?? 8);
+      const offIn = mkNum(src.offset_ratio ?? 0.5);
+      const eyIn = mkNum(src.eccentricity_y_m ?? 0);
+      const ezIn = mkNum(src.eccentricity_z_m ?? 0);
+      addField(isSched ? "Vertical Fy (kN)" : "Total Frame Fy (kN)", fyIn);
+      addField("Friction Fz (kN)", fzIn);
+      addField("Lateral Fx (kN)", fxIn);
+      if (isSched || inp.support_type !== "T-Post") addField("Span Offset Ratio", offIn);
+      addField("Vertical Shoe ey (m)", eyIn);
+      addField("Lateral Pipe ez (m)", ezIn);
+
+      const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Load");
+      applyBtn.addEventListener("click", () => {
+        const ey = Number(eyIn.value) || 0, ez = Number(ezIn.value) || 0;
+        if (isSched) {
+          const next = inp.pipe_loads.map((row, k) => k === idx ? {
+            ...row,
+            fy_vertical_kn: Number(fyIn.value) || 0,
+            fz_friction_kn: Number(fzIn.value) || 0,
+            fx_lateral_kn: Number(fxIn.value) || 0,
+            offset_ratio: Number(offIn.value) || 0.5,
+            eccentricity_y_m: ey,
+            eccentricity_z_m: ez,
+          } : row);
+          onAction({ kind: "update_model", target: selectedTarget, inputPatch: { pipe_loads: next }, triggerSolve: true });
+        } else if (ey !== 0 || ez !== 0) {
+          const next = (scene.pipe_loads || []).map((row, k) => ({
+            label: row.label,
+            offset_ratio: inp.support_type === "T-Post" ? row.offset_ratio : (Number(offIn.value) || 0.5),
+            fy_vertical_kn: k === (selectedTarget.plIdx ?? 0) ? (inp.support_type === "T-Post" ? (Number(fyIn.value) || 0) / 2 : Number(fyIn.value) || 0) : row.fy_vertical_kn,
+            fz_friction_kn: k === (selectedTarget.plIdx ?? 0) ? (inp.support_type === "T-Post" ? (Number(fzIn.value) || 0) / 2 : Number(fzIn.value) || 0) : row.fz_friction_kn,
+            fx_lateral_kn: k === (selectedTarget.plIdx ?? 0) ? (inp.support_type === "T-Post" ? (Number(fxIn.value) || 0) / 2 : Number(fxIn.value) || 0) : row.fx_lateral_kn,
+            eccentricity_y_m: ey,
+            eccentricity_z_m: ez,
+          }));
+          onAction({ kind: "update_model", target: selectedTarget, inputPatch: { pipe_loads: next }, triggerSolve: true });
+        } else {
+          onAction({
+            kind: "update_model",
+            target: selectedTarget,
+            inputPatch: {
+              fy_vertical_kn: Number(fyIn.value) || 0,
+              fz_friction_kn: Number(fzIn.value) || 0,
+              fx_lateral_kn: Number(fxIn.value) || 0,
+              load_offset_ratio: Number(offIn.value) || 0.5,
+            },
+            triggerSolve: true,
+          });
+        }
+      });
+      card.append(grid, applyBtn);
+    } else if (selectedTarget.type === "dim") {
+      titleEl.textContent = "Edit Frame Dimensions";
+      const hIn = mkNum(inp.height_m ?? 2.5);
+      const wIn = mkNum(inp.width_m ?? 1.8);
+      if (inp.support_type !== "Cantilever") addField("Height H (m)", hIn);
+      addField("Width / Span W (m)", wIn);
+      const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Geometry");
+      applyBtn.addEventListener("click", () => {
+        onAction({
+          kind: "update_model",
+          target: selectedTarget,
+          inputPatch: { height_m: Number(hIn.value) || 2.5, width_m: Number(wIn.value) || 1.8 },
+          triggerSolve: true,
+        });
+      });
+      card.append(grid, applyBtn);
+    }
+
+    popoverHost.append(card);
+  }
+
+  function estBox(x, y, text, fs, anchor) {
+    const w = String(text).length * fs * 0.56 + 8;
+    const x0 = anchor === "start" ? x - 2 : anchor === "end" ? x - w + 2 : x - 0.5 * w;
+    return [x0, y - fs * 0.95, x0 + w, y + fs * 0.3];
+  }
+
+  function boxesOverlap(a, b, pad = 2) {
+    return !(a[2] + pad <= b[0] || b[2] + pad <= a[0] || a[3] + pad <= b[1] || b[3] + pad <= a[1]);
+  }
+
+  function placeClear(x, y, text, fs, anchor, placed, stepY = 15, minYBound = 52, maxYBound = 485) {
+    for (let i = 0; i < 10; i++) {
+      const cy = y + i * stepY;
+      const box = estBox(x, cy, text, fs, anchor);
+      if (box[1] >= minYBound && box[3] <= maxYBound && !placed.some((p) => boxesOverlap(box, p))) {
+        placed.push(box);
+        return cy;
+      }
+    }
+    const altY = Math.min(Math.max(y, minYBound + fs), maxYBound - 4);
+    placed.push(estBox(x, altY, text, fs, anchor));
+    return altY;
+  }
+
+  function drawElevation() {
+    viewMode = "elev";
+    const W = 940, H = 520;
+    const members = scene.members;
+    const xs = members.flatMap((m) => [m.xi, m.xj]);
+    const ys = members.flatMap((m) => [m.yi, m.yj]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const spanX = Math.max(maxX - minX, 0.2), spanY = Math.max(maxY - minY, 0.2);
+    const padL = 118, padR = 112, padT = 116, padB = 116;
+    const scale = Math.min((W - padL - padR) / spanX, (H - padT - padB) / spanY);
+    const drawW = spanX * scale;
+    const offX = padL + 0.5 * ((W - padL - padR) - drawW);
+    const offY = padT + 0.5 * ((H - padT - padB) - spanY * scale);
+    const frameMidX = offX + 0.5 * drawW;
+    const px = (xm, ym) => [offX + (xm - minX) * scale, offY + (maxY - ym) * scale];
+
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Interactive Steel Structure SVG", class: "svg-canvas" });
+    svg.append(buildDefs());
+    svg.append(
+      el("text", { x: 16, y: 22, "font-size": 14, "font-weight": 700, fill: "#0f3d6e" }, `${scene.support_type ?? "Frame"} — Elevation & Connections`),
+      el("text", { x: 16, y: 39, "font-size": 11, fill: "#475569" }, `Code basis: ${scene.code_basis ?? "BS5950_BS8110_LEGACY"} · Grade ${scene.grade ?? "S275"} · Click any member, joint, support, load or dimension to edit`)
+    );
+    const placedBoxes = [
+      [0, 0, W, 46],
+      [0, H - 38, W, H],
+    ];
+
+    const selectEntity = (tgt, summaryText) => {
+      info.textContent = summaryText;
+      if (interactive) {
+        selectedTarget = tgt;
+        onAction({ kind: "select", target: tgt });
+        drawElevation();
+      }
+    };
+
+    const supports = scene.supports ?? [];
+    for (const sp of supports) {
+      const [sx, sy] = px(sp.x, sp.y);
+      const ori = sp.orientation ?? "floor_post";
+      const plateW = Math.max(Math.min(((sp.plate_B_mm ?? 350) / 1000) * scale, 72), 34);
+      const plateT = Math.max(Math.min((sp.plate_t_mm ?? 25) / 3.5, 10), 5);
+      const nBolts = Number(sp.n_bolts ?? 4);
+      const boltOffsets = nBolts === 6 ? [-plateW * 0.36, 0, plateW * 0.36] : [-plateW * 0.36, plateW * 0.36];
+      const weldLeg = Math.round(Number(sp.weld_leg_mm ?? scene.weld_leg_mm ?? 8));
+      const boltLbl = `${nBolts}x ${sp.bolt_dia ?? "M20"} Gr.${sp.bolt_grade ?? "8.8"}`;
+      const isSel = selectedTarget?.type === "support" && selectedTarget.key === sp.node;
+      const g = el("g", { class: `svg-hit${isSel ? " svg-hit-selected" : ""}`, tabindex: 0 });
+
+      if (ori === "floor_post") {
+        g.append(
+          el("rect", { x: sx - plateW * 0.85, y: sy + plateT, width: plateW * 1.7, height: 24, fill: "url(#ui-conc-hatch)", stroke: isSel ? "#2563eb" : "#475569", "stroke-width": isSel ? 2 : 1 }),
+          el("rect", { x: sx - plateW / 2, y: sy, width: plateW, height: plateT, fill: "#334155", stroke: isSel ? "#2563eb" : "none", "stroke-width": 1.5 })
+        );
+        for (const bx of boltOffsets) {
+          g.append(
+            el("line", { x1: sx + bx, y1: sy - 4, x2: sx + bx, y2: sy + 22, stroke: "#0f172a", "stroke-width": 2 }),
+            el("rect", { x: sx + bx - 3, y: sy - 5, width: 6, height: 4, fill: "#0f172a" })
+          );
+        }
+        if (sp.use_shear_lug) {
+          const lugW = Math.max(Math.min((sp.lug_thick_mm ?? 20) / 2.5, 14), 7);
+          const lugH = Math.max(Math.min((sp.lug_depth_mm ?? 100) / 7.5, 18), 10);
+          g.append(el("rect", { x: sx - lugW / 2, y: sy + plateT, width: lugW, height: lugH, fill: "#0f172a" }));
+        }
+        const spTxt = `${boltLbl} + ${weldLeg}mm CFW`;
+        g.append(
+          el("polygon", { points: `${sx - 9},${sy} ${sx - 9},${sy - 8} ${sx - 17},${sy}`, fill: "#0f172a" }),
+          el("polygon", { points: `${sx + 9},${sy} ${sx + 9},${sy - 8} ${sx + 17},${sy}`, fill: "#0f172a" }),
+          el("text", { x: sx, y: sy + 42, "text-anchor": "middle", "font-size": 9.5, fill: "#334155" }, spTxt)
+        );
+        placedBoxes.push(estBox(sx, sy + 42, spTxt, 9.5, "middle"));
+      } else if (ori === "overhead_hanger") {
+        g.append(
+          el("rect", { x: sx - plateW * 0.85, y: sy - 28, width: plateW * 1.7, height: 22, fill: "url(#ui-conc-hatch)", stroke: isSel ? "#2563eb" : "#475569", "stroke-width": isSel ? 2 : 1 }),
+          el("rect", { x: sx - plateW / 2, y: sy - plateT, width: plateW, height: plateT, fill: "#334155" })
+        );
+        for (const bx of boltOffsets) {
+          g.append(
+            el("line", { x1: sx + bx, y1: sy - 22, x2: sx + bx, y2: sy + 4, stroke: "#0f172a", "stroke-width": 2 }),
+            el("rect", { x: sx + bx - 3, y: sy + 1, width: 6, height: 4, fill: "#0f172a" })
+          );
+        }
+        const spTxt = `Overhead ${boltLbl}`;
+        g.append(
+          el("polygon", { points: `${sx - 9},${sy} ${sx - 9},${sy + 8} ${sx - 17},${sy}`, fill: "#0f172a" }),
+          el("polygon", { points: `${sx + 9},${sy} ${sx + 9},${sy + 8} ${sx + 17},${sy}`, fill: "#0f172a" }),
+          el("text", { x: sx, y: sy - 34, "text-anchor": "middle", "font-size": 9.5, fill: "#334155" }, spTxt)
+        );
+        placedBoxes.push(estBox(sx, sy - 34, spTxt, 9.5, "middle"));
+      } else {
+        g.append(
+          el("rect", { x: sx - 28, y: sy - plateW * 0.8, width: 22, height: plateW * 1.6, fill: "url(#ui-conc-hatch)", stroke: isSel ? "#2563eb" : "#475569", "stroke-width": isSel ? 2 : 1 }),
+          el("rect", { x: sx - plateT, y: sy - plateW / 2, width: plateT, height: plateW, fill: "#334155" })
+        );
+        for (const by of boltOffsets) {
+          g.append(
+            el("line", { x1: sx - 22, y1: sy + by, x2: sx + 4, y2: sy + by, stroke: "#0f172a", "stroke-width": 2 }),
+            el("rect", { x: sx + 1, y: sy + by - 3, width: 4, height: 6, fill: "#0f172a" })
+          );
+        }
+        g.append(
+          el("polygon", { points: `${sx},${sy - 9} ${sx + 8},${sy - 9} ${sx},${sy - 17}`, fill: "#0f172a" }),
+          el("polygon", { points: `${sx},${sy + 9} ${sx + 8},${sy + 9} ${sx},${sy + 17}`, fill: "#0f172a" }),
+          el("text", { x: sx - 32, y: sy + 3, "text-anchor": "end", "font-size": 9.5, fill: "#334155" }, boltLbl)
+        );
+        placedBoxes.push(estBox(sx - 32, sy + 3, boltLbl, 9.5, "end"));
+      }
+      g.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectEntity({ type: "support", key: sp.node }, `Support ${sp.node} (${ori}): Plate ${sp.plate_B_mm ?? 350}×${sp.plate_L_mm ?? 350}×${sp.plate_t_mm ?? 25} mm, Bolts ${boltLbl}, Weld=${sp.weld_spec ?? "CFW"}, Shear lug=${sp.use_shear_lug ? "Yes" : "No"}`);
+      });
+      svg.append(g);
+    }
+
+    if (scene.support_type === "Goalpost" && scene.footing_mode === "Combined Strip" && supports.length === 2) {
+      const [s0x, s0y] = px(supports[0].x, supports[0].y);
+      const [s1x] = px(supports[1].x, supports[1].y);
+      svg.append(el("rect", { x: Math.min(s0x, s1x) - 24, y: s0y + 24, width: Math.abs(s1x - s0x) + 48, height: 12, fill: "url(#ui-conc-hatch)", stroke: "#475569", "stroke-width": 1 }));
+    }
+
+    const beamCount = members.filter((m) => m.role === "beam").length;
+    let hBeamIdx = 0;
+    for (const m of members) {
+      const [x1, y1] = px(m.xi, m.yi);
+      const [x2, y2] = px(m.xj, m.yj);
+      const dx = x2 - x1, dy = y2 - y1, segLen = Math.hypot(dx, dy);
+      if (segLen < 1e-6) continue;
+      const nx = -dy / segLen, ny = dx / segLen;
+      const dVis = m.rotated_90 ? (m.B_m ?? 0.15) : (m.D_m ?? 0.15);
+      const hw = Math.max(minClamped(0.5 * dVis * scale, 12, 4), 4);
+      const color = urColor(m.gov_ur, m.role);
+      const isSel = selectedTarget?.type === "member" && selectedTarget.key === m.name;
+      const polyPts = `${x1 + nx * hw},${y1 + ny * hw} ${x2 + nx * hw},${y2 + ny * hw} ${x2 - nx * hw},${y2 - ny * hw} ${x1 - nx * hw},${y1 - ny * hw}`;
+      const g = el("g", { class: `svg-hit${isSel ? " svg-hit-selected" : ""}`, tabindex: 0 });
+      g.append(
+        el("polygon", { points: polyPts, fill: isSel ? "#2563eb" : color, "fill-opacity": isSel ? 0.28 : 0.18, stroke: isSel ? "#2563eb" : color, "stroke-width": isSel ? 3 : 2 }),
+        el("line", { x1, y1, x2, y2, stroke: isSel ? "#1d4ed8" : color, "stroke-width": 1, "stroke-dasharray": "4 3" })
+      );
+      const mx = 0.5 * (x1 + x2), my = 0.5 * (y1 + y2);
+      const urStr = typeof m.gov_ur === "number" ? ` · UR ${m.gov_ur.toFixed(2)}` : "";
+      const lbl = `${m.name} (${m.section}${urStr})`;
+      const textHalo = { "paint-order": "stroke", stroke: "#ffffff", "stroke-width": 4, "stroke-linejoin": "round" };
+
+      if (Math.abs(dx) >= absVal(dy)) {
+        const isBottomBeam = Math.abs(m.yi - minY) < 1e-6 && Math.abs(m.yj - minY) < 1e-6;
+        let lx = mx, lyPref = my + hw + 17, anchor = "middle";
+        if (scene.support_type === "T-Post" && beamCount >= 2) {
+          lyPref = my + hw + 17;
+          if (mx < frameMidX - 2) {
+            lx = Math.max(x2 - 14, x1 + 6);
+            anchor = "end";
+          } else {
+            lx = Math.min(x1 + 14, x2 - 6);
+            anchor = "start";
+          }
+        } else if (beamCount >= 2 && segLen < 220) {
+          const row = hBeamIdx;
+          if (hBeamIdx % 2 === 0) {
+            lx = drawW >= 170 ? Math.min(Math.max(offX + 15, x1 + 14), frameMidX - 8) : frameMidX;
+            anchor = drawW >= 170 ? "start" : "middle";
+          } else {
+            lx = drawW >= 170 ? Math.max(Math.min(offX + drawW - 15, x2 - 14), frameMidX + 8) : frameMidX;
+            anchor = drawW >= 170 ? "end" : "middle";
+          }
+          lyPref = my + hw + 17 + row * 15;
+          hBeamIdx++;
+        } else {
+          lyPref = isBottomBeam && scene.support_type === "Cantilever" ? my - hw - 12 : my + hw + 17;
+          hBeamIdx++;
+        }
+        const ly = placeClear(lx, lyPref, lbl, 9.5, anchor, placedBoxes, 15, 52, H - 64);
+        g.append(el("text", { x: lx, y: ly, "text-anchor": anchor, "font-size": 9.5, "font-weight": 600, fill: "#1e293b", ...textHalo }, lbl));
+      } else if (Math.abs(dx) > 4 && Math.abs(dy) > 4) {
+        const side = mx < frameMidX ? -1 : 1;
+        const lx = mx + side * (hw + 9);
+        const anchor = side < 0 ? "end" : "start";
+        const ly = placeClear(lx, my + 4, lbl, 9, anchor, placedBoxes, 14, 52, H - 52);
+        g.append(el("text", { x: lx, y: ly, "text-anchor": anchor, "font-size": 9, "font-weight": 600, fill: "#0d9488", ...textHalo }, lbl));
+      } else {
+        const lx = mx + hw + 9;
+        const ly = placeClear(lx, my + 3, lbl, 9.5, "start", placedBoxes, 15, 52, H - 52);
+        g.append(el("text", { x: lx, y: ly, "text-anchor": "start", "font-size": 9.5, "font-weight": 600, fill: "#1e293b", ...textHalo }, lbl));
+      }
+      g.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectEntity({ type: "member", key: m.name }, `Member ${m.name} (${m.role}): ${m.section}${m.rotated_90 ? " [Rotated 90°]" : ""}${typeof m.gov_ur === "number" ? ` | Governing UR = ${m.gov_ur.toFixed(3)}` : ""}`);
+      });
+      svg.append(g);
+    }
+
+    for (const j of scene.joints ?? []) {
+      const [jx, jy] = px(j.x, j.y);
+      const kind = j.connection_kind ?? "welded_moment";
+      const atLeftOuter = spanX > 0.2 && Math.abs(j.x - minX) < 1e-6 && kind !== "pinned_gusset";
+      const isSel = selectedTarget?.type === "joint" && selectedTarget.key === j.node;
+      const g = el("g", { class: `svg-hit${isSel ? " svg-hit-selected" : ""}`, tabindex: 0 });
+      const jHalo = { "paint-order": "stroke", stroke: "#ffffff", "stroke-width": 3.5, "stroke-linejoin": "round" };
+
+      if (isSel) {
+        g.append(el("circle", { cx: jx, cy: jy, r: 16, fill: "#dbeafe", "fill-opacity": 0.45, stroke: "#2563eb", "stroke-width": 2, "stroke-dasharray": "3 2" }));
+      } else {
+        g.append(el("circle", { cx: jx, cy: jy, r: 15, fill: "transparent" }));
+      }
+
+      if (kind === "welded_moment") {
+        const sDir = atLeftOuter ? -1 : 1;
+        const tAnchor = atLeftOuter ? "end" : "start";
+        const jTxt = j.spec || "CFW";
+        const jyLbl = placeClear(jx + 41 * sDir, jy - 22, jTxt, 9, tAnchor, placedBoxes, -14, 52, H - 52);
+        g.append(
+          el("use", { href: "#ui-sym-weld-corner", x: jx, y: jy }),
+          el("line", { x1: jx + 6 * sDir, y1: jy - 6, x2: jx + 22 * sDir, y2: jyLbl + 2, stroke: "#0f172a", "stroke-width": 1 }),
+          el("line", { x1: jx + 22 * sDir, y1: jyLbl + 2, x2: jx + 74 * sDir, y2: jyLbl + 2, stroke: "#0f172a", "stroke-width": 1 }),
+          el("polygon", { points: `${jx + 30 * sDir},${jyLbl + 2} ${jx + 30 * sDir},${jyLbl - 5} ${jx + 37 * sDir},${jyLbl + 2}`, fill: "none", stroke: "#0f172a", "stroke-width": 1.2 }),
+          el("circle", { cx: jx + 22 * sDir, cy: jyLbl + 2, r: 2.6, fill: "none", stroke: "#0f172a", "stroke-width": 1 }),
+          el("text", { x: jx + 41 * sDir, y: jyLbl, "text-anchor": tAnchor, "font-size": 9, "font-weight": 600, fill: "#0f172a", ...jHalo }, jTxt)
+        );
+      } else if (kind === "bolted_endplate") {
+        const lxLbl = atLeftOuter ? jx - 12 : jx + 12;
+        const tAnchor = atLeftOuter ? "end" : "start";
+        const jTxt = j.spec || "Bolted M-EP";
+        const jyLbl = placeClear(lxLbl, jy - 16, jTxt, 9, tAnchor, placedBoxes, -14, 52, H - 52);
+        g.append(
+          el("use", { href: "#ui-sym-bolted-moment", x: jx, y: jy }),
+          el("text", { x: lxLbl, y: jyLbl, "text-anchor": tAnchor, "font-size": 9, "font-weight": 600, fill: "#0f172a", ...jHalo }, jTxt)
+        );
+      } else {
+        const lxLbl = atLeftOuter ? jx - 12 : jx + 12;
+        const tAnchor = atLeftOuter ? "end" : "start";
+        const jTxt = j.spec || "Pinned Bolted";
+        const jyLbl = placeClear(lxLbl, jy + 15, jTxt, 9, tAnchor, placedBoxes, 14, 52, H - 52);
+        g.append(
+          el("use", { href: "#ui-sym-bolted-pin", x: jx, y: jy }),
+          el("text", { x: lxLbl, y: jyLbl, "text-anchor": tAnchor, "font-size": 9, "font-weight": 600, fill: "#b91c1c", ...jHalo }, jTxt)
+        );
+      }
+      g.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectEntity({ type: "joint", key: j.node }, `Joint ${j.node}: ${kind.replaceAll("_", " ")} | Restraint: ${j.restraint ?? "rigid"} | Detail: ${j.spec || "standard"}`);
+      });
+      svg.append(g);
+    }
+
+    (scene.pipe_loads ?? []).forEach((pl, plIdx) => {
+      const [lx, ly] = px(pl.x, pl.y);
+      const ey = pl.eccentricity_y_m ?? 0, ez = pl.eccentricity_z_m ?? 0;
+      const plTxt = `${pl.label}: ${Number(pl.fy_vertical_kn).toFixed(1).replace(/\.0$/, "")}kN${ey || ez ? ` e=(${ey},${ez})m` : ""}`;
+      const lblY = placeClear(lx, ly - 44, plTxt, 9.5, "middle", placedBoxes, -14, 52, H - 52);
+      const stemTop = lblY + 8;
+      const isSel = selectedTarget?.type === "load" && selectedTarget.key === pl.label;
+      const g = el("g", { class: `svg-hit${isSel ? " svg-hit-selected" : ""}`, tabindex: 0 });
+      g.append(
+        el("line", { x1: lx, y1: stemTop, x2: lx, y2: ly - 6, stroke: isSel ? "#2563eb" : "#b91c1c", "stroke-width": isSel ? 2.8 : 2, "marker-end": "url(#ui-arrow-load)" }),
+        el("circle", { cx: lx, cy: stemTop - 2, r: 4.5, fill: isSel ? "#dbeafe" : "#fee2e2", stroke: isSel ? "#2563eb" : "#b91c1c", "stroke-width": 1.5 }),
+        el("text", { x: lx, y: lblY, "text-anchor": "middle", "font-size": 9.5, "font-weight": 600, fill: isSel ? "#1d4ed8" : "#b91c1c", "paint-order": "stroke", stroke: "#ffffff", "stroke-width": 3.5, "stroke-linejoin": "round" }, plTxt)
+      );
+      g.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectEntity({ type: "load", key: pl.label, index: pl.index ?? -1, plIdx }, `Pipe Load ${pl.label}: Fy=${pl.fy_vertical_kn} kN, Fz=${pl.fz_friction_kn} kN, Fx=${pl.fx_lateral_kn} kN, Eccentricity=(dy=${ey} m, dz=${ez} m)`);
+      });
+      svg.append(g);
+    });
+
+    const peak = scene.deflection_peak;
+    if (peak?.member && peak.station_m != null) {
+      const pm = members.find((m) => m.name === peak.member);
+      if (pm) {
+        const segL = Math.hypot(pm.xj - pm.xi, pm.yj - pm.yi);
+        const frac = Math.min(Math.max(peak.station_m / Math.max(segL, 1e-9), 0), 1);
+        const [gx, gy] = px(pm.xi + frac * (pm.xj - pm.xi), pm.yi + frac * (pm.yj - pm.yi));
+        const isBot = Math.abs(pm.yi - minY) < 1e-6 && Math.abs(pm.yj - minY) < 1e-6;
+        const pkTxt = `Peak δ=${peak.max_mm.toFixed(2)}mm (${peak.combo})`;
+        const isBotBeam = pm.role === "beam" && isBot;
+        const lblY = isBotBeam
+          ? placeClear(gx, gy - 54, pkTxt, 9.5, "middle", placedBoxes, -15, 52, H - 64)
+          : placeClear(gx, gy + 66, pkTxt, 9.5, "middle", placedBoxes, 15, 52, H - 64);
+        const tickY = isBotBeam ? lblY + 10 : lblY - 11;
+        svg.append(
+          el("line", { x1: gx, y1: gy, x2: gx, y2: tickY, stroke: "#d97706", "stroke-width": 1, "stroke-dasharray": "2 2" }),
+          el("polygon", { points: `${gx},${gy - 7} ${gx + 7},${gy} ${gx},${gy + 7} ${gx - 7},${gy}`, fill: "#f59e0b", stroke: "#78350f", "stroke-width": 1.5 }),
+          el("text", { x: gx, y: lblY, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, fill: "#92400e", "paint-order": "stroke", stroke: "#ffffff", "stroke-width": 3.5, "stroke-linejoin": "round" }, pkTxt)
+        );
+      }
+    }
+
+    const dimG = el("g", { class: `svg-hit${selectedTarget?.type === "dim" ? " svg-hit-selected" : ""}`, tabindex: 0 });
+    const yDim = offY + spanY * scale + 56;
+    const [xLE] = px(minX, minY), [xRE] = px(maxX, minY);
+    if (spanX > 0.05) {
+      dimG.append(
+        el("line", { x1: xLE, y1: yDim, x2: xRE, y2: yDim, stroke: "#475569", "stroke-width": 1, "marker-start": "url(#ui-arrow-dim)", "marker-end": "url(#ui-arrow-dim)" }),
+        el("text", { x: 0.5 * (xLE + xRE), y: yDim + 13, "text-anchor": "middle", "font-size": 10, "font-weight": 600, fill: "#334155" }, `W = ${spanX.toFixed(2)} m`)
+      );
+    }
+    if (maxY - minY > 0.05) {
+      const xDim = offX - 68;
+      const [, yBot] = px(minX, minY), [, yTop] = px(minX, maxY);
+      dimG.append(
+        el("line", { x1: xDim, y1: yBot, x2: xDim, y2: yTop, stroke: "#475569", "stroke-width": 1, "marker-start": "url(#ui-arrow-dim)", "marker-end": "url(#ui-arrow-dim)" }),
+        el("text", { x: xDim - 6, y: 0.5 * (yBot + yTop), "text-anchor": "end", "font-size": 10, "font-weight": 600, fill: "#334155" }, `H = ${spanY.toFixed(2)} m`)
+      );
+    }
+    dimG.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectEntity({ type: "dim", key: "frame" }, `Frame Dimensions: Height H=${spanY.toFixed(2)} m, Width W=${spanX.toFixed(2)} m (click to edit directly)`);
+    });
+    svg.append(dimG);
+
+    const tx = 22, ty = H - 22;
+    svg.append(
+      el("line", { x1: tx, y1: ty, x2: tx + 24, y2: ty, stroke: "#0f3d6e", "stroke-width": 1.6, "marker-end": "url(#ui-arrow-dim)" }),
+      el("line", { x1: tx, y1: ty, x2: tx, y2: ty - 24, stroke: "#0f3d6e", "stroke-width": 1.6, "marker-end": "url(#ui-arrow-dim)" }),
+      el("circle", { cx: tx, cy: ty, r: 3, fill: "#fff", stroke: "#0f3d6e", "stroke-width": 1.4 }),
+      el("circle", { cx: tx, cy: ty, r: 1, fill: "#0f3d6e" }),
+      el("text", { x: tx + 28, y: ty + 4, "font-size": 9, "font-weight": 700, fill: "#0f3d6e" }, "+X"),
+      el("text", { x: tx - 5, y: ty - 29, "font-size": 9, "font-weight": 700, fill: "#0f3d6e" }, "+Y"),
+      el("text", { x: tx + 7, y: ty - 12, "font-size": 8.5, fill: "#0f3d6e" }, "+Z (out)")
+    );
+
+    const lx0 = W - 465, ly0 = H - 22;
+    svg.append(
+      el("rect", { x: lx0 - 10, y: ly0 - 14, width: 465, height: 22, rx: 4, fill: "#f8fafc", stroke: "#cbd5e1" }),
+      el("polygon", { points: `${lx0},${ly0 + 2} ${lx0 + 7},${ly0 + 2} ${lx0},${ly0 - 5}`, fill: "#0f172a" }),
+      el("text", { x: lx0 + 11, y: ly0, "font-size": 9.5, fill: "#1e293b" }, "Welded (Rigid)"),
+      el("rect", { x: lx0 + 96, y: ly0 - 8, width: 4, height: 11, fill: "#334155" }),
+      el("circle", { cx: lx0 + 104, cy: ly0 - 3, r: 2.2, fill: "#fff", stroke: "#0f172a", "stroke-width": 1.2 }),
+      el("text", { x: lx0 + 110, y: ly0, "font-size": 9.5, fill: "#1e293b" }, "Bolted End-Plate"),
+      el("circle", { cx: lx0 + 205, cy: ly0 - 3, r: 3.5, fill: "#fff", stroke: "#b91c1c", "stroke-width": 1.5 }),
+      el("circle", { cx: lx0 + 213, cy: ly0 - 3, r: 1.8, fill: "#0f172a" }),
+      el("text", { x: lx0 + 219, y: ly0, "font-size": 9.5, fill: "#1e293b" }, "Pinned Bolted Cleat"),
+      el("polygon", { points: `${lx0 + 330},${ly0 - 8} ${lx0 + 335},${ly0 - 3} ${lx0 + 330},${ly0 + 2} ${lx0 + 325},${ly0 - 3}`, fill: "#f59e0b", stroke: "#78350f" }),
+      el("text", { x: lx0 + 339, y: ly0, "font-size": 9.5, fill: "#1e293b" }, "Peak Deflection δ")
+    );
+
+    stage.replaceChildren(svg);
+    renderPopover();
+  }
+
+  function drawBmd() {
+    viewMode = "bmd";
+    popoverHost.replaceChildren();
+    if (!diagrams) return;
+    const govM = Object.keys(diagrams).reduce((a, b) =>
+      Math.max(...diagrams[a].Mz_knm.map(Math.abs)) >= Math.max(...diagrams[b].Mz_knm.map(Math.abs)) ? a : b
+    );
+    const d = diagrams[govM];
+    const W = 940, H = 370, padL = 62, padR = 24, padT = 50, padB = 46;
+    const maxX = Math.max(...d.x_m, 1e-6);
+    const maxV = Math.max(...d.Mz_knm.map(Math.abs), ...d.Vy_kn.map(Math.abs), 1e-3);
+    const plotW = W - padL - padR, plotH = H - padT - padB, y0 = padT + plotH / 2;
+    const pt = (x, v) => [padL + (x / maxX) * plotW, y0 - (v / maxV) * (plotH * 0.44)];
+    const mzPts = d.x_m.map((x, i) => pt(x, d.Mz_knm[i]));
+    const vyPts = d.x_m.map((x, i) => pt(x, d.Vy_kn[i]));
+
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Governing BMD SFD SVG", class: "svg-canvas" });
+    svg.append(
+      el("text", { x: 16, y: 22, "font-size": 14, "font-weight": 700, fill: "#0f3d6e" }, `Governing Member (${govM}) BMD / SFD`),
+      el("text", { x: 16, y: 38, "font-size": 11, fill: "#475569" }, `Combo: ${d.combo} | Max |Mz|=${Math.max(...d.Mz_knm.map(Math.abs)).toFixed(2)} kNm, |Vy|=${Math.max(...d.Vy_kn.map(Math.abs)).toFixed(2)} kN`),
+      el("rect", { x: padL, y: padT, width: plotW, height: plotH, fill: "#f8fafc", stroke: "#cbd5e1" }),
+      el("line", { x1: padL, y1: y0, x2: padL + plotW, y2: y0, stroke: "#475569", "stroke-width": 1 }),
+      el("polygon", { points: `${padL},${y0} ` + mzPts.map((p) => p.join(",")).join(" ") + ` ${padL + plotW},${y0}`, fill: "#fecaca", "fill-opacity": 0.45 }),
+      el("polyline", { points: mzPts.map((p) => p.join(",")).join(" "), fill: "none", stroke: "#b91c1c", "stroke-width": 2.4 }),
+      el("polyline", { points: vyPts.map((p) => p.join(",")).join(" "), fill: "none", stroke: "#1d4ed8", "stroke-width": 1.8, "stroke-dasharray": "5 3" }),
+      el("text", { x: padL - 6, y: padT + 10, "text-anchor": "end", "font-size": 10, fill: "#475569" }, `+${maxV.toFixed(1)}`),
+      el("text", { x: padL - 6, y: y0 + 3, "text-anchor": "end", "font-size": 10, fill: "#475569" }, "0"),
+      el("text", { x: padL - 6, y: padT + plotH - 2, "text-anchor": "end", "font-size": 10, fill: "#475569" }, `-${maxV.toFixed(1)}`),
+      el("text", { x: padL + plotW / 2, y: H - 14, "text-anchor": "middle", "font-size": 10.5, fill: "#334155" }, `Distance along member x (0 to ${maxX.toFixed(2)} m)`),
+      el("line", { x1: padL + 10, y1: H - 18, x2: padL + 30, y2: H - 18, stroke: "#b91c1c", "stroke-width": 2.4 }),
+      el("text", { x: padL + 35, y: H - 14, "font-size": 10, fill: "#1e293b" }, "Major Moment Mz (kNm)"),
+      el("line", { x1: padL + 170, y1: H - 18, x2: padL + 190, y2: H - 18, stroke: "#1d4ed8", "stroke-width": 1.8, "stroke-dasharray": "5 3" }),
+      el("text", { x: padL + 195, y: H - 14, "font-size": 10, fill: "#1e293b" }, "Major Shear Vy (kN)")
+    );
+    stage.replaceChildren(svg);
+  }
+
+  btnElev.addEventListener("click", drawElevation);
+  btnBmd.addEventListener("click", drawBmd);
+  if (viewMode === "bmd" && diagrams) drawBmd();
+  else drawElevation();
+  wrap.append(stageHost, info);
+  return wrap;
+}
+
+function absVal(n) {
+  return Math.abs(n);
+}
+
+function minClamped(v, max, min) {
+  return Math.max(Math.min(v, max), min);
+}
+
+export function renderStructureSvgView(scene, diagrams = null) {
+  return renderStructureSvgModeller({ scene, diagrams });
+}
