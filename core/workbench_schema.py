@@ -9,6 +9,7 @@ from typing import Any
 
 from core.analysis_settings import AnalysisSettings
 from core.bs_sections import BS_SECTIONS
+from core.published_supplement import with_selected, workbench_names, bindings, verify_declared
 from core.engineering_db import catalog_sha256_bundle, validate_custom_section
 from core.solve_api import _numeric_canonical
 
@@ -501,6 +502,8 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
     for c in model.custom_sections:
         sec = validate_custom_section(c)
         sec_db[sec.name] = sec
+    verify_declared(bindings(workbench_names(model)),model.metadata.get("published_section_bindings"))
+    sec_db=with_selected(sec_db,workbench_names(model))
     for m in model.members:
         if m.section not in sec_db:
             raise ValueError(f"Unknown section {m.section} on member {m.id}")
@@ -526,6 +529,8 @@ def compute_model_hashes(model: ProjectModel) -> dict[str, str]:
         "foundations": [{"id": f.id, "type": f.foundation_type, "B": f.B_m, "L": f.L_m, "h": f.h_m, "center": f.center_xz_m,"pedestal_m":f.pedestal_m,"pedestal_h_m":f.pedestal_h_m,"column_offsets":f.column_offsets_xz_m} for f in model.foundations],
         "sleepers": [{"id": s.id, "type": s.sleeper_type, "p1": s.p1_xyz_m, "p2": s.p2_xyz_m, "w": s.width_m, "d": s.depth_m,"section":s.section,"pedestal_stations":s.pedestal_stations_m} for s in model.sleepers],
     }
+    published=verify_declared(bindings(workbench_names(model)),model.metadata.get("published_section_bindings"))
+    if published: geom_obj["published_section_bindings"]=published
     stiff_obj = {
         "geom": geom_obj,
         "E": model.analysis.elastic_modulus_mpa,
@@ -557,6 +562,7 @@ def compute_model_hashes(model: ProjectModel) -> dict[str, str]:
         "model": model.to_dict(),
         "catalogs": cat_bundle,
     }
+    if published: full_obj["published_section_bindings"]=published
     # Ignore transient revision counter in semantic canonical hash so pure undo/redo restores exact digest.
     full_obj["model"]["revision"] = 0
     return {

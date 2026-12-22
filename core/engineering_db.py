@@ -114,6 +114,8 @@ def validate_custom_section(raw: dict) -> BSSection:
     st = str(raw.get("section_type", "")).strip().upper()
     if not name or st not in {"UC", "UB", "PFC", "SHS", "RHS", "CHS", "EA"}:
         raise ValueError("Custom section requires valid name and family (UC/UB/PFC/SHS/RHS/CHS/EA)")
+    from core.published_supplement import is_reserved
+    if is_reserved(name): raise ValueError("Published section keys are immutable; not custom sections")
     reject_unmodelled_process(raw.get("forming_process"))
     sec = BSSection(
         name=name,

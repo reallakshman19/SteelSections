@@ -1,3 +1,4 @@
+import {reservedPublishedName} from "./published-supplement.mjs";
 // Local browser persistence (IndexedDB) for template projects, workbench-v2 models, and USER_SUPPLIED_UNVERIFIED custom sections.
 const DB_NAME = "steelsections-workbench-v2";
 const DB_VERSION = 2;
@@ -173,6 +174,7 @@ export async function deleteWorkbenchLocal(id) {
 }
 
 export async function saveCustomSectionLocal(sec) {
+  if(reservedPublishedName(String(sec.name||"").trim()))throw Error("Published section keys are reserved.");
   const area_m2 = Number(sec.area_cm2) * 1e-4;
   const ixx_m4 = Number(sec.Ixx_cm4) * 1e-8;
   const iyy_m4 = Number(sec.Iyy_cm4) * 1e-8;
