@@ -59,6 +59,17 @@ def parse_batch_row_to_input(row: pd.Series) -> tuple[SupportInput, dict]:
     footing_mode_raw = row.get("footing_mode", "Isolated Pads")
     footing_mode = "Isolated Pads" if (footing_mode_raw is None or (isinstance(footing_mode_raw, float) and pd.isna(footing_mode_raw)) or not str(footing_mode_raw).strip()) else str(footing_mode_raw).strip()
 
+    modes={"isolated pads":"Isolated Pads","combined strip":"Combined Strip"}
+    if footing_mode.casefold() not in modes:
+        raise ValueError(f"[{tag}] footing_mode must be Isolated Pads or Combined Strip")
+    footing_mode=modes[footing_mode.casefold()]
+    combined_overhang_m = _parse_opt_float(row.get("combined_overhang_m"))
+    combined = stype == "Goalpost" and footing_mode.lower().startswith("combined")
+    if combined_overhang_m is not None:
+        import math
+        if not combined or not math.isfinite(combined_overhang_m) or combined_overhang_m <= 0:
+            raise ValueError(f"[{tag}] combined_overhang_m is a positive explicit Goalpost Combined Strip dimension")
+
     inp = SupportInput(
         support_type=stype,
         height_m=float(row["height_m"]),
@@ -83,6 +94,7 @@ def parse_batch_row_to_input(row: pd.Series) -> tuple[SupportInput, dict]:
         "footing_mode": footing_mode,
         "B_pad_m": _number(row,"B_pad_m",1.8),
         "L_pad_m": _number(row,"L_pad_m",1.8),
+        "combined_overhang_m": combined_overhang_m,
         "h_pad_m": _number(row,"h_pad_m",0.45),
         "q_allow_kpa": _number(row,"q_allow_kpa",150.0),
     }
@@ -144,16 +156,19 @@ def run_batch_design(df: pd.DataFrame) -> pd.DataFrame:
             q_max = None
             if stype in {"T-Post", "Goalpost", "L-Type"}:
                 if stype == "Goalpost" and opts["footing_mode"].lower().startswith("combined"):
-                    ft = design_combined_goalpost_footing_bs8110(
-                        res["reactions"]["N_B1"],
-                        res["reactions"]["N_B2"],
-                        leg_spacing_m=inp.width_m,
-                        B_width_m=opts["B_pad_m"],
-                        overhang_m=opts["L_pad_m"],
-                        h_m=opts["h_pad_m"],
-                        q_allow_kpa=opts["q_allow_kpa"],
-                        gwt_depth_m=opts["gwt_depth_m"],
-                    )
+                    if opts["combined_overhang_m"] is None:
+                        ft = {"Status":"NOT_EVALUATED: explicit combined_overhang_m required", "q_max (kPa)":None}
+                    else:
+                        ft = design_combined_goalpost_footing_bs8110(
+                            res["reactions"]["N_B1"],
+                            res["reactions"]["N_B2"],
+                            leg_spacing_m=inp.width_m,
+                            B_width_m=opts["B_pad_m"],
+                            overhang_m=opts["combined_overhang_m"],
+                            h_m=opts["h_pad_m"],
+                            q_allow_kpa=opts["q_allow_kpa"],
+                            gwt_depth_m=opts["gwt_depth_m"],
+                        )
                 else:
                     ft = evaluate_pad_footing_combos_bs8110(
                         res["reactions"],

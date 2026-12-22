@@ -53,11 +53,13 @@ def design_json(payload):
             try:
                 if p.get("parse_error"): raise ValueError(p["parse_error"])
                 out=json.loads(design_json(json.dumps(p)))
+                footing_note=(out.get("footing") or {}).get("reason","")
+                stability_note=out["analysis"]["result"]["elastic_stability"].get("message","")
                 rows.append({"tag":p.get("tag",""),"status":out["status"],"steel_ur":max(r["Gov. UR"] for r in out["steel"]),
                              "weld_ur":out["weld"]["Weld UR"],"baseplate_ur":out["baseplate"].get("Gov. UR"),
                              "deflection_mm":out["analysis"]["result"]["max_defl_mm"],
                              "stability_status":out["analysis"]["result"]["elastic_stability"]["status"],
-                             "message":out["analysis"]["result"]["elastic_stability"].get("message", "")})
+                             "message":"; ".join(x for x in (stability_note,footing_note) if x)})
             except Exception as ex:
                 rows.append({"tag":p.get("tag",""),"status":"ERROR","message":str(ex)})
         return json.dumps(rows,allow_nan=False)
@@ -178,8 +180,16 @@ def design_json(payload):
                 f=dict(opts["footing"])
                 mode=f.pop("mode")
                 if inp.support_type=="Goalpost" and mode=="Combined Strip":
-                    footing=design_combined_goalpost_footing_bs8110(res["reactions"]["N_B1"],res["reactions"]["N_B2"],
-                        leg_spacing_m=inp.width_m,B_width_m=f.pop("B_m"),overhang_m=f.pop("L_m"),**f)
+                    # CSV rows explicitly carry a missing value when overhang
+                    # is absent. Interactive legacy L_m remains the labelled
+                    # overhang field for this mode; never infer from pad length.
+                    legacy_overhang=f.pop("L_m",None)
+                    overhang=f.pop("combined_overhang_m",legacy_overhang)
+                    if overhang is None:
+                        footing={"Status":"NOT_EVALUATED","reason":"Combined strip requires explicit combined_overhang_m; pad length is not an overhang."}
+                    else:
+                        footing=design_combined_goalpost_footing_bs8110(res["reactions"]["N_B1"],res["reactions"]["N_B2"],
+                            leg_spacing_m=inp.width_m,B_width_m=f.pop("B_m"),overhang_m=overhang,**f)
                 else:
                     footing=evaluate_pad_footing_combos_bs8110(res["reactions"],**f)
             except (ValueError,KeyError,TypeError,ZeroDivisionError) as ex:

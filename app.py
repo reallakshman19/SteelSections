@@ -474,6 +474,7 @@ with tab3:
 
 with tab4:
     st.subheader("Batch Multi-Support CSV Runner")
+    st.caption("For Goalpost Combined Strip, supply combined_overhang_m. L_pad_m is isolated pad length; blank overhang leaves strip resistance unassessed without blocking frame results.")
     sample_path = Path(__file__).resolve().parent / "data" / "sample_batch_supports.csv"
     if sample_path.exists():
         st.download_button(

@@ -3,18 +3,12 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import math
-import time
 from typing import Any
 
 from core.analysis_settings import load_combinations
-from core.bs_sections import BS_SECTIONS, BSSection
+from core.bs_sections import BSSection
 from core.published_supplement import bindings
-from core.frame_stability import elastic_stability
 from core.frame_topology import SupportInput, build_frame_topology
-from core.ltb_solver import span_checks
-from core.member_deflection import frame_peak_translation
-from core.signed_actions import global_reaction, reaction_envelope, signed_station_actions
-from core.workbench_actions import actions_at_target, member_station_m, gravity_uses_distributed, equilibrium_receipt
 from core.workbench_schema import (
     ArrayDef,
     ArrayInstance,
@@ -25,7 +19,6 @@ from core.workbench_schema import (
     PhysicalMember,
     ProjectModel,
     SupportAssembly,
-    validate_solve_ready,
 )
 
 
@@ -59,6 +52,8 @@ def support_input_to_workbench_v2(
     ft_opts = dict(opts.get("footing", {}))
     joint_styles = dict(opts.get("joint_styles") or {})
 
+    array_def_id, array_instance_id = "ADEF-01", "ARR-01"
+    array_ownership = {"array_def_id": array_def_id, "array_instance_id": array_instance_id}
     nodes = topo["nodes"]
     xs = tuple(sorted({round(float(xyz[0]), 9) for xyz in nodes.values()}))
     ys = tuple(sorted({round(float(xyz[1]), 9) for xyz in nodes.values()}))
@@ -69,7 +64,7 @@ def support_input_to_workbench_v2(
     for n_name, xyz in nodes.items():
         jm = joint_meta_by_node.get(n_name, {})
         kind = jm.get("connection_kind", "welded_moment")
-        provenance = {"template_node": n_name, "support_type": inp.support_type}
+        provenance = {"template_node": n_name, "support_type": inp.support_type, **array_ownership}
         if kind == "bolted_pinned_cleat":
             # Keep connection detail separate from the canonical analytical intent.
             # The explicit local-DOF releases below still come from frame topology.
@@ -124,7 +119,8 @@ def support_input_to_workbench_v2(
                 is_cantilever=bool(meta.get("is_cantilever", False)),
                 pinned=bool(meta.get("pinned", False)),
                 provenance={
-                    "array_instance_id": "ARR-01",
+                    **array_ownership,
+                    "template_member": m_name,
                     "physical_span_m": float(meta.get("physical_span_m", math.dist((xi, yi, zi), (xj, yj, zj)))),
                     "restraint_basis": meta.get("restraint_basis", "unverified_screening_no_brace_credit"),
                     "joint_release_local_dofs": list(meta.get("joint_release_local_dofs", ())),
@@ -260,11 +256,19 @@ def support_input_to_workbench_v2(
             )
         )
 
+    # The parametric names are not the historical array-builder aliases:
+    # its Cantilever generated a floor post, and its L-Type an overhead arm.
+    template_id = {
+        "T-Post": "floor_t_post", "Cantilever": "wall_cantilever", "Goalpost": "floor_goalpost",
+        "Inverted Goalpost": "overhead_goalpost", "L-Type": "floor_l_frame",
+    }[inp.support_type]
     arr_def = ArrayDef(
-        id="ADEF-01",
-        template_id=inp.support_type,
+        id=array_def_id,
+        template_id=template_id,
         plane="XY",
         parameters={
+            "_source_kind": "parametric_snapshot",
+            "_source_support_type": inp.support_type,
             "height_m": inp.height_m,
             "width_m": inp.width_m,
             "post_section": inp.post_section,
@@ -275,7 +279,7 @@ def support_input_to_workbench_v2(
             "rotate_post_90": inp.rotate_post_90,
         },
     )
-    arr_inst = ArrayInstance(id="ARR-01", array_def_id="ADEF-01", station_xyz_m=(0.0, 0.0, 0.0))
+    arr_inst = ArrayInstance(id=array_instance_id, array_def_id=array_def_id, station_xyz_m=(0.0, 0.0, 0.0))
 
     published=bindings(m.section for m in members)
     return ProjectModel(
@@ -308,4 +312,9 @@ def support_input_to_workbench_v2(
     )
 
 
-from core.workbench_solver import solve_workbench_v2  # compatibility export
+def solve_workbench_v2(
+    model: ProjectModel, sections: dict[str, BSSection] | None = None, *, analysis_method: str | None = None
+) -> dict[str, Any]:
+    """Compatibility export; conversion/import alone does not load the solver."""
+    from core.workbench_solver import solve_workbench_v2 as solve
+    return solve(model, sections=sections, analysis_method=analysis_method)

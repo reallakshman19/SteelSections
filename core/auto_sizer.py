@@ -37,7 +37,7 @@ def auto_size_member_from_forces(
     ranked = sorted(candidate_sections.values(), key=lambda s: s.mass_kg_m)
     for sec in ranked:
         chk = evaluate_member_combos_bs5950(sec, forces, grade=grade, use_exact_m_factors=use_exact_m_factors)
-        if chk["Gov. UR"] <= target_ur:
+        if chk.get("Status") not in {"FAIL", "ERROR"} and chk["Gov. UR"] <= target_ur:
             return {"section": sec.name, "mass_kg_m": sec.mass_kg_m, "check": chk}
     return None
 
@@ -80,10 +80,12 @@ def auto_size_support(
         beam_ur = 0.0
         brace_ur = 0.0
         review_warnings = []
+        failed_member = False
         for m_data in cand_res["members"].values():
             chk = evaluate_member_combos_bs5950(
                 sec_db[m_data["section"]], m_data, grade=grade, use_exact_m_factors=use_exact_m_factors
             )
+            failed_member |= chk.get("Status") in {"FAIL", "ERROR"}
             if chk.get("Review warnings"): review_warnings.append(chk["Review warnings"])
             if m_data["role"] in {"post", "hanger"}:
                 post_ur = max(post_ur, chk["Gov. UR"])
@@ -98,7 +100,7 @@ def auto_size_support(
         defl_ok = cand_res["defl_ok"]
         cand_wt = estimate_support_steel_weight_kg(cand_inp, sec_db)
 
-        if max_ur <= target_ur and weld_ur <= 1.0 and defl_ok and cand_res["elastic_stability"]["status"] not in {"FAIL", "ERROR"} and cand_res["elastic_stability"].get("coverage_complete", False) and cand_res["coupled_member_ltb"]["status"]!="FAIL":
+        if not failed_member and max_ur <= target_ur and weld_ur <= 1.0 and defl_ok and cand_res["elastic_stability"]["status"] not in {"FAIL", "ERROR"} and cand_res["elastic_stability"].get("coverage_complete", False) and cand_res["coupled_member_ltb"]["status"]!="FAIL":
             best_solution = {
                 "found": True,
                 "evaluated_pairs": evaluated, "candidate_pairs": len(pairs),

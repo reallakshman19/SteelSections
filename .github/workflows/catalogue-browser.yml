@@ -1,4 +1,4 @@
-name: Desktop section catalogue replay
+name: Desktop engineering replay
 on:
   pull_request:
     branches: [main]
@@ -7,6 +7,9 @@ on:
       - 'data/bs_sections_catalog.csv'
       - 'data/published_supplement_r01.json'
       - 'tests/replay_str_catalogue_autoload.py'
+      - 'tests/replay_str_ir2_examples_browser.py'
+      - 'tests/replay_str_ir2_converted_arrays_browser.py'
+      - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
 permissions:
@@ -25,8 +28,15 @@ jobs:
       - run: python -m pip install playwright==1.62.0
       - run: python -m playwright install --with-deps chromium
       - run: python tests/replay_str_catalogue_autoload.py --site _site --evidence evidence
+      - name: Replay converted arrays in desktop WASM
+        shell: bash
+        run: |
+          set -o pipefail
+          python tests/replay_str_ir2_converted_arrays_browser.py _site | tee evidence/converted-arrays.jsonl
+      - name: Replay actual Stage 2 industrial examples
+        run: python tests/replay_str_ir2_examples_browser.py --site _site --evidence evidence/industrial
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-catalogue-replay
+          name: desktop-engineering-replay
           path: evidence

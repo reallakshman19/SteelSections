@@ -30,6 +30,13 @@ def validate_contract(model):
         check(all(isinstance(i,str) and bool(i.strip()) for i in names),f"{kind}: empty ID")
         check(len(names)==len(set(names)),f"{kind}: duplicate ID")
         return {x.id:x for x in items}
+    # Direct component/API callers must uphold the same explicit port intent
+    # as the full solve gate. Keep its public list-of-errors contract.
+    from core.workbench_schema import validate_port_intent
+    try:
+        validate_port_intent(model)
+    except (ValueError, TypeError) as exc:
+        errors.append(str(exc))
     ports=unique(model.joint_ports,"JointPort")
     members=unique(model.members,"PhysicalMember")
     supports=unique(model.supports,"SupportAssembly")

@@ -12,3 +12,17 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-native.lock
       - run: python -m pytest -v
+  published-catalogue-windows-bytes:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm exact pinned catalogue on Windows CRLF checkout configuration
+        shell: pwsh
+        run: |
+          git -c core.autocrlf=true checkout-index --force -- data/published_supplement_r01.json
+          if ($LASTEXITCODE -ne 0) { throw "Git checkout failed" }
+          $digest = (Get-FileHash -Algorithm SHA256 data/published_supplement_r01.json).Hash.ToLowerInvariant()
+          if ($digest -ne "7a3a97fac2078080d7d0fd007b7827c469b7e30b8cc78fa34b48b0911ff79605") {
+            throw "Published catalogue digest mismatch: $digest"
+          }
+          Write-Output "Exact published R01 bytes verified on Windows."

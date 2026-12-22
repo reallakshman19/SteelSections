@@ -1,5 +1,8 @@
-# Keep the three fixed engineering source catalogues byte-stable on Git checkout.
+# Keep fixed engineering source catalogues byte-stable on Git checkout.
 # The model hash still handles CRLF copies outside Git.
 data/bs_sections_catalog.csv text eol=lf
 data/materials_catalog.json text eol=lf
 data/anchors_eta_catalog.json text eol=lf
+
+# Published supplement is byte-hash pinned; do not normalize at validation.
+data/published_supplement_r01.json text eol=lf

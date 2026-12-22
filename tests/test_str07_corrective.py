@@ -19,6 +19,7 @@ def test_rotated_signed_moment_and_transverse_demand(angle,kind,sign):
     p=(4*a,0.,4*b); c=(2*a,0.,2*b)
     sl=SleeperSpec("S",kind,(0.,0.,0.),p,section="UB 254x146x37",pedestal_stations_m=(0.,4.),
         concrete_E_mpa=25000.,unit_weight_kn_m3=24.,soil_k_kn_m3=25000.,mu_soil=.4,
+        pedestal_restraints={"axial":"none","transverse":"both","torsion":"none"} if kind.startswith("pedestal") else None,
         rebar_layout={"faces":{k:{"bar_mm":20.,"count":6} for k in ("bottom","top","side_positive","side_negative")}})
     ld=InterfaceLoad("L","Load","sleeper","S",c,station_ratio=.5,action_reference="target",
         actions_by_case={"D":{"FY":-40.,"FX":-sign*10*b,"FZ":sign*10*a,"MX":-sign*20*b,"MZ":sign*20*a}})

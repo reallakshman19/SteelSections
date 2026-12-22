@@ -97,6 +97,57 @@ export function resolveArrayTemplateId(templateId, { storedLegacy = false } = {}
   throw Error("Unknown array topology: " + templateId);
 }
 
+export function isParametricSnapshot(model, definition) {
+  if (definition?.parameters?._source_kind === "parametric_snapshot") return true;
+  if (definition?.id !== "ADEF-01" || !arrayTemplateAliases.has(definition.template_id)) return false;
+  if (!model.array_instances.some(i => i.id === "ARR-01" && i.array_def_id === definition.id)) return false;
+  if (model.metadata?.source_template_input?.support_type === definition.template_id) return true;
+  return model.members.some(m => m.provenance?.array_instance_id === "ARR-01" && !m.provenance?.array_def_id)
+    && model.joint_ports.some(p => p.provenance?.template_node === p.id
+      && p.provenance?.support_type === definition.template_id);
+}
+
+export function savedArrayTopologyId(model, definition) {
+  if (isParametricSnapshot(model, definition)) {
+    const source = definition.parameters?._source_support_type ?? definition.template_id;
+    if (source === "Cantilever") return "wall_cantilever";
+    if (source === "L-Type") return "floor_l_frame";
+  }
+  return resolveArrayTemplateId(definition.template_id, { storedLegacy: true });
+}
+
+export function arrayStationPortIds(model, instanceId) {
+  const inst = model.array_instances.find(i => i.id === instanceId);
+  const def = inst && model.array_defs.find(d => d.id === inst.array_def_id);
+  const linked = new Set(model.joint_ports.filter(p => p.provenance?.array_instance_id === instanceId).map(p => p.id));
+  if (!inst || !isParametricSnapshot(model, def)) return linked;
+  const owned = model.members.filter(m => m.provenance?.array_instance_id === instanceId);
+  const memberPorts = members => new Set(members.flatMap(m => [m.ni_port, m.nj_port]));
+  if (def.parameters?._source_kind === "parametric_snapshot") {
+    const expected = memberPorts(owned.filter(m => m.provenance?.template_member === m.id));
+    if ([...expected].some(id => !linked.has(id))) {
+      throw Error("Converted station has incomplete source port ownership; restore its source model before moving.");
+    }
+    return linked;
+  }
+  // Older converted snapshots have exact member endpoint/port source IDs but
+  // no array ownership on ports. Recover only that relationship, not geometry.
+  const endpoints = memberPorts(owned.filter(m => !m.provenance?.array_def_id));
+  const recoverable = new Set(model.joint_ports.filter(p => endpoints.has(p.id)
+    && p.provenance?.template_node === p.id && p.provenance?.support_type === def.template_id
+    && (p.provenance?.array_instance_id == null || p.provenance.array_instance_id === instanceId)
+    && (p.provenance?.array_def_id == null || p.provenance.array_def_id === def.id)).map(p => p.id));
+  if (!endpoints.size || endpoints.size !== recoverable.size) {
+    throw Error("Legacy converted station ownership is incomplete; restore its source model before moving.");
+  }
+  return new Set([...linked,...recoverable]);
+}
+
+export function convertedArrayRebuildMessage(id) {
+  return "Converted array " + id + " retains its source geometry and cannot be rebuilt by the generic builder. "
+    + "Use Move station for translation; reconvert the parametric template or create a separate array with a new ID.";
+}
+
 function sectionTopology(templateId, params) {
   const h = Number(params.height_m ?? 2.5);
   const w = Number(params.width_m ?? 2.0);
@@ -548,6 +599,7 @@ export function createWorkbenchStore(initialModel = null) {
       return commit("build_array", (draft) => {
         const id = String(arrayDefInput.id || nextUniqueId("ARR", new Set(draft.array_defs.map((d) => d.id))));
         const oldDef = draft.array_defs.find((def) => def.id === id);
+        if (isParametricSnapshot(draft, oldDef)) throw Error(convertedArrayRebuildMessage(id));
         const plane = String(arrayDefInput.plane ?? oldDef?.plane ?? "XY").toUpperCase();
         const requestedId = String(arrayDefInput.template_id ?? oldDef?.template_id ?? "");
         const topologyId = resolveArrayTemplateId(requestedId, { storedLegacy: oldDef?.template_id === requestedId });
@@ -563,7 +615,7 @@ export function createWorkbenchStore(initialModel = null) {
         if (!savedXZ && !(plane === "XY" || (!isWall && plane === "YZ"))) {
           throw Error("Topology " + topologyId + " requires " + (isWall ? "XY" : "XY or YZ") + "; global Y is vertical.");
         }
-        const orientation = ["Inverted Goalpost", "L-Type"].includes(storedId)
+        const orientation = savedXZ && ["Inverted Goalpost", "L-Type"].includes(storedId)
           ? "ceiling_hanger" : arrayTemplateOrientations.get(topologyId);
         const params = {
           height_m: 2.5,
@@ -787,7 +839,7 @@ export function createWorkbenchStore(initialModel = null) {
             throw Error("Station cannot cross or coincide with another station; connectivity must be edited explicitly");
         }
         const shift=xyz=>xyz.map((x,i)=>i===axis?round6(x+delta):x);
-        const moved=new Set(draft.joint_ports.filter(p=>p.provenance?.array_instance_id===instanceId).map(p=>p.id));
+        const moved=arrayStationPortIds(draft, instanceId);
         if (!moved.size) throw Error("Station has no bound ports");
         inst.station_xyz_m=shift(inst.station_xyz_m);
         for (const p of draft.joint_ports) if (moved.has(p.id)) p.xyz_m=shift(p.xyz_m);

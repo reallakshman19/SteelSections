@@ -13,7 +13,7 @@ from core.bs8110_footing import _vc_bs8110
 from core.bs5950_check import evaluate_member_combos_bs5950
 from core.eurocode_check import evaluate_member_combos_ec3
 from core.foundation_detail import flexure
-from core.workbench_actions import actions_at_target
+from core.workbench_actions import ACTIONS, actions_at_target
 
 
 def simple_span_demands(L, points, w, couples=()):
@@ -181,7 +181,7 @@ def _extract_interface_actions(load: Any, factors: dict[str, float]) -> tuple[di
 
 def _rc_sleeper_capacity(
     b_m,h_m,cover_mm,fcu_mpa,fy_mpa,mu_vert_knm,vu_vert_kn,
-    mu_lat_knm,vu_lat_kn,code_basis,rebar_layout=None,*,signed_demands=None,
+    mu_lat_knm,vu_lat_kn,code_basis,rebar_layout=None,*,signed_demands=None,lateral_qualified=True,
 ):
     """Separate faces and effective depths; missing bars are not resistance."""
     ec = code_basis=="EUROCODE_EN1993_EN1992"
@@ -201,6 +201,11 @@ def _rc_sleeper_capacity(
     records={}
     for face,v in demands.items():
         is_side=face.startswith("side_")
+        if is_side and not lateral_qualified:
+            records[face]={"demand_knm":None,"effective_depth_mm":None,"As_req_mm2":None,
+                           "As_prov_mm2":None,"upper_capacity_knm":None,"utilization":None,
+                           "status":"NOT_EVALUATED","reason":"Transverse load path is not qualified"}
+            continue
         width,depth=(h,b) if is_side else (b,h)
         sr=faces.get(face)
         if sr is not None:
@@ -240,6 +245,10 @@ def _rc_sleeper_capacity(
     shear={}
     for name,force,candidates,width in (("vertical",vu_vert_kn,("bottom","top"),b),
                                          ("lateral",vu_lat_kn,("side_positive","side_negative"),h)):
+        if name=="lateral" and not lateral_qualified:
+            shear[name]={"demand_mpa":None,"utilization":None,"status":"NOT_EVALUATED",
+                         "reason":"Transverse load path is not qualified"}
+            continue
         active=[records[x] for x in candidates if records[x]["demand_knm"]>1e-9]
         selected=min(active,key=lambda q:(q["As_prov_mm2"] is not None,q["As_prov_mm2"] or 0.)) if active else records[candidates[0]]
         d=selected["effective_depth_mm"]
@@ -262,7 +271,7 @@ def _rc_sleeper_capacity(
         "code_basis":code_basis,
         "basis":"EN 1992-1-1 section screen" if ec else "BS 8110-1 section screen",
         "faces":records,"shear_directions":shear,
-        "biaxial_interaction_status":"NOT_EVALUATED" if mu_vert_knm and mu_lat_knm else "NOT_REQUIRED",
+        "biaxial_interaction_status":"NOT_EVALUATED" if not lateral_qualified or (mu_vert_knm and mu_lat_knm) else "NOT_REQUIRED",
         "flexure_ur":max((x["utilization"] for x in records.values() if x["utilization"] is not None),default=None),
         "shear_ur":max((x["utilization"] for x in shear.values() if x["utilization"] is not None),default=None),
         "As_req_mm2":records["bottom"]["As_req_mm2"],"As_prov_mm2":records["bottom"]["As_prov_mm2"],
@@ -291,6 +300,15 @@ def sleeper_screen(
         return {"status": "NOT_EVALUATED", "reason": "Coupled structural sleeper needs compatible FE connection and soil model"}
     if not loads:
         return {"status": "NOT_EVALUATED", "reason": "No explicit sleeper interface loads"}
+
+    # This screen can be called directly, bypassing canonical model validation.
+    # Never drop an unknown component even when its action case is not factored.
+    for load in loads:
+        for case, actions in load.actions_by_case.items():
+            invalid=[repr(key) for key in actions if key not in ACTIONS]
+            if invalid:
+                return {"status":"NOT_EVALUATED","code_basis":code_basis,
+                        "reason":f"Invalid sleeper action component(s) on {load.id}/{case}: {', '.join(invalid)}"}
 
     L = math.dist(s.p1_xyz_m, s.p2_xyz_m)
     if L <= 0. or abs(s.p1_xyz_m[1] - s.p2_xyz_m[1]) > 1e-6:
@@ -396,11 +414,11 @@ def sleeper_screen(
                     r = simple_span_demands(L,pts_v,weight,vertical_couples)
                     lateral = simple_span_demands(L,pts_lat_z,0.,lateral_couples)
                     lateral_known=pr is not None and pr["transverse"]=="both"
-                    missing_lat=has_lateral and pr is not None and not lateral_known
+                    missing_lat=has_lateral and not lateral_known
                     if has_lateral and not lateral_known:
                         incomplete=True
                         combo_notes.append("TRANSVERSE_RESTRAINT_UNQUALIFIED: lateral numbers assume simple endpoint restraints; not a confirmed path")
-                    r.update(lateral_restraint_basis="explicit bilateral pins" if lateral_known else "unverified two-pin reference",
+                    r.update(lateral_restraint_basis="explicit bilateral pins" if lateral_known else "no transverse action" if not has_lateral else "unverified two-pin reference",
                              lateral_force_residual_kn=lateral["force_residual_kn"],
                              lateral_moment_residual_knm=lateral["moment_residual_knm"],
                              lateral_moment_knm=lateral["max_abs_moment_knm"],
@@ -414,7 +432,8 @@ def sleeper_screen(
                         for k in ("lateral_moment_knm","lateral_moment_max_knm","lateral_moment_min_knm",
                                   "lateral_shear_kn","lateral_reactions_kn","lateral_force_residual_kn","lateral_moment_residual_knm"):
                             r[k]=None
-                        r["lateral_restraint_basis"]="explicitly unrestrained; no transverse solution"
+                        r["lateral_restraint_basis"]=("missing explicit transverse restraints; no transverse solution"
+                                                     if pr is None else "explicitly unrestrained; no transverse solution")
                     # Pipe-to-sleeper anchor does not tie the sleeper to its pedestals.
                     fail = min(r["left_reaction_kn"],r["right_reaction_kn"]) < -1e-8
                     if fail:
@@ -453,6 +472,8 @@ def sleeper_screen(
                             r["max_abs_moment_knm"], r["max_abs_shear_kn"],
                             r["lateral_moment_knm"] or 0., r["lateral_shear_kn"] or 0.,
                             code_basis, getattr(s, "rebar_layout", None),
+                            lateral_qualified=(not has_lateral or
+                                (s.sleeper_type!="ground_winkler_rc" and lateral_known)),
                             signed_demands={
                                 "bottom":max(0.,r["moment_max_knm"]),"top":max(0.,-r["moment_min_knm"]),
                                 "side_positive":max(0.,r.get("lateral_moment_max_knm") or 0.),
@@ -517,7 +538,7 @@ def sleeper_screen(
         "basis": f"{s.sleeper_type} decoupled biaxial bending, shear, interface semantics, and non-blended {code_basis} check; no coupled soil-structure frame feedback",
         "cases": cases,
         "steel_design": steel_check,
-        "steel_design_basis":"conservative independent component envelopes; unverified lateral reference and torsional resistance are not qualification",
+        "steel_design_basis":"screened combinations only; conservative independent component envelopes; no unverified transverse reference in design and torsional resistance not qualified",
         "summary_urs": {
             "rc_flexure_ur": max_rc_flex_ur if s.sleeper_type != "pedestal_steel" else None,
             "rc_shear_ur": max_rc_shear_ur if s.sleeper_type != "pedestal_steel" else None,

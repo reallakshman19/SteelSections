@@ -5,8 +5,9 @@ BS 5950 partial factors or resistance formulas with Eurocode checks.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import math
-from core.bs_sections import BSSection
+from core.bs_sections import BS_SECTIONS, BSSection
 from core.bs5950_check import compute_torsional_stresses_mpa
 from core.bs5950_welds import _weld_group_properties_mm
 from core.engineering_db import MATERIALS_CATALOG
@@ -112,6 +113,30 @@ def _ec3_alpha(sec: BSSection, axis: str) -> float:
     return 0.49
 
 
+def _rhs_ltb_screen(sec: BSSection) -> tuple[float, str]:
+    """Conservative screening policy, not a National Annex implementation.
+
+    SCI P362 Table 6.6 (UK NA to EN 1993-1-1 §6.3.2.3) identifies
+    hot-finished profiles by h/b: b through 2, c through 3.1, then d.
+    This generic EN screening path retains c rather than taking b credit,
+    and uses conservative d where geometry or hot-finished identity precludes c.
+    The existing elastic Mcr and reduction method are not the UK NA method.
+    """
+    locked = BS_SECTIONS.get(sec.name)
+    # u/x are explicitly nonapplicable to RHS; omission of their legacy
+    # placeholders cannot change catalogue identity or resistance.
+    hot_finished = (locked is not None and replace(locked, u=None, x=None) == replace(sec, u=None, x=None)
+                    and bool(sec.source_line)
+                    and sec.source.startswith("SCI P363 hot finished hollow properties EN 10210;"))
+    if not hot_finished and sec.name.startswith("SUP-"):
+        from core.published_supplement import registry
+        # The immutable registry itself requires EN 10210 hot-finished for RHS.
+        hot_finished = registry().get(sec.name) == sec
+    if hot_finished and sec.D / sec.B <= 3.1:
+        return 0.49, "RHS curve c screening only (verified hot-finished, h/b ≤ 3.1; no curve b credit)"
+    return 0.76, "RHS curve d screening only (h/b > 3.1 or hot-finished provenance not established)"
+
+
 def check_member_ec3(
     sec: BSSection,
     forces: dict,
@@ -124,6 +149,9 @@ def check_member_ec3(
     if not math.isfinite(actual_E) or actual_E <= 0:
         raise ValueError("Invalid elastic modulus")
     actual_G = float(forces.get("G_mpa", actual_E / (2.0 * (1.0 + _EC_CFG["poisson_ratio"]))))
+
+    if not math.isfinite(actual_G) or actual_G <= 0:
+        raise ValueError("Invalid shear modulus")
 
     f_comp = max(forces.get("F_comp_kn", 0.0), 0.0)
     f_tens = max(forces.get("F_tens_kn", 0.0), 0.0)
@@ -157,9 +185,17 @@ def check_member_ec3(
     elif st == "EA":
         av_y = sec.t * sec.D
         av_z = sec.T * sec.B
-    else:
-        av_y = max(sec.A - 2.0 * sec.B * sec.T + (sec.t + 2.0 * sec.t) * sec.T, sec.t * sec.D)
+    elif st in {"UB", "UC"}:
+        # EN 1993-1-1 §6.2.6(3); SCI P364 Example 4, §4.7.2.
+        r = sec.root_radius_m if sec.root_radius_source and sec.root_radius_m is not None else 0.0
+        h_w = sec.D - 2.0 * sec.T
+        av_y = max(sec.A - 2.0 * sec.B * sec.T + (sec.t + 2.0 * r) * sec.T, h_w * sec.t)  # eta = 1.0 screening
+        av_z = sec.A - sec.t * h_w
+    else:  # parallel-flange channel; no sourced root radius available
+        av_y = sec.A - 2.0 * sec.B * sec.T + sec.t * sec.T  # no radius credit
         av_z = sec.A - sec.t * (sec.D - 2.0 * sec.T)
+    if min(av_y, av_z) <= 0:
+        raise ValueError("Nonpositive shear area; verify section geometry")
 
     v_pl_y = av_y * (fy_nom * 1000.0 / math.sqrt(3.0)) / _GAMMA_M0
     v_pl_z = av_z * (fy_nom * 1000.0 / math.sqrt(3.0)) / _GAMMA_M0
@@ -205,6 +241,8 @@ def check_member_ec3(
     n_b_x_rd = chi_x * sec.A * fy_kn_m2 / _GAMMA_M1
     n_b_y_rd = chi_y * sec.A * fy_kn_m2 / _GAMMA_M1
 
+    rhs_ltb_basis = None
+    alpha_lt = None
     if st in {"CHS", "SHS"}:
         chi_lt = 1.0
         m_cr = float("inf")
@@ -217,7 +255,10 @@ def check_member_ec3(
         # Conservative C1 = 1.0 (uniform moment) unless physical-span gradient verified.
         m_cr = (math.pi / l_ltb) * math.sqrt(e_kn * sec.Iyy * (g_kn * sec.J + (math.pi ** 2) * e_kn * cw / (l_ltb ** 2)))
         lam_lt = math.sqrt((wy * fy_kn_m2) / max(m_cr, 1e-12))
-        alpha_lt = 0.34 if st in {"UB", "UC"} and (sec.D / sec.B) <= 2.0 else 0.49 if st in {"UB", "UC", "RHS"} else 0.76
+        if st == "RHS":
+            alpha_lt, rhs_ltb_basis = _rhs_ltb_screen(sec)
+        else:
+            alpha_lt = 0.34 if st in {"UB", "UC"} and (sec.D / sec.B) <= 2.0 else 0.49 if st in {"UB", "UC"} else 0.76
         chi_lt = _ec3_buckling_chi(lam_lt, alpha_lt)
         mb_rd = min(chi_lt * wy * fy_kn_m2 / _GAMMA_M1, mc_y_rd)
 
@@ -248,6 +289,10 @@ def check_member_ec3(
     review.append("Eurocode 3 Cl. 6.3.3 screening uses conservative C_m=1.0 upper bound; verify Method 1/2 gradient factors")
     if is_slender:
         review.append("Class 4 effective-area reduction requires full EN 1993-1-5 plate buckling check")
+    if rhs_ltb_basis:
+        review.append(rhs_ltb_basis)
+    if st == "PFC":
+        review.append("Channel web shear area uses no root-radius credit; verify actual root geometry")
     if st in {"EA", "PFC"}:
         review.append("Open asymmetric section shear-center/flexural-torsional buckling requires project verification")
     if t_knm > 1e-6:
@@ -278,6 +323,11 @@ def check_member_ec3(
         "Local UR": round(ur_local, 3),
         "Buckling UR": round(ur_buckling, 3),
         "Gov. UR": gov_ur,
+        "Av_y (m2)": av_y,
+        "Av_z (m2)": av_z,
+        "Vpl_y,Rd (kN)": v_pl_y,
+        "LTB alpha": alpha_lt,
+        "RHS LTB screening basis": rhs_ltb_basis,
         "Elastic Euler x (kN)": math.pi ** 2 * actual_E * 1000.0 * sec.Ixx / le_x ** 2,
         "Elastic Euler y (kN)": math.pi ** 2 * actual_E * 1000.0 * sec.Iyy / le_y ** 2,
         "FEA E (MPa)": actual_E,
