@@ -205,6 +205,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
 
   function handleWorkplaneAction(snap, { toolMode }) {
+    if (jsonEdited) { state("Apply or discard pending canonical JSON edits first."); return; }
     if (toolMode === "add-support") {
       try {
         const sup = store.addSupportAt(snap.portId || snap.xyz);
@@ -476,7 +477,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     // any edits the user has started in the connection input fields.
     loadBearingCatalog().then(()=>refreshJointList(store.getModel())).catch(()=>{});
   }});
-  q("joint-use-selected").onclick=()=>{if(selectedId){q("joint-member").value=selectedId;loadJointSelection();}};
+  q("joint-use-selected").onclick=()=>{
+    if (selectedKind !== "members" || !selectedId) { state("Select a member before opening its connection."); return; }
+    q("joint-member").value=selectedId;loadJointSelection();
+  };
   q("joint-load").onclick=loadJointSelection;
   q("joint-member").onchange=loadJointSelection;q("joint-end").onchange=loadJointSelection;
   q("joint-type").onchange=()=>renderJointParams();
