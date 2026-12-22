@@ -781,7 +781,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const opts=()=>{if(store.getModel()!==model)throw Error("Model changed; reselect the host before applying.");
       const actionsByCase=Object.create(null);for(const fs of cases.children){const [name,terms]=fs.readCase();if(Object.hasOwn(actionsByCase,name))throw Error("Duplicate raw case "+name+".");actionsByCase[name]=terms;}
       return {hostId:member.id,stationMm:finiteInput(station,"host station"),faceMode:faceMode.value,facePointMm:faceMode.value==="explicit"?face.map((x,i)=>finiteInput(x,"base "+"XYZ"[i])):undefined,
-        axis:axis.value,majorAxis:majorAxis.value,heightMm:finiteInput(height,"physical height"),section:section.value,sections:getSections(),loadId:id.value.trim(),actionsByCase,
+        axis:axis.value,majorAxis:majorAxis.value,heightMm:finiteInput(height,"physical height"),section:section.value,sections:getReportSections(),loadId:id.value.trim(),actionsByCase,
         tipPointMm:forceMode.value==="measured"?point.map((x,i)=>finiteInput(x,"force "+"XYZ"[i])):undefined,selfWeightMode:own.checked?"excluded":""};
     };
     const show=ui("button","Preview physical stub");show.type="button";show.className="secondary";show.onclick=()=>{try{

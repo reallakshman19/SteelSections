@@ -32,6 +32,7 @@ export function previewPhysicalStub(model,opts) {
   const rows=sections.filter(r=>r.name===section);
   if(rows.length!==1)throw Error("Choose one exact catalogue section, including its mass designation");
   const sec=rows[0];
+  if(model.custom_sections?.some(r=>r?.name===section)||sec.custom||sec.case_custom)throw Error("A model-embedded or custom stub section is outside the sourced physical stub screening.");
   if(!["UC","UB","EA","RHS","SHS","CHS"].includes(sec.section_type)||
       !["A","Ixx","Iyy","Zxx","Zyy","mass_kg_m"].every(k=>pos(sec[k]))||
       !String(sec.source??"").trim())throw Error("Local screening requires a source-bound principal section catalogue record");
@@ -48,6 +49,7 @@ export function previewPhysicalStub(model,opts) {
   const hosts=model.members.filter(m=>m.id===hostId);
   if(hosts.length!==1)throw Error("Choose one analytical host member");
   const host=hosts[0],a=xyz(host,"i"),b=xyz(host,"j"),chord=sub(b,a),span=Math.hypot(...chord);
+  if(model.custom_sections?.some(r=>r?.name===host.section))throw Error("A model-embedded host section cannot establish a sourced physical face datum.");
   if(!fin3(a)||!fin3(b)||!Number.isFinite(span)||span<=tol)throw Error("Host geometry is invalid");
   for(const [p,coords] of [[host.ni_port,a],[host.nj_port,b]]){
     const ends=model.joint_ports.filter(port=>port.id===p);

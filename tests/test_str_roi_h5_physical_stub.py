@@ -33,6 +33,8 @@ assert.throws(()=>applyPhysicalStub(out.model,opts),/already exists/);
 for(const bad of [{majorAxis:opts.axis},{selfWeightMode:undefined},{stationMm:-1},{tipPointMm:[300,2000,0]},
   {faceMode:'explicit',facePointMm:[500,1000,0]}])assert.throws(()=>previewPhysicalStub(model,{...opts,...bad}));
 assert.throws(()=>applyPhysicalStub({...model,metadata:{...model.metadata,analysis_method:'p_delta'}},opts),/first-order/);
+assert.throws(()=>previewPhysicalStub({...model,custom_sections:[{name:opts.section}]},opts),/custom stub section/);
+assert.throws(()=>previewPhysicalStub({...model,custom_sections:[{name:model.members[0].section}]},opts),/host section|custom stub section/);
 if(opts.faceMode==='top_flange_center'){
  const rolled=structuredClone(model);rolled.members[0].rotation_deg=90;
  assert.throws(()=>previewPhysicalStub(rolled,opts),/unrotated/);
@@ -152,3 +154,11 @@ def test_no_stale_or_second_order_local_receipt():
     without_metadata=replace(target,metadata=m.metadata)
     with pytest.raises(ValueError,match="missing its source binding"):
         solve_workbench_v2(without_metadata)
+
+
+def test_physical_stub_refuses_embedded_section_shadowing_even_if_name_is_unchanged():
+    from core.workbench_physical_stub import check_physical_stubs
+    model,_=execute(project(),EA,75)
+    for name in (UC,EA):
+        with pytest.raises(ValueError,match="custom section shadows"):
+            check_physical_stubs(replace(model,custom_sections=({"name":name},)),"linear")
