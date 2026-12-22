@@ -193,7 +193,9 @@ def bearing_context(model,port):
                       "section":m.section,"custom_section":custom.get(m.section),
                       "rotation_deg":m.rotation_deg,"rotated_90":m.rotated_90,
                       "chord_xyz_m":[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m]})
-    return {"version":1,"code_basis":model.code_basis,"grade":model.grade,"port_id":port,
+    from core.engineering_db import catalog_sha256_bundle
+    return {"version":2,"sections_sha256":catalog_sha256_bundle()["sections_sha256"],
+            "code_basis":model.code_basis,"grade":model.grade,"port_id":port,
             "port_offset_xyz_m":list(p.eccentric_offset_xyz_m),"port_kind":p.connection_kind,
             "port_spec":p.spec,"members":sorted(parts,key=lambda v:v["member_id"])}
 
@@ -272,7 +274,7 @@ def assess_joint_connections(model,fe,ends,uls,*,p_delta=False):
             if spec.get("type")=="bolt" and spec.get("bearing_parts"):
                 binding_valid=_basis_equal(spec.get("bearing_context"),bearing_context(model,port))
                 if not binding_valid:
-                    binding_reason="Connected-member bearing basis missing or changed; review current sections, geometry and grade, then reconfirm capacities"
+                    binding_reason="Connected-member bearing basis missing or changed; review current sections, catalogue revision, geometry and grade, then reconfirm capacities"
                 record["bearing_basis_status"]="CURRENT" if binding_valid else "RECONFIRM_REQUIRED"
                 if binding_reason:record["bearing_basis_reason"]=binding_reason
             for case,factors in uls.items():

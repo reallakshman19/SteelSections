@@ -173,3 +173,9 @@ def test_legacy_optimizer_does_not_present_bs_section_search_as_ec(monkeypatch):
     payload["design"]["code_basis"]="BS5950_BS8110_LEGACY"
     bs=json.loads(design_api.design_json(json.dumps(payload)))
     assert len(calls)==1 and bs["code_basis"]=="BS5950_BS8110_LEGACY"
+
+
+def test_ec3_requires_concurrent_named_combos_not_legacy_envelope():
+    node,result=evaluate_ec3_baseplate_combos({"base":{"ULS":_rx(2635.),"envelope_is_concurrent":False}},SCI_SECTION,PLATE)
+    assert node is None and result["Status"]=="NOT_EVALUATED"
+    assert result["Gov. UR"] is None and "No concurrent" in result["reason"]

@@ -313,6 +313,22 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
 
   let inspectorMember = null;
+  // Hash the static catalogue itself (same CRLF→LF identity as Python), not
+  // an unversioned section-name list. The worker independently checks it.
+  let sectionsDigest=null;
+  let sectionsDigestPending=null;
+  function loadBearingCatalog() {
+    if (sectionsDigest) return Promise.resolve(sectionsDigest);
+    if (!sectionsDigestPending) sectionsDigestPending=(async()=>{
+      const resp=await fetch("../data/bs_sections_catalog.csv");
+      if(!resp.ok) throw Error("Section catalogue unavailable; bearing capacities cannot be reconfirmed.");
+      const bytes=new TextEncoder().encode((await resp.text()).replace(/\r\n/g,"\n"));
+      const hashed=await crypto.subtle.digest("SHA-256",bytes);
+      sectionsDigest=Array.from(new Uint8Array(hashed),b=>b.toString(16).padStart(2,"0")).join("");
+      return sectionsDigest;
+    })().finally(()=>{sectionsDigestPending=null;});
+    return sectionsDigestPending;
+  }
   function bearingContext(model, port) {
     const p=(model.joint_ports||[]).find(j=>j.id===port);
     if (!p) return null;
@@ -323,7 +339,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       rotation_deg:Number(m.rotation_deg||0),rotated_90:Boolean(m.rotated_90),
       chord_xyz_m:[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m]
     })).sort((a,b)=>a.member_id<b.member_id?-1:a.member_id>b.member_id?1:0);
-    return {version:1,code_basis:model.code_basis,grade:model.grade??"S275",port_id:port,
+    return {version:2,sections_sha256:sectionsDigest,code_basis:model.code_basis,grade:model.grade??"S275",port_id:port,
       port_offset_xyz_m:p.eccentric_offset_xyz_m??[0,0,0],port_kind:p.connection_kind??"welded_moment",port_spec:p.spec??"",members};
   }
   function sameBearingBasis(a,b) {
@@ -372,12 +388,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("joint-geometry").value=(spec.segments_uv_mm||spec.bolts_uv_mm||[]).map(v=>v.join(",")).join("\n");
     renderJointParams(spec);
   }
-  q("joint-box").addEventListener("toggle",()=>{if(q("joint-box").open)refreshJointList(store.getModel());});
+  q("joint-box").addEventListener("toggle",()=>{if(q("joint-box").open){refreshJointList(store.getModel());
+    // Refresh the list once the catalogue hash is available; do not reset
+    // any edits the user has started in the connection input fields.
+    loadBearingCatalog().then(()=>refreshJointList(store.getModel())).catch(()=>{});
+  }});
   q("joint-use-selected").onclick=()=>{if(selectedId){q("joint-member").value=selectedId;loadJointSelection();}};
   q("joint-load").onclick=loadJointSelection;
   q("joint-member").onchange=loadJointSelection;q("joint-end").onchange=loadJointSelection;
   q("joint-type").onchange=()=>renderJointParams();
-  q("joint-apply").onclick=()=>{
+  q("joint-apply").onclick=async()=>{
     try {
       if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
       const model=store.getModel(),m=model.members.find(m=>m.id===q("joint-member").value.trim()),end=q("joint-end").value;
@@ -407,8 +427,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           return {name,...Object.fromEntries(["u_pos","u_neg","v_pos","v_neg"].map((k,i)=>[k,vals[i]===""?null:Number(vals[i])]))};
         });
         if(new Set(spec.bearing_parts.map(x=>x.name)).size!==spec.bearing_parts.length)throw Error("Bearing part names must be distinct.");
+        await loadBearingCatalog();
+        if(store.getModel()!==model||jsonEdited)throw Error("Model changed while checking the catalogue; review and apply again.");
         spec.bearing_context=bearingContext(model,port);
-        if(!spec.bearing_context)throw Error("Connected-part bearing context unavailable; review the joint port.");
+        if(!spec.bearing_context?.sections_sha256)throw Error("Connected-part bearing context unavailable; review the joint port.");
       }
       const copy=structuredClone(model);copy.design_opts ||= {};
       copy.design_opts.joint_connection_checks=[...(Array.isArray(copy.design_opts.joint_connection_checks)?copy.design_opts.joint_connection_checks:[]).filter(s=>s?.member_id!==m.id||s?.end!==end),spec];

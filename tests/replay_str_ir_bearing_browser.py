@@ -27,7 +27,7 @@ try:
         q('joint-member').fill('M2');q('joint-load').click()
         assert 'RECONFIRM REQUIRED' in q('joint-list').inner_text()
         assert 'M1 · UB 254x146x31' in q('joint-bound').inner_text()
-        q('joint-apply').click();assert 'RECONFIRM REQUIRED' not in q('joint-list').inner_text()
+        q('joint-apply').click();page.wait_for_function("()=>document.querySelector('[data-wb=status]').textContent.includes('Connection saved.')");assert 'RECONFIRM REQUIRED' not in q('joint-list').inner_text()
         page.get_by_text('Editable canonical model JSON',exact=True).click()
         def current():return json.loads(q('json').input_value())
         def replay(name,want):
@@ -48,7 +48,7 @@ try:
         q('file').set_input_files(str(out/'bearing_export_stale.json'))
         page.wait_for_function("()=>document.querySelector('[data-wb=status]').textContent.includes('Draft model loaded')")
         assert 'RECONFIRM REQUIRED' in q('joint-list').inner_text();replay('reimport','RECONFIRM_REQUIRED')
-        q('joint-member').fill('M2');q('joint-load').click();q('joint-apply').click()
+        q('joint-member').fill('M2');q('joint-load').click();q('joint-apply').click();page.wait_for_function("()=>document.querySelector('[data-wb=status]').textContent.includes('Connection saved.')")
         assert 'RECONFIRM REQUIRED' not in q('joint-list').inner_text();replay('reviewed_again','CURRENT')
         assert not errors,errors
         (out/'journey_receipt.json').write_text(json.dumps({'viewport':[1440,900],'browser':b.version,'browser_wasm_executed':False,'checks':evidence,'page_errors':errors},indent=2))

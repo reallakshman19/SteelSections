@@ -141,7 +141,9 @@ def evaluate_ec3_baseplate_combos(reactions: Mapping, section: Any, plate: Mappi
     rows = {}
     by_node = {}
     for node, pack in reactions.items():
-        uls = pack.get("ULS_combos") or ({"ULS": pack["ULS"]} if pack.get("ULS") else {})
+        # A legacy ULS aggregate is not a concurrent action vector. Require
+        # individually identified combinations; no componentwise envelope.
+        uls = pack.get("ULS_combos") or {}
         by_node[node] = {name: evaluate_ec3_baseplate_case(r, section, plate, combo=name, **axis)
                          for name, r in uls.items()}
         for name, row in by_node[node].items():

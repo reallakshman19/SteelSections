@@ -80,3 +80,12 @@ def test_stale_bearing_does_not_mask_known_bolt_group_failure():
     assert c['bearing']['status']=='NOT_EVALUATED'
     assert c['bolt_component_status']=='FAIL' and c['status']=='FAIL'
     assert c['individual_shear_ur']==pytest.approx(1.25)
+
+
+def test_catalog_revision_invalidates_manual_bearing_without_changing_bolt_mechanics(monkeypatch):
+    from core import engineering_db
+    m=model_for_bearing(); prior=engineering_db.catalog_sha256_bundle()
+    monkeypatch.setattr(engineering_db,"catalog_sha256_bundle",lambda: {**prior,"sections_sha256":"0"*64})
+    rec,c=check(m)
+    assert rec["bearing_basis_status"]=="RECONFIRM_REQUIRED"
+    assert c["bearing"]["status"]=="NOT_EVALUATED" and c["bolt_component_status"]=="REVIEW"
