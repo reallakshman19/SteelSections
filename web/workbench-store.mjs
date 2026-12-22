@@ -435,7 +435,7 @@ export function createWorkbenchStore(initialModel = null) {
             if (!found) throw Error(`Unknown joint port ${target}`);
             return found;
           }
-          const near = draft.joint_ports.find((p) => dist3(p.xyz_m, target) <= tol);
+          const near = opts.explicitPortsOnly ? null : draft.joint_ports.find((p) => dist3(p.xyz_m, target) <= tol);
           if (near) return near;
           const usedPorts = new Set(draft.joint_ports.map((p) => p.id));
           const id = nextUniqueId("P", usedPorts);
@@ -492,6 +492,11 @@ export function createWorkbenchStore(initialModel = null) {
           provenance: { source: opts.source || "spatial_editor" },
         };
         draft.members.push(member);
+        if(opts.sectionBinding) {
+          const bindings={...(draft.metadata?.published_section_bindings||{})};
+          if(bindings[member.section]&&bindings[member.section]!==opts.sectionBinding)throw Error("Section source binding conflicts with the existing project.");
+          bindings[member.section]=opts.sectionBinding;draft.metadata={...draft.metadata,published_section_bindings:bindings};
+        }
         return member;
       });
     },

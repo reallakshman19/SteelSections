@@ -1,6 +1,10 @@
 import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
 import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
 import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
+import { renderMemberLoadEditor } from "./workbench-load-editor.mjs";
+import { renderJointContext } from "./workbench-joint-editor.mjs";
+import { attachMember, attachmentHostOwner, ATTACHMENT_BASIS } from "./workbench-attachment.mjs";
+import { memberStation } from "./workbench-load-editor.mjs";
 import { ARRAY_SECTION_LIMIT, collectArraySections, arraySectionDetails } from "./array-section-picker.mjs";
 import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, savedArrayTopologyId, isParametricSnapshot, arrayStationPortIds, convertedArrayRebuildMessage } from "./workbench-store.mjs";
 import {mountSectionCatalogue} from "./section-catalogue-table.mjs";
@@ -21,8 +25,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const store = createWorkbenchStore(createEmptyWorkbench());
 
   host.innerHTML = `<h3>3D structural workbench (XYZ)</h3>
-  <p>Canonical XYZ editor &amp; 2D section arrays. Left-click to select or build; left-drag to orbit; middle-drag or Shift + left-drag to pan; wheel to zoom. Both views share the same selection and station slice.</p>
+  <p class="wb-desktop-help">Click to select · drag to orbit · Shift+drag to pan · wheel to zoom · right-click for actions</p>
   <div class="wb-tools">
+    <button type="button" data-wb="new-model" class="secondary">New blank model</button>
     <button type="button" data-wb="convert">Convert current template</button>
     <label>Examples <select data-wb="example">
       <option value="">— Industrial prototypes —</option>
@@ -48,6 +53,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <button data-wb="view-actions" type="button" class="secondary" aria-haspopup="menu">View actions</button>
     <label>Shared slice <select data-wb="slice-axis"><option value="all">All</option><option value="Z">Z station</option><option value="Y">Y elev</option><option value="X">X grid</option></select></label>
     <select data-wb="slice-station" aria-label="Shared slice station" disabled><option value="">—</option></select>
+    <label>Load arrows <select data-wb="load-case"><option value="">Off</option></select></label>
   </div>
   <div class="wb-tools">
     <label>Tool <select data-wb="tool"><option value="select">Select / Pick</option><option value="add-member">Add Member (Snap)</option><option value="connect-ports">Connect Ports</option><option value="add-support">Add Fixed Support</option></select></label>
@@ -75,11 +81,31 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <label>Exact entity ID <input type="text" data-wb="entity-id" autocomplete="off"></label>
     <button type="button" data-wb="find-entity" class="secondary">Select and inspect</button>
   </div>
-  <p class="muted">Small models: circle = joint port, triangle = support, diamond = declared load location (not load direction). Use exact ID for hidden or large-model entities.</p>
+  <p class="muted" data-wb="glyph-help">Circle: joint port · triangle: support · diamond: target. Arrows show selected-case force direction, not scaled magnitude. Select for full signed forces, moments and offsets.</p>
   <p data-wb="status" role="status">No workbench model loaded.</p>
   <details data-wb="inspector-box">
     <summary>Entity Inspector &amp; 6-DOF Releases</summary>
     <div data-wb="inspector" class="wb-inspector">No entity selected.</div>
+  </details>
+  <details data-wb="settings-box">
+    <summary>Project settings and load combinations</summary>
+    <div data-wb="project-settings" class="wb-inspector"></div>
+  </details>
+  <details data-wb="member-loads-box">
+    <summary>Member loads · add, duplicate, edit</summary>
+    <div data-wb="member-loads" class="wb-inspector">Select a member to author loads.</div>
+  </details>
+  <details data-wb="create-member-box">
+    <summary>Create member · exact XYZ and section</summary>
+    <div data-wb="create-member-editor" class="wb-inspector"></div>
+  </details>
+  <details data-wb="attach-box">
+    <summary>Attach a member · exact station and length</summary>
+    <div data-wb="attach-editor" class="wb-inspector">Select a host member.</div>
+  </details>
+  <details data-wb="joint-context-box">
+    <summary>Joint connectivity and end behaviour</summary>
+    <div data-wb="joint-context" class="wb-inspector">Select a joint or member end.</div>
   </details>
   <details data-wb="section-catalogue-box">
     <summary>Section catalogue (repository) — use in member / array</summary>
@@ -131,7 +157,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <label>Offset n,u,v (mm) <input data-wb="joint-offset" placeholder="e.g. 0,0,0"></label>
       <label>Resistance reference <input data-wb="joint-reference"></label>
     </div>
-    <label data-wb="joint-geometry-label">Effective geometry rows<textarea data-wb="joint-geometry" rows="4" placeholder="Each line: u1,v1,u2,v2 (weld) or u,v (bolt)"></textarea></label>
+    <div data-wb="joint-geometry-table"></div>
+    <details><summary>Advanced: geometry coordinate text</summary><label data-wb="joint-geometry-label">Effective geometry rows<textarea data-wb="joint-geometry" rows="4" placeholder="Each line: u1,v1,u2,v2 (weld) or u,v (bolt)"></textarea></label></details>
     <div data-wb="joint-parameters" class="wb-tools"></div>
     <label data-wb="joint-bearing-wrap" hidden>Optional connected-part bearing capacities (kN): part, u+, u-, v+, v-. Blank directional capacity stays unspecified. Review every connected section above before applying; geometry or grade changes require reconfirmation.
       <textarea data-wb="joint-bearing" rows="3" placeholder="one connected part per row; capacities from design reference"></textarea>
@@ -149,11 +176,73 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <p data-wb="storage-status" role="status" class="muted"></p>
     <div data-wb="saved-list" class="saved-list"></div>
   </details>
-  <details><summary>Editable canonical model JSON</summary><p class="muted">Optional Eurocode column-base compression inputs: edit each support's <code>baseplate.ec3_compression</code>. Supply fck_mpa, plate_fy_mpa, grout_fck_mpa, grout_thickness_mm, alpha_cc, gamma_c, gamma_m0, sqrt_ac1_ac0 and basis_reference. This does not assess anchors, shear transfer or welds.</p><textarea data-wb="json" rows="14" aria-label="Workbench model JSON"></textarea></details>
+  <details data-wb="json-box"><summary>Editable canonical model JSON</summary><p class="muted">Optional Eurocode column-base compression inputs: edit each support's <code>baseplate.ec3_compression</code>. Supply fck_mpa, plate_fy_mpa, grout_fck_mpa, grout_thickness_mm, alpha_cc, gamma_c, gamma_m0, sqrt_ac1_ac0 and basis_reference. This does not assess anchors, shear transfer or welds.</p><textarea data-wb="json" rows="14" aria-label="Workbench model JSON"></textarea></details>
   <details open data-wb="results-box"><summary>Analysis results and domain coverage (Equilibrium · Steel · Connections · Foundations · Sleepers)</summary><div data-wb="coverage-summary" class="wb-inspector" style="margin:.4rem 0">No analysis run yet.</div><div class="actions"><button type="button" data-wb="show-raw" hidden>Show raw analysis JSON</button><button type="button" data-wb="download-result" hidden>Download full analysis JSON</button></div><pre data-wb="result"></pre></details>`;
+
+  // Reparent the single existing controls into a bounded desktop workspace,
+  // rather than duplicate editors or create divergent state.
+  const hud = document.createElement("aside");
+  hud.className = "wb-hud"; hud.setAttribute("aria-label", "Contextual engineering inspector");
+  const hudHeader=document.createElement("div");hudHeader.className="wb-hud-head";
+  hudHeader.innerHTML='<div class="wb-hud-title"><strong>Context inspector</strong><button type="button" data-wb="hud-collapse" class="secondary" aria-expanded="true" aria-label="Collapse context inspector">Hide ◀</button></div><nav class="wb-hud-nav" aria-label="Inspector sections"></nav>';
+  const hudBody=document.createElement("div");hudBody.className="wb-hud-body";
+  const stage=document.createElement("div");stage.className="wb-stage";
+  const workspace=document.createElement("div");workspace.className="wb-desktop-workspace";
+  const nodes=Array.from(host.children);
+  const projectBar=nodes.find(node=>node.classList.contains("wb-tools"));
+  projectBar.classList.add("wb-project-toolbar");
+  const viewport=q("canvas").closest(".wb-viewports");
+  const toolBar=q("tool").closest(".wb-tools");
+  const finder=q("entity-kind").closest(".wb-tools");
+  const resultBox=q("results-box");
+  const lookup=document.createElement("details");lookup.className="wb-lookup";
+  lookup.innerHTML="<summary>Find entity by ID</summary>"; lookup.open=true;
+  lookup.append(finder);
+  hudHeader.append(q("selection"), lookup);
+  stage.append(q("view-tools"),toolBar,viewport,q("glyph-help"),q("hover-coord"),q("status"));
+  for(const node of nodes) if(node.tagName==="DETAILS") hudBody.append(node);
+  for(const node of nodes) if(node.classList.contains("wb-status-bar")) node.remove();
+  const restore=document.createElement("button");
+  restore.className="secondary wb-hud-reopen";restore.type="button";restore.textContent="Show inspector ▶";
+  restore.hidden=true;stage.prepend(restore);
+  hud.append(hudHeader,hudBody);workspace.append(stage,hud);host.append(workspace);
+  const sections=[
+    ["inspector-box","Geometry / Section"],["settings-box","Settings"],["member-loads-box","Loads"],["joint-context-box","Connections"],
+    ["attach-box","Attach member"],["create-member-box","New member"],["section-catalogue-box","Catalogue"],["arrays-box","Arrays"],
+    ["results-box","Results"],["local-box","Files"],["sleeper-box","Sleepers"],["foundation-rebar-box","Foundations"],
+    ["joint-box","Weld / bolt capacity"]
+  ];
+  const nav=hudHeader.querySelector("nav");
+  let hudCollapsed=false,activeHudKey="inspector-box";
+  function collapseHud(collapsed){
+    hudCollapsed=collapsed;workspace.classList.toggle("wb-hud-hidden",collapsed);restore.hidden=!collapsed;
+    q("hud-collapse").setAttribute("aria-expanded",String(!collapsed));
+  }
+  q("hud-collapse").onclick=()=>{collapseHud(true);restore.focus();};
+  restore.onclick=()=>{collapseHud(false);q("hud-collapse").focus();};
+  function showHud(key,{focus=false}={}){
+    const box=q(key);if(!box)return;
+    if(hudCollapsed)collapseHud(false);
+    activeHudKey=key;
+    for(const child of Array.from(hudBody.children)){
+      const visible=child===box || key==="local-box"&&child===q("json-box");
+      child.classList.toggle("wb-hud-panel-hidden",!visible);
+      if(child===box)child.open=true;
+    }
+    for(const b of nav.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.hud===key));
+    hudBody.scrollTop=0;
+    if(focus)box.querySelector("summary")?.focus({preventScroll:true});
+  }
+  for(const [key,label] of sections){
+    const b=document.createElement("button");b.type="button";b.dataset.hud=key;
+    b.className="secondary";b.textContent=label;b.setAttribute("aria-pressed",String(key==="inspector-box"));
+    b.onclick=()=>showHud(key,{focus:true});nav.append(b);
+  }
+  showHud("inspector-box");
 
   let selectedId = null;
   let selectedKind = null;
+  let jointContextSelection=null;
   let rev = 0;
   let pendingStart = null;
   let secondaryEnabled = false;
@@ -179,20 +268,30 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const actual = findSpatialEntity(store.getModel(), id, kind);
     selectedId = actual?.id ?? null;
     selectedKind = actual?.kind ?? null;
+    jointContextSelection=null;
     view.selectId(selectedId, selectedKind);
     if (secondaryEnabled) view2.selectId(selectedId, selectedKind);
     if (actual) {
       q("entity-id").value = actual.id;
       q("entity-kind").value = actual.kind;
-      q("inspector-box").open = true;
+      showHud(actual.kind==="joint_ports"?"joint-context-box":"inspector-box");
     }
     updateSelectionText();
     renderInspector();
+    refreshContextEditors();
   }
 
   function menuForView({event, entity = null, owner = null}) {
     const items = [];
     if (entity) items.push({ label: "Select and inspect", action: () => handleSelection(entity.id, entity.kind) });
+    if(entity?.kind==="members") items.push(
+      {label:"Member loads",action:()=>{handleSelection(entity.id,entity.kind);showHud("member-loads-box");}},
+      {label:"Attach member at station",action:()=>{handleSelection(entity.id,entity.kind);showHud("attach-box");}},
+      {label:"Connections",action:()=>{handleSelection(entity.id,entity.kind);showHud("joint-context-box");}});
+    if(entity?.kind==="joint_ports")items.push({label:"Joint connections",action:()=>{handleSelection(entity.id,entity.kind);showHud("joint-context-box");}});
+    if(entity?.kind==="joint_ports"&&!store.getModel().supports.some(s=>s.port_id===entity.id))
+      items.push({label:"Add fixed support at this explicit port",action:()=>{try{if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");const sup=store.addSupportAt(entity.id);handleSelection(sup.id,"supports");state("Fixed restraint attached at "+entity.id+"; edit restraint DOFs in inspector.");}catch(e){state(e.message||String(e));}}});
+
     items.push({ label: "Fit viewports", action: () => q("fit").click() },
       { label: "Select tool", action: () => changeTool("select") },
       { label: "Add member tool", action: () => changeTool("add-member") },
@@ -426,6 +525,184 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     );
   }
 
+  function commitContext(nextModel,reason){
+    if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
+    store.applyCanonicalEdit(nextModel,reason);
+    hudBody.scrollTop=0;
+    return true;
+  }
+  const ui=(tag,label)=>{const el=document.createElement(tag);if(label!==undefined)el.textContent=label;return el;};
+  function inputField(parent,label,{value="",options=null,type="text"}={}){
+    const wrap=ui("label",label),input=ui(options?"select":"input");
+    if(options)input.append(...options.map(([v,l])=>new Option(l,v)));
+    else {input.type=type;if(type==="number")input.step="any";}
+    if(value!=="")input.value=value;input.setAttribute("aria-label",label);wrap.append(input);parent.append(wrap);return input;
+  }
+  function sectionInput(parent,model,current=""){
+    const rows=getSections(), names=[...new Set([...rows.map(r=>r.name),...(model.custom_sections||[]).map(r=>r.name)])].sort();
+    const section=inputField(parent,"Section designation",{options:[["","Select exact section"],...names.map(n=>[n,n])],value:current});
+    return {section,names};
+  }
+  function finiteInput(input,label){if(input.value.trim()===""||!Number.isFinite(Number(input.value)))throw Error("Supply "+label+" as a finite number.");return Number(input.value);}
+  function buildExactMemberEditor(model){
+    const host=q("create-member-editor"),form=ui("div");form.className="wb-author-form";host.replaceChildren();
+    const note=ui("p","Enter exact global XYZ in mm or choose an existing port. Coincident coordinates without the same port stay independent; no automatic connection.");note.className="muted";
+    const box=ui("div");box.className="wb-entity-fields";
+    const endpoint=(end)=>{
+      const wrap=ui("fieldset");wrap.append(ui("legend",end==="i"?"Start (i)":"Finish (j)"));
+      const port=inputField(wrap,end+" existing port ID (blank = new XYZ)");
+      const list=ui("datalist");list.id="wb-exact-port-"+end;
+      list.append(...model.joint_ports.slice(0,200).map(p=>new Option(p.xyz_m.map(x=>Number((x*1000).toPrecision(9))).join(",")+" mm",p.id)));
+      port.setAttribute("list",list.id);port.autocomplete="off";wrap.append(list);
+      const coords=["X","Y","Z"].map(axis=>inputField(wrap,end+" "+axis+" (mm)",{type:"number"}));
+      port.oninput=()=>coords.forEach(input=>input.disabled=Boolean(port.value.trim()));
+      box.append(wrap);return ()=>port.value.trim()||coords.map((x,i)=>finiteInput(x,end+" "+"XYZ"[i])/1000);
+    };
+    const i=endpoint("i"),j=endpoint("j");
+    const {section,names}=sectionInput(form,model);
+    const role=inputField(form,"Role",{options:ROLES.map(r=>[r,r]),value:"beam"});
+    const rotation=inputField(form,"Section rotation (°)",{type:"number",value:0});
+    const add=ui("button","Create exact member");add.type="button";
+    add.onclick=()=>{try{
+      if(store.getModel()!==model)throw Error("Model changed; select or reopen the editor.");
+      if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
+      if(!Array.from(section.options).some(o=>o.value&&o.value===section.value))throw Error("Select an existing catalogue section.");
+      const chosen=section.value, published=getSections().find(r=>r.name===chosen&&r.published_supplement);
+      const m=store.addMemberFromCoordsOrPorts(i(),j(),{section:chosen,role:role.value,rotation_deg:finiteInput(rotation,"section rotation"),explicitPortsOnly:true,sectionBinding:published?.supplement_sha256});
+      handleSelection(m.id,"members");state("Created "+m.id+" from exact coordinates. Add supports and independent loads before solving.");
+    }catch(e){state(e.message||String(e));}};
+    host.append(note,box,form,add);
+  }
+  function buildAttachEditor(model,member){
+    const host=q("attach-editor");
+    if(!member){host.textContent="Select a host member. To start from scratch use New member.";return;}
+    let owner;
+    try{owner=attachmentHostOwner(model,member.id);}catch(e){host.textContent=e.message||String(e);return;}
+    if(owner&&!owner.detached){
+      const note=ui("p","Host is owned by linked array station "+owner.instanceId+". Detach this individual station explicitly before custom attachment. Its current geometry, loads and source identity are retained; later array rebuilds will not regenerate this station.");
+      note.className="muted";
+      const detach=ui("button","Detach this station for custom modelling");detach.type="button";
+      detach.onclick=()=>{try{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");if(store.getModel()!==model)throw Error("Model changed; reselect the host.");store.detachArrayInstance(owner.instanceId);state("Station "+owner.instanceId+" detached. Choose the exact host and attach; Undo restores linked ownership.");}catch(e){state(e.message||String(e));}};
+      host.replaceChildren(note,detach);return;
+    }
+    const note=ui("p","Host "+member.id+" · "+ATTACHMENT_BASIS+" Load flange eccentricity is separate and entered in the new member's load editor.");
+    note.className="muted";
+    const form=ui("div");form.className="wb-author-form wb-entity-fields";
+    const where=inputField(form,"Attachment location",{options:[["station","Along host (from i)"],["i","Existing i joint"],["j","Existing j joint"]],value:"station"});
+    const station=inputField(form,"Host station (mm)",{type:"number"});
+    const direction=inputField(form,"Stub direction (global)",{options:[["","Select direction"],["+Y","+Y · up"],["-Y","−Y · down"],["+X","+X"],["-X","−X"],["+Z","+Z"],["-Z","−Z"]],value:"+Y"});
+    const length=inputField(form,"Stub length from analytical base (mm)",{type:"number"});
+    const {section,names}=sectionInput(form,model);
+    const rotation=inputField(form,"Section rotation (°)",{type:"number",value:0});
+    const basis=inputField(form,"Attachment basis",{options:[["","Select datum"],["centreline","Shared host centreline · ideal rigid node"]],value:"centreline"});
+    const preview=ui("p");preview.className="wb-load-position";preview.setAttribute("aria-live","polite");
+    const show=()=>{station.disabled=where.value!=="station";try{
+      const pt=memberStation(member,where.value==="j"?"j":"i",where.value==="station"?finiteInput(station,"host station"):0);
+      const dirs={"+X":[1,0,0],"-X":[-1,0,0],"+Y":[0,1,0],"-Y":[0,-1,0],"+Z":[0,0,1],"-Z":[0,0,-1]},d=dirs[direction.value];
+      const h=finiteInput(length,"stub length");
+      if(!d||h<=0)throw Error("Choose a positive length and direction.");
+      const a=pt.xyz_m.map(v=>v*1000),b=a.map((v,i)=>v+d[i]*h),fmt=v=>v.map(x=>Number(x.toPrecision(9))).join(", ");
+      preview.textContent="Host length "+Number(pt.length_mm.toPrecision(9))+" mm · base XYZ ("+fmt(a)+") · tip XYZ ("+fmt(b)+") mm.";
+    }catch(e){preview.textContent=e.message||String(e);}};
+    for(const input of [where,station,direction,length])input.addEventListener(input===where||input===direction?"change":"input",show);
+    show();
+    const create=ui("button","Attach member and edit loads");create.type="button";
+    create.onclick=()=>{try{
+      if(store.getModel()!==model)throw Error("Model changed; reselect the host.");
+      if(!Array.from(section.options).some(o=>o.value&&o.value===section.value))throw Error("Select an exact existing section.");
+      if(basis.value!=="centreline")throw Error("Choose explicit centreline attachment basis.");
+      const result=attachMember(model,{hostId:member.id,location:where.value,stationMm:where.value==="station"?finiteInput(station,"host station"):0,
+        heightMm:finiteInput(length,"stub length"),direction:direction.value,section:section.value,rotationDeg:finiteInput(rotation,"section rotation"),sections:getSections()});
+      commitContext(result.model,"attach_member");
+      handleSelection(result.memberId,"members");showHud("member-loads-box");
+      state("Created "+result.memberId+" at "+result.jointPortId+". "+result.warnings.join(" "));
+    }catch(e){state(e.message||String(e));}};
+    host.replaceChildren(note,form,preview,create);
+  }
+  function renderProjectSettings(model){
+    const host=q("project-settings"),fields=ui("div");fields.className="wb-entity-fields";
+    const hint=ui("p","Project choices are explicit. Changing code does not replace saved material properties, connection resistance or other inputs. Review separately; applying changes invalidates results.");hint.className="muted";
+    const code=inputField(fields,"Design basis",{options:[["BS5950_BS8110_LEGACY","BS 5950 / BS 8110"],["EUROCODE_EN1993_EN1992","EN 1993 / EN 1992"]],value:model.code_basis});
+    const grade=inputField(fields,"Steel grade",{options:[["S275","S275"],["S355","S355"]],value:model.grade});
+    const propertyDefs=[["elastic_modulus_mpa","Elastic modulus (MPa)"],["poisson_ratio","Poisson ratio"],["gravity_m_s2","Gravity (m/s²)"],["cantilever_deflection_ratio","Cantilever L / δ limit"],["portal_deflection_ratio","Portal L / δ limit"]];
+    const properties=Object.fromEntries(propertyDefs.map(([key,label])=>[key,inputField(fields,label,{type:"number",value:model.analysis?.[key]??""})]));
+    const weight=inputField(fields,"Include self-weight",{options:[["yes","Yes"],["no","No"]],value:model.metadata?.include_self_weight===false?"no":"yes"});
+    const combinationMode=inputField(fields,"Load combination basis",{options:[["default","Existing generated policy"],["explicit","Explicit combination register"]],value:model.load_combinations?.ULS&&model.load_combinations?.SLS?"explicit":"default"});
+    const table=ui("table");table.className="wb-joint-geometry-grid";
+    const header=table.createTHead().insertRow();for(const name of ["Group","Combination","Case","Factor","Remove"]){header.append(ui("th",name));}
+    const body=table.createTBody();
+    const addRow=(g="",c="",k="",f="")=>{
+      const row=body.insertRow();
+      const grp=inputField(row.insertCell(),"Group",{options:[["","Choose"],["ULS","ULS"],["SLS","SLS"]],value:g});grp.setAttribute("aria-label","Combination group");
+      const combo=inputField(row.insertCell(),"Name",{value:c});combo.setAttribute("aria-label","Combination name");
+      const lc=inputField(row.insertCell(),"Case",{value:k});lc.setAttribute("aria-label","Combination case");
+      const factor=inputField(row.insertCell(),"Factor",{type:"number",value:f});factor.setAttribute("aria-label","Combination factor");
+      const button=ui("button","×");button.type="button";button.className="secondary";button.setAttribute("aria-label","Remove combination factor");button.onclick=()=>row.remove();row.insertCell().append(button);
+    };
+    for(const [g,entries] of Object.entries(model.load_combinations||{}))for(const [combo,factors] of Object.entries(entries))for(const [k,f] of Object.entries(factors))addRow(g,combo,k,f);
+    const comboWrap=ui("div");comboWrap.append(ui("p","Enter one factor per case in each named combination. Both ULS and SLS are required in explicit mode."),table);
+    const add=ui("button","Add combination factor");add.type="button";add.className="secondary";add.onclick=()=>addRow();comboWrap.append(add);
+    const update=()=>comboWrap.hidden=combinationMode.value!=="explicit";combinationMode.onchange=update;update();
+    const apply=ui("button","Apply project settings");apply.type="button";
+    apply.onclick=()=>{try{
+      if(store.getModel()!==model)throw Error("Model changed; reopen project settings.");
+      const values=Object.fromEntries(propertyDefs.map(([key,label])=>[key,finiteInput(properties[key],label)]));
+      if(values.elastic_modulus_mpa<=0||values.gravity_m_s2<=0||values.poisson_ratio<=-1||values.poisson_ratio>=.5||values.cantilever_deflection_ratio<=0||values.portal_deflection_ratio<=0)throw Error("E, gravity, and deflection ratios must be positive; −1 < ν < 0.5.");
+      if(!code.value||!grade.value)throw Error("Select an explicit design basis and grade.");
+      let combos=null;
+      if(combinationMode.value==="explicit"){
+        combos={ULS:Object.create(null),SLS:Object.create(null)};
+        const allowed=new Set(["D","T","W","H","E",...(model.interface_loads||[]).flatMap(l=>Object.keys(l.actions_by_case||{}))]);
+        for(const row of body.rows){
+          const [g,cn,lc,f]=Array.from(row.querySelectorAll("select,input"));
+          const group=g.value,combo=cn.value.trim(),k=lc.value.trim();
+          if(!Object.hasOwn(combos,group)||!combo||!allowed.has(k))throw Error("Select ULS or SLS, a combination name, and a declared case (D/T/W/H/E or existing action case).");
+          const entry=combos[group][combo]??=Object.create(null);if(Object.hasOwn(entry,k))throw Error("Duplicate case "+k+" in "+combo);
+          entry[k]=finiteInput(f,"combination factor");
+        }
+        if(!Object.keys(combos.ULS).length||!Object.keys(combos.SLS).length)throw Error("Supply at least one ULS and one SLS combination.");
+        if(Object.keys(combos.ULS).some(c=>Object.hasOwn(combos.SLS,c)))throw Error("ULS and SLS combination names must be distinct.");
+      }
+      const next=structuredClone(model);next.code_basis=code.value;next.grade=grade.value;next.analysis={...next.analysis,...values};
+      next.metadata={...next.metadata,include_self_weight:weight.value==="yes"};next.load_combinations=combos;
+      commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
+    }catch(e){state(e.message||String(e));}};
+    host.replaceChildren(hint,fields,comboWrap,apply);
+  }
+  function refreshContextEditors(){
+    const model=store.getModel(), member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
+    // Members own named station loads; for a selected load its existing
+    // inspector still shows the record, and the member load list is accessible.
+    const loaded=selectedKind==="interface_loads"?model.interface_loads.find(l=>l.id===selectedId&&l.target_type==="member"):null;
+    const loadMember=member||model.members.find(m=>m.id===loaded?.target_id);
+    if(!loadMember||!renderMemberLoadEditor(q("member-loads"),{
+      model,member:loadMember,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,
+      onSelect:id=>handleSelection(id,"interface_loads")
+    }))q("member-loads").textContent="Select a steel member to add or edit its independent loads.";
+    buildAttachEditor(model,member);
+    buildExactMemberEditor(model);
+    renderProjectSettings(model);
+    let port=selectedKind==="joint_ports"?selectedId:member?.ni_port;
+    let jsel=jointContextSelection;
+    if(jsel&&model.joint_ports.some(p=>p.id===jsel.portId))port=jsel.portId;
+    if(!port||!renderJointContext(q("joint-context"),{
+      model,port,memberId:jsel?.memberId??member?.id,end:jsel?.end??"i",getModel:()=>store.getModel(),
+      onCommit:commitContext,onStatus:state,
+      onSelect:(memberId,end,portId)=>{
+        jointContextSelection={memberId,end,portId};
+        if(portId!==port){selectedId=portId;selectedKind="joint_ports";q("entity-id").value=portId;q("entity-kind").value="joint_ports";view.selectId(portId,"joint_ports");if(secondaryEnabled)view2.selectId(portId,"joint_ports");updateSelectionText();renderInspector();refreshContextEditors();}
+      },
+      onFurtherAssessment:(memberId,end)=>{
+        q("joint-member").value=memberId;q("joint-end").value=end;loadJointSelection();showHud("joint-box");
+      }
+    }))q("joint-context").textContent="Select a joint or a connected member to inspect its ends.";
+    if(port&&!model.supports.some(s=>s.port_id===port)){
+      const support=ui("button","Add fixed support at "+port);support.type="button";support.className="secondary";
+      support.onclick=()=>{try{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");if(store.getModel()!==model)throw Error("Model changed; reselect joint.");const sup=store.addSupportAt(port);handleSelection(sup.id,"supports");state("Fixed support at "+port+". Edit its six explicit restraint DOFs.");}catch(e){state(e.message||String(e));}};
+      q("joint-context").append(support);
+    }
+
+  }
   let inspectorMember = null;
   // Hash the static catalogue itself (same CRLF→LF identity as Python), not
   // an unversioned section-name list. The worker independently checks it.
@@ -468,6 +745,39 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     !sameBearingBasis(spec.bearing_context,bearingContext(model,spec.port_id));
   const jointParams=(type,code)=>type==="bolt"?[["shear_capacity_kn","Bolt shear resistance kN"],["tension_capacity_kn","Bolt tension resistance kN"]]:
     type==="weld"?[["throat_mm","Effective throat mm"],...(code==="EUROCODE_EN1993_EN1992"?[["fu_mpa","Weaker part fu MPa"],["beta_w","Beta w"],["gamma_m2","Gamma M2"]]:[["allowable_mpa","Project weld stress MPa"]])]:[];
+  function drawJointGeometry(rows,type,stage){
+    const ns="http://www.w3.org/2000/svg",el=(name,attrs={},text)=>{const o=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))o.setAttribute(k,v);if(text!==undefined)o.textContent=text;return o;};
+    const svg=el("svg",{viewBox:"0 0 320 180",width:"100%",height:"180",role:"img","aria-label":"Effective weld lines or bolt centres in the selected local u-v face, millimetres"});
+    const n=type==="weld"?4:2,valid=rows.filter(r=>r.length===n&&r.every(x=>String(x).trim()!==""&&Number.isFinite(Number(x)))).map(r=>r.map(Number));
+    const coords=valid.flatMap(v=>type==="weld"?[[v[0],v[1]],[v[2],v[3]]]:[[v[0],v[1]]]);
+    const scale=65/Math.max(1,...coords.flatMap(v=>v.map(Math.abs)));
+    const P=(x,y)=>[160+x*scale,90-y*scale];
+    svg.append(el("rect",{x:1,y:1,width:318,height:178,fill:"#f8fbfe",stroke:"#c4d5e6"}),el("line",{x1:12,y1:90,x2:308,y2:90,stroke:"#91a4b7","stroke-dasharray":"4 4"}),el("line",{x1:160,y1:11,x2:160,y2:169,stroke:"#91a4b7","stroke-dasharray":"4 4"}),el("text",{x:293,y:85,"font-size":10,fill:"#304d68"},"+u"),el("text",{x:165,y:15,"font-size":10,fill:"#304d68"},"+v"));
+    valid.forEach((r,i)=>{const [x,y]=P(r[0],r[1]);if(type==="weld"){const [xx,yy]=P(r[2],r[3]);svg.append(el("line",{x1:x,y1:y,x2:xx,y2:yy,stroke:"#205d91","stroke-width":4,"stroke-linecap":"round"}));svg.append(el("text",{x:(x+xx)/2+4,y:(y+yy)/2-7,"font-size":10,fill:"#153953"},String(i+1)));}
+      else svg.append(el("circle",{cx:x,cy:y,r:5,fill:"#1d6a9e",stroke:"#fff"}),el("text",{x:x+7,y:y-5,"font-size":10,fill:"#153953"},String(i+1)));});
+    if(!valid.length)svg.append(el("text",{x:160,y:156,"text-anchor":"middle","font-size":11,fill:"#50677b"},"Enter actual effective geometry"));
+    stage.replaceChildren(svg);
+  }
+  function renderJointGeometryControls(){
+    const area=q("joint-geometry-table"),type=q("joint-type").value;
+    area.replaceChildren();
+    if(!["weld","bolt"].includes(type))return;
+    const n=type==="weld"?4:2,headers=type==="weld"?["u1 mm","v1 mm","u2 mm","v2 mm"]:["u mm","v mm"];
+    const preview=document.createElement("div"),table=document.createElement("table");table.className="wb-joint-geometry-grid";
+    const header=table.createTHead().insertRow();headers.forEach(t=>{const th=document.createElement("th");th.textContent=t;header.append(th);});
+    const th=document.createElement("th");th.textContent="Remove";header.append(th);
+    const body=table.createTBody();
+    const raw=q("joint-geometry").value;
+    const rows=raw.trim()?raw.split(/\r?\n/).map(line=>line.split(",").map(x=>x.trim())):[];
+    const apply=()=>{const rr=Array.from(body.rows).map(row=>Array.from(row.querySelectorAll("input")).map(x=>x.value));q("joint-geometry").value=rr.map(v=>v.join(",")).join("\n");drawJointGeometry(rr,type,preview);};
+    const add=(vals=[])=>{const row=body.insertRow();for(let i=0;i<n;i++){const cell=row.insertCell(),input=document.createElement("input");input.type="number";input.step="any";input.value=vals[i]??"";input.setAttribute("aria-label",headers[i]);input.addEventListener("input",apply);cell.append(input);}
+      const remove=document.createElement("button");remove.type="button";remove.className="secondary";remove.textContent="×";remove.setAttribute("aria-label","Remove effective geometry row");remove.onclick=()=>{row.remove();apply();};row.insertCell().append(remove);};
+    for(const r of rows)add(r);
+    const btn=document.createElement("button");btn.type="button";btn.className="secondary";btn.textContent=type==="weld"?"Add actual weld line":"Add bolt centre";btn.onclick=()=>{add();apply();};
+    const hint=document.createElement("p");hint.className="muted";hint.textContent="Local u-v coordinates in mm. Sketch shows entered geometry only (not member outline, weld capacity or load sharing).";
+    area.append(hint,preview,table,btn);drawJointGeometry(rows,type,preview);
+  }
+  q("joint-geometry").addEventListener("input",renderJointGeometryControls);
   function renderJointParams(spec={}) {
     const box=q("joint-parameters");box.replaceChildren();
     q("joint-bearing-wrap").hidden=q("joint-type").value!=="bolt";
@@ -503,6 +813,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("joint-reference").value=spec.reference||"";
     q("joint-geometry").value=(spec.segments_uv_mm||spec.bolts_uv_mm||[]).map(v=>v.join(",")).join("\n");
     renderJointParams(spec);
+    renderJointGeometryControls();
   }
   q("joint-box").addEventListener("toggle",()=>{if(q("joint-box").open){refreshJointList(store.getModel());
     // Refresh the list once the catalogue hash is available; do not reset
@@ -515,7 +826,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   };
   q("joint-load").onclick=loadJointSelection;
   q("joint-member").onchange=loadJointSelection;q("joint-end").onchange=loadJointSelection;
-  q("joint-type").onchange=()=>renderJointParams();
+  q("joint-type").onchange=()=>{renderJointParams();renderJointGeometryControls();};
   q("joint-apply").onclick=async()=>{
     try {
       if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
@@ -662,8 +973,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           const key = { joint_ports: "joint-box", foundations: "foundation-rebar-box", sleepers: "sleeper-box" }[kind];
           if (!key) return;
           const target = q(key);
-          target.open = true;
-          target.scrollIntoView({block:"nearest"});
+          showHud(key);
         },
       })) return;
       box.textContent = "No entity selected.";
@@ -969,6 +1279,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     });
   }
 
+  function refreshLoadCases(model){
+    const selector=q("load-case"),prior=selector.value;
+    const cases=[...new Set((model.interface_loads||[]).flatMap(ld=>Object.keys(ld.actions_by_case||{})))].sort();
+    const wasEmpty=selector.options.length===1;
+    selector.replaceChildren(new Option("Off",""),...cases.map(c=>new Option(c,c)));
+    selector.value=cases.includes(prior)?prior:wasEmpty?(cases.includes("D")?"D":cases[0]||""):"";
+    view.setLoadCase(selector.value,!!selector.value);
+    if(secondaryEnabled)view2.setLoadCase(selector.value,!!selector.value);
+  }
+  q("load-case").onchange=()=>{view.setLoadCase(q("load-case").value,!!q("load-case").value);if(secondaryEnabled)view2.setLoadCase(q("load-case").value,!!q("load-case").value);};
+
   store.subscribe(({ model, reason, memberChange, canUndo, canRedo }) => {
     rev++;
     closeContextMenu();
@@ -1003,6 +1324,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if (selectedId && (fresh || !view.hasEntity(selectedId, selectedKind))) {
         selectedId = null;
         selectedKind = null;
+        jointContextSelection=null;
         q("entity-id").value = "";
         q("entity-kind").value = "";
         view.selectId(null);
@@ -1011,7 +1333,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       populateSliceStations(model);
       renderArrayInstances(model);
     }
+    refreshLoadCases(model);
     renderInspector();
+    refreshContextEditors();
   });
 
   const load = (m, msg = "Draft model loaded; solve separately.") => {
@@ -1079,6 +1403,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     canonicalSnapshot();
     state("Draft view updated.");
   });
+  q("new-model").onclick = run(()=> {
+    if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits before starting a blank model.");
+    const old=store.getModel();
+    if(old.members.length&&!window.confirm("Start a blank model? Export the existing model first if needed. Undo restores the previous snapshot."))return;
+    store.applyCanonicalEdit(createEmptyWorkbench(),"new_blank_model");
+    handleSelection(null);showHud("create-member-box");
+    state("Blank workbench. Create an exact member, then connect supports and loads.");
+  });
   q("convert").onclick = run(async () => {
     const snapshot = getTemplate();
     const token = ++rev;
@@ -1128,6 +1460,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     else q("result").textContent = JSON.stringify(result,null,2);
     q("download-result").hidden = false;
     renderCoverageSummary(result);
+    showHud("results-box");
     state("Analysis returned. Review equilibrium, stability, and component coverage; not a design approval.");
   });
   q("cancel").onclick = () => {
@@ -1159,6 +1492,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       view2.setSlice(activeSlice);
       view2.selectId(selectedId, selectedKind);
       view2.setPendingStart(pendingStart);
+      view2.setLoadCase(q("load-case").value,!!q("load-case").value);
       view2.view(q("view2").value);
     }
   };
@@ -1267,6 +1601,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       ?"Repository sections loaded automatically; project grade unchanged."
       :"Repository catalogue unavailable or still loading. No substitution."));
     refreshArrayCatalogue();
+    for(const box of [q("attach-editor"),q("create-member-editor")]){
+      const picker=Array.from(box.querySelectorAll("select")).find(x=>x.options[0]?.text==="Select exact section");
+      if(picker){const value=picker.value,names=[...new Set([...rows.map(r=>r.name),...(store.getModel().custom_sections||[]).map(r=>r.name)])].sort();picker.replaceChildren(new Option("Select exact section",""),...names.map(n=>new Option(n,n)));picker.value=value;}
+    }
     // Catalogue loading must not reset a pending member inspector edit.
     const list=q("inspector").querySelector("datalist");
     if(list && q("edit-sec")){
@@ -1380,6 +1718,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   };
 
   syncWorkplaneToViews();
+  refreshContextEditors();
   refreshSavedWorkbenches().catch(e => { q("storage-status").textContent=`Saved-list read failed: ${e.message || e}`; q("export-storage-recovery").hidden=false; });
 
   return {

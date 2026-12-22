@@ -1,7 +1,7 @@
 name: Desktop engineering replay
 on:
   pull_request:
-    branches: [main]
+    # Run on main-targeted and explicitly stacked draft PRs.
     paths:
       - 'web/**'
       - 'data/bs_sections_catalog.csv'
@@ -9,6 +9,7 @@ on:
       - 'tests/replay_str_catalogue_autoload.py'
       - 'tests/replay_str_ir2_examples_browser.py'
       - 'tests/replay_str_ir2_converted_arrays_browser.py'
+      - 'tests/replay_str_ux_authoring_browser.py'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
@@ -35,6 +36,8 @@ jobs:
           python tests/replay_str_ir2_converted_arrays_browser.py _site | tee evidence/converted-arrays.jsonl
       - name: Replay actual Stage 2 industrial examples
         run: python tests/replay_str_ir2_examples_browser.py --site _site --evidence evidence/industrial
+      - name: Replay actual authoring and eccentric load journeys
+        run: python tests/replay_str_ux_authoring_browser.py --site _site --evidence evidence/authoring
       - uses: actions/upload-artifact@v4
         if: always()
         with:
