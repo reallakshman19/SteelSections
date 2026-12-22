@@ -41,6 +41,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <button type="button" data-wb="solve">Solve workbench</button>
     <button type="button" data-wb="cancel" class="secondary">Cancel</button>
     <button type="button" data-wb="save">Export JSON</button>
+    <span class="wb-project-basis" data-wb="project-basis" role="status"></span>
     <button type="button" data-wb="undo" class="secondary" disabled>Undo</button>
     <button type="button" data-wb="redo" class="secondary" disabled>Redo</button>
   </div>
@@ -274,7 +275,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (actual) {
       q("entity-id").value = actual.id;
       q("entity-kind").value = actual.kind;
-      showHud(actual.kind==="joint_ports"?"joint-context-box":"inspector-box");
+      showHud(actual.kind==="joint_ports"?"joint-context-box":actual.kind==="members"&&["member-loads-box","attach-box","joint-context-box"].includes(activeHudKey)?activeHudKey:"inspector-box");
     }
     updateSelectionText();
     renderInspector();
@@ -670,7 +671,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     host.replaceChildren(hint,fields,comboWrap,apply);
   }
   function refreshContextEditors(){
-    const model=store.getModel(), member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
+    const snapshot=store.getModel();q("project-basis").textContent=(snapshot.project_id||"Workbench")+" · "+(snapshot.code_basis==="EUROCODE_EN1993_EN1992"?"EN 1993 / EN 1992":snapshot.code_basis==="BS5950_BS8110_LEGACY"?"BS 5950 / BS 8110":snapshot.code_basis)+" · "+snapshot.grade;
+    const model=snapshot, member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
     // Members own named station loads; for a selected load its existing
     // inspector still shows the record, and the member load list is accessible.
     const loaded=selectedKind==="interface_loads"?model.interface_loads.find(l=>l.id===selectedId&&l.target_type==="member"):null;
