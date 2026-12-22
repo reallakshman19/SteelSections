@@ -294,3 +294,15 @@ Exact tested source commit c79a0c83caa227f62d0085acfa75b816ad295d07; private 154
 - STR-10 final exact code: 1,174 native tests +13 subtests PASS. All three packaged industrial examples, initial and exported/reopened, 7,452 result numbers agree with native, 24/24 strict frame equilibrium, all six hashes match each original. T1 (36 members) FAIL, T2 (3) REVIEW, T3 (10) FAIL. Design status and missing data preserved, no defaulted connection resistance. Windows desktop only.
 - Remaining: code-specific RC combined/edge/anchorage, full connection limit states, P-Delta physical residual; independent review and approved publication must be separate. This is an engineering prototype checkpoint, not AFC/release.
 
+## STR-IR-01 corrective campaign (22 Dec 2026, owner-authorized draft)
+
+Baseline: exact reviewed PR #3 head `1c485151e8b4af4e9cf6bc5e9349bfba0c528ec9`, tree `ad6fc9b16e28641dd4310428d419b0a31ac5eb86`. Independent Stage 2 return verified (22/22 evidence files), Stage 1A local seal independently hash-checked (75/75). Report verdict conditional GO for restricted screening only. This campaign preserves desktop-only static 3D SVG, existing solver defaults and the strict separate physical equilibrium gate. No merge, release or deployment authorized.
+
+Work queue / closure evidence:
+- [ ] F01 clipped/eccentric punching lower-bound failure, component/overall coverage, manual connected bearing context.
+- [ ] F02 code-separated EC3/baseplate and EC2 foundation screening, SCI P364 aligned examples, no unlabeled BS fallback; explicit missing design inputs.
+- [ ] F03 load-independent structural mechanism detection; signed active-state effective tangent guard; stable/unstable and tension controls, retain existing equilibrium rejection.
+- [ ] F04 semantic catalogue hash vs raw-byte custody, verified section radii, consistent bearing schema and active code badge.
+- [ ] F05 exact-head packaged offline desktop runtime, three prototype initial and restored result parities, 5k×30 full result transport and 50k storage; engineering coverage remains scoped.
+
+F01 connected part binding checkpoint: native tests `test_str_ir_bearing_context.py` and existing signed-group suite 33/33 pass. Four-bolt manual capacity 35 kN per direction, 130 kN synthetic load: UR 0.928571; edit load alone to 120 kN: 0.857143 (current). Changing only M1 attached section from UB254x146x31 to UB203x102x23 while demand remains on M2 withholds the stale bearing screen, retains independent bolt mechanics and balance, and requires explicit reconfirmation. Grade/rotation/legacy missing context controls reject stale capacity; known bolt-group FAIL remains FAIL even if bearing is unassessed. Seven desktop UI model states (apply/confirm, load edit, other member change, undo, redo, export/reimport and reconfirm) exported to native and replayed, with no page errors; bare-source editor replay intentionally did not claim WASM Solve. No auto-derived bearing capacity or hidden section default.
