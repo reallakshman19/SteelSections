@@ -1,6 +1,7 @@
 import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
 import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
 import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
+import { ARRAY_SECTION_LIMIT, collectArraySections, arraySectionDetails } from "./array-section-picker.mjs";
 import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, resolveArrayTemplateId } from "./workbench-store.mjs";
 import { saveWorkbenchLocal, listWorkbenchesLocal, loadWorkbenchLocal, deleteWorkbenchLocal } from "./local-store.mjs";
 
@@ -82,14 +83,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <summary>2D Section Array Builder (Irregular Stations, Ties, Overrides &amp; Detach)</summary>
     <div class="wb-array-grid">
       <label>Array ID <input data-wb="arr-id" value="RACK1"></label>
-      <label>Array topology <select data-wb="arr-template">${arrayTemplateChoices.map(([id,label]) => '<option value="' + id + '">' + label + '</option>').join("")}</select></label>
-      <p class="muted" style="grid-column:span 2">Wall arm uses width as its span and XY only. New floor and overhead layouts use XY or YZ so Y remains vertical. Use a new Array ID to change topology.</p>
+      <label style="grid-column:span 2">Array topology <select data-wb="arr-template">${arrayTemplateChoices.map(([id,label]) => '<option value="' + id + '">' + label + '</option>').join("")}</select></label>
       <label>Plane <select data-wb="arr-plane"><option value="XY">XY (extrude Z)</option><option value="YZ">YZ (extrude X)</option><option value="XZ">XZ (extrude Y)</option></select></label>
       <label>Height (m) <input data-wb="arr-height" type="number" step="0.1" value="3.0"></label>
       <label>Width (m) <input data-wb="arr-width" type="number" step="0.1" value="2.4"></label>
       <label>Tiers <input data-wb="arr-tiers" type="number" min="1" max="6" value="1"></label>
-      <label>Post Section <input data-wb="arr-post" value="UC 152x152x30"></label>
-      <label>Beam Section <input data-wb="arr-beam" value="UB 203x133x25"></label>
+      <label>Section family filter <select data-wb="arr-section-family"><option value="">All families</option></select></label>
+      <label style="grid-column:span 2">Post / hanger section <input data-wb="arr-post" list="wb-array-section-list" value="UC 152x152x30" aria-describedby="wb-array-post-note"><small class="muted" id="wb-array-post-note" data-wb="arr-post-note"></small></label>
+      <label style="grid-column:span 2">Beam / arm section <input data-wb="arr-beam" list="wb-array-section-list" value="UB 203x133x25" aria-describedby="wb-array-beam-note"><small class="muted" id="wb-array-beam-note" data-wb="arr-beam-note"></small></label>
+      <datalist id="wb-array-section-list" data-wb="arr-section-list"></datalist>
+      <p class="muted" style="grid-column:1 / -1" data-wb="arr-catalog-status" aria-live="polite"></p>
+      <p class="muted" style="grid-column:1 / -1">Wall arm uses width as its span and XY only. New floor and overhead layouts use XY or YZ so Y remains vertical. Use a new Array ID to change topology.</p>
       <label style="grid-column:span 2">Stations (comma m) <input data-wb="arr-stations" value="0, 4.5, 10, 14"></label>
       <label class="check"><input type="checkbox" data-wb="arr-ties" checked> Longitudinal Ties</label>
       <label class="check"><input type="checkbox" data-wb="arr-brace"> Knee Braces</label>
@@ -1140,6 +1144,52 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     view2.setPendingStart(null);
     state("Cleared pending connection start point.");
   };
+  function refreshArrayCatalogue() {
+    let catalog;
+    try { catalog = getSections(); } catch { catalog = []; }
+    if (!Array.isArray(catalog)) catalog = [];
+    const catalogueReady = catalog.some(item => item && !item.custom && typeof item.name === "string" && item.name.trim());
+    const model = store.getModel();
+    const rows = collectArraySections(catalog, model.custom_sections);
+    const filter = q("arr-section-family");
+    const family = filter.value;
+    const families = [...new Set(rows.map(row => row.family))];
+    if (families.join("|") !== Array.from(filter.options).slice(1).map(o => o.value).join("|")) {
+      filter.replaceChildren(new Option("All families", ""), ...families.map(f => new Option(f, f)));
+      filter.value = families.includes(family) ? family : "";
+    }
+    const filtered = rows.filter(row => !filter.value || row.family === filter.value);
+    const shown = filtered.slice(0, ARRAY_SECTION_LIMIT);
+    const list = q("arr-section-list");
+    const labels = shown.map(row => arraySectionDetails(row));
+    if (shown.length !== list.options.length || shown.some((row,i) =>
+        row.name !== list.options[i].value || labels[i] !== list.options[i].label)) {
+      list.replaceChildren(...shown.map((row,i) => {
+        const o = document.createElement("option");
+        o.value = row.name;
+        o.label = labels[i];
+        return o;
+      }));
+    }
+    q("arr-catalog-status").textContent = catalogueReady
+      ? shown.length + " of " + filtered.length + " matching suggestions. Filter or type an exact name. Material grade is unchanged."
+      : "Section catalogue unavailable or still loading. Exact entries are kept; no automatic substitution.";
+    for (const part of ["post","beam"]) {
+      const value = q("arr-" + part).value;
+      const row = rows.find(item => item.name === value);
+      q("arr-" + part + "-note").textContent = row ? arraySectionDetails(row)
+        : !value.trim() ? "Enter an exact section name; no automatic substitution."
+        : catalogueReady ? "Not in the loaded catalogue or Workbench custom definitions; name retained, not verified."
+        : "Catalogue not loaded; name retained, not verified.";
+    }
+  }
+  q("arrays-box").addEventListener("toggle", () => { if (q("arrays-box").open) refreshArrayCatalogue(); });
+  q("arr-section-family").onchange = refreshArrayCatalogue;
+  for (const part of ["post","beam"]) {
+    q("arr-" + part).addEventListener("focus", refreshArrayCatalogue);
+    q("arr-" + part).addEventListener("input", refreshArrayCatalogue);
+  }
+
   const targetArrayId = () => q("arr-id").value.trim() || "RACK1";
   let loadedArraySettings = null;
   const arraySettingsToken = (model, definition) => JSON.stringify([model.project_id, definition]);
@@ -1164,6 +1214,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       .map(i => i.station_xyz_m[axis]).sort((a,b) => a-b).join(", ");
     const ties = model.members.filter(m => m.role === "tie" && m.provenance?.array_def_id === saved.id);
     q("arr-ties").checked = ties.length > 0;
+    refreshArrayCatalogue();
     loadedArraySettings = arraySettingsToken(model, saved);
     state("Loaded existing array settings for " + saved.id + "; its saved topology identity is unchanged.");
   });
@@ -1182,6 +1233,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (q("arr-ties").checked && (tieSections.size > 1 || tieModes.size > 1)) {
       throw Error("Saved ties have mixed sections or end conditions; an array rebuild cannot replace those assumptions.");
     }
+    const post = q("arr-post").value;
+    const beam = q("arr-beam").value;
+    if (!beam.trim() || (!post.trim() && q("arr-template").value !== "wall_cantilever")) {
+      throw Error("Enter an exact name for each required section; no automatic substitution.");
+    }
     const id = store.buildSectionArray(
       {
         id: targetArrayId(),
@@ -1192,8 +1248,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           height_m: Number(q("arr-height").value || 3),
           width_m: Number(q("arr-width").value || 2.4),
           tiers: Number(q("arr-tiers").value || 1),
-          post_section: q("arr-post").value.trim() || "UC 152x152x30",
-          beam_section: q("arr-beam").value.trim() || "UB 203x133x25",
+          post_section: post,
+          beam_section: beam,
           use_knee_brace: q("arr-brace").checked,
         },
       },
