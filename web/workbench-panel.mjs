@@ -107,10 +107,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     </div>
     <label data-wb="joint-geometry-label">Effective geometry rows<textarea data-wb="joint-geometry" rows="4" placeholder="Each line: u1,v1,u2,v2 (weld) or u,v (bolt)"></textarea></label>
     <div data-wb="joint-parameters" class="wb-tools"></div>
-    <label data-wb="joint-bearing-wrap" hidden>Optional connected-part bearing capacities (kN): part, u+, u-, v+, v-. Blank directional capacity stays unspecified.
+    <label data-wb="joint-bearing-wrap" hidden>Optional connected-part bearing capacities (kN): part, u+, u-, v+, v-. Blank directional capacity stays unspecified. Review every connected section above before applying; geometry or grade changes require reconfirmation.
       <textarea data-wb="joint-bearing" rows="3" placeholder="one connected part per row; capacities from design reference"></textarea>
     </label>
-    <button type="button" data-wb="joint-apply">Apply connection</button>
+    <button type="button" data-wb="joint-apply">Apply / reconfirm connection</button>
     <button type="button" data-wb="joint-remove" class="secondary">Remove assignment</button>
     <div data-wb="joint-list" class="wb-inspector"></div>
   </details>
@@ -313,6 +313,27 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
 
   let inspectorMember = null;
+  function bearingContext(model, port) {
+    const p=(model.joint_ports||[]).find(j=>j.id===port);
+    if (!p) return null;
+    const custom=new Map((model.custom_sections||[]).map(c=>[c.name,c]));
+    const members=(model.members||[]).filter(m=>m.ni_port===port||m.nj_port===port).map(m=>({
+      member_id:m.id,end:m.ni_port===port?"i":"j",other_port_id:m.ni_port===port?m.nj_port:m.ni_port,
+      section:m.section,custom_section:custom.get(m.section)??null,
+      rotation_deg:Number(m.rotation_deg||0),rotated_90:Boolean(m.rotated_90),
+      chord_xyz_m:[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m]
+    })).sort((a,b)=>a.member_id<b.member_id?-1:a.member_id>b.member_id?1:0);
+    return {version:1,code_basis:model.code_basis,grade:model.grade??"S275",port_id:port,
+      port_offset_xyz_m:p.eccentric_offset_xyz_m??[0,0,0],port_kind:p.connection_kind??"welded_moment",port_spec:p.spec??"",members};
+  }
+  function sameBearingBasis(a,b) {
+    if (typeof a==="number"&&typeof b==="number") return Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8;
+    if (a===b) return true;
+    if (!a||!b||typeof a!=="object"||typeof b!=="object"||Array.isArray(a)!==Array.isArray(b)) return false;
+    const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameBearingBasis(a[k],b[k]));
+  }
+  const bearingStale=(model,spec)=>spec?.type==="bolt"&&Array.isArray(spec.bearing_parts)&&spec.bearing_parts.length>0&&
+    !sameBearingBasis(spec.bearing_context,bearingContext(model,spec.port_id));
   const jointParams=(type,code)=>type==="bolt"?[["shear_capacity_kn","Bolt shear resistance kN"],["tension_capacity_kn","Bolt tension resistance kN"]]:
     type==="weld"?[["throat_mm","Effective throat mm"],...(code==="EUROCODE_EN1993_EN1992"?[["fu_mpa","Weaker part fu MPa"],["beta_w","Beta w"],["gamma_m2","Gamma M2"]]:[["allowable_mpa","Project weld stress MPa"]])]:[];
   function renderJointParams(spec={}) {
@@ -333,7 +354,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
     const list=q("joint-list");list.replaceChildren();
     for(const spec of Array.isArray(model.design_opts?.joint_connection_checks)?model.design_opts.joint_connection_checks:[]) {
-      const row=document.createElement("div");row.textContent=spec&&typeof spec==="object"?spec.member_id+" / "+spec.end+" / "+spec.type+" / "+spec.port_id:"Invalid connection assignment; correct canonical JSON.";list.append(row);
+      const row=document.createElement("div");row.textContent=spec&&typeof spec==="object"?spec.member_id+" / "+spec.end+" / "+spec.type+" / "+spec.port_id+(bearingStale(model,spec)?" — Bearing: RECONFIRM REQUIRED":""):"Invalid connection assignment; correct canonical JSON.";list.append(row);
     }
     if(!list.childElementCount)list.textContent="No non-baseplate connections assigned. Member forces are not connection capacities.";
   }
@@ -341,9 +362,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const m=store.getModel().members.find(m=>m.id===q("joint-member").value.trim()),e=q("joint-end").value;
     if(!m){q("joint-bound").textContent="Enter a valid member ID.";return;}
     const port=e==="i"?m.ni_port:m.nj_port;
-    q("joint-bound").textContent=port+" / "+m.section;
-    const checks=store.getModel().design_opts?.joint_connection_checks;
+    const model=store.getModel(),ctx=bearingContext(model,port);
+    const checks=model.design_opts?.joint_connection_checks;
     const spec=(Array.isArray(checks)?checks:[]).find(s=>s?.member_id===m.id&&s?.end===e)||{};
+    q("joint-bound").textContent=port+" / "+(ctx?.members||[]).map(p=>p.member_id+" · "+p.section+" · "+p.rotation_deg+"°"+(p.rotated_90?" +90°":"")).join("; ")+" / "+(ctx?.grade??"")+(bearingStale(model,spec)?" — Bearing capacities no longer confirmed. Review and reconfirm.":"");
     q("joint-type").value=spec.type||"";q("joint-plane").value=spec.plane||"";
     q("joint-offset").value=spec.offset_nuv_mm?.join(",")||"";
     q("joint-reference").value=spec.reference||"";
@@ -385,6 +407,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           return {name,...Object.fromEntries(["u_pos","u_neg","v_pos","v_neg"].map((k,i)=>[k,vals[i]===""?null:Number(vals[i])]))};
         });
         if(new Set(spec.bearing_parts.map(x=>x.name)).size!==spec.bearing_parts.length)throw Error("Bearing part names must be distinct.");
+        spec.bearing_context=bearingContext(model,port);
+        if(!spec.bearing_context)throw Error("Connected-part bearing context unavailable; review the joint port.");
       }
       const copy=structuredClone(model);copy.design_opts ||= {};
       copy.design_opts.joint_connection_checks=[...(Array.isArray(copy.design_opts.joint_connection_checks)?copy.design_opts.joint_connection_checks:[]).filter(s=>s?.member_id!==m.id||s?.end!==end),spec];

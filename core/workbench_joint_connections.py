@@ -175,7 +175,40 @@ def directional_bearing(bolts,parts):
     return {"status":status,"parts":out,"ur_lower_bound":max(r["ur_lower_bound"] for r in out),"basis":"Explicit signed individual bearing capacities, elliptical interaction; no geometric capacity derivation, group net/block/slip or prying checks"}
 
 
-def resistance_for(code,spec,actions):
+def bearing_context(model,port):
+    """Physical basis of a manually confirmed bearing entry at an internal port.
+
+    Include *all* incident sections and their endpoint geometry, not only the
+    member supplying the demand. Relative chords preserve rigid translation;
+    loads, load combinations and unrelated members are not resistance inputs.
+    Legacy imports lacking this receipt require an explicit reconfirmation.
+    """
+    p=next(j for j in model.joint_ports if j.id==port)
+    custom={c.get("name"):c for c in model.custom_sections}
+    parts=[]
+    for m in model.members:
+        if port not in (m.ni_port,m.nj_port):continue
+        parts.append({"member_id":m.id,"end":"i" if m.ni_port==port else "j",
+                      "other_port_id":m.nj_port if m.ni_port==port else m.ni_port,
+                      "section":m.section,"custom_section":custom.get(m.section),
+                      "rotation_deg":m.rotation_deg,"rotated_90":m.rotated_90,
+                      "chord_xyz_m":[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m]})
+    return {"version":1,"code_basis":model.code_basis,"grade":model.grade,"port_id":port,
+            "port_offset_xyz_m":list(p.eccentric_offset_xyz_m),"port_kind":p.connection_kind,
+            "port_spec":p.spec,"members":sorted(parts,key=lambda v:v["member_id"])}
+
+
+def _basis_equal(a,b):
+    if isinstance(a,dict) and isinstance(b,dict):
+        return a.keys()==b.keys() and all(_basis_equal(a[k],b[k]) for k in a)
+    if isinstance(a,(list,tuple)) and isinstance(b,(list,tuple)):
+        return len(a)==len(b) and all(_basis_equal(x,y) for x,y in zip(a,b))
+    if type(a) in (int,float) and type(b) in (int,float):
+        return math.isfinite(a) and math.isfinite(b) and abs(a-b)<=1e-8
+    return type(a)==type(b) and a==b
+
+
+def resistance_for(code,spec,actions,*,bearing_basis_valid=True,bearing_basis_reason=None):
     mode=spec.get("type")
     if not isinstance(spec.get("reference"),str) or not spec["reference"].strip():raise ValueError("Explicit resistance source/reference required")
     if mode=="weld":
@@ -188,7 +221,13 @@ def resistance_for(code,spec,actions):
     if mode=="bolt":
         r=bolt_group(actions,spec.get("bolts_uv_mm"),spec.get("shear_capacity_kn"),spec.get("tension_capacity_kn"))
         r["bolt_component_status"]=r["status"]
-        br=directional_bearing(r["bolts"],spec.get("bearing_parts"))
+        if not bearing_basis_valid and spec.get("bearing_parts"):
+            # Withhold only stale manual part capacities. The independently
+            # computed bolt-group result and any bolt-group FAIL are retained.
+            br={"status":"NOT_EVALUATED","parts":[],"reason":bearing_basis_reason,
+                "basis":"Manual connected-part bearing context missing or changed; reconfirm capacities"}
+        else:
+            br=directional_bearing(r["bolts"],spec.get("bearing_parts"))
         r["bearing"]=br
         r["ur"]=max(r["ur"],br.get("ur_lower_bound",0.))
         if br["status"]=="FAIL":r["status"]="FAIL"
@@ -228,11 +267,19 @@ def assess_joint_connections(model,fe,ends,uls,*,p_delta=False):
             _vec(spec.get("offset_nuv_mm"),3)
             record.update(port_id=port,section=m.section,type=spec.get("type"),reference=spec.get("reference"),
                           plane=spec.get("plane"),offset_nuv_mm=spec["offset_nuv_mm"],basis=BASIS)
+            binding_valid=True
+            binding_reason=None
+            if spec.get("type")=="bolt" and spec.get("bearing_parts"):
+                binding_valid=_basis_equal(spec.get("bearing_context"),bearing_context(model,port))
+                if not binding_valid:
+                    binding_reason="Connected-member bearing basis missing or changed; review current sections, geometry and grade, then reconfirm capacities"
+                record["bearing_basis_status"]="CURRENT" if binding_valid else "RECONFIRM_REQUIRED"
+                if binding_reason:record["bearing_basis_reason"]=binding_reason
             for case,factors in uls.items():
                 action=face_actions(ends[case][m.id],key[1],spec.get("plane"),spec["offset_nuv_mm"])
                 cr={"face_actions":action.tolist()}
                 record["cases"][case]=cr
-                try:cr.update(resistance_for(model.code_basis,spec,action))
+                try:cr.update(resistance_for(model.code_basis,spec,action,bearing_basis_valid=binding_valid,bearing_basis_reason=binding_reason))
                 except (ValueError,KeyError,TypeError,np.linalg.LinAlgError) as e:cr.update(status="NOT_EVALUATED",reason=str(e),ur=None)
                 # Sum true incident member-on-node actions in global axes. Include
                 # explicit compiled nodal actions. No baseplate support reactions.
