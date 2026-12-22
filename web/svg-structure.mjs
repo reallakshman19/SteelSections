@@ -71,15 +71,106 @@ function parseJsonSafe(raw, fallback = {}) {
   }
 }
 
+const loadKeys = ["fy_vertical_kn", "fz_friction_kn", "fx_lateral_kn", "fy_hydrotest_kn", "fx_seismic_kn"];
+const ratioKey = "offset_ratio";
+const eccentricityKeys = ["eccentricity_y_m", "eccentricity_z_m"];
+const supportTypes = ["T-Post", "Cantilever", "Goalpost", "Inverted Goalpost", "L-Type"];
+
+function finiteNumber(raw, label, {positive = false, ratio = false} = {}) {
+  const n = typeof raw === "string" && raw.trim() ? Number(raw) : raw;
+  if (!Number.isFinite(n) || (positive && n <= 0) || (ratio && (n < 0 || n > 1))) {
+    throw Error(label + (positive ? " must be finite and greater than zero." : ratio ? " must be between 0 and 1." : " must be finite; blank is not zero."));
+  }
+  return n;
+}
+
+export function readSvgFrameGeometry(inp) {
+  const typ = inp.support_type;
+  if (!supportTypes.includes(typ)) throw Error("Unsupported support typology.");
+  const H = finiteNumber(inp.height_m, "Height", {positive: true});
+  const W = finiteNumber(inp.width_m, "Width / span", {positive: true});
+  finiteNumber(inp.load_offset_ratio, "Frame load offset ratio", {ratio: true});
+  let brace = 0;
+  if (inp.use_knee_brace && typ !== "Cantilever") {
+    brace = finiteNumber(inp.brace_offset_m, "Brace leg offset", {positive: true});
+    const maxWidth = typ === "L-Type" ? W : W / 2;
+    if (brace >= Math.min(H, maxWidth)) throw Error("Brace leg offset must be less than both the post height and " + (typ === "L-Type" ? "arm width." : "half the frame width."));
+  }
+  return {typ, H, W, brace};
+}
+
+// Mirror core/frame_topology.py: explicit rows override scalar loads; implicit
+// symmetric T-Post divides all five force components, not just service loads.
+export function readSvgPipeSchedule(inp) {
+  const supplied = inp.pipe_loads;
+  if (supplied != null) {
+    if (!Array.isArray(supplied) || supplied.length === 0) throw Error("Explicit pipe schedule is empty or malformed.");
+    return supplied.map((p, index) => {
+      if (!p || typeof p !== "object" || Array.isArray(p)) throw Error("Invalid pipe schedule row " + (index + 1) + ".");
+      const label = typeof p.label === "string" && p.label.trim() ? p.label : "Pipe_" + (index + 1);
+      const row = { ...p, index, label, offset_ratio: finiteNumber(p.offset_ratio, label + " offset ratio", {ratio: true}) };
+      for (const key of [...loadKeys, ...eccentricityKeys]) {
+        row[key] = finiteNumber(p[key] === undefined && key !== "fy_vertical_kn" ? 0 : p[key], label + " " + key);
+      }
+      return row;
+    });
+  }
+  const loads = Object.fromEntries(loadKeys.map((k, i) => [
+    k, finiteNumber(inp[k] === undefined && i >= 3 ? 0 : inp[k], k),
+  ]));
+  const T = inp.support_type === "T-Post";
+  const split = T && !inp.tpost_eccentric;
+  const make = (label, offset_ratio) => ({
+    index: -1, label, offset_ratio,
+    ...Object.fromEntries(loadKeys.map(k => [k, loads[k] / (split ? 2 : 1)])),
+    eccentricity_y_m: 0, eccentricity_z_m: 0,
+  });
+  const scalarRatio = finiteNumber(inp.load_offset_ratio, "Frame load offset ratio", {ratio: true});
+  return split ? [make("Pipe_L", 0), make("Pipe_R", 1)] : [make(T ? "Pipe_R" : "Pipe_1", T ? 1 : scalarRatio)];
+}
+
+// Return only changed canonical fields. A marker is a physical row, so editing
+// one side of an implicit split materializes both rows without changing the peer.
+export function patchSvgPipeLoad(inp, rowIndex, draft) {
+  const rows = readSvgPipeSchedule(inp);
+  const old = rows[rowIndex];
+  if (!old) throw Error("The selected pipe load is no longer in the active schedule.");
+  const changes = {};
+  for (const key of [ratioKey, ...loadKeys, ...eccentricityKeys]) {
+    if (!Object.hasOwn(draft, key)) continue;
+    const v = finiteNumber(draft[key], key, {ratio: key === ratioKey});
+    if (v !== old[key]) changes[key] = v;
+  }
+  if (!Object.keys(changes).length) return null;
+  if (inp.pipe_loads != null) {
+    return { pipe_loads: inp.pipe_loads.map((row, i) => i === rowIndex ? {...row, ...changes} : row) };
+  }
+  if (rows.length === 1 && !eccentricityKeys.some(k => Object.hasOwn(changes, k)) &&
+      !(inp.support_type === "T-Post" && Object.hasOwn(changes, ratioKey))) {
+    const patch = {};
+    for (const [key, value] of Object.entries(changes)) patch[key === ratioKey ? "load_offset_ratio" : key] = value;
+    return patch;
+  }
+  return { pipe_loads: rows.map(({index, ...row}, i) => i === rowIndex ? {...row, ...changes} : row) };
+}
+
 export function buildPreviewSceneFromState(state, sectionMap = new Map()) {
   const inp = state?.input || {};
   const dgn = state?.design || {};
   const bp = dgn.baseplate || {};
-  const typ = inp.support_type || "T-Post";
-  const H = Math.max(Number(inp.height_m) || 2.5, 0.2);
-  const W = Math.max(Number(inp.width_m) || 1.8, 0.2);
-  const dBrRaw = Number(inp.brace_offset_m) || 0.45;
-  const dBr = inp.use_knee_brace && typ !== "Cantilever" ? Math.min(dBrRaw, 0.45 * H, (typ === "T-Post" ? 0.45 : 0.9) * (typ === "T-Post" ? W / 2 : W)) : 0;
+  let geometry, pipeSchedule;
+  try {
+    if (state?.preview_errors?.length) throw Error(state.preview_errors.join(" "));
+    geometry = readSvgFrameGeometry(inp);
+    if (!inp.beam_section?.trim() || (geometry.typ !== "Cantilever" && !inp.post_section?.trim())
+        || (geometry.brace > 0 && !inp.brace_section?.trim())) {
+      throw Error("A required section is not selected.");
+    }
+    pipeSchedule = readSvgPipeSchedule(inp);
+  } catch (err) {
+    return { members: [], preview_only: true, validation_error: err.message };
+  }
+  const { typ, H, W, brace: dBr } = geometry;
 
   const analysis = inp.analysis || {};
   const spins = parseJsonSafe(analysis.section_rotation_json, {});
@@ -106,36 +197,9 @@ export function buildPreviewSceneFromState(state, sectionMap = new Map()) {
     ...secDim(section),
   });
 
-  const pipeSchedule = (() => {
-    if (Array.isArray(inp.pipe_loads) && inp.pipe_loads.length) {
-      return inp.pipe_loads.map((p, idx) => ({
-        index: idx,
-        label: p.label || `Pipe_${idx + 1}`,
-        offset_ratio: Number(p.offset_ratio ?? 0.5),
-        fy_vertical_kn: Number(p.fy_vertical_kn ?? 0),
-        fz_friction_kn: Number(p.fz_friction_kn ?? 0),
-        fx_lateral_kn: Number(p.fx_lateral_kn ?? 0),
-        eccentricity_y_m: Number(p.eccentricity_y_m ?? 0),
-        eccentricity_z_m: Number(p.eccentricity_z_m ?? 0),
-      }));
-    }
-    const fy = Number(inp.fy_vertical_kn ?? 35);
-    const fz = Number(inp.fz_friction_kn ?? 10.5);
-    const fx = Number(inp.fx_lateral_kn ?? 8);
-    if (typ === "T-Post") {
-      return [
-        { index: -1, label: "Pipe_L", offset_ratio: 0.0, fy_vertical_kn: fy / 2, fz_friction_kn: fz / 2, fx_lateral_kn: fx / 2, eccentricity_y_m: 0, eccentricity_z_m: 0 },
-        { index: -1, label: "Pipe_R", offset_ratio: 1.0, fy_vertical_kn: fy / 2, fz_friction_kn: fz / 2, fx_lateral_kn: fx / 2, eccentricity_y_m: 0, eccentricity_z_m: 0 },
-      ];
-    }
-    return [
-      { index: -1, label: "Pipe_1", offset_ratio: Number(inp.load_offset_ratio ?? 0.5), fy_vertical_kn: fy, fz_friction_kn: fz, fx_lateral_kn: fx, eccentricity_y_m: 0, eccentricity_z_m: 0 },
-    ];
-  })();
-
-  const postSec = inp.post_section || "UC 152x152x30";
-  const beamSec = inp.beam_section || "UB 203x133x25";
-  const braceSec = inp.brace_section || "EA 75x75x8";
+  const postSec = inp.post_section;
+  const beamSec = inp.beam_section;
+  const braceSec = inp.brace_section;
   const members = [];
   const joints = [];
   const supports = [];
@@ -252,7 +316,7 @@ export function buildPreviewSceneFromState(state, sectionMap = new Map()) {
 
 export function renderStructureSvgModeller(opts) {
   const scene = opts?.scene;
-  if (!scene?.members?.length) return null;
+  if (!scene?.members?.length && !scene?.validation_error) return null;
   const diagrams = opts?.diagrams || null;
   const state = opts?.modelState || null;
   const sectionOptions = opts?.sectionOptions || [];
@@ -263,6 +327,17 @@ export function renderStructureSvgModeller(opts) {
   let viewMode = opts?.viewMode || "elev";
 
   const wrap = htm("section", { className: "svg-viewer-wrap" });
+  let pendingWeld = opts?.pendingWeld ?? null;
+  let pendingNotice = null;
+  const holdWeld = () => {
+    if (!pendingWeld) return false;
+    if (pendingNotice) pendingNotice.textContent = "Apply or discard the pending weld edit before continuing.";
+    return true;
+  };
+  const setWeldDraft = (draft) => {
+    pendingWeld = draft;
+    onAction({ kind: "set_weld_draft", draft });
+  };
 
   // Toolbar with inline typology switcher & Auto-solve controls when interactive
   const toolbar = htm("div", { className: "svg-toolbar" });
@@ -279,6 +354,7 @@ export function renderStructureSvgModeller(opts) {
     }
     typSel.value = state.input.support_type;
     typSel.addEventListener("change", () => {
+      if (holdWeld()) { typSel.value = state.input.support_type; return; }
       onAction({ kind: "set_typology", support_type: typSel.value, triggerSolve: true });
     });
 
@@ -289,7 +365,10 @@ export function renderStructureSvgModeller(opts) {
     autoLbl.append(autoChk, document.createTextNode(" Auto-solve"));
 
     const solveNowBtn = htm("button", { type: "button", className: "svg-solve-btn" }, opts.engineReady ? "Re-run FEA" : "Run FEA");
-    solveNowBtn.addEventListener("click", () => onAction({ kind: "solve_now" }));
+    solveNowBtn.disabled = Boolean(scene.validation_error);
+    solveNowBtn.addEventListener("click", () => {
+      if (!holdWeld()) onAction({ kind: "solve_now" });
+    });
     toolbar.append(typSel, autoLbl, solveNowBtn);
   }
 
@@ -299,6 +378,16 @@ export function renderStructureSvgModeller(opts) {
     toolbar.append(btnElev, btnBmd);
   }
   wrap.append(toolbar);
+  if (scene.validation_error) {
+    wrap.append(htm("p", { className: "svg-inspector", role: "alert" },
+      "Invalid draft — no geometry or current result shown. " + scene.validation_error));
+    if (interactive && pendingWeld) {
+      const discard = htm("button", { type: "button", className: "secondary" }, "Discard Weld Edit");
+      discard.addEventListener("click", () => { setWeldDraft(null); discard.remove(); });
+      wrap.append(discard);
+    }
+    return wrap;
+  }
 
   const stageHost = htm("div", { className: "svg-stage-host" });
   const stage = htm("div", { className: "svg-stage-inner" });
@@ -313,6 +402,7 @@ export function renderStructureSvgModeller(opts) {
     const card = htm("div", { className: "svg-modeler-popover", role: "dialog", "aria-label": "In-SVG Structural Editor" });
     const closeBtn = htm("button", { type: "button", className: "popover-close", "aria-label": "Close editor" }, "×");
     closeBtn.addEventListener("click", () => {
+      if (holdWeld()) return;
       selectedTarget = null;
       onAction({ kind: "select", target: null });
       drawElevation();
@@ -326,7 +416,7 @@ export function renderStructureSvgModeller(opts) {
     const grid = htm("div", { className: "popover-grid" });
     const inp = state.input;
     const dgn = state.design;
-    const bp = dgn.baseplate;
+    const bp = dgn.baseplate || {};
     const isPortal = inp.support_type === "Goalpost" || inp.support_type === "Inverted Goalpost";
 
     const addField = (label, ctrl, full = false) => {
@@ -344,11 +434,43 @@ export function renderStructureSvgModeller(opts) {
         s.append(o);
       }
       s.value = value;
-      s.addEventListener("change", () => onChange(s.value));
+      s.addEventListener("change", () => {
+        if (holdWeld()) { s.value = value; return; }
+        onChange(s.value);
+      });
       return s;
     };
 
     const mkNum = (val, step = "any") => htm("input", { type: "number", step, value: val ?? "" });
+    const fieldError = () => htm("p", { className: "popover-note", role: "alert" });
+    const weldEditor = (label, applyText) => {
+      const applied = dgn.weld_leg_mm ?? 8;
+      const isDraftFor = pendingWeld?.target?.type === "joint" && pendingWeld.target.key === selectedTarget.key;
+      const input = mkNum(isDraftFor ? pendingWeld.value : applied);
+      addField(label, input);
+      const msg = fieldError();
+      pendingNotice = msg;
+      const apply = htm("button", { type: "button", className: "svg-apply-btn" }, applyText);
+      const discard = htm("button", { type: "button", className: "secondary" }, "Discard Weld Edit");
+      const update = () => {
+        const dirty = input.value === "" || Number(input.value) !== Number(applied);
+        discard.disabled = apply.disabled = !dirty;
+        msg.textContent = dirty ? "Weld edit pending. Only Apply changes the model." : "";
+        setWeldDraft(dirty ? { target: selectedTarget, value: input.value } : null);
+      };
+      discard.disabled = apply.disabled = !isDraftFor;
+      if (isDraftFor) msg.textContent = "Weld edit pending. Only Apply changes the model.";
+      input.addEventListener("input", update);
+      discard.addEventListener("click", () => { input.value = applied; update(); });
+      apply.addEventListener("click", () => {
+        try {
+          const value = finiteNumber(input.value, "Weld leg", {positive: true});
+          setWeldDraft(null);
+          onAction({ kind: "update_model", target: selectedTarget, designPatch: { weld_leg_mm: value }, triggerSolve: true });
+        } catch (err) { msg.textContent = err.message; }
+      });
+      return [msg, apply, discard];
+    };
 
     if (selectedTarget.type === "member") {
       const m = scene.members.find((x) => x.name === selectedTarget.key) || scene.members[0];
@@ -395,12 +517,19 @@ export function renderStructureSvgModeller(opts) {
       if (inp.support_type !== "Cantilever") {
         const kbChk = htm("input", { type: "checkbox" });
         kbChk.checked = Boolean(inp.use_knee_brace);
+        const error = fieldError();
         kbChk.addEventListener("change", () => {
-          onAction({ kind: "update_model", target: selectedTarget, inputPatch: { use_knee_brace: kbChk.checked }, triggerSolve: true });
+          try {
+            readSvgFrameGeometry({ ...inp, use_knee_brace: kbChk.checked });
+            onAction({ kind: "update_model", target: selectedTarget, inputPatch: { use_knee_brace: kbChk.checked }, triggerSolve: true });
+          } catch (err) {
+            kbChk.checked = Boolean(inp.use_knee_brace);
+            error.textContent = err.message;
+          }
         });
         const kbLbl = htm("label", { className: "check-inline full" });
         kbLbl.append(kbChk, document.createTextNode(" Include 45° Knee Bracing"));
-        grid.append(kbLbl);
+        grid.append(kbLbl, error);
       }
 
       card.append(grid);
@@ -416,13 +545,7 @@ export function renderStructureSvgModeller(opts) {
           inp.brace_section,
           (v) => onAction({ kind: "update_model", target: selectedTarget, inputPatch: { brace_section: v }, triggerSolve: true })
         ), true);
-        const legIn = mkNum(dgn.weld_leg_mm ?? 8);
-        addField("Weld Leg (mm)", legIn);
-        const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Weld");
-        applyBtn.addEventListener("click", () => {
-          onAction({ kind: "update_model", target: selectedTarget, designPatch: { weld_leg_mm: Number(legIn.value) || 8 }, triggerSolve: true });
-        });
-        card.append(grid, applyBtn);
+        card.append(grid, ...weldEditor("Weld Leg (mm)", "Apply Weld"));
       } else {
         const portalJoints = parseJsonSafe(inp.analysis?.portal_joint_json, {});
         const curConn = canPin && portalJoints[sideKey] && portalJoints[sideKey] !== "rigid"
@@ -459,8 +582,6 @@ export function renderStructureSvgModeller(opts) {
           });
         }), true);
 
-        const legIn = mkNum(dgn.weld_leg_mm ?? 8);
-        addField("Fillet Weld Leg (mm)", legIn);
         addField("Steel Grade", mkSelect(["S275", "S355"], dgn.grade || "S275", (v) => {
           onAction({ kind: "update_model", target: selectedTarget, designPatch: { grade: v }, triggerSolve: true });
         }));
@@ -472,11 +593,7 @@ export function renderStructureSvgModeller(opts) {
               ? "PyNite treats bolted end-plate as moment-rigid; verify end-plate prying separately per SCI P398 / EN 1993-1-8."
               : "Moment release and weld throat update structural stiffness & resistance checks directly."
         );
-        const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Weld & Solve");
-        applyBtn.addEventListener("click", () => {
-          onAction({ kind: "update_model", target: selectedTarget, designPatch: { weld_leg_mm: Number(legIn.value) || 8 }, triggerSolve: true });
-        });
-        card.append(grid, note, applyBtn);
+        card.append(grid, note, ...weldEditor("Fillet Weld Leg (mm)", "Apply Weld & Solve"));
       }
     } else if (selectedTarget.type === "support") {
       const sp = (scene.supports || []).find((x) => x.node === selectedTarget.key) || (scene.supports || [])[0];
@@ -544,87 +661,50 @@ export function renderStructureSvgModeller(opts) {
       });
       card.append(grid, applyBtn);
     } else if (selectedTarget.type === "load") {
-      const idx = Number(selectedTarget.index ?? -1);
-      const pl = (scene.pipe_loads || []).find((p, i) => p.label === selectedTarget.key || i === selectedTarget.plIdx) || (scene.pipe_loads || [])[0];
-      titleEl.textContent = `Edit Pipe Load: ${pl.label}`;
-      const isSched = Array.isArray(inp.pipe_loads) && idx >= 0 && inp.pipe_loads[idx];
-      const src = isSched ? inp.pipe_loads[idx] : {
-        fy_vertical_kn: inp.fy_vertical_kn,
-        fz_friction_kn: inp.fz_friction_kn,
-        fx_lateral_kn: inp.fx_lateral_kn,
-        offset_ratio: inp.load_offset_ratio,
-        eccentricity_y_m: 0,
-        eccentricity_z_m: 0,
-      };
-      const fyIn = mkNum(src.fy_vertical_kn ?? 35);
-      const fzIn = mkNum(src.fz_friction_kn ?? 10.5);
-      const fxIn = mkNum(src.fx_lateral_kn ?? 8);
-      const offIn = mkNum(src.offset_ratio ?? 0.5);
-      const eyIn = mkNum(src.eccentricity_y_m ?? 0);
-      const ezIn = mkNum(src.eccentricity_z_m ?? 0);
-      addField(isSched ? "Vertical Fy (kN)" : "Total Frame Fy (kN)", fyIn);
-      addField("Friction Fz (kN)", fzIn);
-      addField("Lateral Fx (kN)", fxIn);
-      if (isSched || inp.support_type !== "T-Post") addField("Span Offset Ratio", offIn);
-      addField("Vertical Shoe ey (m)", eyIn);
-      addField("Lateral Pipe ez (m)", ezIn);
-
+      const i = selectedTarget.plIdx;
+      const rows = readSvgPipeSchedule(inp);
+      const row = rows[i];
+      if (!row) return;
+      titleEl.textContent = "Edit Pipe Load: " + row.label;
+      const names = ["Vertical Fy (kN)", "Friction Fz (kN)", "Lateral Fx (kN)",
+        "Hydrotest Fy (kN)", "Seismic Fx (kN)", "Span Offset Ratio", "Vertical Shoe ey (m)", "Lateral Pipe ez (m)"];
+      const keys = [...loadKeys, ratioKey, ...eccentricityKeys];
+      const controls = Object.fromEntries(keys.map((key, k) => [key, addField(names[k], mkNum(row[key]))]));
+      const error = fieldError();
+      const hint = htm("p", { className: "popover-note" },
+        rows.length > 1 && inp.pipe_loads == null
+          ? "Values belong to this side. Applying a change creates an explicit schedule and preserves the other side."
+          : "Values belong to this pipe load. Positive and negative load components are retained.");
       const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Load");
       applyBtn.addEventListener("click", () => {
-        const ey = Number(eyIn.value) || 0, ez = Number(ezIn.value) || 0;
-        if (isSched) {
-          const next = inp.pipe_loads.map((row, k) => k === idx ? {
-            ...row,
-            fy_vertical_kn: Number(fyIn.value) || 0,
-            fz_friction_kn: Number(fzIn.value) || 0,
-            fx_lateral_kn: Number(fxIn.value) || 0,
-            offset_ratio: Number(offIn.value) || 0.5,
-            eccentricity_y_m: ey,
-            eccentricity_z_m: ez,
-          } : row);
-          onAction({ kind: "update_model", target: selectedTarget, inputPatch: { pipe_loads: next }, triggerSolve: true });
-        } else if (ey !== 0 || ez !== 0) {
-          const next = (scene.pipe_loads || []).map((row, k) => ({
-            label: row.label,
-            offset_ratio: inp.support_type === "T-Post" ? row.offset_ratio : (Number(offIn.value) || 0.5),
-            fy_vertical_kn: k === (selectedTarget.plIdx ?? 0) ? (inp.support_type === "T-Post" ? (Number(fyIn.value) || 0) / 2 : Number(fyIn.value) || 0) : row.fy_vertical_kn,
-            fz_friction_kn: k === (selectedTarget.plIdx ?? 0) ? (inp.support_type === "T-Post" ? (Number(fzIn.value) || 0) / 2 : Number(fzIn.value) || 0) : row.fz_friction_kn,
-            fx_lateral_kn: k === (selectedTarget.plIdx ?? 0) ? (inp.support_type === "T-Post" ? (Number(fxIn.value) || 0) / 2 : Number(fxIn.value) || 0) : row.fx_lateral_kn,
-            eccentricity_y_m: ey,
-            eccentricity_z_m: ez,
-          }));
-          onAction({ kind: "update_model", target: selectedTarget, inputPatch: { pipe_loads: next }, triggerSolve: true });
-        } else {
-          onAction({
-            kind: "update_model",
-            target: selectedTarget,
-            inputPatch: {
-              fy_vertical_kn: Number(fyIn.value) || 0,
-              fz_friction_kn: Number(fzIn.value) || 0,
-              fx_lateral_kn: Number(fxIn.value) || 0,
-              load_offset_ratio: Number(offIn.value) || 0.5,
-            },
-            triggerSolve: true,
-          });
-        }
+        try {
+          const patch = patchSvgPipeLoad(inp, i, Object.fromEntries(keys.map(key => [key, controls[key].value])));
+          if (patch) onAction({ kind: "update_model", target: selectedTarget, inputPatch: patch, triggerSolve: true });
+          else error.textContent = "No load changes to apply.";
+        } catch (err) { error.textContent = err.message; }
       });
-      card.append(grid, applyBtn);
+      card.append(grid, hint, error, applyBtn);
     } else if (selectedTarget.type === "dim") {
       titleEl.textContent = "Edit Frame Dimensions";
-      const hIn = mkNum(inp.height_m ?? 2.5);
-      const wIn = mkNum(inp.width_m ?? 1.8);
+      const hIn = mkNum(inp.height_m);
+      const wIn = mkNum(inp.width_m);
+      const bIn = mkNum(inp.brace_offset_m);
       if (inp.support_type !== "Cantilever") addField("Height H (m)", hIn);
       addField("Width / Span W (m)", wIn);
+      if (inp.use_knee_brace && inp.support_type !== "Cantilever") addField("Brace leg offset (m)", bIn);
+      const error = fieldError();
       const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Geometry");
       applyBtn.addEventListener("click", () => {
-        onAction({
-          kind: "update_model",
-          target: selectedTarget,
-          inputPatch: { height_m: Number(hIn.value) || 2.5, width_m: Number(wIn.value) || 1.8 },
-          triggerSolve: true,
-        });
+        try {
+          const raw = { ...inp, height_m: hIn.value, width_m: wIn.value, brace_offset_m: bIn.value };
+          const validated = readSvgFrameGeometry(raw);
+          const patch = { width_m: validated.W };
+          if (inp.support_type !== "Cantilever") patch.height_m = validated.H;
+          if (validated.brace > 0) patch.brace_offset_m = validated.brace;
+          onAction({ kind: "update_model", target: selectedTarget, inputPatch: patch, triggerSolve: true });
+        } catch (err) { error.textContent = err.message; }
       });
-      card.append(grid, applyBtn);
+      card.append(grid, error, applyBtn);
     }
 
     popoverHost.append(card);
@@ -683,6 +763,7 @@ export function renderStructureSvgModeller(opts) {
     ];
 
     const selectEntity = (tgt, summaryText) => {
+      if (holdWeld()) return;
       info.textContent = summaryText;
       if (interactive) {
         selectedTarget = tgt;
@@ -905,7 +986,7 @@ export function renderStructureSvgModeller(opts) {
       const plTxt = `${pl.label}: ${Number(pl.fy_vertical_kn).toFixed(1).replace(/\.0$/, "")}kN${ey || ez ? ` e=(${ey},${ez})m` : ""}`;
       const lblY = placeClear(lx, ly - 44, plTxt, 9.5, "middle", placedBoxes, -14, 52, H - 52);
       const stemTop = lblY + 8;
-      const isSel = selectedTarget?.type === "load" && selectedTarget.key === pl.label;
+      const isSel = selectedTarget?.type === "load" && selectedTarget.plIdx === plIdx;
       const g = el("g", { class: `svg-hit${isSel ? " svg-hit-selected" : ""}`, tabindex: 0 });
       g.append(
         el("line", { x1: lx, y1: stemTop, x2: lx, y2: ly - 6, stroke: isSel ? "#2563eb" : "#b91c1c", "stroke-width": isSel ? 2.8 : 2, "marker-end": "url(#ui-arrow-load)" }),
@@ -1031,8 +1112,8 @@ export function renderStructureSvgModeller(opts) {
     stage.replaceChildren(svg);
   }
 
-  btnElev.addEventListener("click", drawElevation);
-  btnBmd.addEventListener("click", drawBmd);
+  btnElev.addEventListener("click", () => { if (!holdWeld()) drawElevation(); });
+  btnBmd.addEventListener("click", () => { if (!holdWeld()) drawBmd(); });
   if (viewMode === "bmd" && diagrams) drawBmd();
   else drawElevation();
   wrap.append(stageHost, info);
