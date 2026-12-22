@@ -54,6 +54,8 @@ def replay(args):
         assert section.locator("option").count() > 80
         checks.append("cold section catalogue and both legacy storage lists independent of unavailable engine")
 
+        if not page.locator("#sec-design").evaluate("e=>e.open"):
+            page.locator("#sec-design > summary").click()
         basis = page.get_by_role("combobox",name="Design code basis",exact=True)
         assert basis.locator('option[value="AISC360_ACI318_GULF"]').get_attribute("disabled") is not None
         assert page.locator('#cfg-baseplate-bolt_grade option[value="10.9"]').get_attribute("disabled") is not None
@@ -101,6 +103,8 @@ def replay(args):
             "brace_section":"EA 75x75x8","analysis":{"elastic_modulus_mpa":212000}},
             "design":{**prior,"code_basis":"AISC360_ACI318_GULF"}}).encode()})
         expect(p2.get_by_role("combobox",name="Post / hanger",exact=True)).to_have_value("UC operator override")
+        if not p2.locator("#sec-design").evaluate("e=>e.open"):
+            p2.locator("#sec-design > summary").click()
         expect(p2.get_by_role("combobox",name="Design code basis",exact=True)).to_have_value("AISC360_ACI318_GULF")
         assert p2.locator('option[value="AISC360_ACI318_GULF"]').get_attribute("disabled") is not None
         with p2.expect_download() as captured:

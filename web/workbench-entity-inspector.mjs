@@ -17,6 +17,7 @@ export function locateWorkbenchEntity(model, id, collection=null) {
 }
 function numeric(raw,spec){
   if(raw===''||raw===null||raw===undefined||(typeof raw==='string'&&!raw.trim())){if(spec.optional)return null;throw Error(`${spec.label} must be supplied.`);}
+  if(!['number','string'].includes(typeof raw))throw Error(`${spec.label} must be numeric.`);
   const n=typeof raw==='number'?raw:Number(raw);
   if(!Number.isFinite(n)||(spec.positive&&n<=0)||(spec.min!==null&&n<spec.min)||(spec.max!==null&&n>spec.max)||(spec.integer&&!Number.isInteger(n)))throw Error(`${spec.label} is not within its explicit input bounds.`);
   return n;
@@ -30,6 +31,7 @@ function pointForRatio(model,load,ratio){
   return a.map((v,i)=>v+(b[i]-v)*ratio);
 }
 export function patchWorkbenchEntity(model,collection,id,edits){
+  if(!collections.includes(collection))throw Error('Unknown entity collection.');
   const found=locateWorkbenchEntity(model,id,collection);if(!found)throw Error('Selected entity no longer exists.');
   const old=found.entity;const next=structuredClone(model);const row=next[collection].find(x=>x.id===id);
   const specMap=new Map((props[collection]||[]).map(s=>[s.key,s]));
@@ -52,12 +54,12 @@ export function patchWorkbenchEntity(model,collection,id,edits){
 const html=(name,text)=>{const el=document.createElement(name);if(text!=null)el.textContent=String(text);return el;};
 export function renderWorkbenchEntityInspector(box,model,id,{collection=null,getModel=()=>model,onCommit=()=>{},onStatus=()=>{},onRelated=()=>{}}={}){
   const found=locateWorkbenchEntity(model,id,collection);if(!found)return false;
-  const {collection:key,entity:e}=found;const dirty={fields:{}};
+  const {collection:key,entity:e}=found;const dirty={fields:{}};const numericInputs=[];
   const title=html('strong',`${labels[key]}: ${e.id}`),summary=html('p'); summary.className='muted';
   const context=key==='foundations'?`${e.foundation_type}; centre XZ ${e.center_xz_m?.join(', ')} m; attached ${e.support_ids?.join(', ')||'none'}`:key==='sleepers'?`${e.sleeper_type}; P1 ${e.p1_xyz_m?.join(', ')} m; P2 ${e.p2_xyz_m?.join(', ')} m`:key==='supports'?`${e.orientation}; port ${e.port_id}; ${e.baseplate?.bolt_dia||'bolt size unspecified'} / ${e.baseplate?.bolt_grade||'grade unspecified'}; foundation ${e.foundation_id||'none'}`:key==='interface_loads'?`${e.target_type} ${e.target_id}; ${e.action_reference||'action reference unspecified'}; position ${e.xyz_m?.join(', ')} m`:`${e.connection_kind}; XYZ ${e.xyz_m?.join(', ')} m; spec ${e.spec||'not supplied'}`;summary.textContent=context;
   box.replaceChildren(title,summary);
   const grid=html('div');grid.className='wb-entity-fields';
-  const addNumber=(label,value,cb)=>{const wrap=html('label',label);const input=html('input');input.type='number';input.step='any';input.value=value==null?'':String(value);input.placeholder='Not supplied';input.addEventListener('input',()=>cb(input.value));wrap.append(input);grid.append(wrap);};
+  const addNumber=(label,value,cb)=>{const wrap=html('label',label);const input=html('input');input.type='number';input.step='any';input.value=value==null?'':String(value);input.placeholder='Not supplied';numericInputs.push(input);input.addEventListener('input',()=>cb(input.value));wrap.append(input);grid.append(wrap);};
   const source=key==='supports'?(e.baseplate||{}):e;
   for(const spec of props[key]||[])addNumber(spec.label,source[spec.key],v=>dirty.fields[spec.key]=v);
   if(key==='interface_loads'){
@@ -71,6 +73,6 @@ export function renderWorkbenchEntityInspector(box,model,id,{collection=null,get
   box.append(grid);
   const hint=html('p','Explicit values only. Blank optional values stay unspecified; no resistance or stiffness is inferred. Apply invalidates results.');hint.className='muted';box.append(hint);
   if(key==='joint_ports'||key==='foundations'||key==='sleepers'){const b=html('button',key==='joint_ports'?'Open connection checks':key==='foundations'?'Open foundation reinforcement':'Open sleeper restraints');b.type='button';b.className='secondary';b.onclick=()=>onRelated(key,e);box.append(b);}
-  if(key!=='joint_ports'){const apply=html('button','Apply entity edits');apply.type='button';apply.onclick=()=>{try{if(getModel()!==model)throw Error('Model changed; review the selected entity again.');if(!Object.keys(dirty.fields).length&&Object.keys(dirty).length===1){onStatus('No entity changes.');return;}onCommit(patchWorkbenchEntity(model,key,e.id,dirty),`edit_${key}`);onStatus('Entity updated; re-run analysis.');}catch(error){onStatus(error.message||String(error));}};box.append(apply);}
+  if(key!=='joint_ports'){const apply=html('button','Apply entity edits');apply.type='button';apply.onclick=()=>{try{if(numericInputs.some(input=>input.validity.badInput))throw Error('Correct the invalid numeric entry; it is not an explicit blank.');if(getModel()!==model)throw Error('Model changed; review the selected entity again.');if(!Object.keys(dirty.fields).length&&Object.keys(dirty).length===1){onStatus('No entity changes.');return;}onCommit(patchWorkbenchEntity(model,key,e.id,dirty),`edit_${key}`);onStatus('Entity updated; re-run analysis.');}catch(error){onStatus(error.message||String(error));}};box.append(apply);}
   return true;
 }

@@ -141,7 +141,7 @@ function registerServiceWorker() {
 }
 
 function model() {
-  if (svgWeldDraft) throw Error("Apply or discard the pending SVG weld edit before using the model.");
+  if (svgWeldDraft) throw Error("Apply or discard the pending SVG edit before using the model.");
   const data = Object.fromEntries(new FormData(form));
   const tag = data.tag;
   delete data.tag;
@@ -237,7 +237,7 @@ function handleSvgAction(action) {
     return;
   }
   if (svgWeldDraft) {
-    $("status").textContent = "Apply or discard the pending SVG weld edit first.";
+    $("status").textContent = "Apply or discard the pending SVG edit first.";
     return;
   }
   if (action.kind === "select") {
@@ -702,7 +702,7 @@ function err(e) {
 
 function applyLoadedModel(m) {
   if (svgWeldDraft) {
-    err(Error("Apply or discard the pending SVG weld edit before opening another model."));
+    err(Error("Apply or discard the pending SVG edit before opening another model."));
     return false;
   }
   for (const [k, v] of Object.entries({ ...m.input, tag: m.tag })) {
