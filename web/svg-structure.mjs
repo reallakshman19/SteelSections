@@ -1,3 +1,5 @@
+import {openContextMenu} from "./context-menu.mjs";
+
 // Interactive CAD-style SVG Structural Modeler (Live Pre-Solve + Solved UR Overlay + Direct In-SVG Editing).
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -321,6 +323,69 @@ export function buildPreviewSceneFromState(state, sectionMap = new Map()) {
   };
 }
 
+// Only draw dimensions actually present in the current applied document. This
+// detail is a dimensional inspection, not an anchor layout or qualified design.
+export function svgSupportPlan(state, support, kind) {
+  const design = state?.design;
+  const input = state?.input;
+  if (!design || !input || !support) return { error: "No active support dimensions." };
+  try {
+    const pos = (v, label) => finiteNumber(v, label, {positive: true});
+    if (kind === "footing") {
+      if (!["Goalpost", "T-Post", "L-Type"].includes(input.support_type)) {
+        return { error: "This support typology does not have a footing in the template." };
+      }
+      const f = design.footing ?? {};
+      if (f.mode !== "Isolated Pads" && !(f.mode === "Combined Strip" && input.support_type === "Goalpost")) {
+        return { error: "No supported footing mode is declared for this template." };
+      }
+      const span = f.mode === "Combined Strip" ? pos(input.width_m, "Leg spacing") : null;
+      const overhang = span === null ? null : pos(f.L_m, "End overhang");
+      const B = pos(f.B_m, "Footing width B");
+      const L = span === null ? pos(f.L_m, "Footing length L") : span + 2 * overhang;
+      const t = pos(f.h_m, "Footing depth");
+      if (!Number.isFinite(L)) throw Error("Footing length must be finite.");
+      return { kind, title: f.mode, unit: "m", B, L, t, span, overhang,
+        source: span === null ? "Applied footing fields: B, L and depth." :
+          "Applied footing fields: B, depth and L input (end overhang). Total length = leg spacing + 2 × end overhang." };
+    }
+    const bp = design.baseplate ?? {};
+    return { kind: "plate", title: "Baseplate", unit: "mm", B: pos(bp.plate_B_mm, "Plate width B"),
+      L: pos(bp.plate_L_mm, "Plate length L"), t: pos(bp.plate_t_mm, "Plate thickness"),
+      count: bp.n_bolts, bolt: bp.bolt_dia, grade: bp.bolt_grade, edge: bp.edge_dist_mm,
+      source: "Applied baseplate fields. Anchor points and resistance are not inferred." };
+  } catch (err) { return { error: err.message }; }
+}
+
+function renderSupportPlan(plan) {
+  const content = htm("div", {});
+  if (plan.error) {
+    content.append(htm("p", { className: "popover-note", role: "status" }, plan.error));
+    return content;
+  }
+  const svg = el("svg", { viewBox: "0 0 270 178", role: "img",
+    "aria-label": plan.title + " applied plan outline", class: "svg-canvas" });
+  const scale = Math.min(206 / plan.L, 100 / plan.B);
+  const w = scale * plan.L, h = scale * plan.B;
+  const x = (270 - w) / 2, y = (150 - h) / 2;
+  svg.append(
+    el("rect", { x, y, width:w, height:h, fill:"#e7eff8", stroke:"#1e4063", "stroke-width":1.7 }),
+    el("text", { x:135, y:150, "text-anchor":"middle", "font-size":12 }, "L " + plan.L + " " + plan.unit),
+    el("text", { x:135, y:168, "text-anchor":"middle", "font-size":12 }, "B " + plan.B + " " + plan.unit)
+  );
+  content.append(svg, htm("p", { className: "popover-note" },
+    (plan.kind === "footing" ? "Depth " : "Thickness ") + plan.t + " " + plan.unit + " · " + plan.source));
+  if (plan.kind === "plate") {
+    content.append(htm("p", { className: "popover-note" },
+      "Anchor inputs: " + (plan.count ?? "not supplied") + " × " + (plan.bolt ?? "not supplied") +
+      " · Grade " + (plan.grade ?? "not supplied") + " · Edge " + (plan.edge == null ? "not supplied" : plan.edge + " mm")));
+  } else if (plan.span !== null) {
+    content.append(htm("p", { className: "popover-note" },
+      "Leg spacing " + plan.span + " m · End overhang " + plan.overhang + " m"));
+  }
+  return content;
+}
+
 export function renderStructureSvgModeller(opts) {
   const scene = opts?.scene;
   if (!scene?.members?.length && !scene?.validation_error) return null;
@@ -338,7 +403,7 @@ export function renderStructureSvgModeller(opts) {
   let pendingNotice = null;
   const holdWeld = () => {
     if (!pendingWeld) return false;
-    if (pendingNotice) pendingNotice.textContent = "Apply or discard the pending weld edit before continuing.";
+    if (pendingNotice) pendingNotice.textContent = "Apply or discard the pending " + (pendingWeld.editorLabel ?? "weld") + " edit before continuing.";
     return true;
   };
   const setWeldDraft = (draft) => {
@@ -389,7 +454,7 @@ export function renderStructureSvgModeller(opts) {
     wrap.append(htm("p", { className: "svg-inspector", role: "alert" },
       "Invalid draft — no geometry or current result shown. " + scene.validation_error));
     if (interactive && pendingWeld) {
-      const discard = htm("button", { type: "button", className: "secondary" }, "Discard Weld Edit");
+      const discard = htm("button", { type: "button", className: "secondary" }, "Discard Pending Edit");
       discard.addEventListener("click", () => { setWeldDraft(null); discard.remove(); });
       wrap.append(discard);
     }
@@ -400,13 +465,20 @@ export function renderStructureSvgModeller(opts) {
   const stage = htm("div", { className: "svg-stage-inner" });
   const popoverHost = htm("div", { className: "svg-popover-host" });
   stageHost.append(stage, popoverHost);
+  // The inspector is a dock, not an overlay obscuring selection targets.
+  Object.assign(stageHost.style, {display:"flex", flexWrap:"wrap", gap:"12px", alignItems:"start"});
+  Object.assign(stage.style, {flex:"1 1 480px", minWidth:"0"});
+  Object.assign(popoverHost.style, {flex:"0 1 300px", minWidth:"0"});
+  popoverHost.hidden = true;
   const info = htm("p", { className: "svg-inspector" }, "Click any member, joint, support baseplate/bolts, pipe load, or H/W dimension directly in the SVG to inspect or edit it.");
 
   function renderPopover() {
     popoverHost.replaceChildren();
+    popoverHost.hidden = true;
     if (!interactive || !selectedTarget || viewMode !== "elev") return;
 
     const card = htm("div", { className: "svg-modeler-popover", role: "dialog", "aria-label": "In-SVG Structural Editor" });
+    Object.assign(card.style, {position:"relative", top:"auto", right:"auto", width:"100%", boxShadow:"none", zIndex:"auto"});
     const closeBtn = htm("button", { type: "button", className: "popover-close", "aria-label": "Close editor" }, "×");
     closeBtn.addEventListener("click", () => {
       if (holdWeld()) return;
@@ -433,7 +505,7 @@ export function renderStructureSvgModeller(opts) {
       return ctrl;
     };
 
-    const mkSelect = (options, value, onChange) => {
+    const mkSelect = (options, value, onChange, guardPending = true) => {
       const s = htm("select");
       for (const opt of options) {
         const o = typeof opt === "string" ? new Option(opt, opt) : new Option(opt.label, opt.value);
@@ -442,7 +514,7 @@ export function renderStructureSvgModeller(opts) {
       }
       s.value = value;
       s.addEventListener("change", () => {
-        if (holdWeld()) { s.value = value; return; }
+        if (guardPending && holdWeld()) { s.value = value; return; }
         onChange(s.value);
       });
       return s;
@@ -450,6 +522,33 @@ export function renderStructureSvgModeller(opts) {
 
     const mkNum = (val, step = "any") => htm("input", { type: "number", step, value: val ?? "" });
     const fieldError = () => htm("p", { className: "popover-note", role: "alert" });
+    const bindNumericDraft = (editorLabel, fields, error) => {
+      const values = () => Object.fromEntries(Object.entries(fields).map(([key,input]) =>
+        [key, input.type === "checkbox" ? input.checked : input.value]));
+      const assign = (snapshot) => {
+        for (const [key,input] of Object.entries(fields)) {
+          if (input.type === "checkbox") input.checked = Boolean(snapshot[key]);
+          else input.value = snapshot[key];
+        }
+      };
+      const initial = values();
+      const discard = htm("button", {type:"button", className:"secondary"}, "Discard " + editorLabel + " edit");
+      const update = () => {
+        const next = values();
+        const dirty = Object.keys(initial).some(key => initial[key] !== next[key]);
+        discard.disabled = !dirty;
+        error.textContent = dirty ? "Unapplied " + editorLabel + " edit. Apply or discard before switching tools." : "";
+        setWeldDraft(dirty ? {target:selectedTarget, editorLabel, values:next} : null);
+        if (dirty) pendingNotice = error;
+      };
+      const restored = pendingWeld?.editorLabel === editorLabel && pendingWeld.target?.type === selectedTarget.type
+        && pendingWeld.target?.key === selectedTarget.key && pendingWeld.target?.plIdx === selectedTarget.plIdx;
+      if (restored) { assign(pendingWeld.values); update(); }
+      else discard.disabled = true;
+      for (const input of Object.values(fields)) input.addEventListener("input", update);
+      discard.addEventListener("click", () => { assign(initial); update(); });
+      return discard;
+    };
     const weldEditor = (label, applyText) => {
       const applied = dgn.weld_leg_mm ?? 8;
       const isDraftFor = pendingWeld?.target?.type === "joint" && pendingWeld.target.key === selectedTarget.key;
@@ -602,71 +701,88 @@ export function renderStructureSvgModeller(opts) {
         );
         card.append(grid, note, ...weldEditor("Fillet Weld Leg (mm)", "Apply Weld & Solve"));
       }
+    } else if (selectedTarget.type === "support_detail") {
+      const sp = (scene.supports || []).find((x) => x.node === selectedTarget.key);
+      if (!sp) return;
+      const plan = svgSupportPlan(state, sp, selectedTarget.detail);
+      titleEl.textContent = (selectedTarget.detail === "footing" ? "Inspect Footing: " : "Inspect Baseplate: ") + sp.node;
+      const back = htm("button", { type:"button", className:"secondary" }, "Back to support");
+      back.addEventListener("click", () => {
+        selectedTarget = {type:"support", key:sp.node};
+        onAction({kind:"select",target:selectedTarget});
+        drawElevation();
+      });
+      card.append(renderSupportPlan(plan), back);
     } else if (selectedTarget.type === "support") {
-      const sp = (scene.supports || []).find((x) => x.node === selectedTarget.key) || (scene.supports || [])[0];
+      const sp = (scene.supports || []).find((x) => x.node === selectedTarget.key);
+      if (!sp) return;
       titleEl.textContent = `Edit Baseplate & Bolts: ${sp.node}`;
 
-      const bIn = mkNum(bp.plate_B_mm ?? 350);
-      const lIn = mkNum(bp.plate_L_mm ?? 350);
-      const tIn = mkNum(bp.plate_t_mm ?? 25);
-      const hefIn = mkNum(bp.embed_depth_mm ?? 300);
-      const edgeIn = mkNum(bp.edge_dist_mm ?? 45);
-      const weldIn = mkNum(dgn.weld_leg_mm ?? 8);
-      const liveNumbers = () => ({
-        designPatch: { weld_leg_mm: Number(weldIn.value) || 8 },
-        baseplatePatch: {
-          plate_B_mm: Number(bIn.value) || 350,
-          plate_L_mm: Number(lIn.value) || 350,
-          plate_t_mm: Number(tIn.value) || 25,
-          embed_depth_mm: Number(hefIn.value) || 300,
-          edge_dist_mm: Number(edgeIn.value) || 45,
-        },
-      });
+      const controls = {};
+      const numeric = [
+        ["plate_B_mm","Plate B (mm)"], ["plate_L_mm","Plate L (mm)"],
+        ["plate_t_mm","Plate t (mm)"], ["embed_depth_mm","Embed hef (mm)"],
+        ["edge_dist_mm","Edge Dist (mm)"],
+      ];
+      for (const [key, label] of numeric) controls[key] = addField(label, mkNum(bp[key]));
+      const weldIn = addField("Base Weld Leg (mm)", mkNum(dgn.weld_leg_mm));
+      const configuredSelect = (options, val) => mkSelect(
+        [{label:"Not supplied", value:""}, ...options], val == null ? "" : String(val), () => {}, false);
+      controls.bolt_dia = addField("Bolt Dia", configuredSelect(["M16", "M20", "M24", "M30"], bp.bolt_dia));
+      controls.bolt_grade = addField("Bolt Grade", configuredSelect(["4.6", "8.8"], bp.bolt_grade));
+      controls.n_bolts = addField("Bolt Count", configuredSelect([
+        {value:"4",label:"4 Anchors (2×2)"},{value:"6",label:"6 Anchors (3×2)"}], bp.n_bolts));
 
-      addField("Bolt Dia", mkSelect(["M16", "M20", "M24", "M30"], bp.bolt_dia || "M20", (v) => {
-        const live = liveNumbers();
-        onAction({ kind: "update_model", target: selectedTarget, designPatch: live.designPatch, baseplatePatch: { ...live.baseplatePatch, bolt_dia: v }, triggerSolve: true });
-      }));
-      addField("Bolt Grade", mkSelect(["4.6", "8.8"], bp.bolt_grade || "8.8", (v) => {
-        const live = liveNumbers();
-        onAction({ kind: "update_model", target: selectedTarget, designPatch: live.designPatch, baseplatePatch: { ...live.baseplatePatch, bolt_grade: v }, triggerSolve: true });
-      }));
-      addField("Bolt Count", mkSelect([{ value: "4", label: "4 Anchors (2×2)" }, { value: "6", label: "6 Anchors (3×2)" }], String(bp.n_bolts || 4), (v) => {
-        const live = liveNumbers();
-        onAction({ kind: "update_model", target: selectedTarget, designPatch: live.designPatch, baseplatePatch: { ...live.baseplatePatch, n_bolts: Number(v) }, triggerSolve: true });
-      }));
-
-      addField("Plate B (mm)", bIn);
-      addField("Plate L (mm)", lIn);
-      addField("Plate t (mm)", tIn);
-      addField("Embed hef (mm)", hefIn);
-      addField("Edge Dist (mm)", edgeIn);
-      addField("Base Weld Leg (mm)", weldIn);
-
+      let lug;
       if ((sp.orientation ?? "floor_post") === "floor_post") {
-        const lugChk = htm("input", { type: "checkbox" });
-        lugChk.checked = Boolean(bp.use_shear_lug);
-        lugChk.addEventListener("change", () => {
-          const live = liveNumbers();
-          onAction({ kind: "update_model", target: selectedTarget, designPatch: live.designPatch, baseplatePatch: { ...live.baseplatePatch, use_shear_lug: lugChk.checked }, triggerSolve: true });
-        });
-        const lugLbl = htm("label", { className: "check-inline full" });
-        lugLbl.append(lugChk, document.createTextNode(" Include Welded Shear Lug"));
-        grid.append(lugLbl);
+        lug = htm("input", { type: "checkbox" });
+        lug.checked = Boolean(bp.use_shear_lug);
+        const label = htm("label", { className: "check-inline full" }, "Include Welded Shear Lug");
+        label.prepend(lug);
+        grid.append(label);
       }
 
-      const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Plate, Bolts & Weld");
-      applyBtn.addEventListener("click", () => {
-        const live = liveNumbers();
-        onAction({
-          kind: "update_model",
-          target: selectedTarget,
-          designPatch: live.designPatch,
-          baseplatePatch: live.baseplatePatch,
-          triggerSolve: true,
-        });
+      const error = fieldError();
+      const discard = bindNumericDraft("support", {...controls, weld: weldIn, ...(lug ? {lug} : {})}, error);
+      const apply = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Plate, Bolts & Weld");
+      apply.addEventListener("click", () => {
+        try {
+          const baseplatePatch = {}, designPatch = {};
+          for (const [key,label] of numeric) {
+            const raw = controls[key].value;
+            if (raw !== String(bp[key] ?? "")) baseplatePatch[key] = finiteNumber(raw,label,{positive:true});
+          }
+          for (const key of ["bolt_dia","bolt_grade","n_bolts"]) {
+            const raw = controls[key].value;
+            if (raw !== String(bp[key] ?? "")) {
+              if (!raw) throw Error("Select a value for " + key + ".");
+              baseplatePatch[key] = key === "n_bolts" ? Number(raw) : raw;
+            }
+          }
+          if (weldIn.value !== String(dgn.weld_leg_mm ?? "")) {
+            designPatch.weld_leg_mm = finiteNumber(weldIn.value,"Base weld leg",{positive:true});
+          }
+          if (lug && lug.checked !== Boolean(bp.use_shear_lug)) baseplatePatch.use_shear_lug = lug.checked;
+          if (!Object.keys(baseplatePatch).length && !Object.keys(designPatch).length) {
+            error.textContent = "No support changes to apply."; return;
+          }
+          setWeldDraft(null);
+          onAction({kind:"update_model", target:selectedTarget,
+            ...(Object.keys(designPatch).length ? {designPatch} : {}),
+            ...(Object.keys(baseplatePatch).length ? {baseplatePatch} : {}), triggerSolve:true});
+        } catch (err) { error.textContent=err.message; }
       });
-      card.append(grid, applyBtn);
+      const inspect = (detail, label) => {
+        const btn = htm("button", {type:"button", className:"secondary"}, label);
+        btn.addEventListener("click", () => {
+          if (holdWeld()) return;
+          selectedTarget = {type:"support_detail", key:sp.node, detail};
+          onAction({kind:"select",target:selectedTarget});
+          drawElevation();
+        });
+        return btn;
+      };
+      card.append(grid, error, apply, discard, inspect("plate","Inspect Baseplate Plan"), inspect("footing","Inspect Footing Plan"));
     } else if (selectedTarget.type === "load") {
       const i = selectedTarget.plIdx;
       const rows = readSvgPipeSchedule(inp);
@@ -678,6 +794,7 @@ export function renderStructureSvgModeller(opts) {
       const keys = [...loadKeys, ratioKey, ...eccentricityKeys];
       const controls = Object.fromEntries(keys.map((key, k) => [key, addField(names[k], mkNum(row[key]))]));
       const error = fieldError();
+      const discard = bindNumericDraft("pipe load", controls, error);
       const hint = htm("p", { className: "popover-note" },
         rows.length > 1 && inp.pipe_loads == null
           ? "Values belong to this side. Applying a change creates an explicit schedule and preserves the other side."
@@ -686,11 +803,17 @@ export function renderStructureSvgModeller(opts) {
       applyBtn.addEventListener("click", () => {
         try {
           const patch = patchSvgPipeLoad(inp, i, Object.fromEntries(keys.map(key => [key, controls[key].value])));
-          if (patch) onAction({ kind: "update_model", target: selectedTarget, inputPatch: patch, triggerSolve: true });
-          else error.textContent = "No load changes to apply.";
+          if (patch) {
+            setWeldDraft(null);
+            onAction({ kind: "update_model", target: selectedTarget, inputPatch: patch, triggerSolve: true });
+          } else {
+            setWeldDraft(null);
+            discard.disabled = true;
+            error.textContent = "No load changes to apply.";
+          }
         } catch (err) { error.textContent = err.message; }
       });
-      card.append(grid, hint, error, applyBtn);
+      card.append(grid, hint, error, applyBtn, discard);
     } else if (selectedTarget.type === "dim") {
       titleEl.textContent = "Edit Frame Dimensions";
       const hIn = mkNum(inp.height_m);
@@ -700,6 +823,10 @@ export function renderStructureSvgModeller(opts) {
       addField("Width / Span W (m)", wIn);
       if (inp.use_knee_brace && inp.support_type !== "Cantilever") addField("Brace leg offset (m)", bIn);
       const error = fieldError();
+      const fields = {width:wIn};
+      if (inp.support_type !== "Cantilever") fields.height = hIn;
+      if (inp.use_knee_brace && inp.support_type !== "Cantilever") fields.brace = bIn;
+      const discard = bindNumericDraft("geometry", fields, error);
       const applyBtn = htm("button", { type: "button", className: "svg-apply-btn" }, "Apply Geometry");
       applyBtn.addEventListener("click", () => {
         try {
@@ -708,12 +835,18 @@ export function renderStructureSvgModeller(opts) {
           const patch = { width_m: validated.W };
           if (inp.support_type !== "Cantilever") patch.height_m = validated.H;
           if (validated.brace > 0) patch.brace_offset_m = validated.brace;
+          setWeldDraft(null);
+          if (!Object.entries(patch).some(([k,v]) => Number(inp[k]) !== v)) {
+            discard.disabled = true;
+            error.textContent = "No geometry changes to apply."; return;
+          }
           onAction({ kind: "update_model", target: selectedTarget, inputPatch: patch, triggerSolve: true });
         } catch (err) { error.textContent = err.message; }
       });
-      card.append(grid, error, applyBtn);
+      card.append(grid, error, applyBtn, discard);
     }
 
+    popoverHost.hidden = false;
     popoverHost.append(card);
   }
 
@@ -779,6 +912,26 @@ export function renderStructureSvgModeller(opts) {
       }
     };
 
+    const bindTarget = (g, tgt, label, summary, entries=[]) => {
+      if (!interactive) return;
+      g.setAttribute("role","button");
+      g.setAttribute("aria-label",label);
+      g.setAttribute("aria-haspopup","menu");
+      g.setAttribute("data-svg-target",tgt.type);
+      const editLabel = {support:"Edit support",member:"Edit member",joint:"Edit joint",load:"Edit pipe load",dim:"Edit geometry"}[tgt.type];
+      const select = () => selectEntity(tgt, summary);
+      const menu = event => {
+        if (holdWeld()) { event.preventDefault(); event.stopPropagation(); return; }
+        openContextMenu({event,label,owner:g,items:[{label:editLabel,action:select},...entries]});
+      };
+      g.addEventListener("click", e => { e.stopPropagation(); select(); });
+      g.addEventListener("contextmenu",menu);
+      g.addEventListener("keydown", e => {
+        if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { menu(e); return; }
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); select(); }
+      });
+    };
+
     const supports = scene.supports ?? [];
     for (const sp of supports) {
       const [sx, sy] = px(sp.x, sp.y);
@@ -789,7 +942,7 @@ export function renderStructureSvgModeller(opts) {
       const boltOffsets = nBolts === 6 ? [-plateW * 0.36, 0, plateW * 0.36] : [-plateW * 0.36, plateW * 0.36];
       const weldLeg = Math.round(Number(sp.weld_leg_mm ?? scene.weld_leg_mm ?? 8));
       const boltLbl = `${nBolts}x ${sp.bolt_dia ?? "M20"} Gr.${sp.bolt_grade ?? "8.8"}`;
-      const isSel = selectedTarget?.type === "support" && selectedTarget.key === sp.node;
+      const isSel = ["support","support_detail"].includes(selectedTarget?.type) && selectedTarget.key === sp.node;
       const g = el("g", { class: `svg-hit${isSel ? " svg-hit-selected" : ""}`, tabindex: 0 });
 
       if (ori === "floor_post") {
@@ -851,10 +1004,12 @@ export function renderStructureSvgModeller(opts) {
         );
         placedBoxes.push(estBox(sx - 32, sy + 3, boltLbl, 9.5, "end"));
       }
-      g.addEventListener("click", (e) => {
-        e.stopPropagation();
-        selectEntity({ type: "support", key: sp.node }, `Support ${sp.node} (${ori}): Plate ${sp.plate_B_mm ?? 350}×${sp.plate_L_mm ?? 350}×${sp.plate_t_mm ?? 25} mm, Bolts ${boltLbl}, Weld=${sp.weld_spec ?? "CFW"}, Shear lug=${sp.use_shear_lug ? "Yes" : "No"}`);
-      });
+      const supportLabel = "Support " + sp.node;
+      bindTarget(g, {type:"support",key:sp.node}, supportLabel,
+        supportLabel + " (" + ori + "): " + boltLbl, [
+          {label:"Inspect baseplate plan",action:()=>selectEntity({type:"support_detail",key:sp.node,detail:"plate"},supportLabel)},
+          {label:"Inspect footing plan",action:()=>selectEntity({type:"support_detail",key:sp.node,detail:"footing"},supportLabel)},
+        ]);
       svg.append(g);
     }
 
@@ -927,10 +1082,8 @@ export function renderStructureSvgModeller(opts) {
         const ly = placeClear(lx, my + 3, lbl, 9.5, "start", placedBoxes, 15, 52, H - 52);
         g.append(el("text", { x: lx, y: ly, "text-anchor": "start", "font-size": 9.5, "font-weight": 600, fill: "#1e293b", ...textHalo }, lbl));
       }
-      g.addEventListener("click", (e) => {
-        e.stopPropagation();
-        selectEntity({ type: "member", key: m.name }, `Member ${m.name} (${m.role}): ${m.section}${m.rotated_90 ? " [Rotated 90°]" : ""}${typeof m.gov_ur === "number" ? ` | Governing UR = ${m.gov_ur.toFixed(3)}` : ""}`);
-      });
+      bindTarget(g,{type:"member",key:m.name},"Member " + m.name,
+        "Member " + m.name + " (" + m.role + "): " + m.section);
       svg.append(g);
     }
 
@@ -980,10 +1133,8 @@ export function renderStructureSvgModeller(opts) {
           el("text", { x: lxLbl, y: jyLbl, "text-anchor": tAnchor, "font-size": 9, "font-weight": 600, fill: "#b91c1c", ...jHalo }, jTxt)
         );
       }
-      g.addEventListener("click", (e) => {
-        e.stopPropagation();
-        selectEntity({ type: "joint", key: j.node }, `Joint ${j.node}: ${kind.replaceAll("_", " ")} | Restraint: ${j.restraint ?? "rigid"} | Detail: ${j.spec || "standard"}`);
-      });
+      bindTarget(g,{type:"joint",key:j.node},"Joint " + j.node,
+        "Joint " + j.node + ": " + kind.replaceAll("_"," ") + " · " + (j.spec || "standard"));
       svg.append(g);
     }
 
@@ -1000,10 +1151,8 @@ export function renderStructureSvgModeller(opts) {
         el("circle", { cx: lx, cy: stemTop - 2, r: 4.5, fill: isSel ? "#dbeafe" : "#fee2e2", stroke: isSel ? "#2563eb" : "#b91c1c", "stroke-width": 1.5 }),
         el("text", { x: lx, y: lblY, "text-anchor": "middle", "font-size": 9.5, "font-weight": 600, fill: isSel ? "#1d4ed8" : "#b91c1c", "paint-order": "stroke", stroke: "#ffffff", "stroke-width": 3.5, "stroke-linejoin": "round" }, plTxt)
       );
-      g.addEventListener("click", (e) => {
-        e.stopPropagation();
-        selectEntity({ type: "load", key: pl.label, index: pl.index ?? -1, plIdx }, `Pipe Load ${pl.label}: Fy=${pl.fy_vertical_kn} kN, Fz=${pl.fz_friction_kn} kN, Fx=${pl.fx_lateral_kn} kN, Eccentricity=(dy=${ey} m, dz=${ez} m)`);
-      });
+      bindTarget(g,{type:"load",key:pl.label,index:pl.index??-1,plIdx},"Pipe load " + pl.label,
+        "Pipe load " + pl.label + ": Fy=" + pl.fy_vertical_kn + " kN; eccentricity (" + ey + ", " + ez + ") m");
       svg.append(g);
     });
 
@@ -1046,10 +1195,8 @@ export function renderStructureSvgModeller(opts) {
         el("text", { x: xDim - 6, y: 0.5 * (yBot + yTop), "text-anchor": "end", "font-size": 10, "font-weight": 600, fill: "#334155" }, `H = ${spanY.toFixed(2)} m`)
       );
     }
-    dimG.addEventListener("click", (e) => {
-      e.stopPropagation();
-      selectEntity({ type: "dim", key: "frame" }, `Frame Dimensions: Height H=${spanY.toFixed(2)} m, Width W=${spanX.toFixed(2)} m (click to edit directly)`);
-    });
+    bindTarget(dimG,{type:"dim",key:"frame"},"Frame dimensions",
+      "Frame dimensions: height " + spanY.toFixed(2) + " m, span " + spanX.toFixed(2) + " m.");
     svg.append(dimG);
 
     const tx = 22, ty = H - 22;
@@ -1084,6 +1231,7 @@ export function renderStructureSvgModeller(opts) {
 
   function drawBmd() {
     viewMode = "bmd";
+    popoverHost.hidden = true;
     popoverHost.replaceChildren();
     if (!diagrams) return;
     const govM = Object.keys(diagrams).reduce((a, b) =>
