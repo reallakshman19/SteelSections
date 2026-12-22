@@ -1,8 +1,8 @@
 """Assemble a local static Pages artifact using exact supplied runtime/wheel assets.
-Packs deterministic core/ and data/ files into steel-bundle.zip for single-fetch WASM hydration.
+Packs deterministic core/data into a content-addressed ZIP for WASM hydration.
 No deployment or network calls. Usage: python scripts/build_pages.py --runtime PATH --wheels PATH --out PATH
 """
-import argparse, hashlib, json, shutil, zipfile
+import argparse, hashlib, json, re, shutil, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,8 +54,19 @@ def main() -> None:
     (args.out / "wheels").mkdir()
     for row in manifest["wheel_packages"]:
         shutil.copy2(args.wheels / row["filename"], args.out / "wheels" / row["filename"])
-    bundle_name = manifest.get("bundle_filename", "steel-bundle.zip")
-    bundled_count = build_steel_bundle(args.out, args.out / bundle_name)
+    bundle_base = manifest.get("bundle_filename", "steel-bundle.zip")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+\.zip", bundle_base):
+        raise ValueError("Invalid static solver bundle basename")
+    temporary_bundle = args.out / ".solver-building"
+    bundled_count = build_steel_bundle(args.out, temporary_bundle)
+    digest = sha(temporary_bundle)
+    bundle_name = f"{Path(bundle_base).stem}-{digest}.zip"
+    temporary_bundle.rename(args.out / bundle_name)
+    config_path = args.out / "web/runtime-config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    # Resolve from /web/, including deployments under a GitHub Pages project path.
+    config["bundleURL"] = "../" + bundle_name
+    config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     (args.out / "index.html").write_text(
         '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=web/index.html"><a href="web/index.html">Open SteelSections</a>',
         encoding="utf-8",

@@ -60,57 +60,45 @@ def _ec2_shear_vrdc(as_mm2_m: float, d_mm: float, fcu_mpa: float) -> float:
     return max(v_rdc, v_min)
 
 
-def _integrate_strip_axis(
-    contact: Any,
-    B: float,
-    L: float,
-    axis: int,
-    ped_offsets_and_loads: list[tuple[float, float, float]],
-    uniform_dead_kn_m2: float,
-    ped_m: float,
-    d_m: float,
-    n_slices: int = 80,
-) -> tuple[float, float, float]:
-    """Exact discrete integration along X (axis=0) or Z (axis=1) for N>=1 arbitrary pedestals.
-    Returns (M_max_knm_per_m, V_max_kn_per_m, net_force_residual_kn).
-    """
-    dim = B if axis == 0 else L
-    ortho = L if axis == 0 else B
-    x_grid = np.linspace(-dim / 2.0, dim / 2.0, n_slices + 1)
-    dx = dim / n_slices
+def _integrate_strip_axis(contact,B,L,axis,ped_offsets_and_loads,uniform_dead_kn_m2,ped_m,d_m,n_slices=80):
+    """Full-width strip resultants using exact pressure integrals at signed cuts."""
+    from functools import lru_cache
+    from scipy.optimize import brentq
+    dim,ortho=(B,L) if axis==0 else (L,B)
+    lo,hi=-dim/2.,dim/2.
+    half=ped_m/2.
+    at={lo,hi,*(float(x) for x in np.linspace(lo,hi,n_slices+1))}
+    for xc,_,_ in ped_offsets_and_loads:
+        at.update(x for x in (xc,xc-half,xc+half,xc-half-d_m,xc+half+d_m) if lo<=x<=hi)
 
-    # Compute exact soil upward load minus uniform dead over each slice strip
-    q_slice = np.zeros(n_slices)
-    for i in range(n_slices):
-        a, b = float(x_grid[i]), float(x_grid[i + 1])
-        if axis == 0:
-            F_s, _, _ = pressure_integrals(contact, B, L, a, b, -L / 2.0, L / 2.0)
+    @lru_cache(maxsize=1024)
+    def cut(x):
+        if axis==0:
+            force,first,_=pressure_integrals(contact,B,L,lo,x,-L/2.,L/2.)
         else:
-            F_s, _, _ = pressure_integrals(contact, B, L, -B / 2.0, B / 2.0, a, b)
-        # Positive upward soil reaction minus downward slab+soil dead load
-        q_slice[i] = F_s - uniform_dead_kn_m2 * ortho * dx
+            force,_,first=pressure_integrals(contact,B,L,-B/2.,B/2.,lo,x)
+        dead=uniform_dead_kn_m2*ortho*(x-lo)
+        left=[(xc,n,m) for xc,n,m in ped_offsets_and_loads if xc < x-1e-9]
+        shear=force-dead-sum(n for _,n,_ in left)
+        moment=force*x-first-dead*(x-lo)/2.-sum(n*(x-xc)+m for xc,n,m in left)
+        return moment/ortho,shear/ortho
 
-    # Evaluate V(x) and M(x) at all slice boundaries plus pedestal faces
-    m_vals = []
-    v_vals = []
-    ped_half = ped_m * 0.5
-    for i, x in enumerate(x_grid):
-        soil_left = float(np.sum(q_slice[:i]))
-        m_soil_left = float(sum(q_slice[j] * (x - 0.5 * (x_grid[j] + x_grid[j + 1])) for j in range(i)))
-        col_left = sum(n_k for xc, n_k, _ in ped_offsets_and_loads if xc < x - 1e-9)
-        m_col_left = sum(n_k * (x - xc) + m_k for xc, n_k, m_k in ped_offsets_and_loads if xc < x - 1e-9)
-        # Linear ramp across pedestal width near column center to avoid artificial zero-width peak spike
-        in_ped = any(abs(x - xc) < ped_half - 1e-9 for xc, _, _ in ped_offsets_and_loads)
-        if not in_ped:
-            m_vals.append(abs(m_soil_left - m_col_left) / ortho)
-        # Check 1-way shear only at distance >= d outside every pedestal face
-        near_col = any(abs(x - xc) < (ped_half + d_m - 1e-6) for xc, _, _ in ped_offsets_and_loads)
-        if not near_col:
-            v_vals.append(abs(soil_left - col_left) / ortho)
-
-    total_up = float(np.sum(q_slice))
-    total_down = sum(n_k for _, n_k, _ in ped_offsets_and_loads)
-    return max(m_vals, default=0.0), max(v_vals, default=0.0), abs(total_up - total_down)
+    # Evaluate exact pressure at geometry cut stations and continuous-zero shear roots.
+    grid=sorted(at)
+    for x,y in zip(grid,grid[1:]):
+        mid=(x+y)/2.
+        if any(abs(mid-xc)<half-1e-9 for xc,_,_ in ped_offsets_and_loads):
+            continue
+        if cut(x)[1]*cut(y)[1] < 0.:
+            at.add(brentq(lambda z:cut(z)[1],x,y))
+    moments,shears=[],[]
+    for x in sorted(at):
+        m,v=cut(x)
+        if not any(abs(x-xc)<half-1e-9 for xc,_,_ in ped_offsets_and_loads):
+            moments.append(m)
+        if not any(abs(x-xc)<half+d_m-1e-9 for xc,_,_ in ped_offsets_and_loads):
+            shears.append(abs(v))
+    return max([0.,*moments]),max([0.,*(-m for m in moments)]),max(shears,default=None),abs(cut(hi)[1])*ortho
 
 
 def _general_punching_check(
@@ -186,19 +174,28 @@ def _evaluate_general_foundation_rc(
         f.cover_mm,
         tuple(layout.get(k) for k in ("bar_x_mm", "bar_z_mm", "spacing_x_mm", "spacing_z_mm")),
     )
+    top = reinforcement_pair(f.h_m,f.cover_mm,tuple(layout.get(k) for k in
+        ("top_bar_x_mm","top_bar_z_mm","top_spacing_x_mm","top_spacing_z_mm")))
     d_x = bottom["d_x_mm"] if bottom else (f.h_m * 1000.0 - f.cover_mm - 16.0)
     d_z = bottom["d_z_mm"] if bottom else (f.h_m * 1000.0 - f.cover_mm - 24.0)
     if min(d_x, d_z) <= 0.0:
         raise ValueError("Cover exceeds foundation effective depth")
-    d_avg = min(d_x, d_z)
+    d_top_x = top["d_x_mm"] if top else d_x
+    d_top_z = top["d_z_mm"] if top else d_z
+    d_avg = min(d_x,d_z,d_top_x,d_top_z)
     d_m = d_avg / 1000.0
 
     lever_h = f.h_m + f.pedestal_h_m
     mu_x_max = 0.0
     mu_z_max = 0.0
+    mu_x_top = mu_z_top = 0.
+    missing = set()
+    punching = {}
+    if is_ec2:
+        missing.add("EC2 pedestal resistance not evaluated; BS pedestal check not substituted")
     vu_x_max = 0.0
     vu_z_max = 0.0
-    v_punch_max = 0.0
+    v_punch_max = None
     max_ped_ur = 0.0
     max_res_kn = 0.0
     punch_mult = 2.0 if is_ec2 else 1.5
@@ -206,6 +203,7 @@ def _evaluate_general_foundation_rc(
     all_eq = True
 
     for cname in uls_combos:
+        punching[cname] = {}
         rr = {s.port_id: reactions[s.port_id]["ULS_combos"][cname] for s in supports}
         F, M = foundation_resultant(f, supports, rr)
         offset_m = np.zeros(3)
@@ -237,22 +235,37 @@ def _evaluate_general_foundation_rc(
                 float(r["Mz_knm"]) - float(r["Fx_kn"]) * f.pedestal_h_m,
                 uniform_dead,
             )
-            if pch["v_mpa"] is not None:
-                v_punch_max = max(v_punch_max, pch["v_mpa"])
+            inner = _general_punching_check(contact,f.B_m,f.L_m,xc,zc,f.pedestal_m,d_m,0.,n_col,
+                float(r["Mx_knm"])+float(r["Fz_kn"])*f.pedestal_h_m,
+                float(r["Mz_knm"])-float(r["Fx_kn"])*f.pedestal_h_m,uniform_dead)
+            half = .5*f.pedestal_m+punch_mult*d_m
+            overlaps = any(o.id!=s.id and abs(o.xyz_m[0]-s.xyz_m[0])<2*half and
+                           abs(o.xyz_m[2]-s.xyz_m[2])<2*half for o in supports)
+            evaluated = not is_ec2 and pch["v_mpa"] is not None and not overlaps and not pch["clipped"]
+            punching[cname][s.id]={"outer":pch,"column_face":inner,"overlapping":overlaps,
+                 "outer_status":"SCREENED" if evaluated else "LEGACY_RECTANGULAR_REFERENCE" if is_ec2 else "NOT_EVALUATED",
+                 "column_face_status":"DEMAND_ONLY"}
+            missing.add("Column-face punching resistance not evaluated")
+            if evaluated:
+                v_punch_max = max(v_punch_max or 0.,pch["v_mpa"])
+            else:
+                missing.add("EC2 rounded control-line results reported separately; full punching design not qualified" if is_ec2 else "Clipped, overlapping or absent outer punching perimeter not qualified")
+            if not is_ec2:
+                ped_chk = design_pedestal_bs8110(r,f.pedestal_m,f.pedestal_h_m,f.fcu_mpa,f.fy_mpa,
+                                               starter_layout=layout.get("starter_layout"))
+                max_ped_ur=max(max_ped_ur,float(ped_chk.get("Pedestal UR",0.)))
+                ped_starter=ped_chk.get("Starter Bars",ped_starter)
 
-            ped_chk = design_pedestal_bs8110(
-                r, f.pedestal_m, f.pedestal_h_m, f.fcu_mpa, f.fy_mpa,
-                starter_layout=layout.get("starter_layout"),
-            )
-            max_ped_ur = max(max_ped_ur, float(ped_chk.get("Pedestal UR", 0.0)))
-            ped_starter = ped_chk.get("Starter Bars", ped_starter)
-
-        mx_strip, vx_strip, res_x = _integrate_strip_axis(contact, f.B_m, f.L_m, 0, x_loads, uniform_dead, f.pedestal_m, d_x / 1000.0)
-        mz_strip, vz_strip, res_z = _integrate_strip_axis(contact, f.B_m, f.L_m, 1, z_loads, uniform_dead, f.pedestal_m, d_z / 1000.0)
+        mx_strip,mx_top,vx_strip,res_x = _integrate_strip_axis(contact,f.B_m,f.L_m,0,x_loads,uniform_dead,f.pedestal_m,min(d_x,d_top_x)/1000.)
+        mz_strip,mz_top,vz_strip,res_z = _integrate_strip_axis(contact,f.B_m,f.L_m,1,z_loads,uniform_dead,f.pedestal_m,min(d_z,d_top_z)/1000.)
+        mu_x_top=max(mu_x_top,mx_top)
+        mu_z_top=max(mu_z_top,mz_top)
+        if vx_strip is None or vz_strip is None:
+            missing.add("No qualified one-way shear section outside pedestal zones")
         mu_x_max = max(mu_x_max, mx_strip)
         mu_z_max = max(mu_z_max, mz_strip)
-        vu_x_max = max(vu_x_max, vx_strip)
-        vu_z_max = max(vu_z_max, vz_strip)
+        vu_x_max = max(vu_x_max,vx_strip or 0.)
+        vu_z_max = max(vu_z_max,vz_strip or 0.)
         max_res_kn = max(max_res_kn, res_x, res_z)
 
     if is_ec2:
@@ -289,26 +302,44 @@ def _evaluate_general_foundation_rc(
 
     v_x_mpa = (vu_x_max * 1000.0) / (1000.0 * d_x)
     v_z_mpa = (vu_z_max * 1000.0) / (1000.0 * d_z)
-    flex_ur = max(kx / k_lim, kz / k_lim, as_x / as_px, as_z / as_pz)
-    shear_ur = max(v_x_mpa / vc_x, v_z_mpa / vc_z)
-    punch_ur = v_punch_max / vc_p if vc_p > 0.0 else 0.0
-    fail = (not all_eq) or max(flex_ur, shear_ur, punch_ur, max_ped_ur) > 1.0
+    def top_check(demand,depth,bar_area):
+        if is_ec2:
+            req,k = _ec2_flex(demand,depth)
+        else:
+            req,k = flexure(demand,depth,f.h_m,f.fcu_mpa,f.fy_mpa)
+        if demand>1e-8 and bar_area is None:
+            missing.add("Positive top-face demand without supplied top reinforcement")
+        return {"demand_knm_per_m":demand,"As_req_mm2_m":req,"As_prov_mm2_m":bar_area,
+                "ur":max(k/k_lim,req/bar_area) if bar_area is not None else None}
+    top_x=top_check(mu_x_top,d_top_x,top["As_x"] if top else None)
+    top_z=top_check(mu_z_top,d_top_z,top["As_z"] if top else None)
+    if bottom is None and max(mu_x_max,mu_z_max)>1e-8:
+        missing.add("Bottom reinforcement not supplied; required steel is not provided steel")
+    flex_ur = max(kx/k_lim,kz/k_lim,as_x/as_px,as_z/as_pz,top_x["ur"] or 0.,top_z["ur"] or 0.)
+    shear_ur=max(v_x_mpa/vc_x,v_z_mpa/vc_z)
+    # EC2 rectangular legacy comparison is not a code control-line resistance.
+    punch_ur=v_punch_max/vc_p if not is_ec2 and v_punch_max is not None and vc_p>0. else None
+    fail=(not all_eq) or max(flex_ur,shear_ur,punch_ur or 0.,max_ped_ur)>1.
 
     return {
-        "Status": "FAIL" if fail else "REVIEW",
+        "Status":"FAIL" if fail else "NOT_EVALUATED" if missing else "REVIEW",
+        "coverage_gaps":sorted(missing),
+        "punching_by_combo":punching,
+        "signed_top_face":{"x":top_x,"z":top_z},
         "Type": f.foundation_type,
         "code_basis": code_basis,
         "basis": basis,
-        "Mu_x (kN·m/m)": round(mu_x_max, 2),
-        "Mu_z (kN·m/m)": round(mu_z_max, 2),
+        "Mu_x (kN·m/m)":round(max(mu_x_max,mu_x_top),2),
+        "Mu_z (kN·m/m)":round(max(mu_z_max,mu_z_top),2),
+        "signed_bottom_face_knm_per_m":{"x":mu_x_max,"z":mu_z_max},
         "As_req_x (mm2/m)": round(as_x, 1),
         "As_req_z (mm2/m)": round(as_z, 1),
         "Bottom Rebar X": recommend_rebar(as_x),
         "Bottom Rebar Z": recommend_rebar(as_z),
         "Flexure UR": round(flex_ur, 4),
         "Shear UR": round(shear_ur, 4),
-        "Punching UR": round(punch_ur, 4),
-        "Pedestal UR": round(max_ped_ur, 4),
+        "Punching UR":round(punch_ur,4) if punch_ur is not None else None,
+        "Pedestal UR":round(max_ped_ur,4) if not is_ec2 else None,
         "Pedestal Bars": ped_starter,
         "strip_force_residual_kn": float(max_res_kn),
     }
@@ -334,6 +365,10 @@ def foundation_screen(
     ):
         return {"status": "FAIL", "reason": "Pedestal footprint lies outside pad; global X width B and global Z length L"}
 
+    if any(abs(a.xyz_m[0]-b.xyz_m[0])<f.pedestal_m-1e-6 and
+           abs(a.xyz_m[2]-b.xyz_m[2])<f.pedestal_m-1e-6
+           for i,a in enumerate(supports) for b in supports[i+1:]):
+        return {"status":"NOT_EVALUATED","reason":"Overlapping pedestals require an explicit common footprint"}
     area = f.B_m * f.L_m
     ped_area = len(supports) * (f.pedestal_m ** 2)
     try:
@@ -416,18 +451,30 @@ def foundation_screen(
         })
         try:
             out["structural_design"] = evaluate_pad_footing_combos_bs8110({supports[0].port_id: reactions[supports[0].port_id]}, **kwargs)
-            if out["structural_design"].get("Status") == "FAIL":
-                out["status"] = "FAIL"
+            structural_status=out["structural_design"].get("Status")
+            if structural_status=="FAIL" or (structural_status=="NOT_EVALUATED" and out["status"]!="FAIL"):
+                out["status"]=structural_status
         except (ValueError, KeyError, TypeError, ZeroDivisionError) as e:
             out["structural_design"] = {"status": "NOT_EVALUATED", "reason": str(e)}
     elif has_uls_factors:
         try:
             out["structural_design"] = _evaluate_general_foundation_rc(f, supports, reactions, uls, w, code_basis)
-            if out["structural_design"].get("Status") == "FAIL":
-                out["status"] = "FAIL"
+            structural_status=out["structural_design"].get("Status")
+            if structural_status=="FAIL" or (structural_status=="NOT_EVALUATED" and out["status"]!="FAIL"):
+                out["status"]=structural_status
         except (ValueError, KeyError, TypeError, ZeroDivisionError) as e:
             out["structural_design"] = {"status": "NOT_EVALUATED", "reason": str(e)}
 
+    if has_uls_factors and code_basis in {"BS5950_BS8110_LEGACY","EUROCODE_EN1993_EN1992"}:
+        from core.foundation_punching import audit_foundation
+        try:
+            audit=audit_foundation(f,supports,reactions,uls,w,cases,code_basis)
+            out["control_line_audit"]=audit
+            if audit["status"]=="FAIL":out["status"]="FAIL"
+            elif code_basis=="EUROCODE_EN1993_EN1992" and out["status"]!="FAIL" and audit["status"]=="NOT_EVALUATED":out["status"]="NOT_EVALUATED"
+        except (ValueError,KeyError,TypeError,ZeroDivisionError,np.linalg.LinAlgError) as exc:
+            out["control_line_audit"]={"status":"NOT_EVALUATED","reason":str(exc)}
+            if out["status"]!="FAIL":out["status"]="NOT_EVALUATED"
     return out
 
 
@@ -499,6 +546,11 @@ def _connection_screen(
         "section_rotation_deg": float(col_member.rotation_deg),
         "code_basis": code_basis,
     }
+    for key in ("project_anchor_resistance","lug_transfer_axis","lug_grout_gap_mm","eta_hst3_concrete",
+                "eta_gamma_concrete","actual_weld_path","plate_flexibility_reference","flexible_plate_strip",
+                "eta_group_detail"):
+        if key in bp:
+            kwargs[key] = bp[key]
     if has_stiff:
         kwargs["concrete_contact_k_kn_m3"] = float(k_conc)
         kwargs["anchor_axial_k_kn_m"] = float(k_anch)
@@ -508,44 +560,51 @@ def _connection_screen(
         else None
     )
     try:
-        _, bp_res = evaluate_baseplate_combos_bs5950({sp.port_id: rxn_pack}, col_sec, **kwargs)
+        uls_map=rxn_pack.get("ULS_combos") or {"ULS":rxn_pack.get("ULS",{})}
+        def all_cases(extra):
+            out={}
+            for combo, reaction in uls_map.items():
+                try:
+                    _, row=evaluate_baseplate_combos_bs5950(
+                        {sp.port_id:{"ULS_combos":{combo:reaction}}},col_sec,**kwargs,**extra)
+                    out[combo]=row
+                except (ValueError,KeyError,TypeError,ZeroDivisionError) as exc:
+                    out[combo]={"Status":"NOT_EVALUATED","Gov. UR":None,"reason":str(exc)}
+            return out
+        analytical=all_cases({})
+        refined={}
         if warranted_2d and has_stiff:
-            e_default = 210000.0 if code_basis == "EUROCODE_EN1993_EN1992" else 205000.0
-            spec2d = {
-                "elastic_modulus_mpa": float(bp.get("elastic_modulus_mpa", e_default)),
-                "poisson_ratio": float(bp.get("poisson_ratio", 0.3)),
-                "patch_B_mm": float(bp.get("patch_B_mm", col_sec.B * 1000.0)),
-                "patch_L_mm": float(bp.get("patch_L_mm", col_sec.D * 1000.0)),
-                "divisions": int(bp.get("divisions", 8)),
-                "solver": str(bp.get("solver", "dense")),
-                "return_fields": bool(bp.get("return_fields", False)),
+            e_default=210000. if code_basis=="EUROCODE_EN1993_EN1992" else 205000.
+            spec2d={
+                "elastic_modulus_mpa":float(bp.get("elastic_modulus_mpa",e_default)),
+                "poisson_ratio":float(bp.get("poisson_ratio",.3)),
+                "patch_B_mm":float(bp.get("patch_B_mm",col_sec.B*1000.)),
+                "patch_L_mm":float(bp.get("patch_L_mm",col_sec.D*1000.)),
+                "divisions":int(bp.get("divisions",8)),
+                "solver":str(bp.get("solver","dense")),
+                "return_fields":bool(bp.get("return_fields",False)),
             }
-            uls_map = rxn_pack.get("ULS_combos")
-            if uls_map and len(uls_map) > 4:
-                cands = {
-                    bp_res.get("Gov. Combo"),
-                    min(uls_map, key=lambda c: float(uls_map[c].get("Fy_kn", 0.0))),
-                    max(uls_map, key=lambda c: math.hypot(float(uls_map[c].get("Mx_knm", 0.0)), float(uls_map[c].get("Mz_knm", 0.0)))),
-                    max(uls_map, key=lambda c: float(uls_map[c].get("Fy_kn", 0.0))),
-                }
-                sub_pack = {**rxn_pack, "ULS_combos": {k: uls_map[k] for k in cands if k in uls_map}}
-            else:
-                sub_pack = rxn_pack
-            _, bp_2d = evaluate_baseplate_combos_bs5950({sp.port_id: sub_pack}, col_sec, flexible_plate_2d=spec2d, **kwargs)
-            if (bp_2d["Status"] == "FAIL", bp_2d["Gov. UR"]) >= (bp_res["Status"] == "FAIL", bp_res["Gov. UR"]) or not bp_res.get("2D flexible plate contact screen"):
-                bp_res = bp_2d
-
-        used_2d = bool(bp_res.get("2D flexible plate contact screen"))
-        tier = "refined_2d_plate2d" if used_2d else "analytical_rigid_screen"
+            refined=all_cases({"flexible_plate_2d":spec2d})
+        key=lambda r:(r["Status"]=="FAIL",r["Gov. UR"])
+        evaluated=[r for r in [*analytical.values(),*refined.values()] if r["Gov. UR"] is not None]
+        tier="refined_2d_plate2d" if refined else "analytical_rigid_screen"
+        bp_res=max(evaluated,key=key,default={})
+        ref_gov=max((r for r in refined.values() if r["Gov. UR"] is not None),key=key,default={})
+        incomplete=any(r["Status"]=="NOT_EVALUATED" for r in [*analytical.values(),*refined.values()])
+        def receipts(rows):
+            return {c:{"status":r["Status"],"ur":r["Gov. UR"],**({"reason":r["reason"]} if "reason" in r else {})}
+                    for c,r in rows.items()}
         return {
-            "status": bp_res.get("Status", "REVIEW"),
+            "status":"FAIL" if bp_res.get("Status")=="FAIL" else "NOT_EVALUATED" if incomplete else bp_res.get("Status","NOT_EVALUATED"),
             "screen_tier": tier,
             "code_basis": code_basis,
-            "gov_ur": float(bp_res.get("Gov. UR", 0.0)),
+            "gov_ur":bp_res.get("Gov. UR"),
             "bolt_comb_ur": float(bp_res.get("Bolt Comb UR", 0.0)),
             "bearing_w_mpa": bp_res.get("Bearing w (MPa)"),
             "base_weld_ur": float(bp_res.get("Base Weld UR", 0.0)),
-            "plate2d_screen": bp_res.get("2D flexible plate contact screen"),
+            "plate2d_screen":ref_gov.get("2D flexible plate contact screen"),
+            "analytical_by_combo":receipts(analytical),
+            "refined_by_combo":receipts(refined),
             "advisory": advisory,
             "detail": bp_res,
         }

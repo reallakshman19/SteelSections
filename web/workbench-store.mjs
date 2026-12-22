@@ -50,16 +50,16 @@ function uniqueSorted(nums) {
   return [...seen].sort((a, b) => a - b);
 }
 
-function refreshGrid(model) {
-  const xs = [];
-  const ys = [];
-  const zs = [];
+export function deriveWorkbenchGrid(model) {
+  const xs = [...(model.grid?.x_stations_m || [])];
+  const ys = [...(model.grid?.y_elevations_m || [])];
+  const zs = [...(model.grid?.z_stations_m || [])];
   for (const p of model.joint_ports || []) {
     xs.push(p.xyz_m[0]);
     ys.push(p.xyz_m[1]);
     zs.push(p.xyz_m[2]);
   }
-  model.grid = {
+  return {
     x_stations_m: uniqueSorted(xs),
     y_elevations_m: uniqueSorted(ys),
     z_stations_m: uniqueSorted(zs),
@@ -187,6 +187,55 @@ function sectionTopology(templateId, params) {
   return { ports, mems };
 }
 
+function explicitPrimarySegments(ports, members) {
+  const locations = new Map(ports.map(([slot,u,v]) => [slot,[u,v]]));
+  const intended = new Set(members.filter(m => m[3] === "brace").flatMap(m => [m[1],m[2]]));
+  return members.flatMap(([slot,ni,nj,role,sec,pinned]) => {
+    const [x,y] = locations.get(ni), [xb,yb] = locations.get(nj);
+    const vx = xb-x, vy = yb-y, length2 = vx*vx+vy*vy;
+    const joints = [];
+    if (["beam","column"].includes(role) && length2 > 0) {
+      for (const key of intended) {
+        if (key === ni || key === nj) continue;
+        const [px,py] = locations.get(key), dx = px-x, dy = py-y;
+        const t = (dx*vx+dy*vy)/length2;
+        if (t > 1e-9 && t < 1-1e-9 && Math.abs(vx*dy-vy*dx) <= 1e-10*Math.max(1,length2)) joints.push([t,key]);
+      }
+    }
+    const keys = [ni,...joints.sort((a,b)=>a[0]-b[0] || a[1].localeCompare(b[1])).map(j=>j[1]),nj];
+    return keys.slice(0,-1).map((a,i) => [joints.length ? `${slot}_SEG${i+1}` : slot,
+      a,keys[i+1],role,sec,pinned,slot,Math.sqrt(length2)]);
+  });
+}
+
+
+function rebindUnchangedSpanLoads(loads, oldMembers, members) {
+  const known = new Set(members.map(m=>m.id));
+  const bySpan = new Map();
+  for (const m of members) {
+    const span = m.physical_span_id || m.id;
+    if (!bySpan.has(span)) bySpan.set(span,[]);
+    bySpan.get(span).push(m);
+  }
+  return loads.map(load => {
+    const previous = oldMembers.get(load.target_id);
+    if (load.target_type !== "member" || known.has(load.target_id) || !previous) return load;
+    const candidates = [];
+    for (const m of bySpan.get(previous.physical_span_id || previous.id) || []) {
+      const start = [m.xi_m,m.yi_m,m.zi_m], end = [m.xj_m,m.yj_m,m.zj_m];
+      const vec = end.map((v,i)=>v-start[i]);
+      const denom = vec.reduce((n,v)=>n+v*v,0);
+      if (!(denom>0)) continue;
+      const frac = vec.reduce((n,v,i)=>n+(load.xyz_m[i]-start[i])*v,0)/denom;
+      if (frac>=-1e-9 && frac<=1+1e-9 && dist3(load.xyz_m,start.map((v,i)=>v+frac*vec[i]))<=1e-6) {
+        candidates.push([m.id,Math.min(1,Math.max(0,frac))]);
+      }
+    }
+    return candidates.length===1 ? {...load,target_id:candidates[0][0],station_ratio:candidates[0][1]} : load;
+  });
+}
+
+
 function nextUniqueId(prefix, existingSet) {
   let k = 1;
   while (existingSet.has(`${prefix}${k}`)) k++;
@@ -199,18 +248,43 @@ export function createWorkbenchStore(initialModel = null) {
   let redoStack = [];
   const listeners = new Set();
 
-  const notify = (reason) => {
-    for (const fn of listeners) fn({ model, reason, canUndo: undoStack.length > 0, canRedo: redoStack.length > 0 });
+  // Published model revisions are read-only snapshots. A member edit allocates
+  // only a new member, shallow member table and new root; history keeps the
+  // reversible member delta, not a copy of every model record.
+  const notify = (reason, memberChange = null) => {
+    for (const fn of listeners) fn({ model, reason, memberChange, canUndo: undoStack.length > 0, canRedo: redoStack.length > 0 });
   };
 
-  function commit(reason, mutator) {
-    const prev = structuredClone(model);
-    const draft = structuredClone(model);
-    const out = mutator(draft);
-    draft.revision = (Number(draft.revision) || 1) + 1;
-    refreshGrid(draft);
-    undoStack.push(prev);
+  function pushUndo(entry) {
+    undoStack.push(entry);
     if (undoStack.length > 40) undoStack.shift();
+  }
+
+  const nextRevision = () => (Number(model.revision) || 1) + 1;
+
+  function applyHistory(entry, forward) {
+    if (entry.kind === "full") {
+      model = forward ? entry.after : entry.before;
+      return null;
+    }
+    const before = forward ? entry.before : entry.after;
+    const after = forward ? entry.after : entry.before;
+    const members = model.members.slice();
+    members[entry.index] = after;
+    model = { ...model, members, revision: forward ? entry.nextRevision : entry.previousRevision };
+    if (!forward && !entry.hadRevision) delete model.revision;
+    return { index: entry.index, before, after };
+  }
+
+  function commit(reason, mutator) {
+    const before = model;
+    const draft = structuredClone(before);
+    const out = mutator(draft);
+    draft.revision = nextRevision();
+    if (["add_member","connect_ports","delete_entity","build_array","move_array_station","add_support"].includes(reason)) {
+      draft.grid=deriveWorkbenchGrid(draft);
+    }
+    pushUndo({ kind: "full", before, after: draft });
     redoStack = [];
     model = draft;
     notify(reason);
@@ -229,24 +303,34 @@ export function createWorkbenchStore(initialModel = null) {
       if (!raw || raw.schema !== "steel-sections/workbench-v2") {
         throw Error("Expected steel-sections/workbench-v2 JSON");
       }
+      // Opening a file is not a canonical model edit. View-specific station
+      // candidates are derived separately without rewriting the input hash.
       model = structuredClone(raw);
-      refreshGrid(model);
       undoStack = [];
       redoStack = [];
       notify(reason);
     },
+    applyCanonicalEdit(raw, reason = "json_edit") {
+      if (!raw || raw.schema !== "steel-sections/workbench-v2") throw Error("Expected workbench-v2 model JSON");
+      return commit(reason, (draft) => {
+        for (const key of Object.keys(draft)) delete draft[key];
+        Object.assign(draft, structuredClone(raw));
+      });
+    },
     undo() {
       if (!undoStack.length) return false;
-      redoStack.push(structuredClone(model));
-      model = undoStack.pop();
-      notify("undo");
+      const entry = undoStack.pop();
+      const change = applyHistory(entry, false);
+      redoStack.push(entry);
+      notify("undo", change);
       return true;
     },
     redo() {
       if (!redoStack.length) return false;
-      undoStack.push(structuredClone(model));
-      model = redoStack.pop();
-      notify("redo");
+      const entry = redoStack.pop();
+      const change = applyHistory(entry, true);
+      pushUndo(entry);
+      notify("redo", change);
       return true;
     },
     findPortNear(xyz, tolM = 0.05) {
@@ -372,17 +456,23 @@ export function createWorkbenchStore(initialModel = null) {
       });
     },
     updateMember(memberId, patch) {
-      return commit("update_member", (draft) => {
-        const m = draft.members.find((x) => x.id === memberId);
-        if (!m) throw Error(`Member ${memberId} not found`);
-        const nextRi = patch.releases_i ? [...patch.releases_i] : m.releases_i;
-        const nextRj = patch.releases_j ? [...patch.releases_j] : m.releases_j;
-        if ((nextRi[0] && nextRj[0]) || (nextRi[3] && nextRj[3])) {
-          throw Error("Double axial/torsional release is prohibited");
-        }
-        Object.assign(m, patch, { releases_i: nextRi, releases_j: nextRj });
-        return m;
-      });
+      const index = model.members.findIndex((member) => member.id === memberId);
+      if (index < 0) throw Error(`Member ${memberId} not found`);
+      const before = model.members[index];
+      const delta = structuredClone(patch);
+      const nextRi = delta.releases_i ? [...delta.releases_i] : before.releases_i;
+      const nextRj = delta.releases_j ? [...delta.releases_j] : before.releases_j;
+      if ((nextRi[0] && nextRj[0]) || (nextRi[3] && nextRj[3])) {
+        throw Error("Double axial/torsional release is prohibited");
+      }
+      const after = { ...before, ...delta, releases_i: nextRi, releases_j: nextRj };
+      const entry = { kind: "member", index, before, after,
+        previousRevision: model.revision, hadRevision: Object.hasOwn(model, "revision"), nextRevision: nextRevision() };
+      const change = applyHistory(entry, true);
+      pushUndo(entry);
+      redoStack = [];
+      notify("update_member", change);
+      return after;
     },
     updateSupport(supportId, patch) {
       return commit("update_support", (draft) => {
@@ -422,8 +512,9 @@ export function createWorkbenchStore(initialModel = null) {
       });
     },
     buildSectionArray(arrayDefInput, stationsInput, opts = {}) {
-      const stations = [...new Set(stationsInput.map(Number))].filter(Number.isFinite).sort((a, b) => a - b);
-      if (!stations.length) throw Error("Section array requires at least one numeric station");
+      const stations = stationsInput.map(Number).sort((a, b) => a - b);
+      if (!stations.length || stations.some((s) => !Number.isFinite(s))) throw Error("Section array requires finite stations");
+      if (new Set(stations).size !== stations.length) throw Error("Section array stations must be distinct");
       return commit("build_array", (draft) => {
         const id = String(arrayDefInput.id || nextUniqueId("ARR", new Set(draft.array_defs.map((d) => d.id))));
         const plane = String(arrayDefInput.plane || "XY").toUpperCase();
@@ -441,15 +532,25 @@ export function createWorkbenchStore(initialModel = null) {
         };
         const baseU = Number(params.origin_u_m ?? 0);
         const baseV = Number(params.origin_v_m ?? 0);
-        const { ports, mems } = sectionTopology(templateId, params);
+        const { ports, mems: templates } = sectionTopology(templateId, params);
+        const mems = explicitPrimarySegments(ports, templates);
 
-        const detachedIds = new Set(
-          draft.array_instances.filter((inst) => inst.array_def_id === id && inst.detached).map((inst) => inst.id)
-        );
-        const prevInstMap = new Map(
-          draft.array_instances.filter((inst) => inst.array_def_id === id && !inst.detached).map((inst) => [inst.id, inst])
-        );
-        const oldNonDetached = new Set(prevInstMap.keys());
+        const previous = draft.array_instances.filter((inst) => inst.array_def_id === id);
+        const oldDef = draft.array_defs.find((def) => def.id === id);
+        const oldAxis = { XY: 2, YZ: 0, XZ: 1 }[String(oldDef?.plane || plane).toUpperCase()];
+        const byStation = new Map(previous.map((inst) => [inst.station_xyz_m[oldAxis], inst]));
+        if (byStation.size !== previous.length) throw Error("Array has ambiguous existing station coordinates");
+        const detachedIds = new Set(previous.filter((inst) => inst.detached).map((inst) => inst.id));
+        const oldNonDetached = new Set(previous.filter((inst) => !inst.detached).map((inst) => inst.id));
+        const prefix = `${id}_S`;
+        const usedIds = new Set(draft.array_instances.map((inst) => inst.id));
+        let nextId = oldDef?.parameters?._next_station_id ?? 1;
+        if (!Number.isSafeInteger(nextId) || nextId < 1) throw Error("Invalid array station identity counter");
+        for (const inst of previous) {
+          const suffix = inst.id.slice(prefix.length);
+          if (inst.id.startsWith(prefix) && /^\d+$/.test(suffix)) nextId = Math.max(nextId, Number(suffix) + 1);
+        }
+        const oldPorts = new Map(draft.joint_ports.map((p) => [p.id,p]));
         const oldMembers = new Map(draft.members.map((m) => [m.id, m]));
         const oldSupports = new Map(draft.supports.map((s) => [s.id, s]));
 
@@ -469,10 +570,15 @@ export function createWorkbenchStore(initialModel = null) {
         const tieSec = String(opts.tie_section || params.tie_section || params.beam_section);
         const pinnedTies = opts.pinned_ties ?? true;
 
-        stations.forEach((st, idx) => {
-          const instId = `${id}_S${idx + 1}`;
-          if (detachedIds.has(instId)) return;
-          const prev = prevInstMap.get(instId);
+        stations.forEach((st) => {
+          const prev = byStation.get(st);
+          if (prev?.detached) return;
+          let instId = prev?.id;
+          if (!instId) {
+            while (usedIds.has(`${prefix}${nextId}`)) nextId++;
+            instId = `${prefix}${nextId++}`;
+            usedIds.add(instId);
+          }
           const overrides = { ...(prev?.override_ownership || {}) };
           const inst = {
             id: instId,
@@ -490,7 +596,7 @@ export function createWorkbenchStore(initialModel = null) {
             const xyz = coordsForPlane(plane, st, baseU + u, baseV + v);
             slotXyz[slot] = xyz;
             if (!portMap.has(pid)) {
-              const jp = {
+              let jp = {
                 id: pid,
                 xyz_m: xyz,
                 connection_kind: isSup ? "welded_moment" : "pinned_gusset",
@@ -500,14 +606,15 @@ export function createWorkbenchStore(initialModel = null) {
                 spec: "",
                 provenance: { array_def_id: id, array_instance_id: instId, slot },
               };
+              if (oldPorts.has(pid)) jp = {...oldPorts.get(pid),xyz_m:xyz,provenance:{...oldPorts.get(pid).provenance,...jp.provenance}};
               draft.joint_ports.push(jp);
               portMap.set(pid, jp);
             }
             if (isSup) {
               const sid = `${instId}__SUP_${slot}`;
               const oldSup = oldSupports.get(sid);
-              if (oldSup && overrides[sid]) {
-                draft.supports.push(oldSup);
+              if (oldSup) {
+                draft.supports.push({ ...oldSup, port_id: pid, xyz_m: xyz });
               } else {
                 draft.supports.push({
                   id: sid,
@@ -525,43 +632,35 @@ export function createWorkbenchStore(initialModel = null) {
             }
           }
 
-          for (const [slot, niS, njS, role, secKey, pinned] of mems) {
+          for (const [slot, niS, njS, role, secKey, pinned, parent, length] of mems) {
             const mid = `${instId}__${slot}`;
             const oldM = oldMembers.get(mid);
             const [xi, yi, zi] = slotXyz[niS];
             const [xj, yj, zj] = slotXyz[njS];
-            if (oldM && (overrides[mid] || overrides[`${mid}.section`] || overrides[`${mid}.rotation_deg`])) {
-              draft.members.push({ ...oldM, xi_m: xi, yi_m: yi, zi_m: zi, xj_m: xj, yj_m: yj, zj_m: zj });
+            const parentId = `${instId}__${parent}`;
+            const source = oldM || oldMembers.get(parentId);
+            const sourceId = source?.id;
+            const owned = sourceId && overrides[sourceId];
+            const portI = `${instId}__${niS}`, portJ = `${instId}__${njS}`;
+            const provenance = { array_def_id:id, array_instance_id:instId, slot, section_key:secKey, physical_span_m:length };
+            const coords = {ni_port:portI,nj_port:portJ,xi_m:xi,yi_m:yi,zi_m:zi,xj_m:xj,yj_m:yj,zj_m:zj,
+              physical_span_id:parentId,provenance};
+            if (oldM && owned) {
+              draft.members.push({ ...oldM, ...coords });
             } else {
-              draft.members.push({
-                id: mid,
-                ni_port: `${instId}__${niS}`,
-                nj_port: `${instId}__${njS}`,
-                xi_m: xi,
-                yi_m: yi,
-                zi_m: zi,
-                xj_m: xj,
-                yj_m: yj,
-                zj_m: zj,
-                section: String(params[secKey]),
-                role,
-                rotation_deg: 0,
-                rotated_90: false,
-                physical_span_id: mid,
-                Le_x_m: null,
-                Le_y_m: null,
-                L_ltb_m: null,
-                restraint_directions: {},
-                releases_i: pinned ? [false, false, false, true, true, true] : [false, false, false, false, false, false],
-                releases_j: pinned ? [false, false, false, false, true, true] : [false, false, false, false, false, false],
-                is_cantilever: false,
-                pinned,
-                provenance: { array_def_id: id, array_instance_id: instId, slot, section_key: secKey },
+              draft.members.push({ id:mid, ...coords,
+                section: (owned || overrides[`${sourceId}.section`]) ? source.section : String(params[secKey]),
+                role, rotation_deg: (owned || overrides[`${sourceId}.rotation_deg`]) ? source.rotation_deg : 0,
+                rotated_90:false,Le_x_m:null,Le_y_m:null,L_ltb_m:null,restraint_directions:{},
+                releases_i:pinned ? [false,false,false,true,true,true] : [false,false,false,false,false,false],
+                releases_j:pinned ? [false,false,false,false,true,true] : [false,false,false,false,false,false],
+                is_cantilever:false,pinned,
               });
             }
           }
         });
 
+        params._next_station_id = nextId;
         if (opts.connect_ties !== false && activeInstances.length > 1) {
           const tieSlots = ports.filter((p) => !p[3] && !p[0].startsWith("BRC_") && !p[0].startsWith("BL") && !p[0].startsWith("BR")).map((p) => p[0]);
           for (let k = 0; k < activeInstances.length - 1; k++) {
@@ -618,7 +717,89 @@ export function createWorkbenchStore(initialModel = null) {
             m.zj_m = pb.xyz_m[2];
           }
         }
+        draft.interface_loads = rebindUnchangedSpanLoads(draft.interface_loads || [], oldMembers, draft.members);
         return id;
+      });
+    },
+    moveArrayStation(instanceId, station, {foundationPolicy=null}={}) {
+      if (station === "" || station == null || typeof station === "boolean" || !Number.isFinite(Number(station))) throw Error("Station must be finite");
+      const target = round6(station);
+      const existing = model.array_instances.find(i=>i.id===instanceId && !i.detached);
+      if (!existing) throw Error("Select a linked array station");
+      const definition = model.array_defs.find(d=>d.id===existing.array_def_id);
+      const axis = {XY:2,YZ:0,XZ:1}[definition.plane.toUpperCase()];
+      const origin=existing.station_xyz_m[axis], delta=target-origin;
+      if (delta===0) return existing;
+      return commit("move_array_station", draft=>{
+        const inst=draft.array_instances.find(i=>i.id===instanceId);
+        for (const other of draft.array_instances) {
+          if (other.id===instanceId || other.array_def_id!==inst.array_def_id) continue;
+          const x=other.station_xyz_m[axis];
+          if (Math.abs(x-target)<1e-6 || (x-origin)*(x-target)<0)
+            throw Error("Station cannot cross or coincide with another station; connectivity must be edited explicitly");
+        }
+        const shift=xyz=>xyz.map((x,i)=>i===axis?round6(x+delta):x);
+        const moved=new Set(draft.joint_ports.filter(p=>p.provenance?.array_instance_id===instanceId).map(p=>p.id));
+        if (!moved.size) throw Error("Station has no bound ports");
+        inst.station_xyz_m=shift(inst.station_xyz_m);
+        for (const p of draft.joint_ports) if (moved.has(p.id)) p.xyz_m=shift(p.xyz_m);
+        const points=new Map(draft.joint_ports.map(p=>[p.id,p.xyz_m]));
+        const touched=new Set(draft.members.filter(m=>moved.has(m.ni_port)||moved.has(m.nj_port)).map(m=>m.id));
+        if ((draft.sleepers||[]).some(s=>(s.coupled_tie_ids||[]).some(id=>touched.has(id))))
+          throw Error("Linked sleeper/tie requires a separate civil movement transaction");
+        const spans=new Set();
+        for (const m of draft.members) if (touched.has(m.id)) {
+          const a=points.get(m.ni_port),b=points.get(m.nj_port);
+          if (dist3(a,b)<=1e-6) throw Error("Move would collapse an incident member");
+          [m.xi_m,m.yi_m,m.zi_m]=a; [m.xj_m,m.yj_m,m.zj_m]=b;
+          spans.add(m.physical_span_id||m.id);
+        }
+        const lengths=new Map(), oldLengths=new Map();
+        for (const m of model.members) {
+          const span=m.physical_span_id||m.id;
+          if (spans.has(span)) oldLengths.set(span,(oldLengths.get(span)||0)+Math.hypot(m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m));
+        }
+        for (const m of draft.members) {
+          const span=m.physical_span_id||m.id;
+          if (spans.has(span)) lengths.set(span,(lengths.get(span)||0)+Math.hypot(m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m));
+        }
+        for (const m of draft.members) {
+          const span=m.physical_span_id||m.id;
+          if (spans.has(span) && Object.hasOwn(m.provenance||{},"physical_span_m")
+              && Math.abs(Number(m.provenance.physical_span_m)-oldLengths.get(span))<=1e-6
+              && Math.abs(lengths.get(span)-oldLengths.get(span))>1e-9) m.provenance.physical_span_m=lengths.get(span);
+        }
+        const movedSupports=new Set(draft.supports.filter(s=>moved.has(s.port_id)).map(s=>s.id));
+        for (const s of draft.supports) if(movedSupports.has(s.id)) {
+          if(s.sleeper_id) throw Error("Linked sleeper requires a separate civil movement transaction");
+          s.xyz_m=[...points.get(s.port_id)];
+        }
+        const supportMap=new Map(draft.supports.map(s=>[s.id,s]));
+        for(const f of draft.foundations||[]) {
+          const affected=f.support_ids.filter(id=>movedSupports.has(id));
+          if(!affected.length) continue;
+          if(!["keep","move"].includes(foundationPolicy)) throw Error("Choose keep or move for linked foundation geometry");
+          if(foundationPolicy==="move") {
+            if(affected.length!==f.support_ids.length) throw Error("Cannot translate a shared footing unless all its supports move");
+            if((draft.sleepers||[]).some(s=>(s.foundation_ids||[]).includes(f.id))) throw Error("Sleeper foundation requires a separate civil movement transaction");
+            f.center_xz_m=[f.center_xz_m[0]+(axis===0?delta:0),f.center_xz_m[1]+(axis===2?delta:0)];
+          } else if(axis===1) throw Error("Vertical support move requires moving its whole foundation");
+          const offsets=f.support_ids.map(id=>{const s=supportMap.get(id);return [s.xyz_m[0]-f.center_xz_m[0],s.xyz_m[2]-f.center_xz_m[1]]});
+          if(offsets.some(([x,z])=>Math.abs(x)+f.pedestal_m/2>f.B_m/2+1e-6||Math.abs(z)+f.pedestal_m/2>f.L_m/2+1e-6))
+            throw Error("Moved pedestal lies outside its foundation footprint");
+          if(f.column_offsets_xz_m?.length) f.column_offsets_xz_m=offsets;
+        }
+        const mm=new Map(draft.members.map(m=>[m.id,m]));
+        for(const l of draft.interface_loads||[]) {
+          if(l.target_type==="port"&&moved.has(l.target_id)) l.xyz_m=[...points.get(l.target_id)];
+          else if(l.target_type==="member"&&touched.has(l.target_id)) {
+            const m=mm.get(l.target_id), t=l.station_ratio;
+            if(typeof t!=="number"||!Number.isFinite(t)||t<0||t>1) throw Error("Incident member action lacks an explicit station ratio");
+            const a=points.get(m.ni_port),b=points.get(m.nj_port);
+            l.xyz_m=a.map((x,i)=>x+(b[i]-x)*t);
+          }
+        }
+        return inst;
       });
     },
     overrideInstanceMember(instanceId, memberId, patch) {

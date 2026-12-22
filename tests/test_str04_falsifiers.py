@@ -44,7 +44,9 @@ def test_str04_c1_four_foundation_families_and_non_blended_bs8110_vs_ec2():
 
     assert res_bs["cases"]["S1"]["settlement_m"] is None  # no fake settlement without soil_k_kn_m3
     assert res_ec["structural_design"]["code_basis"] == "EUROCODE_EN1993_EN1992"
-    assert res_ec["structural_design"]["Status"] in {"REVIEW", "PASS"}
+    assert res_ec["structural_design"]["Status"] == "NOT_EVALUATED"
+    assert res_ec["structural_design"]["Pedestal UR"] is None
+    assert any("EC2 pedestal" in gap for gap in res_ec["structural_design"]["coverage_gaps"])
     assert "EN 1992-1-1" in res_ec["structural_design"]["basis"]
     # Hand bearing check: pad+ped+soil = 2*2*0.5*24 + 0.16*0.4*24 + (4-0.16)*0.3*18 = 48 + 1.536 + 20.736 = 70.272 kN
     p_hand = 250.0 + 70.272
@@ -129,12 +131,12 @@ def test_str04_c3_three_sleeper_families_rc_and_steel_capacity():
     assert abs(res_gnd_ec["cases"]["U1"]["sliding_ur"] - (5.0 / (0.4 * 30.0))) < 1e-6
     assert res_gnd_ec["cases"]["U1"]["rc_check"]["code_basis"] == "EUROCODE_EN1993_EN1992"
 
-    # Benchmark 8: pedestal_rc with vertical + lateral loads -> uplift FAIL without anchor, OK with anchor
+    # Benchmark 8: pedestal_rc with vertical + lateral loads -> uplift FAIL at the pedestal even when the pipe is anchored
     sl_ped = SleeperSpec("SL_PED", "pedestal_rc", (0, 0, 0), (4, 0, 0), width_m=0.35, depth_m=0.4, pedestal_stations_m=(0.0, 4.0), concrete_E_mpa=25000.0, unit_weight_kn_m3=24.0)
     l_up_shoe = InterfaceLoad("LU", "Up", "sleeper", "SL_PED", (2, 0, 0), station_ratio=0.5, interface_kind="shoe", actions_by_case={"D": {"FY": 15.0}})
     assert sleeper_screen(sl_ped, [l_up_shoe], ULS, SLS, BS_SECTIONS, cfg, include_self_weight=False)["status"] == "FAIL"
     l_up_anch = InterfaceLoad("LA", "Anchor", "sleeper", "SL_PED", (2, 0, 0), station_ratio=0.5, interface_kind="anchor", actions_by_case={"D": {"FY": 15.0}})
-    assert sleeper_screen(sl_ped, [l_up_anch], ULS, SLS, BS_SECTIONS, cfg, include_self_weight=False)["status"] != "FAIL"
+    assert sleeper_screen(sl_ped, [l_up_anch], ULS, SLS, BS_SECTIONS, cfg, include_self_weight=False)["status"] == "FAIL"
 
     # Benchmark 9: pedestal_steel beam (4m span UB 254x146x37, FY=-40 kN at mid -> M = 40 kNm, hand UR)
     sl_st = SleeperSpec("SL_ST", "pedestal_steel", (0, 0, 0), (4, 0, 0), section="UB 254x146x37", pedestal_stations_m=(0.0, 4.0))
@@ -146,7 +148,7 @@ def test_str04_c3_three_sleeper_families_rc_and_steel_capacity():
 
 
 def test_str04_c4_sleeper_shoe_friction_never_double_counted():
-    """C4 (Benchmark 10): Explicit lateral force on shoe is NOT added to mu*N; missing lateral derives mu*N."""
+    """C4 (Benchmark 10): Explicit lateral force on shoe is NOT added to mu*N; missing lateral does not invent a direction."""
     cfg = AnalysisSettings()
     sl = SleeperSpec("SL", "pedestal_steel", (0, 0, 0), (4, 0, 0), section="UB 203x133x25", pedestal_stations_m=(0.0, 4.0))
     # Explicit FZ = 4.0 kN supplied AND friction_mu = 0.30 on FY = -20.0 (mu*N = 6.0 kN): must keep 4.0, NOT 4.0+6.0=10.0!
@@ -155,11 +157,11 @@ def test_str04_c4_sleeper_shoe_friction_never_double_counted():
     assert abs(r_exp["cases"]["U1"]["lateral_moment_knm"] - (4.0 * 4.0 / 4.0)) < 1e-6
     assert "explicit_actions_not_double_counted" in r_exp["cases"]["U1"]["friction_modes"]
 
-    # No lateral load supplied -> derives 0.30 * 20.0 = 6.0 kN (M_lat = 6.0 * 4 / 4 = 6.0 kNm)
+    # No lateral action was supplied: friction is a capacity, not an applied force.
     l_derived = InterfaceLoad("L2", "Shoe", "sleeper", "SL", (2, 0, 0), station_ratio=0.5, interface_kind="shoe", friction_mu=0.30, actions_by_case={"D": {"FY": -20.0}})
     r_der = sleeper_screen(sl, [l_derived], ULS, SLS, BS_SECTIONS, cfg, include_self_weight=False)
-    assert abs(r_der["cases"]["U1"]["lateral_moment_knm"] - 6.0) < 1e-6
-    assert "derived_from_mu" in r_der["cases"]["U1"]["friction_modes"]
+    assert abs(r_der["cases"]["U1"]["lateral_moment_knm"]) < 1e-6
+    assert "friction_limit_only_no_direction" in r_der["cases"]["U1"]["friction_modes"]
 
 
 def test_str04_c5_selective_2d_plate_connection_trigger_and_stiffness_guard():

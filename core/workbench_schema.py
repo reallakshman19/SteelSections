@@ -301,6 +301,7 @@ class SleeperSpec:
     coupled_tie_ids: tuple[str, ...] = ()
     concrete_E_mpa: float | None = None
     unit_weight_kn_m3: float | None = None
+    pedestal_restraints: dict[str, str] | None = None
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> SleeperSpec:
@@ -327,6 +328,7 @@ class SleeperSpec:
             coupled_tie_ids=tuple(str(s) for s in raw.get("coupled_tie_ids", ())),
             concrete_E_mpa=float(raw["concrete_E_mpa"]) if raw.get("concrete_E_mpa") is not None else None,
             unit_weight_kn_m3=float(raw["unit_weight_kn_m3"]) if raw.get("unit_weight_kn_m3") is not None else None,
+            pedestal_restraints=raw.get("pedestal_restraints"),
         )
 
 
@@ -393,7 +395,11 @@ class ProjectModel:
     revision: int = 1
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        record=asdict(self)
+        for sleeper in record["sleepers"]:
+            if sleeper["pedestal_restraints"] is None:
+                del sleeper["pedestal_restraints"]
+        return record
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), sort_keys=True, allow_nan=False)
@@ -525,7 +531,7 @@ def compute_model_hashes(model: ProjectModel) -> dict[str, str]:
         "E": model.analysis.elastic_modulus_mpa,
         "code_basis": model.code_basis,
         "foundation_soil": [{"id":f.id,"k":f.soil_k_kn_m3} for f in model.foundations],
-        "sleeper_soil": [{"id":s.id,"k":s.soil_k_kn_m3} for s in model.sleepers],
+        "sleeper_soil": [{"id":s.id,"k":s.soil_k_kn_m3, **({"pedestal_restraints":s.pedestal_restraints} if s.pedestal_restraints is not None else {})} for s in model.sleepers],
         "nu": model.analysis.poisson_ratio,
         "sections_sha256": cat_bundle["sections_sha256"],
         "custom_sections": model.custom_sections,

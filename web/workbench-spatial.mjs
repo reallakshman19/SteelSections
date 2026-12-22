@@ -616,6 +616,29 @@ export function createSpatialView(host, optsOrOnSelect) {
       if (!preserveCamera) onSelect(selectedId);
       queue(false);
     },
+    applyMemberChange(model, change) {
+      const { before, after, index } = change;
+      if (currentModel?.members?.[index] !== before || model?.members?.[index] !== after ||
+          ["id","ni_port","nj_port","xi_m","yi_m","zi_m","xj_m","yj_m","zj_m"].some(k => before[k] !== after[k])) return false;
+      const oldKind = before.role === "brace" ? "brace" : "steel";
+      const newKind = after.role === "brace" ? "brace" : "steel";
+      if (oldKind !== newKind) {
+        const line = rawLines.find(x => x.id === before.id && x.kind === oldKind);
+        if (!line) return false;
+        line.kind = newKind;
+        const entity = packed.idList.indexOf(after.id);
+        if (entity >= 0) {
+          const oldCode = KIND_CODE[oldKind], newCode = KIND_CODE[newKind];
+          for (let i = 0; i < packed.count; i++) {
+            if (packed.entityIdx[i] === entity && packed.kinds[i] === oldCode) packed.kinds[i] = newCode;
+          }
+          sliceRev++;
+          queue(false);
+        }
+      }
+      currentModel = model;
+      return true;
+    },
     setSlice(slice) {
       sliceFilter = { axis: slice?.axis || "all", station: Number(slice?.station || 0), tol: Number(slice?.tol ?? 0.05) };
       packed = packLinesForSlice(rawLines, sliceFilter);

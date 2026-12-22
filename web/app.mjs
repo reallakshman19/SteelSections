@@ -315,7 +315,12 @@ function cancelActive(reason = "Cancelled by user") {
 
 async function start() {
   if (ready) return ready;
-  const config = await (await fetch(new URL("runtime-config.json", import.meta.url))).json();
+  const response = await fetch(new URL("runtime-config.json", import.meta.url), { cache: "no-cache" });
+  if (!response.ok) throw Error(`Solver configuration unavailable (HTTP ${response.status}).`);
+  const config = await response.json();
+  if (config.bundleURL !== null && (typeof config.bundleURL !== "string" || !config.bundleURL)) {
+    throw Error("Solver configuration lacks an explicit bundle selection.");
+  }
   worker = new Worker(new URL("analysis-worker.mjs", import.meta.url), { type: "module" });
   worker.onmessage = ({ data }) => {
     const p = pending.get(data.id);
@@ -459,13 +464,20 @@ function render(r) {
   $("status").textContent = r.status + (r.checks_complete === false ? " — incomplete checks" : "");
   $("notice").textContent = [...r.warnings, "Preliminary calculation — review all unqualified checks before design use."].join(" | ");
   const res = r.analysis.result;
+  const st = res.elastic_stability;
+  const factor = st.alpha_cr == null
+    ? st.stiffness_status === "NEGATIVE" ? "FAIL: negative stiffness"
+      : st.stiffness_status === "NOT_VERIFIED" ? "Stiffness not verified"
+      : st.modal_status === "COMPLETE" ? "No positive mode"
+      : st.modal_status === "NOT_VERIFIED" ? "Modes not verified" : "Modes not complete"
+    : st.coverage_complete === false ? `${st.alpha_cr.toFixed(3)} (evaluated combinations only)` : st.alpha_cr;
   const metrics = [
     ["Steel UR", Math.max(...r.steel.map((x) => x["Gov. UR"]))],
     ["Weld UR", r.weld["Weld UR"]],
     ["Anchor UR", r.baseplate["Gov. UR"] ?? "N/A"],
     ["Deflection mm", res.max_defl_mm],
     ["Max SLS rotation (rad)", res.max_sls_rotation_rad],
-    ["Elastic critical factor", res.elastic_stability.alpha_cr ?? "No positive mode"],
+    ["Elastic critical factor", factor],
     ["Weight kg", r.weight_kg],
     ["Soil kPa", r.footing?.["Worst SLS bearing (kPa)"] ?? r.footing?.["q_max (kPa)"] ?? "N/A"],
   ];
@@ -777,7 +789,7 @@ $("batch").onclick = async () => {
     $("status").textContent = "Batch running…";
     const rows = await call("design", { payload });
     $("tables").replaceChildren(
-      table("Batch", rows, ["tag", "status", "steel_ur", "weld_ur", "baseplate_ur", "deflection_mm", "message"])
+      table("Batch", rows, ["tag", "status", "steel_ur", "weld_ur", "baseplate_ur", "deflection_mm", "stability_status", "message"])
     );
     $("status").textContent = "Batch complete";
     $("detail").textContent = pretty(rows);

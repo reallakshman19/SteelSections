@@ -17,8 +17,10 @@ from core.member_deflection import frame_peak_translation
 from core.signed_actions import (
     fast_member_combo_actions,
     fast_member_diagrams,
-    fast_member_local_end_forces,
+    recover_member_local_end_forces,
+    linear_member_recovery,
     global_reaction,
+    physical_axial_segments,
     reaction_envelope,
 )
 from core.workbench_actions import actions_at_target, member_station_m, gravity_uses_distributed, equilibrium_receipt
@@ -125,7 +127,8 @@ def _solve_linear_cached(
     )
     sup_nodes = [
         n for n in fe.nodes.values()
-        if n.support_DX or n.support_DY or n.support_DZ or n.support_RX or n.support_RY or n.support_RZ
+        if any(getattr(n, f"support_{dof}") for dof in ("DX", "DY", "DZ", "RX", "RY", "RZ"))
+        or any(getattr(n, spring_attr)[0] is not None for spring_attr, _, _ in spring_checks)
     ]
 
     # Assemble (FER1, FER2, P1, P2) ONCE per distinct load case and superpose cleanly per combo
@@ -141,6 +144,8 @@ def _solve_linear_cached(
     ts0 = time.perf_counter()
     for lc in active_cases:
         u_name = f"__UNIT_CASE__{lc}"
+        while u_name in fe.load_combos:
+            u_name = "_" + u_name
         fe.add_load_combo(u_name, {lc: 1.0})
         try:
             f1, f2 = Analysis._partition(fe, fe.FER(u_name), D1_indices, D2_indices)
@@ -201,6 +206,35 @@ def _solve_linear_cached(
     return cache_hit, assemble_ms, solve_ms, int(K11_csr.nnz)
 
 
+def _canonical_fe_model():
+    """One solver element per explicit canonical edge, independent of coordinate coincidence."""
+    from Pynite import FEModel3D
+    from Pynite.Member3D import Member3D
+    from Pynite.PhysMember import PhysMember
+
+    class CanonicalMember(PhysMember):
+        # PyNite 3.3.0 calls this (upstream spelling) at model preparation.
+        def descritize(self):
+            child = Member3D(self.model, self.name+"a", self.i_node, self.j_node,
+                             self.material.name, self.section.name, self.rotation,
+                             self.tension_only, self.comp_only)
+            child.Releases = list(self.Releases)
+            child.DistLoads = [list(ld) for ld in self.DistLoads]
+            child.PtLoads = [list(ld) for ld in self.PtLoads]
+            child.active = {combo: True for combo in self.model.load_combos}
+            self.sub_members = {child.name: child}
+
+    class CanonicalFEModel(FEModel3D):
+        def add_member(self, *args, **kwargs):
+            name = super().add_member(*args, **kwargs)
+            old = self.members[name]
+            self.members[name] = CanonicalMember(self, name, old.i_node, old.j_node,
+                old.material.name, old.section.name, old.rotation, old.tension_only, old.comp_only)
+            return name
+
+    return CanonicalFEModel()
+
+
 def _evaluate_steel_members(
     member_results: dict[str, dict[str, Any]],
     sec_db: dict[str, BSSection],
@@ -244,10 +278,12 @@ def solve_workbench_v2(
     analysis_method: str | None = None,
 ) -> dict[str, Any]:
     """Compile a canonical workbench-v2 ProjectModel directly into global XYZ FEModel3D and solve."""
-    from Pynite import FEModel3D
-
     t0 = time.perf_counter()
     ready = validate_solve_ready(model)
+    req_method = str(analysis_method if analysis_method is not None else model.metadata.get("analysis_method", "linear")).lower()
+    if req_method not in {"linear", "p_delta", "p_delta_second_order", "p-delta"}:
+        raise ValueError(f"Unsupported workbench analysis method: {req_method}")
+    use_p_delta = req_method != "linear"
     hashes = compute_model_hashes(model)
     t1 = time.perf_counter()
 
@@ -260,7 +296,7 @@ def solve_workbench_v2(
     nu = cfg.poisson_ratio
     G = E / (2.0 * (1.0 + nu))
 
-    fe = FEModel3D()
+    fe = _canonical_fe_model()
     fe.add_material("Steel", E=E, G=G, nu=nu, rho=77.0)
 
     added_sections: set[str] = set()
@@ -344,7 +380,7 @@ def solve_workbench_v2(
                 if dof in dof_names:
                     fe.def_support_spring(sp.port_id, dof, float(kval), sp.spring_directions.get(dof))
 
-    active_cases: set[str] = set()
+    active_cases = {case for ld in model.interface_loads for case in ld.actions_by_case}
     load_nodes: list[str] = []
     for ld in model.interface_loads:
         if ld.target_type == "port" and ld.target_id not in load_nodes:
@@ -352,7 +388,6 @@ def solve_workbench_v2(
         for lc in ld.actions_by_case:
             if ld.target_type == "sleeper":
                 continue  # evaluated separately, never credited to frame equilibrium
-            active_cases.add(lc)
             for comp, val in actions_at_target(ld, lc).items():
                 if val == 0.0:
                     continue
@@ -392,13 +427,12 @@ def solve_workbench_v2(
     t2 = time.perf_counter()
     compile_ms = (t2 - t1) * 1000.0
 
-    req_method = str(analysis_method or model.metadata.get("analysis_method", "linear")).lower()
-    use_p_delta = req_method in {"p_delta", "p_delta_second_order", "p-delta"}
     unilateral = any(v is not None for sp in model.supports for v in sp.spring_directions.values())
     bypass_cache = bool(model.metadata.get("bypass_stiffness_cache", False))
 
     cache_hit = False
     k11_nnz = 0
+    p_delta_convergence = {}
     if use_p_delta:
         from Pynite import Analysis
         ta0 = time.perf_counter()
@@ -409,7 +443,8 @@ def solve_workbench_v2(
         assemble_ms = (time.perf_counter() - ta0) * 1000.0
         ts0 = time.perf_counter()
         max_iter = int(model.metadata.get("p_delta_max_iter", 30))
-        fe.analyze_PDelta(log=False, check_stability=False, max_iter=max_iter, sparse=True)
+        from core.workbench_p_delta import solve_consistent_p_delta
+        p_delta_convergence = solve_consistent_p_delta(fe, max_iter)
         solve_ms = (time.perf_counter() - ts0) * 1000.0
         k11_nnz = int(K_pre.nnz)
         method_label = "p_delta_second_order + unilateral supports" if unilateral else "p_delta_second_order"
@@ -434,62 +469,65 @@ def solve_workbench_v2(
     t3 = time.perf_counter()
     member_results: dict[str, dict[str, Any]] = {}
     diagrams: dict[str, dict[str, Any]] = {}
+    stability_axial: dict[str, dict[str, Any]] = {}
     for m_name, meta in member_meta.items():
         m = fe.members[m_name]
-        L_m = m.L()
-        rot90 = bool(meta["rotated_90"])
-        maj_axis = "My" if rot90 else "Mz"
-        combo_forces: dict[str, dict[str, Any]] = {}
-        env: dict[str, Any] = {
-            "L_m": L_m,
-            "Mx_knm": 0.0,
-            "My_knm": 0.0,
-            "Vy_kn": 0.0,
-            "Vz_kn": 0.0,
-            "F_comp_kn": 0.0,
-            "F_tens_kn": 0.0,
-            "T_knm": 0.0,
-            "gov_combo": next(iter(uls_combos)),
-            **meta,
-            "E_mpa": E / 1000.0,
-            "G_mpa": G / 1000.0,
-        }
-        gov_metric = -1.0
-        sec = sec_db[meta["section"]]
-        twist_den = 8.0 * G * sec.J
-        for cname in uls_combos:
-            f_env, q_moms, stations = fast_member_combo_actions(m, cname, rot90)
-            c_rec: dict[str, Any] = {**f_env, **q_moms, "signed_station_actions": stations}
-            tor = [s["local"]["Mx_torsion_knm"] for s in stations]
-            c_rec["st_venant_twist_increment_rad"] = float(L_m * (tor[0] + 2.0 * sum(tor[1:-1]) + tor[-1]) / twist_den)
-            combo_forces[cname] = c_rec
-            metric = f_env["Mx_knm"] + 1.5 * f_env["My_knm"] + 0.1 * (f_env["F_comp_kn"] + f_env["F_tens_kn"]) + 2.0 * f_env["T_knm"]
-            if metric > gov_metric and not math.isclose(metric, gov_metric, rel_tol=1e-10, abs_tol=1e-9):
-                gov_metric = metric
-                env["gov_combo"] = cname
-            for k in ("Mx_knm", "My_knm", "Vy_kn", "Vz_kn", "F_comp_kn", "F_tens_kn", "T_knm"):
-                if f_env[k] > env[k]:
-                    env[k] = f_env[k]
-        gc = env["gov_combo"]
-        env.update({
-            "m_start": combo_forces[gc]["m_start"],
-            "m_q2": combo_forces[gc]["m_q2"],
-            "m_q3": combo_forces[gc]["m_q3"],
-            "m_q4": combo_forces[gc]["m_q4"],
-            "m_end": combo_forces[gc]["m_end"],
-            "combo_forces": combo_forces,
-            "envelope_is_concurrent": False,
-            "gov_combo_basis": "legacy_display_metric_not_governing_utilization",
-        })
-        member_results[m_name] = env
-        diagrams[m_name] = {
-            "combo": gc,
-            "selection_basis": "legacy_display_metric_not_governing_utilization",
-            **fast_member_diagrams(m, gc, rot90),
-        }
+        with linear_member_recovery(m):
+            L_m = m.L()
+            rot90 = bool(meta["rotated_90"])
+            maj_axis = "My" if rot90 else "Mz"
+            combo_forces: dict[str, dict[str, Any]] = {}
+            env: dict[str, Any] = {
+                "L_m": L_m,
+                "Mx_knm": 0.0,
+                "My_knm": 0.0,
+                "Vy_kn": 0.0,
+                "Vz_kn": 0.0,
+                "F_comp_kn": 0.0,
+                "F_tens_kn": 0.0,
+                "T_knm": 0.0,
+                "gov_combo": next(iter(uls_combos)),
+                **meta,
+                "E_mpa": E / 1000.0,
+                "G_mpa": G / 1000.0,
+            }
+            gov_metric = -1.0
+            sec = sec_db[meta["section"]]
+            twist_den = 8.0 * G * sec.J
+            stability_axial[m_name] = {}
+            for cname in uls_combos:
+                f_env, q_moms, stations = fast_member_combo_actions(m, cname, rot90)
+                stability_axial[m_name][cname] = physical_axial_segments(m, cname)
+                c_rec: dict[str, Any] = {**f_env, **q_moms, "signed_station_actions": stations}
+                tor = [s["local"]["Mx_torsion_knm"] for s in stations]
+                c_rec["st_venant_twist_increment_rad"] = float(L_m * (tor[0] + 2.0 * sum(tor[1:-1]) + tor[-1]) / twist_den)
+                combo_forces[cname] = c_rec
+                metric = f_env["Mx_knm"] + 1.5 * f_env["My_knm"] + 0.1 * (f_env["F_comp_kn"] + f_env["F_tens_kn"]) + 2.0 * f_env["T_knm"]
+                if metric > gov_metric and not math.isclose(metric, gov_metric, rel_tol=1e-10, abs_tol=1e-9):
+                    gov_metric = metric
+                    env["gov_combo"] = cname
+                for k in ("Mx_knm", "My_knm", "Vy_kn", "Vz_kn", "F_comp_kn", "F_tens_kn", "T_knm"):
+                    if f_env[k] > env[k]:
+                        env[k] = f_env[k]
+            gc = env["gov_combo"]
+            env.update({
+                "m_start": combo_forces[gc]["m_start"],
+                "m_q2": combo_forces[gc]["m_q2"],
+                "m_q3": combo_forces[gc]["m_q3"],
+                "m_q4": combo_forces[gc]["m_q4"],
+                "m_end": combo_forces[gc]["m_end"],
+                "combo_forces": combo_forces,
+                "envelope_is_concurrent": False,
+                "gov_combo_basis": "legacy_display_metric_not_governing_utilization",
+            })
+            member_results[m_name] = env
+            diagrams[m_name] = {
+                "combo": gc,
+                "selection_basis": "legacy_display_metric_not_governing_utilization",
+                **fast_member_diagrams(m, gc, rot90),
+            }
 
-    end_force_cache: dict[str, tuple[Any, Any]] = {}
-    ends = {c: {name: fast_member_local_end_forces(fe.members[name], c, end_force_cache) for name in member_meta} for c in all_combos}
+    ends = recover_member_local_end_forces(fe, member_meta, all_combos, allow_batch=not use_p_delta and not unilateral)
     displacements = {c: {name: [float(getattr(n, d)[c]) for d in dof_names] for name, n in fe.nodes.items()} for c in all_combos}
     sls_primary = next(iter(sls_combos))
     reactions: dict[str, dict[str, Any]] = {}
@@ -548,19 +586,23 @@ def solve_workbench_v2(
     ]
 
     t4 = time.perf_counter()
-    stability = elastic_stability(topo_compat, sec_db, E, G, member_results, uls_combos)
+    stability = elastic_stability(topo_compat, sec_db, E, G, member_results, uls_combos, axial_segments=stability_axial)
     t5 = time.perf_counter()
     ltb = span_checks(topo_compat, member_results, sec_db, E, G, uls_combos, cfg.ltb_profiles_json)
 
     t6 = time.perf_counter()
     from core.workbench_foundation import assess_support_components
     components = assess_support_components(model, reactions, uls_combos, sls_combos, sec_db)
+    from core.workbench_joint_connections import assess_joint_connections
+    joint_checks=assess_joint_connections(model,fe,ends,uls_combos,p_delta=use_p_delta)
+    components["joint_connections"]=joint_checks
+    if joint_checks["status"]=="FAIL":components["status"]="FAIL"
     steel_design = (
         {"status": "NOT_EVALUATED", "reason": "Skipped on synthetic scalability run", "members": {}}
         if model.metadata.get("skip_steel_design", False)
         else _evaluate_steel_members(member_results, sec_db, model.code_basis, model.grade)
     )
-    equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db)
+    equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db, deformed_fe=fe if use_p_delta else None)
     t7 = time.perf_counter()
 
     post_ms = (t4 - t3) * 1000.0
@@ -572,17 +614,25 @@ def solve_workbench_v2(
 
     translation_ratio = max_defl_mm / (1000.0 * max(defl_ref_m, 1e-6))
     warnings = list(ready["gaps"]) + bracing_warnings
+    mapped = {case for factors in all_combos.values() for case, factor in factors.items() if factor != 0.0}
+    for case in sorted(active_cases - mapped):
+        warnings.append(f"UNMAPPED_ACTION_CASE: {case!r} is absent from all evaluated combinations")
     if translation_ratio > float(model.metadata.get("large_translation_warning_ratio", 0.05)):
         warnings.append("LARGE_TRANSLATION: first-order small-displacement analysis may be unreliable; second-order/nonlinear verification is required")
-    if stability["status"] == "ERROR":
-        warnings.append("INCOMPLETE_STABILITY: one or more stability cases not evaluated")
+    if not stability["coverage_complete"]:
+        warnings.append("INCOMPLETE_STABILITY: " + stability.get("message", "one or more stability cases not evaluated"))
     if any(r["status"] == "FAIL" for r in equilibrium.values()):
         warnings.append("EQUILIBRIUM_FAILURE: result not suitable for engineering acceptance")
     if use_p_delta:
+        warnings.append("P_DELTA_PHYSICAL_BALANCE: algebraic convergence is distinct from independent displaced-geometry force/moment balance; this is a small-rotation approximation.")
         warnings.append("P_DELTA_DISCRETIZATION_NOTE: Second-order geometric stiffness acts on element chords; subdivide slender beam-columns (>=4 elements) for member-interior P-little-delta fidelity.")
 
+    if max_defl_mm > defl_limit_mm:
+        warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared service limit is exceeded")
     overall_fail = (
-        stability["status"] == "FAIL"
+        max_defl_mm > defl_limit_mm
+        or ltb["status"] == "FAIL"
+        or stability["status"] == "FAIL"
         or components["status"] == "FAIL"
         or steel_design.get("status") == "FAIL"
         or any(r["status"] == "FAIL" for r in equilibrium.values())
@@ -606,6 +656,7 @@ def solve_workbench_v2(
         "stiffness_cache_hit": cache_hit,
         "k11_nnz": k11_nnz,
         "p_delta_active": use_p_delta,
+        "p_delta_convergence_by_combo": p_delta_convergence,
         "equilibrium_by_combo": equilibrium,
         "component_design": components,
         "steel_design": steel_design,
@@ -620,6 +671,8 @@ def solve_workbench_v2(
         "node_disp_sls": node_disp_sls,
         "node_displacements_all": displacements,
         "member_local_end_actions": ends,
+        "fe_compiled_edges": {name: [(sub.i_node.name,sub.j_node.name) for sub in m.sub_members.values()]
+                              for name,m in fe.members.items()},
         "member_end_action_basis": "Local nodal member-end forces [Fx,Fy,Fz,Mx,My,Mz] i then j; member-on-node sign opposite; not cut actions.",
         "members": member_results,
         "diagrams": diagrams,

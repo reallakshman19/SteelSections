@@ -282,7 +282,8 @@ def test_str05_g1_bundle_and_worker_source_parity():
         assert f"data/examples/{fname}" in zip_paths
 
     sw_text = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_VERSION = "steelsections-static-v10-str05"' in sw_text
+    assert re.search(r'CACHE_VERSION = "steelsections-static-v\d+-str\d+"', sw_text)
+    assert all(path in sw_text for path in ("./analysis-worker.mjs", "./workbench-store.mjs", "./workbench-panel.mjs"))
 
 
 def test_str05_g2_30_model_swap_memory_leak_check_and_deterministic_roundtrip():

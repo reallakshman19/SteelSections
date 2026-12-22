@@ -111,12 +111,21 @@ def validate_contract(model):
         check(all(mid in members for mid in s.coupled_tie_ids),f"Sleeper {s.id}: unknown tie")
         check(s.concrete_E_mpa is None or finite(s.concrete_E_mpa) and s.concrete_E_mpa>0,f"Sleeper {s.id}: invalid concrete modulus")
         check(s.unit_weight_kn_m3 is None or finite(s.unit_weight_kn_m3) and s.unit_weight_kn_m3>0,f"Sleeper {s.id}: invalid unit weight")
+        pr=s.pedestal_restraints
+        if pr is not None:
+            check(s.sleeper_type in {"pedestal_rc","pedestal_steel"} and isinstance(pr,dict)
+                  and set(pr)=={"axial","transverse","torsion"}
+                  and all(isinstance(pr[k],str) and pr[k] in {"left","right","both","none"} for k in pr)
+                  and pr["transverse"] in {"both","none"},
+                  f"Sleeper {s.id}: invalid explicit pedestal restraints")
         check(s.soil_k_kn_m3 is None or finite(s.soil_k_kn_m3) and s.soil_k_kn_m3>0,f"Sleeper {s.id}: invalid soil stiffness")
         check(s.q_allow_kpa is None or finite(s.q_allow_kpa) and s.q_allow_kpa>0,f"Sleeper {s.id}: invalid bearing")
         check(s.mu_soil is None or finite(s.mu_soil) and s.mu_soil>=0,f"Sleeper {s.id}: invalid friction")
         if vector(s.p1_xyz_m,3) and vector(s.p2_xyz_m,3):
             L=math.dist(s.p1_xyz_m,s.p2_xyz_m)
             check(all(finite(x) and 0<=x<=L for x in s.pedestal_stations_m),f"Sleeper {s.id}: invalid pedestal station")
+    method=str(model.metadata.get("analysis_method","linear")).lower()
+    check(method in {"linear","p_delta","p_delta_second_order","p-delta"},f"Unsupported analysis method: {method}")
     active=set()
     for l in model.interface_loads:
         if l.target_type=="port": target=ports.get(l.target_id)

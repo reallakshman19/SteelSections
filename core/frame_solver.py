@@ -313,6 +313,13 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
 
     from core.frame_stability import elastic_stability
     stability=elastic_stability(topo,sec_db,E,G,member_results,uls_combos)
+    stability_warnings = []
+    if stability.get("message"):
+        stability_warnings.append(stability["message"])
+    elif stability["status"] == "FAIL" and stability["alpha_cr"] is not None:
+        stability_warnings.append(f"Elastic axial-geometric stability factor {stability['alpha_cr']:.3g} <= 1: first-order frame is unstable at design load.")
+    elif not stability["coverage_complete"]:
+        stability_warnings.append("Elastic stability not verified for all combinations; see individual results.")
     from core.ltb_solver import span_checks
     ltb=span_checks(topo,member_results,sec_db,E,G,uls_combos,cfg.ltb_profiles_json)
     return {
@@ -335,7 +342,7 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
         "action_contract_version": "PS01-1",
         "combination_factors": {"ULS": uls_combos, "SLS": sls_combos},
         "analysis_settings": cfg.to_dict(),
-        "warnings": (["Explicit member rotations: cut local forces are in rotated principal axes. Verify actual eccentric connection geometry and restraint lengths."] if cfg.section_rotation_json else []) + (["Portal joint releases are explicit beam principal-axis rotational idealizations; verify actual connection moment transfer."] if cfg.portal_joint_json else []) + ([f"Elastic axial-geometric stability factor {stability['alpha_cr']:.3g} <= 1: first-order frame is unstable at design load."] if stability["status"]=="FAIL" else []) + ["Effective lengths are screening assumptions, not a verified system-buckling or LTB analysis. "
+        "warnings": (["Explicit member rotations: cut local forces are in rotated principal axes. Verify actual eccentric connection geometry and restraint lengths."] if cfg.section_rotation_json else []) + (["Portal joint releases are explicit beam principal-axis rotational idealizations; verify actual connection moment transfer."] if cfg.portal_joint_json else []) + stability_warnings + ["Effective lengths are screening assumptions, not a verified system-buckling or LTB analysis. "
                      "No knee-brace lateral restraint credit is assumed unless explicit project lengths are supplied.",
                      "Component envelopes are not concurrent actions. Use signed station and named combination records.",
                      "Hydrotest input basis: " + cfg.hydrotest_basis + "; zero hydro input retains operating load of untested pipes."]

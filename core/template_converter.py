@@ -68,6 +68,15 @@ def support_input_to_workbench_v2(
     for n_name, xyz in nodes.items():
         jm = joint_meta_by_node.get(n_name, {})
         kind = jm.get("connection_kind", "welded_moment")
+        provenance = {"template_node": n_name, "support_type": inp.support_type}
+        if kind == "bolted_pinned_cleat":
+            # Keep connection detail separate from the canonical analytical intent.
+            # The explicit local-DOF releases below still come from frame topology.
+            restraint = jm.get("restraint")
+            if restraint not in {"major_pin", "biaxial_pin"}:
+                raise ValueError(f"Joint {n_name}: pinned cleat requires a supported portal release mode")
+            provenance["template_connection_kind"] = kind
+            kind = restraint
         side_key = "left" if abs(xyz[0]) < 1e-9 else "right"
         if kind == "welded_moment":
             style = joint_styles.get(n_name) or joint_styles.get(side_key)
@@ -79,7 +88,7 @@ def support_input_to_workbench_v2(
                 xyz_m=(float(xyz[0]), float(xyz[1]), float(xyz[2])),
                 connection_kind=kind,
                 spec=str(jm.get("spec", "")),
-                provenance={"template_node": n_name, "support_type": inp.support_type},
+                provenance=provenance,
             )
         )
 

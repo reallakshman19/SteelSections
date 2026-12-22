@@ -181,3 +181,105 @@
 - **PR Custody:** Open PR #1 (`0607587`) and PR #2 (`a9dfb47`) remain unmerged as requested; `STR-01`–`STR-05` live cleanly on stacked branch `feat/str01-2d-section-array-workbench`.
 - **Verification Custody:** Full solo repo `pytest -q` (`995 passed, 13 subtests passed`), independent CPython vs Pyodide `314.0.8` WASM execution (`PyniteFEA 3.3.0`), `5k`/`10k` SVG optimization (stop rule met at `< 33 ms p95` orbit), and 12-journey Desktop Chromium validation complete.
 - **Status:** Development paused at Formal IR handoff gate — awaiting owner confirmation prior to initiating Formal Independent Review or merging any branch.
+
+## Corrective candidate STR-06–10 against archived STR-05 7e832c1
+
+Private development candidate; retain 3D SVG. No remote branch was written, published, merged or deployed. The archived commit is not available as a fetchable ref in the configured repository; the attached archive is the delivery base. Native PyNiteFEA pinned to 3.3.0 for validation. No solver default was changed.
+
+| Batch | Implemented in this candidate | Not closed |
+|---|---|---|
+| STR-06 | Persistent station identifiers across insertion, deletion and re-import; detach survives repeated builds; existing support payload retained; both generated array engines split parent members at intended knee-brace joints; explicitly connected edges only in canonical PyNite; unique same-location load rebind; pure bilateral support reactions and non-colliding internal combinations; component-only hydro registration; exact piecewise axial loads for eigen assembly; edit/solve/export data and stale-result invalidation. | Dedicated station-move workflow, broad dependency migration, legacy-model graph audit, 100-operation browser history and the full topology/stability register. Ambiguous load targets are retained as unresolved, not remapped by proximity. |
+| STR-07 | Orientation-relative force/couple transport, piecewise simple-span and Winkler vertical moments, no assumed friction direction, separated pedestal uplift and pipe anchors, signed per-face reinforcement, explicit qualified limits. | Ground lateral resistance, explicit axial/torsional restraint, coupled frame–soil/sleeper transfer, biaxial reinforced-concrete interaction and corresponding held-out verification. Unsupported or missing resistance is not assigned a passing utilization. |
+| STR-08 | Exact soil-pressure cut integrals, signed foundation top/bottom demands and supplied top bars, explicit missing punching/EC2 pedestal results, project anchor data transport, analytical plus refined case-by-case envelopes. | Clipped/overlap and column-face punching resistance, qualified EC2 pedestal design, local transverse strip validation, non-baseplate joints and 12+12 benchmark set. No soil feedback is implied. |
+| STR-09 | Explicit graph compile avoids incidental PyNite subdivision scans, stability keeps vectorized linear cases, large result JSON is formatted only on demand. | Data is still transferred as one result; worker paging, large-model undo, timings at 5k/30 and 50k-store tests remain unqualified. |
+| STR-10 | Three supplied project examples rerun through native production solver. All 12 case force/moment balances close; example engineering statuses are FAIL/REVIEW/FAIL. | Supplied examples are not blind owner-originals. Full held-out matrix and desktop journey register remain open; no production design sign-off. |
+
+Known limits are explicit. Numbers in independent engineering tests are hand-derived or source-bound controls, not evidence of broad physical or code accuracy. A corrected regression for the pipe anchor distinguishes pipe restraint from pedestal tie-down. A corrected regression for friction permits a known applied force but does not invent one from the coefficient. Footing strength labels explicitly identify the incomplete checks rather than substituting an unrelated code clause.
+
+The workstream queue is maintained separately. Exact run outcomes and rerun instructions travel with the corrective package.
+
+### Checkpoint verification
+
+- Archived custody: 152 matching manifest entries and 7 evidence-file entries. Pinned native STR-05 regression: 995 passed, 13 subtests.
+- Revised focused native controls: 41 passed. Chromium with the pinned Pyodide/PyNite runtime replayed the 27 kN load, obtained 27.00000000000001 kN total support reaction, and cleared old coverage when the model method changed.
+- Found and corrected a further browser custody defect: opening the original was rewriting its canonical grid, changing its SHA despite unchanged reactions. The view now derives slice stations separately; opening/exporting the file does not rewrite the declared grid. Do not compare pre-fix browser hash results to the corrected browser build.
+- STR-09 sampled 246-member and 1,002-member models with 10 combinations and checked equilibrium/eigenvalue parity. Only one paired cold/warm sequence was observed while other tasks were running; 1,002-member warm time increased. This is not controlled speed qualification or evidence of the 5,000/50,000 targets.
+- Acceptance of an individual “protected” calculation is not implied by frame equilibrium. The independent audit scripts include baseline emulations of omitted hydro actions and reserved-combo behavior; the corrected production paths have separate direct native tests. Missing side reinforcement is NOT_EVALUATED; an explicit three-T12 lateral mat fails the 70 kNm case.
+
+### Desktop-only scope decision (22 December 2026, 03:37 Muscat)
+The owner removed mobile mode and mobile validation from this project. Keep 3D SVG, desktop browser checks, all engineering qualification and native performance criteria unchanged. Mobile historical results are not an acceptance condition. STR-10 example replay expects three exact-hash desktop rows only. Existing responsive styles have not been removed.
+
+### Pinned portal conversion follow-up (22 December 2026)
+- [x] Replayed the frozen offset-load holdout and all five workbook-bound models through native and desktop Chromium 158/Pyodide. All 6 canonical input hashes, 282 numeric reaction fields and deflection verdicts matched; 19 equilibrium cases passed. Pinned Goalpost returned 18.8406116 mm at 1.0334815 m vs 18.8398820 mm independent reference; unchanged 15 mm limit correctly FAILS.
+- [x] 18 focused native tests passed, including 6 exact member-end release cases covering Goalpost and Inverted Goalpost (rigid / major-axis / biaxial combinations). Physical cleat label retained in provenance. No solver defaults or code basis changed.
+
+The historical-reference view separately matched 290 numerical workbook cells in native and Chromium. That comparison does not validate full 3D resistance: four of six workbench engineering screens returned FAIL, two REVIEW. No release approval.
+
+### STR-09 stiffness safety follow-up (22 Dec 2026, Muscat)
+- Addressed both paths that used a mode nearest zero as evidence of positive stiffness. Such a mode can be positive even when another mode is negative (analytic regression: +0.001 selected although the minimum is −0.5). Reject confirmed negative elastic stiffness; if positivity is not verified, do not perform the generalized stability eigenproblem or issue a critical factor.
+- Small matrices use the smallest algebraic eigenvalue. The sparse path checks a shifted symmetric factorization against the original stiffness, including a residual margin; a suspect pivot is not itself proof of negative stiffness, so negative classification requires checking an actual negative-energy direction. No package dependency or solver default changed; the offline banded speed shortcut was not adopted.
+- Workbench legacy and canonical outputs retain FAIL versus NOT VERIFIED and omit an unsupported factor. An unverified stability check is flagged incomplete, including batch and autosizing paths, rather than mistaken for a valid selection.
+- Desktop-only replay: three workbench projects with the unmodified candidate and two separately labeled test-only stiffness fault injections through Chromium/Pyodide. The negative and near-singular cases showed FAIL and NOT VERIFIED respectively, both with no factor. The native 4,998-member control retained factor 105.80465030549237 and all 10 equilibrium checks. This is an engineering parity check, not performance qualification.
+- No GitHub commit, merge, deployment, production sign-off, mobile replay, 5k × 30 or 50k-store qualification.
+
+### STR-09 follow-up: distinguish a failed stiffness proof from a negative mode
+- Scope is a private desktop development delta, not design sign-off. No merge, deployment, banded optimization, default changes, or mobile work.
+- In a sparse positivity-proof failure, check a local principal pair and, if necessary, run a bounded smallest-algebraic search with at most 160 matvecs. The search only proposes a direction. The unshifted matrix energy, not the Ritz value or shift, decides whether negative stiffness is confirmed. If none is verified the result still withholds a factor; neither failure path can certify positivity. Successful positivity follows the prior path without running this fallback. The existing conservative sparse verification margin remains.
+- Stiffness status and modal coverage are separate. A failed stiffness proof prevents a modal solve. Modal nonconvergence after stiffness verification is reported by combination; a computed factor from partial coverage is labeled for evaluated combinations only.
+- Gates: exact archive overlays; focused analytical falsifiers; locked native regression; 3 unmodified desktop WASM models and clearly isolated diagnostic fault replays. The independent return is separate from implementer evidence.
+
+### STR-09 follow-up: version the static solver on desktop upgrades
+- Goal: the regular reload of a returning desktop client must use the current solver, with the service worker and its old cache left intact. No solver formula, tolerance, data or defaults change.
+- The static builder emits one bundle whose filename includes its bytes' SHA-256 and binds the generated runtime config to that relative URL. The worker validates the downloaded bytes before hydrating; a missing, corrupt or unversioned configured ZIP stops the calculation instead of fetching unbundled source. Direct source fetches remain available only for explicit unbundled preview.
+- A same-origin Chromium falsifier showed that an old cache-first service worker could retain wrong 200-response bytes under the correct new URL. A measured mismatch now evicts only that exact wrong entry from SteelSections caches and retries the same version once. Correct bytes are still mandatory. Other cached assets and browser data are untouched.
+- Verify deterministic packaging and manifest consistency, clean and returning Chromium entry, offline replay after warm-up, and negative bundle controls including recovery after the origin is repaired. No mobile or rollout.
+
+### STR-09 desktop member history and rendering follow-up
+- A member edit copies only its edited record, shallow member table, and model root. History entries carry
+  reversible before/after member values and the revision, not a deep model snapshot. General structural
+  actions retain the transactional full-draft behavior; Undo/Redo swap full revisions without cloning them.
+- Sections, releases, and rotation do not affect the spatial centerline or layer. Reuse the scene and
+  slice for such edits. A brace/steel role transition relayers the affected segment in place. Changed
+  topology or coordinates still invalidate and rebuild the scene. Stale analysis is still invalidated
+  for all edits, and JSON custody/defaults are unchanged. No Python, WASM solver, deployment or mobile edits.
+- Acceptance: re-run the exact 50,000-member desktop UI harness; confirm three exact storage round trips,
+  30 actions per scope, 1,000-visible edit/undo p95 ≤150 ms, existing pan/zoom thresholds, and canonical
+  revision/field parity after edit and undo. Browser solver phase profiling is a separate test-only evidence track.
+- Follow-up trace on the member-delta draft found a 157.7 ms Undo window containing ~59.8 ms of
+  HTML parsing inside the Undo event and ~49.0 ms of layout-tree update. This was not whole-model
+  cloning. The final draft also keeps same-member Inspector controls mounted and updates just values,
+  so repeated selection/Edit/Undo do not recreate the Inspector and its datalist.
+- Final exact desktop: 6/6 complete 50,000-member storage round trips. The two exact 30-action
+  batches gave Edit p95 28.7/40.8 ms and Undo 37.0/33.3 ms (target 150 ms), compared with
+  prior 1,972.9/1,122.1 ms. For 1,000 visible, pan p95 16.8/50.0 ms; frame performance is still
+  mixed, not globally qualified. Exact mutation/undo exports and all three prototype analyses
+  preserved engineering parity (12 equilibrium combinations). Native regression 1,067 tests + 13.
+
+### STR-09 member-result and end-force recovery
+- Independent exact earlier Chromium profile: 471 s result recovery at 5,000×30; 344 s member
+  package and 108 s end-force portions. This draft preserves the calculation path and all evidence.
+- Single active linear element results now use scoped reuse of native PyNite inputs only; original
+  segmentation, releases, extrema, jumps and diagram choices remain. End actions batch independent
+  linear displacement columns and superpose the same library condensed case loads, keeping all
+  12 signed values per member/combination. Special or nonlinear elements use prior routes.
+- Tests compare mathematical equivalence and full outputs, restore method hooks and transient load
+  combinations, keep negative/zero factors and true splits, and preserve original default/stability
+  settings. Run exact pinned Chromium large fixture and retain verdict separately from design coverage.
+- Combined exact native 5,000×30 preserved all 30 equilibrium and 28 ULS modal outcomes.
+  Native regression 1,083 + 13 subtests; exact packaged browser parity 12/12 equilibria.
+- Exact uninstrumented Chromium moved beyond the former coarse stall, but at 449.21s its
+  worker rejected invalid JSON before returning a usable result. A simple 480 MiB control
+  passed alone, failed as one string under 1,100 MiB of resident test allocations, and passed
+  as 120 verified 4 MiB reads. Product/browser gate remains open. No draft merge or release.
+
+### STR-09 browser export handoff
+- Keep the ordinary small-workbench result and download behavior unchanged. Large workbench results
+  reuse the same native result envelope, serialize strict JSON into a temporary worker filesystem file
+  in bounded subtrees, then verify each 4 MiB block against the producing Python digest. An immutable
+  Blob carries all export bytes without constructing a giant JS string or giant parsed result object.
+- The browser shows a compact equilibrium/stability/coverage receipt and the full export stays
+  available on demand. An edited/cancelled revision does not retain a stale download. Workers serialize
+  requests so a temporary file cannot be shared by overlapping solves. Integrity or length mismatch
+  yields no result or export. No engineering function, solver setting, or mobile mode changes.
+- Exact final 5,000×30 desktop replay returned at 468.712s, within the earlier 600s test
+  window; exact full JSON downloaded (439,982,091 bytes, 105 verified blocks). No deployment.

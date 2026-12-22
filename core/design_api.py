@@ -53,7 +53,9 @@ def design_json(payload):
                 out=json.loads(design_json(json.dumps(p)))
                 rows.append({"tag":p.get("tag",""),"status":out["status"],"steel_ur":max(r["Gov. UR"] for r in out["steel"]),
                              "weld_ur":out["weld"]["Weld UR"],"baseplate_ur":out["baseplate"].get("Gov. UR"),
-                             "deflection_mm":out["analysis"]["result"]["max_defl_mm"]})
+                             "deflection_mm":out["analysis"]["result"]["max_defl_mm"],
+                             "stability_status":out["analysis"]["result"]["elastic_stability"]["status"],
+                             "message":out["analysis"]["result"]["elastic_stability"].get("message", "")})
             except Exception as ex:
                 rows.append({"tag":p.get("tag",""),"status":"ERROR","message":str(ex)})
         return json.dumps(rows,allow_nan=False)
@@ -74,6 +76,8 @@ def design_json(payload):
         from core.analysis_settings import load_combinations
         from core.workbench_schema import compute_model_hashes
         pm=ProjectModel.from_dict(obj["workbench"])
+        if pm.code_basis not in {"BS5950_BS8110_LEGACY","EUROCODE_EN1993_EN1992"}:
+            raise ValueError(f"Unsupported component design code basis: {pm.code_basis}")
         if pm.members:
             raise ValueError("Use workbench_solve for models with steel members")
         invalid=validate_contract(pm)
@@ -155,6 +159,8 @@ def design_json(payload):
     statuses=[r["Status"] for r in steel]+[weld["Status"],base["Status"]]+([footing["Status"]] if footing else [])
     status="FAIL" if "FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL" or res["coupled_member_ltb"]["status"]=="FAIL" else "REVIEW"
     incomplete=[label for label,val in [("baseplate",base),("footing",footing)] if val and val.get("Status")=="ERROR"]
+    if not res["elastic_stability"]["coverage_complete"]:
+        incomplete.append("elastic stability")
     cat_bundle=catalog_sha256_bundle()
     catalogue_hash=cat_bundle["sections_sha256"]
     joint_styles=opts.get("joint_styles")

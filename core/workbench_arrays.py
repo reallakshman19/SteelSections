@@ -56,7 +56,7 @@ def _section_topology(template_id: str, params: dict[str, Any]) -> tuple[
             ("COL", "BASE", "TOP", "column", "post_section", False),
             ("BEAM", "TOP", "TIP", "beam", "beam_section", False),
         ]
-        if use_brace:
+        if use_brace and 0 < b_off < min(h, w) * 0.9:
             ports.extend([("BRC_P", 0.0, h - b_off, False), ("BRC_B", b_off, h, False)])
             mems.append(("BRACE", "BRC_P", "BRC_B", "brace", "brace_section", True))
         return ports, mems
@@ -128,6 +128,50 @@ def _section_topology(template_id: str, params: dict[str, Any]) -> tuple[
     return ports, mems
 
 
+def _explicit_primary_segments(ports, members):
+    """Split only at generated knee-brace joints; arbitrary coincidence is not intent."""
+    locations = {slot: (u, v) for slot, u, v, _ in ports}
+    intended = {p for _, i, j, role, _, _ in members if role == "brace" for p in (i, j)}
+    for slot, ni, nj, role, sec, pinned in members:
+        x, y = locations[ni]
+        vx, vy = (locations[nj][0] - x, locations[nj][1] - y)
+        length2 = vx*vx + vy*vy
+        joints = []
+        if role in {"beam", "column"} and length2 > 0:
+            for key in intended - {ni, nj}:
+                dx, dy = locations[key][0] - x, locations[key][1] - y
+                t = (dx*vx + dy*vy)/length2
+                if 1e-9 < t < 1-1e-9 and abs(vx*dy-vy*dx) <= 1e-10*max(1.,length2):
+                    joints.append((t,key))
+        keys = [ni, *(k for _,k in sorted(joints)), nj]
+        for k,(a,b) in enumerate(zip(keys,keys[1:]),1):
+            yield (f"{slot}_SEG{k}" if joints else slot, a,b,role,sec,pinned,slot,math.sqrt(length2))
+
+
+def _same_span_load_targets(loads, old_members, members):
+    """Rebind only a disappearing segment when the declared global load point is unchanged."""
+    by_span = {}
+    for member in members:
+        by_span.setdefault(member.physical_span_id or member.id, []).append(member)
+    known = {m.id for m in members}
+    for load in loads:
+        prior = old_members.get(load.target_id)
+        if load.target_type != "member" or load.target_id in known or prior is None:
+            yield load
+            continue
+        candidates = []
+        for m in by_span.get(prior.physical_span_id or prior.id, ()):
+            start, end = (m.xi_m,m.yi_m,m.zi_m),(m.xj_m,m.yj_m,m.zj_m)
+            vec = tuple(b-a for a,b in zip(start,end))
+            denom = sum(x*x for x in vec)
+            if denom <= 0.: continue
+            frac = sum((p-a)*d for p,a,d in zip(load.xyz_m,start,vec))/denom
+            if -1e-9 <= frac <= 1+1e-9 and math.dist(load.xyz_m, (a+frac*d for a,d in zip(start,vec))) <= 1e-6:
+                candidates.append((m.id, min(1.,max(0.,frac))))
+        # No first-match guess at a shared joint, and no drop on unresolved deletion.
+        yield replace(load,target_id=candidates[0][0],station_ratio=candidates[0][1]) if len(candidates)==1 else load
+
+
 def instantiate_section_array(
     model: ProjectModel,
     array_def: ArrayDef,
@@ -157,19 +201,33 @@ def instantiate_section_array(
     }
     base_u = float(params.get("origin_u_m", 0.0))
     base_v = float(params.get("origin_v_m", 0.0))
-    ports_spec, mems_spec = _section_topology(array_def.template_id, params)
+    ports_spec, templates = _section_topology(array_def.template_id, params)
+    mems_spec = list(_explicit_primary_segments(ports_spec, templates))
 
     new_ports: list[JointPort] = list(model.joint_ports)
     new_members: list[PhysicalMember] = list(model.members)
     new_supports: list[SupportAssembly] = list(model.supports)
-    new_instances: list[ArrayInstance] = [inst for inst in model.array_instances if inst.array_def_id != array_def.id]
-    new_defs: list[ArrayDef] = [d for d in model.array_defs if d.id != array_def.id] + [replace(array_def, parameters=params)]
+    old_def = next((d for d in model.array_defs if d.id == array_def.id), None)
+    old_axis = {"XY": 2, "YZ": 0, "XZ": 1}[(old_def or array_def).plane.upper()]
+    previous = [i for i in model.array_instances if i.array_def_id == array_def.id]
+    by_station = {i.station_xyz_m[old_axis]: i for i in previous}
+    if len(by_station) != len(previous):
+        raise ValueError("Array has ambiguous existing station coordinates")
+    new_instances = [i for i in model.array_instances if i.array_def_id != array_def.id or i.detached]
+    prefix = f"{array_def.id}_S"
+    suffixes = [int(i.id[len(prefix):]) for i in previous
+                if i.id.startswith(prefix) and i.id[len(prefix):].isdigit()]
+    saved_next = (old_def.parameters.get("_next_station_id", 1) if old_def else 1)
+    if type(saved_next) is not int or not 1 <= saved_next < 2**53:
+        raise ValueError("Invalid array station identity counter")
+    next_id = max(saved_next, max(suffixes, default=0) + 1)
+    used_ids = {i.id for i in model.array_instances}
 
     # Preserve existing non-array entities or detached instances.
     detached_ids = {inst.id for inst in model.array_instances if inst.detached and inst.array_def_id == array_def.id}
-    prev_inst_map = {inst.id: inst for inst in model.array_instances if inst.array_def_id == array_def.id and not inst.detached}
 
     old_inst_ids = {inst.id for inst in model.array_instances if inst.array_def_id == array_def.id and not inst.detached}
+    old_ports_by_id = {p.id: p for p in new_ports}
     old_members_by_id = {m.id: m for m in new_members}
     old_supports_by_id = {s.id: s for s in new_supports}
 
@@ -182,11 +240,18 @@ def instantiate_section_array(
 
     active_instances: list[ArrayInstance] = []
     sorted_stations = sorted(clean_stations)
-    for idx, st_m in enumerate(sorted_stations):
-        inst_id = f"{array_def.id}_S{idx + 1}"
-        if inst_id in detached_ids:
+    for st_m in sorted_stations:
+        prev = by_station.get(st_m)
+        if prev and prev.detached:
             continue
-        prev = prev_inst_map.get(inst_id)
+        if prev:
+            inst_id = prev.id
+        else:
+            while f"{prefix}{next_id}" in used_ids:
+                next_id += 1
+            inst_id = f"{prefix}{next_id}"
+            used_ids.add(inst_id)
+            next_id += 1
         overrides = dict(prev.override_ownership) if prev else {}
         station_xyz = _coords_for_plane(array_def.plane, st_m, base_u, base_v)
         inst = ArrayInstance(
@@ -211,13 +276,15 @@ def instantiate_section_array(
                     connection_kind="pinned_gusset" if not is_sup else "welded_moment",
                     provenance={"array_def_id": array_def.id, "array_instance_id": inst_id, "slot": slot},
                 )
+                if pid in old_ports_by_id:
+                    jp = replace(old_ports_by_id[pid], xyz_m=xyz, provenance={**old_ports_by_id[pid].provenance,**jp.provenance})
                 new_ports.append(jp)
                 existing_port_map[pid] = jp
             if is_sup:
                 sid = _support_id(inst_id, f"SUP_{slot}")
                 old_sup = old_supports_by_id.get(sid)
-                if old_sup and sid in overrides:
-                    new_supports.append(old_sup)
+                if old_sup:
+                    new_supports.append(replace(old_sup, port_id=pid, xyz_m=xyz))
                 else:
                     new_supports.append(SupportAssembly(
                         id=sid,
@@ -227,35 +294,37 @@ def instantiate_section_array(
                         restraint_6dof=(True, True, True, True, True, True),
                     ))
 
-        for slot, ni_s, nj_s, role, sec_key, pinned in mems_spec:
+        for slot, ni_s, nj_s, role, sec_key, pinned, parent, length in mems_spec:
             mid = _member_id(inst_id, slot)
-            old_m = old_members_by_id.get(mid)
-            if old_m is not None and (mid in overrides or f"{mid}.section" in overrides or f"{mid}.rotation_deg" in overrides):
-                # Preserve overridden properties while updating endpoints cleanly to new station coords.
-                xa, ya, za = slot_xyz[ni_s]
-                xb, yb, zb = slot_xyz[nj_s]
-                new_members.append(replace(
-                    old_m,
-                    xi_m=xa, yi_m=ya, zi_m=za,
-                    xj_m=xb, yj_m=yb, zj_m=zb,
-                ))
-            else:
-                xa, ya, za = slot_xyz[ni_s]
-                xb, yb, zb = slot_xyz[nj_s]
-                new_members.append(PhysicalMember(
-                    id=mid,
-                    ni_port=_port_id(inst_id, ni_s),
-                    nj_port=_port_id(inst_id, nj_s),
-                    xi_m=xa, yi_m=ya, zi_m=za,
-                    xj_m=xb, yj_m=yb, zj_m=zb,
-                    section=str(params[sec_key]),
-                    role=role,
-                    pinned=pinned,
-                    releases_i=(False, False, False, True, True, True) if pinned else (False, False, False, False, False, False),
-                    releases_j=(False, False, False, False, True, True) if pinned else (False, False, False, False, False, False),
-                    physical_span_id=mid,
-                    provenance={"array_def_id": array_def.id, "array_instance_id": inst_id, "slot": slot, "section_key": sec_key},
-                ))
+            parent_id = _member_id(inst_id, parent)
+            xa, ya, za = slot_xyz[ni_s]
+            xb, yb, zb = slot_xyz[nj_s]
+            member = PhysicalMember(
+                id=mid, ni_port=_port_id(inst_id, ni_s), nj_port=_port_id(inst_id, nj_s),
+                xi_m=xa, yi_m=ya, zi_m=za, xj_m=xb, yj_m=yb, zj_m=zb,
+                section=str(params[sec_key]), role=role, pinned=pinned,
+                releases_i=(False, False, False, True, True, True) if pinned else (False,)*6,
+                releases_j=(False, False, False, False, True, True) if pinned else (False,)*6,
+                physical_span_id=parent_id,
+                provenance={"array_def_id":array_def.id,"array_instance_id":inst_id,
+                            "slot":slot,"section_key":sec_key,"physical_span_m":length},
+            )
+            old = old_members_by_id.get(mid)
+            if old is not None and mid in overrides:
+                member = replace(old, id=mid, ni_port=member.ni_port, nj_port=member.nj_port,
+                                 xi_m=xa,yi_m=ya,zi_m=za,xj_m=xb,yj_m=yb,zj_m=zb,
+                                 physical_span_id=parent_id, provenance=member.provenance)
+            elif old is not None:
+                member = replace(member,
+                    section=old.section if f"{mid}.section" in overrides else member.section,
+                    rotation_deg=old.rotation_deg if f"{mid}.rotation_deg" in overrides else member.rotation_deg)
+            elif mid != parent_id and parent_id in old_members_by_id:
+                old = old_members_by_id[parent_id]
+                if parent_id in overrides or f"{parent_id}.section" in overrides:
+                    member = replace(member,section=old.section)
+                if parent_id in overrides or f"{parent_id}.rotation_deg" in overrides:
+                    member = replace(member,rotation_deg=old.rotation_deg)
+            new_members.append(member)
 
     if connect_ties and len(active_instances) > 1:
         tie_slots = [slot for slot, _u, _v, is_sup in ports_spec if not is_sup and not slot.startswith(("BRC_", "BL", "BR"))]
@@ -306,6 +375,9 @@ def instantiate_section_array(
     ys = tuple(sorted({round(p.xyz_m[1], 6) for p in new_ports}))
     zs = tuple(sorted({round(p.xyz_m[2], 6) for p in new_ports}))
     grid = replace(model.grid, x_stations_m=xs, y_elevations_m=ys, z_stations_m=zs)
+    # Persist the high-water mark even when the highest station was removed.
+    params["_next_station_id"] = next_id
+    new_defs = [d for d in model.array_defs if d.id != array_def.id] + [replace(array_def, parameters=params)]
     return replace(
         model,
         grid=grid,
@@ -314,6 +386,7 @@ def instantiate_section_array(
         joint_ports=tuple(new_ports),
         members=tuple(synced_members),
         supports=tuple(new_supports),
+        interface_loads=tuple(_same_span_load_targets(model.interface_loads,old_members_by_id,synced_members)),
     )
 
 
@@ -367,3 +440,109 @@ def detach_array_instance(model: ProjectModel, instance_id: str) -> ProjectModel
         for inst in model.array_instances
     ]
     return replace(model, array_instances=tuple(new_insts))
+
+
+def move_array_station(model: ProjectModel, instance_id: str, station_m: float, *, foundation_policy: str | None = None) -> ProjectModel:
+    """Translate one linked station, not delete/recreate it.
+
+    All incident edges and ratio-bound actions keep identity. Civil geometry
+    is independent: linked footings either remain fixed (offsets recomputed)
+    or translate only if all their support IDs move. Sleeper coupling requires
+    a separate explicit mechanical transaction.
+    """
+    if isinstance(station_m, bool) or not math.isfinite(float(station_m)):
+        raise ValueError("Station must be finite")
+    inst = next((i for i in model.array_instances if i.id == instance_id and not i.detached), None)
+    if inst is None:
+        raise ValueError("Select a linked array station")
+    definition = next(d for d in model.array_defs if d.id == inst.array_def_id)
+    axis = {"XY":2,"YZ":0,"XZ":1}[definition.plane.upper()]
+    target = round(float(station_m),6)
+    origin = inst.station_xyz_m[axis]
+    delta = target-origin
+    if delta == 0:
+        return model
+    for other in model.array_instances:
+        if other.id != inst.id and other.array_def_id == inst.array_def_id:
+            x=other.station_xyz_m[axis]
+            if abs(x-target)<1e-6 or (x-origin)*(x-target)<0:
+                raise ValueError("Station cannot cross or coincide with another station; connectivity must be edited explicitly")
+    def shift(xyz):
+        a=list(xyz);a[axis]=round(a[axis]+delta,6);return tuple(a)
+    moved={p.id for p in model.joint_ports if p.provenance.get("array_instance_id")==inst.id}
+    if not moved:
+        raise ValueError("Station has no bound ports")
+    ports=tuple(replace(p,xyz_m=shift(p.xyz_m)) if p.id in moved else p for p in model.joint_ports)
+    pm={p.id:p.xyz_m for p in ports}
+    touched={m.id for m in model.members if m.ni_port in moved or m.nj_port in moved}
+    touched_spans={m.physical_span_id or m.id for m in model.members if m.id in touched}
+    if any(set(s.coupled_tie_ids)&touched for s in model.sleepers):
+        raise ValueError("Linked sleeper/tie requires a separate civil movement transaction")
+    members=[]
+    for m in model.members:
+        if m.id in touched:
+            a,b=pm[m.ni_port], pm[m.nj_port]
+            if math.dist(a,b)<=1e-6:
+                raise ValueError("Move would collapse an incident member")
+            m=replace(m,xi_m=a[0],yi_m=a[1],zi_m=a[2],xj_m=b[0],yj_m=b[1],zj_m=b[2])
+        members.append(m)
+    total={}; old_total={}
+    for m in model.members:
+        span=m.physical_span_id or m.id
+        if span in touched_spans:
+            old_total[span]=old_total.get(span,0.)+m.length_m
+    for m in members:
+        span=m.physical_span_id or m.id
+        if span in touched_spans:
+            total[span]=total.get(span,0.)+m.length_m
+    members=tuple(replace(m,provenance={**m.provenance,"physical_span_m":total[m.physical_span_id or m.id]})
+        if (m.physical_span_id or m.id) in touched_spans and "physical_span_m" in m.provenance
+        and math.isclose(float(m.provenance["physical_span_m"]),old_total[m.physical_span_id or m.id],abs_tol=1e-6)
+        and not math.isclose(total[m.physical_span_id or m.id],old_total[m.physical_span_id or m.id],abs_tol=1e-9)
+        else m for m in members)
+    mem={m.id:m for m in members}
+    moved_supports={s.id for s in model.supports if s.port_id in moved}
+    if any(s.id in moved_supports and s.sleeper_id for s in model.supports):
+        raise ValueError("Linked sleeper requires a separate civil movement transaction")
+    supports=tuple(replace(s,xyz_m=pm[s.port_id]) if s.id in moved_supports else s for s in model.supports)
+    sm={s.id:s for s in supports}
+    foundations=[]
+    for f in model.foundations:
+        linked=set(f.support_ids)
+        affected=linked&moved_supports
+        if affected:
+            if foundation_policy not in ("keep","move"):
+                raise ValueError("Choose keep or move for linked foundation geometry")
+            if foundation_policy=="move":
+                if affected!=linked:
+                    raise ValueError("Cannot translate a shared footing unless all its supports move")
+                if any(f.id in s.foundation_ids for s in model.sleepers):
+                    raise ValueError("Sleeper foundation requires a separate civil movement transaction")
+                center=f.center_xz_m
+                f=replace(f,center_xz_m=(center[0]+(delta if axis==0 else 0),center[1]+(delta if axis==2 else 0)))
+            elif axis==1:
+                raise ValueError("Vertical support move requires moving its whole foundation")
+            offsets=tuple((sm[i].xyz_m[0]-f.center_xz_m[0],sm[i].xyz_m[2]-f.center_xz_m[1]) for i in f.support_ids)
+            if any(abs(x)+f.pedestal_m/2>f.B_m/2+1e-6 or abs(z)+f.pedestal_m/2>f.L_m/2+1e-6 for x,z in offsets):
+                raise ValueError("Moved pedestal lies outside its foundation footprint")
+            if f.column_offsets_xz_m:
+                f=replace(f,column_offsets_xz_m=offsets)
+        foundations.append(f)
+    loads=[]
+    for l in model.interface_loads:
+        if l.target_type=="port" and l.target_id in moved:
+            l=replace(l,xyz_m=pm[l.target_id])
+        elif l.target_type=="member" and l.target_id in touched:
+            m=mem[l.target_id];r=l.station_ratio
+            if r is None or not 0<=r<=1:
+                raise ValueError("Incident member action lacks an explicit station ratio")
+            a,b=pm[m.ni_port],pm[m.nj_port]
+            l=replace(l,xyz_m=tuple(x+(y-x)*r for x,y in zip(a,b)))
+        loads.append(l)
+    grid=model.grid
+    grid=replace(grid,x_stations_m=tuple(sorted(set(grid.x_stations_m)|{round(p.xyz_m[0],6) for p in ports})),
+        y_elevations_m=tuple(sorted(set(grid.y_elevations_m)|{round(p.xyz_m[1],6) for p in ports})),
+        z_stations_m=tuple(sorted(set(grid.z_stations_m)|{round(p.xyz_m[2],6) for p in ports})))
+    return replace(model,grid=grid,joint_ports=ports,members=members,supports=supports,
+        foundations=tuple(foundations),interface_loads=tuple(loads),
+        array_instances=tuple(replace(i,station_xyz_m=shift(i.station_xyz_m)) if i.id==inst.id else i for i in model.array_instances))

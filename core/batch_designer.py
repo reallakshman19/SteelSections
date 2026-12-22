@@ -181,6 +181,8 @@ def run_batch_design(df: pd.DataFrame) -> pd.DataFrame:
                 "Baseplate UR": bp["Gov. UR"],
                 "Soil q_max (kPa)": q_max if q_max is not None else "N/A",
                 "Footing Status": ft_status,
+                "Stability Status": res["elastic_stability"]["status"],
+                "Stability Note": res["elastic_stability"].get("message", ""),
                 "Overall": overall,
             })
         except Exception as exc:

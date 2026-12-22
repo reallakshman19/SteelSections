@@ -1,5 +1,5 @@
 import { createSpatialView } from "./workbench-spatial.mjs";
-import { createWorkbenchStore, createEmptyWorkbench } from "./workbench-store.mjs";
+import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid } from "./workbench-store.mjs";
 import { saveWorkbenchLocal, listWorkbenchesLocal, loadWorkbenchLocal, deleteWorkbenchLocal } from "./local-store.mjs";
 
 const ROLES = ["column", "post", "hanger", "beam", "girder", "brace", "sleeper", "tie"];
@@ -82,6 +82,38 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     </div>
     <div data-wb="arr-instances" class="saved-list" style="margin-top:.5rem"></div>
   </details>
+  <details data-wb="sleeper-box"><summary>Sleeper endpoint restraints (local axes)</summary>
+    <p class="muted">Left = P1; right = P2. Axial and torsion: rigid restraint at selected ends. Transverse: both simple pins or none. Legacy unspecified is not verified. Vertical support is unchanged; no hold-down or warping resistance implied.</p>
+    <div data-wb="sleeper-restraints"></div>
+  </details>
+  <details data-wb="foundation-rebar-box"><summary>Foundation reinforcement and pedestal starter bars</summary>
+    <p class="muted">Blank groups remain unspecified. All dimensions mm. Bottom mat values are used for punching; starter bars define a symmetric perimeter layout. Development, links, shear and torsion still require separate assessment.</p>
+    <div data-wb="foundation-rebar"></div>
+  </details>
+  <details data-wb="joint-box"><summary>Non-baseplate connection groups</summary>
+    <p class="muted">Select a member end at an internal joint. Normal/u/v are successive right-handed axes in the end-local system (i: x/y/z; j: -x/y/-z). Coordinates and face offsets in mm. Enter only actual effective weld lines or bolt centres and documented capacities; no assumed geometry or stiffness.</p>
+    <div class="wb-tools">
+      <label>Member ID <input data-wb="joint-member" list="wb-joint-members"></label><datalist id="wb-joint-members"></datalist>
+      <button type="button" data-wb="joint-use-selected">Use selected member</button>
+      <label>End <select data-wb="joint-end"><option>i</option><option>j</option></select></label>
+      <button type="button" data-wb="joint-load">Load connection</button>
+      <span data-wb="joint-bound" class="muted"></span>
+    </div>
+    <div class="wb-tools">
+      <label>Type <select data-wb="joint-type"><option value="">Select</option><option value="weld">Fillet weld group</option><option value="bolt">Bolt group</option></select></label>
+      <label>Plane normal <select data-wb="joint-plane"><option value="">Select</option><option value="x">End face x</option><option value="y">Side y</option><option value="z">Side z</option></select></label>
+      <label>Offset n,u,v (mm) <input data-wb="joint-offset" placeholder="e.g. 0,0,0"></label>
+      <label>Resistance reference <input data-wb="joint-reference"></label>
+    </div>
+    <label data-wb="joint-geometry-label">Effective geometry rows<textarea data-wb="joint-geometry" rows="4" placeholder="Each line: u1,v1,u2,v2 (weld) or u,v (bolt)"></textarea></label>
+    <div data-wb="joint-parameters" class="wb-tools"></div>
+    <label data-wb="joint-bearing-wrap" hidden>Optional connected-part bearing capacities (kN): part, u+, u-, v+, v-. Blank directional capacity stays unspecified.
+      <textarea data-wb="joint-bearing" rows="3" placeholder="one connected part per row; capacities from design reference"></textarea>
+    </label>
+    <button type="button" data-wb="joint-apply">Apply connection</button>
+    <button type="button" data-wb="joint-remove" class="secondary">Remove assignment</button>
+    <div data-wb="joint-list" class="wb-inspector"></div>
+  </details>
   <details data-wb="local-box">
     <summary>Saved IndexedDB Workbench Models (v2)</summary>
     <div class="wb-tools">
@@ -90,12 +122,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="saved-list" class="saved-list"></div>
   </details>
   <details><summary>Editable canonical model JSON</summary><textarea data-wb="json" rows="14" aria-label="Workbench model JSON"></textarea></details>
-  <details open data-wb="results-box"><summary>Analysis results and domain coverage (Equilibrium · Steel · Connections · Foundations · Sleepers)</summary><div data-wb="coverage-summary" class="wb-inspector" style="margin:.4rem 0">No analysis run yet.</div><pre data-wb="result"></pre></details>`;
+  <details open data-wb="results-box"><summary>Analysis results and domain coverage (Equilibrium · Steel · Connections · Foundations · Sleepers)</summary><div data-wb="coverage-summary" class="wb-inspector" style="margin:.4rem 0">No analysis run yet.</div><div class="actions"><button type="button" data-wb="show-raw" hidden>Show raw analysis JSON</button><button type="button" data-wb="download-result" hidden>Download full analysis JSON</button></div><pre data-wb="result"></pre></details>`;
 
   let selectedId = null;
   let rev = 0;
   let pendingStart = null;
   let secondaryEnabled = false;
+  let currentResult = null;
 
   const state = (msg) => {
     q("status").textContent = msg;
@@ -184,7 +217,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       view.setSlice({ axis: "all", station: 0 });
       return;
     }
-    const g = model.grid || {};
+    const g=deriveWorkbenchGrid(model);
     const vals = axis === "X" ? (g.x_stations_m || []) : axis === "Y" ? (g.y_elevations_m || []) : (g.z_stations_m || []);
     const old = sel.value;
     // Cap rendered <option> DOM nodes at 160 sampled evenly across 10k+ stations to prevent select-box reflow stall
@@ -224,6 +257,31 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         const acts = document.createElement("div");
         acts.className = "actions";
         if (!inst.detached) {
+          const def = model.array_defs.find(d=>d.id===inst.array_def_id);
+          const axis = {XY:2,YZ:0,XZ:1}[def?.plane?.toUpperCase()];
+          const stationInput = document.createElement("input");
+          stationInput.type="number"; stationInput.step="0.1"; stationInput.value=String(inst.station_xyz_m[axis]);
+          stationInput.setAttribute("aria-label", `New station ${inst.id} (m)`); stationInput.dataset.wbInstStation=inst.id;
+          const linkedPorts=new Set(model.joint_ports.filter(p=>p.provenance?.array_instance_id===inst.id).map(p=>p.id));
+          const hasFooting=model.supports.some(s=>linkedPorts.has(s.port_id)&&s.foundation_id);
+          let footingPolicy=null;
+          if(hasFooting){
+            footingPolicy=document.createElement("select"); footingPolicy.setAttribute("aria-label", `Foundation datum for ${inst.id}`);
+            for(const [value,label] of [["","Foundation datum"],["keep","Keep footing fixed"],["move","Move whole footing"]]){
+              const option=document.createElement("option");option.value=value;option.textContent=label;footingPolicy.append(option);
+            }
+          }
+          const moveBtn=document.createElement("button"); moveBtn.type="button"; moveBtn.className="secondary";
+          moveBtn.dataset.wbInstMove=inst.id; moveBtn.textContent="Move station";
+          moveBtn.onclick=()=>{
+            try {
+              store.moveArrayStation(inst.id,stationInput.value,{foundationPolicy:footingPolicy?.value||null});
+              const current=store.getModel();
+              if(q("arr-id").value.trim()===inst.array_def_id) q("arr-stations").value=current.array_instances.filter(i=>i.array_def_id===inst.array_def_id).map(i=>i.station_xyz_m[axis]).sort((a,b)=>a-b).join(", ");
+              state(`Moved ${inst.id}; member IDs, actions, supports and overrides retained. Review changed spans and re-solve.`);
+            } catch(e) { state(String(e.message||e)); }
+          };
+          acts.append(stationInput); if(footingPolicy) acts.append(footingPolicy); acts.append(moveBtn);
           const ovBtn = document.createElement("button");
           ovBtn.type = "button";
           ovBtn.className = "secondary";
@@ -254,14 +312,208 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     );
   }
 
+  let inspectorMember = null;
+  const jointParams=(type,code)=>type==="bolt"?[["shear_capacity_kn","Bolt shear resistance kN"],["tension_capacity_kn","Bolt tension resistance kN"]]:
+    type==="weld"?[["throat_mm","Effective throat mm"],...(code==="EUROCODE_EN1993_EN1992"?[["fu_mpa","Weaker part fu MPa"],["beta_w","Beta w"],["gamma_m2","Gamma M2"]]:[["allowable_mpa","Project weld stress MPa"]])]:[];
+  function renderJointParams(spec={}) {
+    const box=q("joint-parameters");box.replaceChildren();
+    q("joint-bearing-wrap").hidden=q("joint-type").value!=="bolt";
+    q("joint-bearing").value=(Array.isArray(spec.bearing_parts)?spec.bearing_parts:[]).map(p=>[p.name,p.u_pos??"",p.u_neg??"",p.v_pos??"",p.v_neg??""].join(",")).join("\n");
+    for(const [key,label] of jointParams(q("joint-type").value,store.getModel().code_basis)) {
+      const wrap=document.createElement("label");wrap.textContent=label+" ";
+      const i=document.createElement("input");i.type="number";i.min="0";i.step="any";i.dataset.jointParam=key;i.setAttribute("aria-label",label);i.style.width="90px";i.value=spec[key]??"";
+      wrap.append(i);box.append(wrap);
+    }
+  }
+  function refreshJointList(model) {
+    const datalist=host.querySelector("#wb-joint-members");
+    if(q("joint-box").open) {
+      const options=model.members.slice(0,500).map(m=>{const o=document.createElement("option");o.value=m.id;return o;});
+      datalist.replaceChildren(...options);
+    }
+    const list=q("joint-list");list.replaceChildren();
+    for(const spec of Array.isArray(model.design_opts?.joint_connection_checks)?model.design_opts.joint_connection_checks:[]) {
+      const row=document.createElement("div");row.textContent=spec&&typeof spec==="object"?spec.member_id+" / "+spec.end+" / "+spec.type+" / "+spec.port_id:"Invalid connection assignment; correct canonical JSON.";list.append(row);
+    }
+    if(!list.childElementCount)list.textContent="No non-baseplate connections assigned. Member forces are not connection capacities.";
+  }
+  function loadJointSelection() {
+    const m=store.getModel().members.find(m=>m.id===q("joint-member").value.trim()),e=q("joint-end").value;
+    if(!m){q("joint-bound").textContent="Enter a valid member ID.";return;}
+    const port=e==="i"?m.ni_port:m.nj_port;
+    q("joint-bound").textContent=port+" / "+m.section;
+    const checks=store.getModel().design_opts?.joint_connection_checks;
+    const spec=(Array.isArray(checks)?checks:[]).find(s=>s?.member_id===m.id&&s?.end===e)||{};
+    q("joint-type").value=spec.type||"";q("joint-plane").value=spec.plane||"";
+    q("joint-offset").value=spec.offset_nuv_mm?.join(",")||"";
+    q("joint-reference").value=spec.reference||"";
+    q("joint-geometry").value=(spec.segments_uv_mm||spec.bolts_uv_mm||[]).map(v=>v.join(",")).join("\n");
+    renderJointParams(spec);
+  }
+  q("joint-box").addEventListener("toggle",()=>{if(q("joint-box").open)refreshJointList(store.getModel());});
+  q("joint-use-selected").onclick=()=>{if(selectedId){q("joint-member").value=selectedId;loadJointSelection();}};
+  q("joint-load").onclick=loadJointSelection;
+  q("joint-member").onchange=loadJointSelection;q("joint-end").onchange=loadJointSelection;
+  q("joint-type").onchange=()=>renderJointParams();
+  q("joint-apply").onclick=()=>{
+    try {
+      if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
+      const model=store.getModel(),m=model.members.find(m=>m.id===q("joint-member").value.trim()),end=q("joint-end").value;
+      if(!m)throw Error("Select a valid member.");
+      const port=end==="i"?m.ni_port:m.nj_port;
+      if(model.supports.some(s=>s.port_id===port)||model.members.filter(v=>v.ni_port===port||v.nj_port===port).length<2)
+        throw Error("Select a non-baseplate internal joint.");
+      const type=q("joint-type").value,plane=q("joint-plane").value,reference=q("joint-reference").value.trim();
+      if(!type||!plane||!reference)throw Error("Specify type, plane and resistance reference.");
+      const parse=(s,n)=>{const a=s.split(",").map(v=>v.trim());if(a.length!==n||a.some(v=>v===""||!Number.isFinite(Number(v))))throw Error("Enter "+n+" finite comma-separated numbers per row.");return a.map(Number);};
+      const offset=parse(q("joint-offset").value,3);
+      const rows=q("joint-geometry").value.trim().split(/\r?\n/).map(v=>parse(v,type==="weld"?4:2));
+      const axis=[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m],len=Math.hypot(...axis);
+      if(!len||!Number.isFinite(len))throw Error("Invalid member axis.");
+      const spec={member_id:m.id,end,port_id:port,section:m.section,axis_xyz:axis.map(v=>v/len),rotation_deg:Number(m.rotation_deg||0),
+        rotated_90:Boolean(m.rotated_90),code_basis:model.code_basis,type,plane,reference,offset_nuv_mm:offset};
+      spec[type==="weld"?"segments_uv_mm":"bolts_uv_mm"]=rows;
+      for(const [key] of jointParams(type,model.code_basis)) {
+        const raw=host.querySelector("[data-joint-param="+key+"]").value.trim(),v=Number(raw);
+        if(!raw||!Number.isFinite(v)||v<=0)throw Error("All declared resistance values must be positive.");
+        spec[key]=v;
+      }
+      if(type==="bolt"&&q("joint-bearing").value.trim()) {
+        spec.bearing_parts=q("joint-bearing").value.trim().split(/\r?\n/).map(row=>{
+          const [name,...vals]=row.split(",").map(x=>x.trim());
+          if(!name||vals.length!==4||vals.some(x=>x!==""&&(!Number.isFinite(Number(x))||Number(x)<=0)))throw Error("Bearing row needs part name and four signed capacity fields (positive or blank).");
+          return {name,...Object.fromEntries(["u_pos","u_neg","v_pos","v_neg"].map((k,i)=>[k,vals[i]===""?null:Number(vals[i])]))};
+        });
+        if(new Set(spec.bearing_parts.map(x=>x.name)).size!==spec.bearing_parts.length)throw Error("Bearing part names must be distinct.");
+      }
+      const copy=structuredClone(model);copy.design_opts ||= {};
+      copy.design_opts.joint_connection_checks=[...(Array.isArray(copy.design_opts.joint_connection_checks)?copy.design_opts.joint_connection_checks:[]).filter(s=>s?.member_id!==m.id||s?.end!==end),spec];
+      store.applyCanonicalEdit(copy,"joint_connection");q("status").textContent="Connection saved. Rerun analysis.";
+    } catch(e){q("status").textContent=String(e.message||e);}
+  };
+  q("joint-remove").onclick=()=>{
+    if(jsonEdited){q("status").textContent="Apply or discard pending canonical JSON edits first.";return;}
+    const copy=structuredClone(store.getModel());copy.design_opts ||= {};
+    copy.design_opts.joint_connection_checks=(Array.isArray(copy.design_opts.joint_connection_checks)?copy.design_opts.joint_connection_checks:[]).filter(s=>s?.member_id!==q("joint-member").value.trim()||s?.end!==q("joint-end").value);
+    store.applyCanonicalEdit(copy,"joint_connection");loadJointSelection();q("status").textContent="Connection removed; rerun analysis.";
+  };
+  function renderFoundationRebar(model) {
+    const box=q("foundation-rebar"); box.replaceChildren();
+    const matKeys=["bar_x_mm","spacing_x_mm","bar_z_mm","spacing_z_mm"];
+    const startKeys=["count","diameter_mm","cover_mm","link_mm"];
+    for(const f of model.foundations||[]) {
+      const panel=document.createElement("div"); panel.className="wb-inspector";
+      const title=document.createElement("strong"); title.textContent=f.id+" · "+f.foundation_type; panel.append(title);
+      const groups=[];
+      for(const [name,keys,source,labels] of [
+        ["Bottom mat",matKeys,f.rebar_layout||{},["X bar","X spacing","Z bar","Z spacing"]],
+        ["Starter layout",startKeys,f.rebar_layout?.starter_layout||{},["Bar count (4/8/12)","Bar diameter","Cover","Link diameter"]]
+      ]) {
+        const row=document.createElement("div");row.className="wb-tools";
+        const cap=document.createElement("span");cap.textContent=name;row.append(cap);
+        const fields={};
+        for(let i=0;i<keys.length;i++) {
+          const k=keys[i],wrap=document.createElement("label");wrap.textContent=labels[i]+" ";
+          const val=document.createElement("input");val.type="number";val.step="any";val.min="0";val.style.width="80px";
+          val.value=source[k]??"";val.setAttribute("aria-label",f.id+" "+labels[i]);fields[k]=val;wrap.append(val);row.append(wrap);
+        }
+        panel.append(row);groups.push(fields);
+      }
+      const btn=document.createElement("button");btn.type="button";btn.textContent="Apply reinforcement";btn.dataset.foundation=f.id;
+      btn.onclick=()=>{
+        if(jsonEdited){q("status").textContent="Apply or discard pending canonical JSON edits first.";return;}
+        const values=groups.map(g=>Object.fromEntries(Object.entries(g).map(([k,v])=>[k,v.value.trim()===""?null:Number(v.value)])));
+        if(values.some(v=>Object.values(v).some(x=>x!==null)&&Object.values(v).some(x=>x===null||!Number.isFinite(x)||x<=0))) {
+          q("status").textContent="Fill all four positive values in a group, or leave the entire group blank.";return;
+        }
+        if(values[1].count!==null&&![4,8,12].includes(values[1].count)){q("status").textContent="Starter count must be 4, 8 or 12.";return;}
+        if(values[0].bar_x_mm!==null&&(values[0].spacing_x_mm<=values[0].bar_x_mm||values[0].spacing_z_mm<=values[0].bar_z_mm||
+            f.h_m*1000<=f.cover_mm+values[0].bar_x_mm+values[0].bar_z_mm/2)){
+          q("status").textContent="Bottom bars or spacing do not fit the footing.";return;
+        }
+        if(values[1].count!==null&&(f.pedestal_m*1000-2*values[1].cover_mm-2*values[1].link_mm-values[1].diameter_mm)/(values[1].count/4)<=values[1].diameter_mm) {
+          q("status").textContent="Starter bars overlap or do not fit the pedestal.";return;
+        }
+        const copy=structuredClone(store.getModel()),target=copy.foundations.find(x=>x.id===f.id);
+        const next={...(target.rebar_layout||{})};
+        for(const k of matKeys) {if(values[0][k]===null)delete next[k];else next[k]=values[0][k];}
+        if(values[1].count===null)delete next.starter_layout;
+        else next.starter_layout={...(next.starter_layout||{}),...values[1]};
+        target.rebar_layout=Object.keys(next).length?next:null;
+        store.applyCanonicalEdit(copy,"foundation_rebar");
+        q("status").textContent="Reinforcement updated; rerun analysis and review starter development.";
+      };
+      panel.append(btn);box.append(panel);
+    }
+    if(!box.childElementCount)box.textContent="No foundations in the model.";
+  }
+
+  function renderSleeperRestraints(model) {
+    const box=q("sleeper-restraints");
+    box.replaceChildren();
+    for(const s of model.sleepers||[]) {
+      if(!["pedestal_rc","pedestal_steel"].includes(s.sleeper_type)) continue;
+      const row=document.createElement("div"); row.className="wb-tools";
+      const label=document.createElement("strong"); label.textContent=s.id; row.append(label);
+      const fields={};
+      for(const [key, choices] of [["axial",["none","left","right","both"]],["transverse",["none","both"]],["torsion",["none","left","right","both"]]]) {
+        const wrap=document.createElement("label"); wrap.textContent=key+" ";
+        const sel=document.createElement("select"); sel.dataset.restraint=key; sel.setAttribute("aria-label",s.id+" "+key);
+        for(const val of ["",...choices]) {const op=document.createElement("option"); op.value=val; op.textContent=val||"Unspecified"; sel.append(op);}
+        sel.value=s.pedestal_restraints?.[key]||""; fields[key]=sel; wrap.append(sel); row.append(wrap);
+      }
+      const apply=document.createElement("button"); apply.type="button"; apply.textContent="Apply restraints"; apply.dataset.sleeper=s.id;
+      apply.onclick=()=>{
+        if(jsonEdited) {q("status").textContent="Apply or discard pending canonical JSON edits first."; return;}
+        const values=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
+        if(Object.values(values).some(Boolean)&&!Object.values(values).every(Boolean)) {q("status").textContent="Choose all three directions, or leave all unspecified.";return;}
+        const copy=structuredClone(store.getModel());
+        const target=copy.sleepers.find(x=>x.id===s.id);
+        if(Object.values(values).every(Boolean)) target.pedestal_restraints=values;
+        else delete target.pedestal_restraints;
+        store.applyCanonicalEdit(copy,"sleeper_restraints");
+        q("status").textContent="Sleeper restraints updated; rerun analysis.";
+      };
+      row.append(apply); box.append(row);
+    }
+    if(!box.childElementCount) box.textContent="No discrete pedestal sleepers.";
+  }
+
   function renderInspector() {
     const box = q("inspector");
     const m = (store.getModel().members || []).find((x) => x.id === selectedId);
     if (!m) {
-      box.innerHTML = selectedId ? `Selected component: <code>${selectedId}</code> (non-member)` : "No member selected.";
+      inspectorMember = null;
+      box.textContent = selectedId ? `Selected component: ${selectedId} (non-member)` : "No member selected.";
       return;
     }
-    const secNames = getSections().map((s) => s.name);
+    if (inspectorMember?.id === m.id && inspectorMember.ni_port === m.ni_port &&
+        inspectorMember.nj_port === m.nj_port && q("edit-sec")) {
+      // Keep the Inspector controls and datalist mounted when the selected
+      // member is unchanged. Only the displayed values need to follow Undo.
+      q("edit-sec").value = m.section;
+      q("edit-role").value = m.role;
+      q("edit-rot").value = Number(m.rotation_deg || 0);
+      REL_LABELS.forEach((label, i) => {
+        const end = i < 3 ? m.releases_i : m.releases_j;
+        q(`rel-${label}`).checked = Boolean(end?.[REL_IDX[i]]);
+      });
+      const list = box.querySelector("datalist");
+      const names = getSections().slice(0, 120).map(section => section.name);
+      if (!names.includes(m.section)) names.unshift(m.section);
+      const wanted = names.slice(0, 120);
+      if (list.options.length !== wanted.length || wanted.some((name, i) => list.options[i].value !== name)) {
+        list.replaceChildren(...wanted.map(name => {
+          const option = document.createElement("option");
+          option.value = name;
+          return option;
+        }));
+      }
+      inspectorMember = m;
+      return;
+    }
+    inspectorMember = m;
+    const secNames = getSections().slice(0, 120).map((s) => s.name);
     if (!secNames.includes(m.section)) secNames.unshift(m.section);
     box.innerHTML = `
       <div class="wb-tools" style="margin:.25rem 0">
@@ -287,7 +539,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         const ri = [false, false, false, q("rel-Rxi").checked, q("rel-Ryi").checked, q("rel-Rzi").checked];
         const rj = [false, false, false, q("rel-Rxj").checked, q("rel-Ryj").checked, q("rel-Rzj").checked];
         store.updateMember(m.id, {
-          section: q("edit-sec").value.trim() || m.section,
+          section: q("edit-sec").value.trim() || inspectorMember.section,
           role: q("edit-role").value,
           rotation_deg: Number(q("edit-rot").value || 0),
           releases_i: ri,
@@ -326,22 +578,52 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (eqEntries.length) {
       const maxF = Math.max(...eqEntries.map(([, v]) => Number(v.force_norm_kn || 0)));
       const allPass = eqEntries.every(([, v]) => v.status === "PASS");
-      addRow("Frame Equilibrium", `${allPass ? "PASS" : "CHECK"} (${eqEntries.length} combos, max |dF|=${maxF.toExponential(2)} kN)`);
+      const maxM = Math.max(...eqEntries.map(([, v]) => Number(v.moment_norm_knm || 0)));
+      const passCount = eqEntries.filter(([, v]) => v.status === "PASS").length;
+      addRow(r.p_delta_active ? "Displaced Frame Equilibrium" : "Frame Equilibrium", `${allPass ? "PASS" : "FAIL"} (${passCount}/${eqEntries.length} combos, max |dF|=${maxF.toExponential(2)} kN, max |dM|=${maxM.toExponential(2)} kNm)`);
+      if (r.p_delta_active) {
+        const conv = Object.values(r.p_delta_convergence_by_combo || {});
+        addRow("P-Delta algebraic convergence", conv.length ? `${conv.filter(v => v.status === "CONVERGED").length}/${eqEntries.length} converged; physical balance checked separately` : "Not reported");
+      }
     }
     if (r.elastic_stability) {
       const ac = r.elastic_stability.alpha_cr;
-      addRow("Stability & Method", `${r.p_delta_active ? "Second-Order P-Delta" : "Linear Elastic"}; alpha_cr=${ac == null ? "N/A" : Number(ac).toFixed(3)} (${r.elastic_stability.status || "?"})`);
+      const st = r.elastic_stability;
+      const stiffness = {NEGATIVE: "FAIL: negative stiffness", VERIFIED_POSITIVE: "verified positive", NOT_VERIFIED: "NOT VERIFIED"};
+      const modal = {NOT_RUN: "not run", NOT_VERIFIED: "NOT VERIFIED (all combinations failed)",
+        INCOMPLETE: "incomplete (one or more combinations failed)", COMPLETE: "complete"};
+      const factorLabel = ac == null ? "N/A" : Number(ac).toFixed(3) + (st.coverage_complete === false ? " (evaluated combinations only)" : "");
+      addRow("Stability & Method", `${r.p_delta_active ? "Second-Order P-Delta" : "Linear Elastic"}; alpha_cr=${factorLabel} (${st.status || "?"})`);
+      addRow("Elastic stiffness", (stiffness[st.stiffness_status] || "not reported") + (st.message ? " — " + st.message : ""));
+      addRow("Buckling modes", modal[st.modal_status] || "not reported");
+      if (st.modal_status === "NOT_VERIFIED" || st.modal_status === "INCOMPLETE") {
+        addRow("Unverified combinations", Object.entries(st.cases || {}).filter(([, v]) => v.modal_status === "NOT_VERIFIED")
+          .map(([name, v]) => `${name}: ${v.message || "modal solve not verified"}`).join("; "));
+      }
     }
     if (r.steel_design) {
       const sd = r.steel_design;
-      const nMem = Object.keys(sd.members || {}).length;
+      const nMem = sd.member_count ?? Object.keys(sd.members || {}).length;
       addRow("Steel Members", `${sd.code_basis || ""} ${sd.grade || ""} — ${nMem} members, max UR=${Number(sd.max_ur || 0).toFixed(3)} (${sd.status || "?"})`);
+    }
+    if (r.component_counts) {
+      for (const [group, counts] of Object.entries(r.component_counts)) {
+        if (Object.keys(counts).length) addRow(group, Object.entries(counts).map(([status,n]) => `${n} ${status}`).join("; "));
+      }
     }
     const comp = r.component_design || {};
     const conns = Object.entries(comp.connections || {});
     if (conns.length) {
       const summary = conns.map(([id, c]) => `${id}[${c.screen_tier || c.status} UR=${Number(c.gov_ur ?? 0).toFixed(2)}${c.advisory ? " +advisory" : ""}]`).join("; ");
       addRow("Connections (Baseplates)", summary);
+    }
+    const joints=comp.joint_connections||r.joint_connection_summary;
+    if(joints) {
+      addRow("Internal connection coverage",joints.reason||joints.screened+"/"+joints.candidate_internal_member_ends+" member ends screened; "+joints.status);
+      for(const c of joints.checks||[]) {
+        const rows=Object.entries(c.cases||{}).map(([name,v])=>name+": "+v.status+" UR "+(v.ur==null?"not evaluated":Number(v.ur).toFixed(3))+"; joint balance "+(v.joint_balance?.status||"not evaluated")+(v.bearing?"; bearing "+v.bearing.status+" "+(v.bearing.parts||[]).map(p=>p.name+" "+p.status).join(", "):""));
+        addRow(c.member_id+"/"+c.end,c.status+" · "+(c.reason||rows.join(" | ")));
+      }
     }
     const founds = Object.entries(comp.foundations || {});
     if (founds.length) {
@@ -351,11 +633,35 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         return `${id}[${kind}:${f.status}${res != null ? ` res=${Number(res).toExponential(1)}kN` : ""}]`;
       }).join("; ");
       addRow("Foundations", summary);
+      for(const [id,f] of founds) {
+        const a=f.control_line_audit;
+        if(!a) continue;
+        const lines=[];
+        for(const [combo,entries] of Object.entries(a.cases||{})) {
+          for(const [sid,r] of Object.entries(entries)) {
+            if(!r.control_lines) continue;
+            const face=r.control_lines[0],other=r.control_lines.slice(1).filter(x=>x.v_mean_mpa!=null);
+            const peak=other.reduce((a,b)=>!a||b.v_mean_mpa>a.v_mean_mpa?b:a,null);
+            const fmt=n=>n==null?"—":Number(n).toFixed(3);
+            lines.push(combo+"/"+sid+": face "+fmt(face.v_mean_mpa)+" MPa; outer mean max "+fmt(peak?.v_mean_mpa)+" MPa; pedestal "+r.pedestal_base.status+"; "+r.status);
+          }
+        }
+        addRow(id+" punching / pedestal",lines.join(" | ")||a.reason||a.status);
+      }
     }
     const sleepers = Object.entries(comp.sleepers || {});
     if (sleepers.length) {
       const summary = sleepers.map(([id, s]) => `${id}[${s.sleeper_type || (s.basis || "").split(" ")[0] || "sleeper"}:${s.status}]`).join("; ");
       addRow("Sleepers", summary);
+      for(const [id,s] of sleepers) {
+        const parts=Object.entries(s.cases||{}).map(([name,c])=>{
+          const ax=c.axial_path,tx=c.torsion_path;
+          if(!ax||!tx) return name+": "+(c.reason||c.status);
+          const fmt=r=>r.reactions ? r.reactions.map(n=>Number(n).toFixed(3)).join("/") : r.status;
+          return name+": axial R1/R2 "+fmt(ax)+" kN; torque R1/R2 "+fmt(tx)+" kNm; transverse "+(c.lateral_restraint_basis||"not evaluated")+"; "+c.status;
+        });
+        addRow(id+" restraint demands",parts.join(" | "));
+      }
     }
     if (!rows.length) {
       box.textContent = "Result received (inspect raw JSON below).";
@@ -415,7 +721,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   const jsonDetails = q("json").closest("details");
   let jsonDirty = false;
+  let jsonEdited = false;
   const syncJsonBox = (model) => {
+    jsonEdited = false;
     const n = model.members?.length || 0;
     if (n > 2000 && !jsonDetails?.open) {
       jsonDirty = true;
@@ -430,17 +738,33 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     });
   }
 
-  store.subscribe(({ model, reason, canUndo, canRedo }) => {
+  store.subscribe(({ model, reason, memberChange, canUndo, canRedo }) => {
     rev++;
     q("undo").disabled = !canUndo;
     q("redo").disabled = !canRedo;
+    if (["undo","redo","move_array_station","load"].includes(reason)) {
+      const d=model.array_defs.find(d=>d.id===q("arr-id").value.trim());
+      if(d) {
+        const axis={XY:2,YZ:0,XZ:1}[d.plane.toUpperCase()];
+        q("arr-stations").value=model.array_instances.filter(i=>i.array_def_id===d.id).map(i=>i.station_xyz_m[axis]).sort((a,b)=>a-b).join(", ");
+      }
+    }
     syncJsonBox(model);
-    q("result").textContent = "";
-    renderCoverageSummary(null);
-    view.setModel(model, reason !== "load" && reason !== "convert" && reason !== "load_local");
-    if (secondaryEnabled) view2.setModel(model, false);
-    populateSliceStations(model);
-    renderArrayInstances(model);
+    renderSleeperRestraints(model);
+    renderFoundationRebar(model);
+    refreshJointList(model);
+    if(q("joint-box").open)loadJointSelection();
+    const method = String(model.metadata?.analysis_method ?? "linear").toLowerCase();
+    q("method").value = ["p_delta_second_order","p-delta"].includes(method) ? "p_delta" : method;
+    resetResult();
+    if (memberChange && view.applyMemberChange(model, memberChange)) {
+      if (secondaryEnabled && !view2.applyMemberChange(model, memberChange)) view2.setModel(model, false);
+    } else {
+      view.setModel(model, reason !== "load" && reason !== "convert" && reason !== "load_local");
+      if (secondaryEnabled) view2.setModel(model, false);
+      populateSliceStations(model);
+      renderArrayInstances(model);
+    }
     renderInspector();
   });
 
@@ -457,13 +781,47 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
   };
 
-  q("json").oninput = () => {
-    rev++;
+  const resetResult = () => {
+    currentResult = null;
     q("result").textContent = "";
+    q("show-raw").hidden = q("download-result").hidden = true;
+    renderCoverageSummary(null);
+  };
+  const clearAnalysis = () => {
+    rev++;
+    resetResult();
+  };
+  q("show-raw").onclick = () => {
+    if (currentResult) q("result").textContent = JSON.stringify(currentResult,null,2);
+    q("show-raw").hidden = true;
+  };
+  q("download-result").onclick = () => {
+    if (!currentResult) return;
+    const blob = currentResult.resultExport?.blob ?? new Blob([JSON.stringify(currentResult)],{type:"application/json"});
+    const href=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=href;
+    link.download="workbench-analysis.json";
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(href),2000);
+  };
+  const canonicalSnapshot = () => {
+    if (jsonEdited) store.applyCanonicalEdit(readJsonField());
+    return store.getModel();
+  };
+  q("json").oninput = () => {
+    jsonEdited = true;
+    clearAnalysis();
     state("Model edited; update view and re-solve.");
   };
+  q("method").onchange = run(() => {
+    const choice = q("method").value;
+    const m = canonicalSnapshot();
+    store.applyCanonicalEdit({ ...m, metadata: { ...m.metadata, analysis_method:choice } }, "method_edit");
+    state("Analysis method changed; re-solve required.");
+  });
   q("render").onclick = run(() => {
-    store.replaceModel(readJsonField(), "json_render");
+    canonicalSnapshot();
     state("Draft view updated.");
   });
   q("convert").onclick = run(async () => {
@@ -491,31 +849,33 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     load(raw.model ?? raw);
   });
   q("solve").onclick = run(async () => {
-    const m = store.getModel().members?.length || store.getModel().sleepers?.length || store.getModel().foundations?.length
-      ? store.getModel()
-      : readJsonField();
-    const token = ++rev;
-    const method = q("method")?.value || "linear";
-    q("result").textContent = "";
+    const m = canonicalSnapshot();
+    clearAnalysis();
+    const token = rev;
     state("Analysing…");
     await start();
     const result = await call(
       "design",
-      { payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", analysis_method: method, workbench: m } },
+      { payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", workbench: m } },
       (phase) => { if (token === rev) state(phase); }
     );
     if (token !== rev) return;
-    q("result").textContent = JSON.stringify(result, null, 2);
+    currentResult=result;
+    const size = (m.members?.length || 0) * (Object.keys((result.result ?? result).combination_factors?.ULS || {}).length || 1);
+    if (result.resultExport) q("result").textContent = "Full verified results are available through Download full analysis JSON.";
+    else if (size > 4000 || (m.members?.length || 0) > 1000) q("show-raw").hidden = false;
+    else q("result").textContent = JSON.stringify(result,null,2);
+    q("download-result").hidden = false;
     renderCoverageSummary(result);
     state("Analysis returned. Review equilibrium, stability, and component coverage; not a design approval.");
   });
   q("cancel").onclick = () => {
-    rev++;
+    clearAnalysis();
     cancel("Cancelled by user");
     state("Analysis cancelled; ready for edit or fresh solve.");
   };
   q("save").onclick = run(() => {
-    const m = (!jsonDirty && q("json").value.trim()) ? readJsonField() : store.getModel();
+    const m = canonicalSnapshot();
     const blob = new Blob([JSON.stringify(m, null, 2)], { type: "application/json" });
     const href = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -568,10 +928,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     state("Cleared pending connection start point.");
   };
   q("arr-build").onclick = run(() => {
-    const stations = q("arr-stations")
-      .value.split(",")
-      .map((s) => Number(s.trim()))
-      .filter(Number.isFinite);
+    const fields = q("arr-stations").value.split(",").map(s => s.trim());
+    if (fields.some(s => !s || !Number.isFinite(Number(s)))) throw Error("Enter only comma-separated finite stations.");
+    const stations = fields.map(Number);
+    canonicalSnapshot();
     const id = store.buildSectionArray(
       {
         id: q("arr-id").value.trim() || "RACK1",
@@ -589,10 +949,19 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       stations,
       { connect_ties: q("arr-ties").checked }
     );
-    state(`Built Section Array ${id} (${stations.length} stations); solve separately.`);
+    const current = store.getModel();
+    const validTargets = {
+      port:new Set(current.joint_ports.map(p=>p.id)),
+      member:new Set(current.members.map(m=>m.id)),
+      sleeper:new Set(current.sleepers.map(s=>s.id)),
+    };
+    const unresolved = (current.interface_loads || []).filter(l=>!validTargets[l.target_type]?.has(l.target_id));
+    state(unresolved.length
+      ? `Built ${id}; draft retained. Remap missing load targets before solving: ${unresolved.map(l=>`${l.id} → ${l.target_id}`).join(", ")}.`
+      : `Built Section Array ${id} (${stations.length} stations); solve separately.`);
   });
   q("save-local").onclick = run(async () => {
-    const m = store.getModel();
+    const m = canonicalSnapshot();
     await saveWorkbenchLocal(m.project_id || "WB-01", m);
     await refreshSavedWorkbenches();
     state(`Saved workbench ${m.project_id || "WB-01"} locally to IndexedDB.`);
