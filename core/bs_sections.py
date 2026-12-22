@@ -29,6 +29,8 @@ class BSSection:
     x: float           # Torsional index x
     source: str = "User-supplied section properties"
     source_line: str = ""
+    root_radius_m: float | None = None  # Rolled root fillet, not a gyration radius
+    root_radius_source: str = ""
 
 
 def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
@@ -61,12 +63,21 @@ def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
                 x=float(row["x"]),
                 source=row.get("source") or "",
                 source_line=row.get("source_line", ""),
+                root_radius_m=float(row["root_radius_m"]) if row.get("root_radius_m") else None,
+                root_radius_source=(row.get("root_radius_source") or "").strip(),
             )
             sec=sections[name]
             if sec.section_type not in {"UC","UB","PFC","SHS","RHS","CHS","EA"}:
                 raise ValueError(f"Unknown section family: {name}")
             if any(not math.isfinite(v) or v <= 0 for v in vars(sec).values() if isinstance(v,float)):
                 raise ValueError(f"Invalid positive section property: {name}")
+            if (sec.root_radius_m is None) != (not sec.root_radius_source):
+                raise ValueError(f"Root radius and provenance must be provided together: {name}")
+            if sec.root_radius_m is not None and (
+                sec.section_type not in {"UB", "UC"}
+                or 2 * sec.root_radius_m >= min(sec.B - sec.t, sec.D - 2 * sec.T)
+            ):
+                raise ValueError(f"Invalid rolled root radius for section geometry: {name}")
             # Tolerances accommodate published rounded tabulated properties.
             if not sec.source.strip(): raise ValueError(f"Missing section provenance: {name}")
             if sec.source.startswith("SCI") and not sec.source_line.strip():

@@ -19,14 +19,27 @@ MATERIALS_CATALOG: dict = _load_json("materials_catalog.json")
 ANCHORS_CATALOG: dict = _load_json("anchors_eta_catalog.json")
 
 
+_CATALOG_FILES = {
+    "sections_sha256": "bs_sections_catalog.csv",
+    "materials_sha256": "materials_catalog.json",
+    "anchors_sha256": "anchors_eta_catalog.json",
+}
+
+
 def catalog_sha256_bundle() -> dict[str, str]:
-    """Return SHA-256 digests of all static engineering catalog files."""
-    files = {
-        "sections_sha256": _DATA_DIR / "bs_sections_catalog.csv",
-        "materials_sha256": _DATA_DIR / "materials_catalog.json",
-        "anchors_sha256": _DATA_DIR / "anchors_eta_catalog.json",
+    """Model/cache catalogue identity: normalise only CRLF to LF, not content."""
+    return {
+        key: hashlib.sha256((_DATA_DIR / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        for key, name in _CATALOG_FILES.items()
     }
-    return {k: hashlib.sha256(p.read_bytes()).hexdigest() for k, p in files.items()}
+
+
+def catalog_raw_sha256_bundle() -> dict[str, str]:
+    """Exact source-byte custody digests, not part of model/cache identity."""
+    return {
+        key: hashlib.sha256((_DATA_DIR / name).read_bytes()).hexdigest()
+        for key, name in _CATALOG_FILES.items()
+    }
 
 
 def section_mechanics(sec: BSSection) -> dict:

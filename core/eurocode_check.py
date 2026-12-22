@@ -49,8 +49,11 @@ def classify_section_ec3(sec: BSSection, fy_mpa: float, compression: bool = Fals
         return "Class 4"
 
     if st in {"UC", "UB"}:
-        c_f = (sec.B - sec.t) / (2.0 * sec.T)
-        c_w = (sec.D - 2.0 * sec.T) / sec.t
+        # EN 1993-1-1 Table 5.2: widths of the flat flange outstand and
+        # web between fillets. Unknown radius receives no radius credit.
+        r = sec.root_radius_m if sec.root_radius_source and sec.root_radius_m is not None else 0.0
+        c_f = (sec.B - sec.t - 2.0 * r) / (2.0 * sec.T)
+        c_w = (sec.D - 2.0 * sec.T - 2.0 * r) / sec.t
         w_lim = (33.0, 38.0, 42.0) if compression else (72.0, 83.0, 124.0)
         if c_f <= 9.0 * eps and c_w <= w_lim[0] * eps:
             return "Class 1"
@@ -237,6 +240,11 @@ def check_member_ec3(
     gov_ur = max(ur_shear, ur_torsion, ur_local, ur_buckling)
 
     review = [sec.source + "; confirm EN 10210/10025 product certificate & actual restraint lengths"]
+    if st in {"UB", "UC"}:
+        if sec.root_radius_source and sec.root_radius_m is not None:
+            review.append(f"EC3 Table 5.2 root radius {1000 * sec.root_radius_m:g} mm: {sec.root_radius_source}")
+        else:
+            review.append("EC3 Table 5.2 rolled root radius unknown; conservative no-radius-credit screening")
     review.append("Eurocode 3 Cl. 6.3.3 screening uses conservative C_m=1.0 upper bound; verify Method 1/2 gradient factors")
     if is_slender:
         review.append("Class 4 effective-area reduction requires full EN 1993-1-5 plate buckling check")

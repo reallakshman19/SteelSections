@@ -90,6 +90,7 @@ let recommendation;
 let baseCatalogRows = [];
 let customSectionsCache = [];
 let activeView = "all";
+let workbenchStore;
 let engineReady = false;
 let svgAutoSolve = true;
 let svgSelectedTarget = null;
@@ -108,6 +109,10 @@ const numberKeys = [
 const boolKeys = ["include_self_weight", "rotate_post_90", "use_knee_brace", "tpost_eccentric"];
 
 function updateCodeBadge() {
+  if (activeView === "workbench") {
+    $("code-badge").textContent = workbenchStore?.getModel().code_basis || "No workbench code basis declared";
+    return;
+  }
   try {
     const d = JSON.parse($("design").value);
     $("code-badge").textContent = d.code_basis || "BS5950_BS8110_LEGACY";
@@ -446,6 +451,7 @@ function drawFallbackCanvas(members) {
 
 function applyResultTab(view) {
   activeView = view;
+  updateCodeBadge();
   document.querySelectorAll("#view-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   document.querySelectorAll(".results [data-group]").forEach((el) => {
     const visible = (view === "all" && el.dataset.group !== "workbench") || el.dataset.group === view;
@@ -801,4 +807,5 @@ $("batch").onclick = async () => {
 registerServiceWorker();
 catalog().catch(err);
 
-attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getAllSectionRows});
+workbenchStore = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getAllSectionRows}).getStore();
+workbenchStore.subscribe(updateCodeBadge);
