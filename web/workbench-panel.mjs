@@ -1,5 +1,5 @@
 import { createSpatialView } from "./workbench-spatial.mjs";
-import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid } from "./workbench-store.mjs";
+import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, resolveArrayTemplateId } from "./workbench-store.mjs";
 import { saveWorkbenchLocal, listWorkbenchesLocal, loadWorkbenchLocal, deleteWorkbenchLocal } from "./local-store.mjs";
 
 const ROLES = ["column", "post", "hanger", "beam", "girder", "brace", "sleeper", "tie"];
@@ -68,7 +68,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <summary>2D Section Array Builder (Irregular Stations, Ties, Overrides &amp; Detach)</summary>
     <div class="wb-array-grid">
       <label>Array ID <input data-wb="arr-id" value="RACK1"></label>
-      <label>Template <select data-wb="arr-template"><option>Goalpost</option><option>T-Post</option><option>Cantilever</option><option>Inverted Goalpost</option><option>L-Type</option></select></label>
+      <label>Array topology <select data-wb="arr-template">${arrayTemplateChoices.map(([id,label]) => '<option value="' + id + '">' + label + '</option>').join("")}</select></label>
+      <p class="muted" style="grid-column:span 2">Wall arm uses width as its span and XY only. New floor and overhead layouts use XY or YZ so Y remains vertical. Use a new Array ID to change topology.</p>
       <label>Plane <select data-wb="arr-plane"><option value="XY">XY (extrude Z)</option><option value="YZ">YZ (extrude X)</option><option value="XZ">XZ (extrude Y)</option></select></label>
       <label>Height (m) <input data-wb="arr-height" type="number" step="0.1" value="3.0"></label>
       <label>Width (m) <input data-wb="arr-width" type="number" step="0.1" value="2.4"></label>
@@ -78,7 +79,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <label style="grid-column:span 2">Stations (comma m) <input data-wb="arr-stations" value="0, 4.5, 10, 14"></label>
       <label class="check"><input type="checkbox" data-wb="arr-ties" checked> Longitudinal Ties</label>
       <label class="check"><input type="checkbox" data-wb="arr-brace"> Knee Braces</label>
-      <div class="actions"><button type="button" data-wb="arr-build">Build / Update Array</button></div>
+      <div class="actions"><button type="button" class="secondary" data-wb="arr-load-settings">Load saved array settings</button><button type="button" data-wb="arr-build">Build / Update Array</button></div>
     </div>
     <div data-wb="arr-instances" class="saved-list" style="margin-top:.5rem"></div>
   </details>
@@ -253,7 +254,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         row.className = "saved-row";
         const ovKeys = Object.keys(inst.override_ownership || {});
         const lbl = document.createElement("span");
-        lbl.textContent = `${inst.id} @ (${inst.station_xyz_m.map((v) => Number(v).toFixed(2)).join(", ")}) · ${inst.detached ? "DETACHED" : "LINKED"}${ovKeys.length ? ` · overrides:${ovKeys.length}` : ""}`;
+        const arrayDef = model.array_defs.find(d => d.id === inst.array_def_id);
+        const shownTopology = arrayDef && arrayTemplateChoices.find(
+          ([id]) => id === resolveArrayTemplateId(arrayDef.template_id, { storedLegacy: true }))?.[1];
+        lbl.textContent = `${inst.id} @ (${inst.station_xyz_m.map((v) => Number(v).toFixed(2)).join(", ")}) · ${inst.detached ? "DETACHED" : "LINKED"}${shownTopology ? " · " + shownTopology : ""}${ovKeys.length ? ` · overrides:${ovKeys.length}` : ""}`;
         row.append(lbl);
 
         const acts = document.createElement("div");
@@ -1009,17 +1013,55 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     view2.setPendingStart(null);
     state("Cleared pending connection start point.");
   };
+  const targetArrayId = () => q("arr-id").value.trim() || "RACK1";
+  let loadedArraySettings = null;
+  const arraySettingsToken = (model, definition) => JSON.stringify([model.project_id, definition]);
+  store.subscribe(({ reason }) => {
+    if (["load", "load_local", "convert", "undo", "redo"].includes(reason)) loadedArraySettings = null;
+  });
+  q("arr-load-settings").onclick = run(() => {
+    const model = store.getModel();
+    const saved = model.array_defs.find(d => d.id === targetArrayId());
+    if (!saved) throw Error("No saved array found for that Array ID.");
+    q("arr-template").value = resolveArrayTemplateId(saved.template_id, { storedLegacy: true });
+    q("arr-plane").value = saved.plane.toUpperCase();
+    const parameters = saved.parameters || {};
+    q("arr-height").value = parameters.height_m ?? 2.5;
+    q("arr-width").value = parameters.width_m ?? 2;
+    q("arr-tiers").value = parameters.tiers ?? 1;
+    q("arr-post").value = parameters.post_section ?? "UC 152x152x30";
+    q("arr-beam").value = parameters.beam_section ?? "UB 203x133x25";
+    q("arr-brace").checked = Boolean(parameters.use_knee_brace);
+    const axis = { XY: 2, YZ: 0, XZ: 1 }[saved.plane.toUpperCase()];
+    q("arr-stations").value = model.array_instances.filter(i => i.array_def_id === saved.id)
+      .map(i => i.station_xyz_m[axis]).sort((a,b) => a-b).join(", ");
+    const ties = model.members.filter(m => m.role === "tie" && m.provenance?.array_def_id === saved.id);
+    q("arr-ties").checked = ties.length > 0;
+    loadedArraySettings = arraySettingsToken(model, saved);
+    state("Loaded existing array settings for " + saved.id + "; its saved topology identity is unchanged.");
+  });
   q("arr-build").onclick = run(() => {
     const fields = q("arr-stations").value.split(",").map(s => s.trim());
     if (fields.some(s => !s || !Number.isFinite(Number(s)))) throw Error("Enter only comma-separated finite stations.");
     const stations = fields.map(Number);
-    canonicalSnapshot();
+    const source = canonicalSnapshot();
+    const saved = source.array_defs.find(d => d.id === targetArrayId());
+    if (saved && loadedArraySettings !== arraySettingsToken(source, saved)) {
+      throw Error("Load saved array settings before updating this Array ID.");
+    }
+    const ties = saved ? source.members.filter(m => m.role === "tie" && m.provenance?.array_def_id === saved.id) : [];
+    const tieSections = new Set(ties.map(m => m.section));
+    const tieModes = new Set(ties.map(m => Boolean(m.pinned)));
+    if (q("arr-ties").checked && (tieSections.size > 1 || tieModes.size > 1)) {
+      throw Error("Saved ties have mixed sections or end conditions; an array rebuild cannot replace those assumptions.");
+    }
     const id = store.buildSectionArray(
       {
-        id: q("arr-id").value.trim() || "RACK1",
+        id: targetArrayId(),
         template_id: q("arr-template").value,
         plane: q("arr-plane").value,
         parameters: {
+          ...(saved?.parameters || {}),
           height_m: Number(q("arr-height").value || 3),
           width_m: Number(q("arr-width").value || 2.4),
           tiers: Number(q("arr-tiers").value || 1),
@@ -1029,9 +1071,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         },
       },
       stations,
-      { connect_ties: q("arr-ties").checked }
+      { connect_ties: q("arr-ties").checked, tie_section: ties[0]?.section, pinned_ties: ties[0]?.pinned }
     );
     const current = store.getModel();
+    loadedArraySettings = arraySettingsToken(current, current.array_defs.find(d => d.id === id));
     const validTargets = {
       port:new Set(current.joint_ports.map(p=>p.id)),
       member:new Set(current.members.map(m=>m.id)),
