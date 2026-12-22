@@ -49,14 +49,14 @@ def replay(args):
         expect(page.locator("#catalogue-status")).to_contain_text("anchors: reference loaded")
         expect(page.locator("#saved-list")).to_contain_text("No locally saved models yet.")
         expect(page.locator("#custom-sec-list")).to_contain_text("No custom unverified sections")
-        section = page.get_by_label("Post / hanger",exact=True)
+        section = page.get_by_role("combobox",name="Post / hanger",exact=True)
         expect(section).to_have_value("UC 152x152x30")
         assert section.locator("option").count() > 80
         checks.append("cold section catalogue and both legacy storage lists independent of unavailable engine")
 
-        basis = page.get_by_label("Design code basis",exact=True)
-        assert basis.locator('option[value="AISC360_ACI318_GULF"]').is_disabled()
-        assert page.locator('#cfg-baseplate-bolt_grade option[value="10.9"]').is_disabled()
+        basis = page.get_by_role("combobox",name="Design code basis",exact=True)
+        assert basis.locator('option[value="AISC360_ACI318_GULF"]').get_attribute("disabled") is not None
+        assert page.locator('#cfg-baseplate-bolt_grade option[value="10.9"]').get_attribute("disabled") is not None
         raw = page.locator("#design").input_value()
         prior = json.loads(raw)
         assert json.loads(page.locator("#settings").input_value())["elastic_modulus_mpa"]==205000
@@ -100,9 +100,9 @@ def replay(args):
             "post_section":"UC operator override","beam_section":"UB 203x133x25",
             "brace_section":"EA 75x75x8","analysis":{"elastic_modulus_mpa":212000}},
             "design":{**prior,"code_basis":"AISC360_ACI318_GULF"}}).encode()})
-        expect(p2.get_by_label("Post / hanger",exact=True)).to_have_value("UC operator override")
-        expect(p2.get_by_label("Design code basis",exact=True)).to_have_value("AISC360_ACI318_GULF")
-        assert p2.locator('option[value="AISC360_ACI318_GULF"]').is_disabled()
+        expect(p2.get_by_role("combobox",name="Post / hanger",exact=True)).to_have_value("UC operator override")
+        expect(p2.get_by_role("combobox",name="Design code basis",exact=True)).to_have_value("AISC360_ACI318_GULF")
+        assert p2.locator('option[value="AISC360_ACI318_GULF"]').get_attribute("disabled") is not None
         with p2.expect_download() as captured:
           p2.get_by_role("button",name="Save model JSON",exact=True).click()
         saved=json.loads(captured.value.path().read_text())
