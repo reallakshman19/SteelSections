@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 from replay_svg_pointer import fulfill_harness
 
 
-def run(chrome, evidence=None):
+def run(chrome, evidence=None, numeric_only=False):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=chrome, headless=True, args=["--no-sandbox"])
         page = browser.new_page(viewport={"width":1440,"height":900},accept_downloads=True)
@@ -27,7 +27,7 @@ def run(chrome, evidence=None):
           m.supports=[{id:'S0',port_id:'A0',xyz_m:[0,1,0],orientation:'floor_post',
             foundation_id:'F0',restraint_6dof:[true,true,true,false,false,false],baseplate:{plate_B_mm:350}}];
           m.foundations=[{id:'F0',support_ids:['S0'],foundation_type:'isolated_pad',
-            center_xz_m:[0,0],B_m:1,L_m:1,h_m:.20,pedestal_m:.30,pedestal_h_m:.25}];
+            center_xz_m:[0,0],B_m:1,L_m:1,h_m:.20,pedestal_m:.30,pedestal_h_m:.25,q_allow_kpa:180}];
           m.sleepers=[{id:'SL0',sleeper_type:'pedestal_steel',p1_xyz_m:[0,2,0],p2_xyz_m:[1,2,0],width_m:.30,depth_m:.20}];
           m.interface_loads=[{id:'L0',label:'Declared load',target_type:'member',target_id:'M0',xyz_m:[.5,1,0],
             station_ratio:.5,action_reference:'target',eccentricity_xyz_m:[0,0,0],actions_by_case:{D:{FY:-20}}}];
@@ -53,8 +53,40 @@ def run(chrome, evidence=None):
             assert id in q("inspector").inner_text(),q("inspector").inner_text()
 
         before,original=snapshot()
-        if evidence:
+        if evidence and not numeric_only:
             (evidence/"entity-canonical-original.json").write_bytes(before)
+        s=stats()
+        choose("foundations","F0")
+        field = q("inspector").get_by_label("Site allowable bearing (kPa)", exact=True)
+        apply = q("inspector").get_by_role("button",name="Apply entity edits")
+        for partial in ("-", "1e"):
+            field.focus()
+            field.press("Control+A")
+            field.press_sequentially(partial)
+            assert field.evaluate("e=>e.validity.badInput && e.value === ''"), partial
+            apply.click()
+            assert "not an explicit blank" in q("status").inner_text()
+            assert snapshot()[0] == before and stats()["revision"] == s["revision"]
+        choose("foundations","F0")
+        field.fill("")
+        assert field.evaluate("e=>!e.validity.badInput && e.value === ''")
+        apply.click()
+        assert snapshot()[1]["foundations"][0]["q_allow_kpa"] is None
+        q("undo").click()
+        assert snapshot()[0] == before
+        if numeric_only:
+            result = {"browser":browser.version,"viewport":[1440,900],"badInput_partials":["-","1e"],
+                      "malformed_export_unchanged":True,"explicit_blank_clears_optional_bearing":True,
+                      "undo_restores_original_bytes":True,"page_errors":errors}
+            assert not errors, errors
+            if evidence:
+                (evidence/"numeric-input-receipt.json").write_text(json.dumps(result,indent=2)+"\n")
+            print(json.dumps(result,indent=2))
+            browser.close()
+            return
+        q("entity-id").fill("M0")
+        q("entity-kind").select_option("members")
+        q("find-entity").click()
         s=stats()
         support=svg.locator('[data-entity-kind="supports"][data-entity-id="S0"] polygon')
         support.click(button="right")
@@ -144,7 +176,8 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--chrome",required=True)
     p.add_argument("--evidence",type=Path)
+    p.add_argument("--numeric-only",action="store_true")
     args=p.parse_args()
     if args.evidence:
         args.evidence.mkdir(parents=True,exist_ok=True)
-    run(args.chrome,args.evidence)
+    run(args.chrome,args.evidence,args.numeric_only)
