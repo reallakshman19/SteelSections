@@ -11,7 +11,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const store = createWorkbenchStore(createEmptyWorkbench());
 
   host.innerHTML = `<h3>3D structural workbench (XYZ)</h3>
-  <p>Canonical XYZ editor &amp; 2D section arrays. Drag to orbit; shift-drag to pan; wheel to zoom. Select, snap-create across workplanes, edit 6-DOF releases, or slice 10k+ stations.</p>
+  <p>Canonical XYZ editor &amp; 2D section arrays. Left-click to select or build; left-drag to orbit; middle-drag or Shift + left-drag to pan; wheel to zoom. Both views share the same selection and station slice.</p>
   <div class="wb-tools">
     <button type="button" data-wb="convert">Convert current template</button>
     <label>Examples <select data-wb="example">
@@ -35,8 +35,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <button data-wb="plus" type="button">Zoom +</button>
     <button data-wb="minus" type="button">Zoom −</button>
     <button data-wb="dual-toggle" type="button" class="secondary">Split Ortho View</button>
-    <label>Slice <select data-wb="slice-axis"><option value="all">All</option><option value="Z">Z station</option><option value="Y">Y elev</option><option value="X">X grid</option></select></label>
-    <select data-wb="slice-station" disabled><option value="">—</option></select>
+    <label>Shared slice <select data-wb="slice-axis"><option value="all">All</option><option value="Z">Z station</option><option value="Y">Y elev</option><option value="X">X grid</option></select></label>
+    <select data-wb="slice-station" aria-label="Shared slice station" disabled><option value="">—</option></select>
   </div>
   <div class="wb-tools">
     <label>Tool <select data-wb="tool"><option value="select">Select / Pick</option><option value="add-member">Add Member (Snap)</option><option value="connect-ports">Connect Ports</option><option value="add-support">Add Fixed Support</option></select></label>
@@ -49,7 +49,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="canvas" class="wb-canvas-main"></div>
     <div data-wb="canvas2-wrap" class="wb-canvas-side is-tab-hidden">
       <div class="wb-tools" style="margin:.25rem 0">
-        <strong>Ortho Reference</strong>
+        <strong>Ortho Reference · Shared slice</strong>
         <select data-wb="view2"><option value="top" selected>top (XZ)</option><option value="front">front (XY)</option><option value="left">left (YZ)</option><option value="iso">iso</option></select>
       </div>
       <div data-wb="canvas2"></div>
@@ -131,16 +131,27 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let rev = 0;
   let pendingStart = null;
   let secondaryEnabled = false;
+  let activeSlice = { axis: "all", station: 0, tol: 0.05 };
   let currentResult = null;
 
   const state = (msg) => {
     q("status").textContent = msg;
   };
 
+  function updateSelectionText() {
+    if (!selectedId) {
+      q("selection").textContent = "Select an analytical member or component.";
+    } else {
+      const scope = view.isEntityInSlice(selectedId) ? "" : " (outside shared slice)";
+      q("selection").textContent = `Selected entity: ${selectedId}${scope}`;
+    }
+  }
+
   function handleSelection(id) {
     selectedId = id;
-    q("selection").textContent = id ? `Selected entity: ${id}` : "Select an analytical member or component.";
-    view2.selectId(id);
+    view.selectId(id);
+    if (secondaryEnabled) view2.selectId(id);
+    updateSelectionText();
     renderInspector();
   }
 
@@ -176,7 +187,6 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       view.setPendingStart(null);
       view2.setPendingStart(null);
       handleSelection(m.id);
-      view.selectId(m.id);
       state(`Created member ${m.id} (${m.ni_port} -> ${m.nj_port}); re-solve required.`);
     } catch (e) {
       state(String(e.message || e));
@@ -211,13 +221,20 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     view2.setWorkplane(plane, offset, snap);
   }
 
+  function setSharedSlice(axis, station = 0) {
+    activeSlice = { axis, station, tol: 0.05 };
+    view.setSlice(activeSlice);
+    if (secondaryEnabled) view2.setSlice(activeSlice);
+    updateSelectionText();
+  }
+
   function populateSliceStations(model) {
     const axis = q("slice-axis").value;
     const sel = q("slice-station");
     if (axis === "all") {
       sel.innerHTML = `<option value="">All stations</option>`;
       sel.disabled = true;
-      view.setSlice({ axis: "all", station: 0 });
+      setSharedSlice("all");
       return;
     }
     const g=deriveWorkbenchGrid(model);
@@ -226,6 +243,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     // Cap rendered <option> DOM nodes at 160 sampled evenly across 10k+ stations to prevent select-box reflow stall
     const step = vals.length > 160 ? Math.ceil(vals.length / 160) : 1;
     const sampled = step > 1 ? vals.filter((_, idx) => idx % step === 0) : vals;
+    // If editing elsewhere changes the sampled station grid, keep an already
+    // selected station whenever it still exists, without exceeding the cap.
+    if (old !== "" && vals.some(v => String(v) === old) && !sampled.some(v => String(v) === old)) {
+      if (sampled.length === 160) sampled.pop();
+      sampled.push(Number(old));
+      sampled.sort((a, b) => a - b);
+    }
     const frag = document.createDocumentFragment();
     for (const v of sampled) {
       const opt = document.createElement("option");
@@ -237,7 +261,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     sel.disabled = !sampled.length;
     if (sampled.length) {
       sel.value = sampled.some((v) => String(v) === old) ? old : String(sampled[0]);
-      view.setSlice({ axis, station: Number(sel.value), tol: 0.05 });
+      setSharedSlice(axis, Number(sel.value));
+    } else {
+      setSharedSlice("all");
     }
   }
 
@@ -851,11 +877,22 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const method = String(model.metadata?.analysis_method ?? "linear").toLowerCase();
     q("method").value = ["p_delta_second_order","p-delta"].includes(method) ? "p_delta" : method;
     resetResult();
+    const fresh = reason === "load" || reason === "convert" || reason === "load_local";
     if (memberChange && view.applyMemberChange(model, memberChange)) {
-      if (secondaryEnabled && !view2.applyMemberChange(model, memberChange)) view2.setModel(model, false);
+      if (secondaryEnabled && !view2.applyMemberChange(model, memberChange)) view2.setModel(model);
     } else {
-      view.setModel(model, reason !== "load" && reason !== "convert" && reason !== "load_local");
-      if (secondaryEnabled) view2.setModel(model, false);
+      view.setModel(model, !fresh);
+      if (secondaryEnabled) view2.setModel(model, !fresh);
+      if (fresh) {
+        pendingStart = null;
+        view.setPendingStart(null);
+        view2.setPendingStart(null);
+      }
+      if (selectedId && (fresh || !view.hasEntity(selectedId))) {
+        selectedId = null;
+        view.selectId(null);
+        if (secondaryEnabled) view2.selectId(null);
+      }
       populateSliceStations(model);
       renderArrayInstances(model);
     }
@@ -989,12 +1026,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("canvas2-wrap").classList.toggle("is-tab-hidden", !secondaryEnabled);
     if (secondaryEnabled) {
       view2.setModel(store.getModel(), false);
+      view2.setSlice(activeSlice);
+      view2.selectId(selectedId);
+      view2.setPendingStart(pendingStart);
       view2.view(q("view2").value);
     }
   };
   q("slice-axis").onchange = () => populateSliceStations(store.getModel());
   q("slice-station").onchange = () => {
-    view.setSlice({ axis: q("slice-axis").value, station: Number(q("slice-station").value), tol: 0.05 });
+    if (q("slice-station").value !== "") setSharedSlice(q("slice-axis").value, Number(q("slice-station").value));
   };
   q("tool").onchange = () => {
     pendingStart = null;

@@ -175,13 +175,19 @@ function pointSegDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
 
-function lineMatchesSlice(line, slice) {
-  if (!slice || !slice.axis || slice.axis === "all") return true;
-  const idx = slice.axis === "X" ? 0 : slice.axis === "Y" ? 1 : 2;
-  const target = Number(slice.station);
-  const tol = Number(slice.tol ?? 0.05);
-  return Math.abs(line.a[idx] - target) <= tol || Math.abs(line.b[idx] - target) <= tol;
+function pointMatchesSlice(point, slice) {
+  if (!slice?.axis || slice.axis === "all") return true;
+  const coord = slice.axis === "X" ? 0 : slice.axis === "Y" ? 1 : 2;
+  return Math.abs(point[coord] - Number(slice.station)) <= Number(slice.tol ?? 0.05);
 }
+
+function lineMatchesSlice(line, slice) {
+  return pointMatchesSlice(line.a, slice) || pointMatchesSlice(line.b, slice);
+}
+
+const NAV_THRESHOLD_CSS_PX = 3;
+const PRIMARY_BUTTON = 0;
+const MIDDLE_BUTTON = 1;
 
 export function packLinesForSlice(rawLines, slice) {
   const active = slice && slice.axis && slice.axis !== "all" ? rawLines.filter((l) => lineMatchesSlice(l, slice)) : rawLines;
@@ -266,6 +272,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   let packed = packLinesForSlice([], null);
   let sliceFilter = { axis: "all", station: 0, tol: 0.05 };
   let ports = [];
+  let slicePorts = ports;
   let yaw = Number(opts.yaw ?? 35);
   let pitch = Number(opts.pitch ?? 25);
   let zoom = 1;
@@ -340,6 +347,7 @@ export function createSpatialView(host, optsOrOnSelect) {
 
   function draw(precise = false) {
     const tDraw0 = performance.now();
+    if (precise && frame) cancelAnimationFrame(frame);
     frame = 0;
     const axes = cameraAxes(yaw, pitch);
     const { lo0, hi0, lo1, hi1 } = computeBounds(axes);
@@ -454,7 +462,7 @@ export function createSpatialView(host, optsOrOnSelect) {
 
   function svgCoords(e) {
     const ctm = svg.getScreenCTM();
-    if (!ctm) return [W * 0.5, H * 0.5];
+    if (!ctm) return null;
     const p = svg.createSVGPoint();
     p.x = e.clientX;
     p.y = e.clientY;
@@ -465,7 +473,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   function findSnapPoint(sx, sy) {
     let bestPort = null;
     let bestDist = 11;
-    for (const pt of ports) {
+    for (const pt of slicePorts) {
       const [px, py] = projectWorldPoint(pt.xyz_m, lastCamState);
       const d = Math.hypot(px - sx, py - sy);
       if (d < bestDist) {
@@ -478,13 +486,22 @@ export function createSpatialView(host, optsOrOnSelect) {
     if (!wp) return null;
     const step = Number(workplane.snapM || 0.1);
     const snapped = step > 0 ? wp.map((v) => Math.round(v / step) * step) : wp;
+    if (!pointMatchesSlice(snapped, sliceFilter)) return null;
     const [gx, gy] = projectWorldPoint(snapped, lastCamState);
     return { kind: "workplane", portId: null, xyz: snapped.map((v) => Math.round(v * 1e6) / 1e6), screen: [gx, gy] };
   }
 
   function pickEntityAt(sx, sy) {
+    // A recent fast pan/zoom can leave screenBuf in the previous path's
+    // coordinates until settle. Invert SVG's transform before hit testing.
+    const k = zoom / baseCam.zoom;
+    const tx = W * 0.5 + pan[0] - k * (W * 0.5 + baseCam.pan[0]);
+    const ty = H * 0.5 + pan[1] - k * (H * 0.5 + baseCam.pan[1]);
+    sx = (sx - tx) / k;
+    sy = (sy - ty) / k;
+    const radius = 8 / k;
     let bestIdx = -1;
-    let bestD = 8;
+    let bestD = radius;
     const n = packed.count;
     const buf = packed.screenBuf;
     const kinds = packed.kinds;
@@ -500,10 +517,10 @@ export function createSpatialView(host, optsOrOnSelect) {
       const maxX = sx1 > sx2 ? sx1 : sx2;
       const minY = sy1 < sy2 ? sy1 : sy2;
       const maxY = sy1 > sy2 ? sy1 : sy2;
-      if (sx < minX - 8 || sx > maxX + 8 || sy < minY - 8 || sy > maxY + 8) continue;
+      if (sx < minX - radius || sx > maxX + radius || sy < minY - radius || sy > maxY + radius) continue;
       const d = pointSegDist(sx, sy, sx1, sy1, sx2, sy2);
       // Slight priority to steel/brace over foundation bounding edges
-      const bias = kinds[i] >= 2 ? 0 : 1.25;
+      const bias = kinds[i] >= 2 ? 0 : 1.25 / k;
       if (d + bias < bestD) {
         bestD = d + bias;
         bestIdx = entityIdx[i];
@@ -512,25 +529,51 @@ export function createSpatialView(host, optsOrOnSelect) {
     return bestIdx >= 0 ? packed.idList[bestIdx] : null;
   }
 
-  svg.addEventListener("pointerdown", (e) => {
-    if (settleTimer) {
-      clearTimeout(settleTimer);
-      settleTimer = 0;
+  function finishDrag(pointerId) {
+    if (!drag || drag.pointerId !== pointerId) return null;
+    const current = drag;
+    drag = null;
+    if (svg.hasPointerCapture?.(pointerId)) {
+      try { svg.releasePointerCapture(pointerId); } catch {}
     }
-    drag = { x: e.clientX, y: e.clientY, moved: 0, pan: e.shiftKey || e.button === 1 };
+    return current;
+  }
+
+  svg.addEventListener("pointerdown", (e) => {
+    const buttonMask = e.button === PRIMARY_BUTTON ? 1 : e.button === MIDDLE_BUTTON ? 4 : 0;
+    if (e.isPrimary === false || !buttonMask || e.buttons !== buttonMask || drag) return;
+    // Preserve browser right-click context behavior; only middle is consumed
+    // to prevent the browser's own autoscroll over the drawing.
+    if (e.button === MIDDLE_BUTTON) e.preventDefault();
+    drag = { pointerId: e.pointerId, button: e.button, mask: buttonMask, tool: toolMode,
+      x: e.clientX, y: e.clientY, moved: 0, pan: e.shiftKey || e.button === MIDDLE_BUTTON };
     if (svg.setPointerCapture) {
       try { svg.setPointerCapture(e.pointerId); } catch {}
     }
   });
 
+  // The Pointer Events protocol only sends pointerdown on the first button;
+  // the companion mouse event catches a chord even without intervening motion.
+  svg.addEventListener("mousedown", (e) => {
+    if (drag && e.button !== drag.button) finishDrag(drag.pointerId);
+  });
+  svg.addEventListener("auxclick", (e) => {
+    if (e.button === MIDDLE_BUTTON) e.preventDefault();
+  });
+
   svg.addEventListener("pointermove", (e) => {
     if (drag) {
+      if (drag.pointerId !== e.pointerId) return;
+      if (e.buttons !== drag.mask) {
+        finishDrag(e.pointerId);
+        return;
+      }
       const dx = e.clientX - drag.x;
       const dy = e.clientY - drag.y;
       drag.x = e.clientX;
       drag.y = e.clientY;
       drag.moved += Math.hypot(dx, dy);
-      if (drag.moved > 3) {
+      if (drag.moved > NAV_THRESHOLD_CSS_PX) {
         if (drag.pan) {
           pan[0] += dx;
           pan[1] += dy;
@@ -542,9 +585,11 @@ export function createSpatialView(host, optsOrOnSelect) {
       }
       return;
     }
-    if (toolMode !== "select" && ports.length + packed.count <= 8000) {
-      const [sx, sy] = svgCoords(e);
-      const snap = findSnapPoint(sx, sy);
+    // No preview, hit testing or callbacks during non-primary mouse drags.
+    if (e.buttons) return;
+    if (toolMode !== "select" && slicePorts.length + packed.count <= 8000) {
+      const coord = svgCoords(e);
+      const snap = coord ? findSnapPoint(...coord) : null;
       if (snap) {
         snapRing.setAttribute("cx", snap.screen[0].toFixed(1));
         snapRing.setAttribute("cy", snap.screen[1].toFixed(1));
@@ -569,25 +614,30 @@ export function createSpatialView(host, optsOrOnSelect) {
   });
 
   svg.addEventListener("pointerup", (e) => {
-    if (!drag) return;
-    const moved = drag.moved;
-    drag = null;
-    if (moved < 5) {
-      const [sx, sy] = svgCoords(e);
-      if (toolMode === "select") {
-        selectedId = pickEntityAt(sx, sy);
-        onSelect(selectedId);
+    const gesture = finishDrag(e.pointerId);
+    if (!gesture || gesture.button !== PRIMARY_BUTTON || e.button !== PRIMARY_BUTTON ||
+        e.buttons || gesture.pan || e.shiftKey || gesture.tool !== toolMode ||
+        gesture.moved + Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > NAV_THRESHOLD_CSS_PX) return;
+    const coord = svgCoords(e);
+    if (!coord || coord[0] < 0 || coord[0] > W || coord[1] < 0 || coord[1] > H) return;
+    // Refresh projection if a navigation/model frame is still queued.
+    if (frame || !baseCam) draw(true);
+    if (toolMode === "select") {
+      const id = pickEntityAt(...coord);
+      // Emit once for the user action; selectId replays are silent.
+      if (id !== selectedId) {
+        selectedId = id;
         queue(false);
-      } else {
-        const snap = findSnapPoint(sx, sy);
-        if (snap) onWorkplaneClick(snap, { toolMode, pendingStart });
       }
+      onSelect(id);
+    } else {
+      const snap = findSnapPoint(...coord);
+      if (snap) onWorkplaneClick(snap, { toolMode, pendingStart });
     }
   });
 
-  svg.addEventListener("pointercancel", () => {
-    drag = null;
-  });
+  svg.addEventListener("pointercancel", (e) => finishDrag(e.pointerId));
+  svg.addEventListener("lostpointercapture", (e) => finishDrag(e.pointerId));
 
   svg.addEventListener(
     "wheel",
@@ -601,19 +651,17 @@ export function createSpatialView(host, optsOrOnSelect) {
 
   return {
     setModel(model, preserveCamera = true) {
+      if (drag) finishDrag(drag.pointerId);
       currentModel = model;
       rawLines = sceneLines(model);
       ports = model?.joint_ports || [];
+      slicePorts = sliceFilter.axis === "all" ? ports : ports.filter(p => pointMatchesSlice(p.xyz_m, sliceFilter));
       packed = packLinesForSlice(rawLines, sliceFilter);
       sliceRev++;
       if (!preserveCamera) {
         zoom = 1;
         pan = [0, 0];
       }
-      if (selectedId && !packed.idList.includes(selectedId)) {
-        selectedId = null;
-      }
-      if (!preserveCamera) onSelect(selectedId);
       queue(false);
     },
     applyMemberChange(model, change) {
@@ -640,10 +688,15 @@ export function createSpatialView(host, optsOrOnSelect) {
       return true;
     },
     setSlice(slice) {
-      sliceFilter = { axis: slice?.axis || "all", station: Number(slice?.station || 0), tol: Number(slice?.tol ?? 0.05) };
-      packed = packLinesForSlice(rawLines, sliceFilter);
-      sliceRev++;
-      draw(true);
+      const next = { axis: slice?.axis || "all", station: Number(slice?.station || 0), tol: Number(slice?.tol ?? 0.05) };
+      if (next.axis !== sliceFilter.axis || next.station !== sliceFilter.station || next.tol !== sliceFilter.tol) {
+        if (drag) finishDrag(drag.pointerId);
+        sliceFilter = next;
+        slicePorts = next.axis === "all" ? ports : ports.filter(p => pointMatchesSlice(p.xyz_m, next));
+        packed = packLinesForSlice(rawLines, next);
+        sliceRev++;
+        queue(false);
+      }
       return { visibleSegments: packed.count, totalSegments: rawLines.length };
     },
     view(name) {
@@ -670,6 +723,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       draw(true);
     },
     setTool(mode) {
+      if (drag) finishDrag(drag.pointerId);
       toolMode = mode || "select";
       if (toolMode === "select") {
         pendingStart = null;
@@ -679,17 +733,24 @@ export function createSpatialView(host, optsOrOnSelect) {
       updateOverlay();
     },
     setWorkplane(plane, offsetM, snapM = 0.1) {
+      if (drag) finishDrag(drag.pointerId);
       workplane = { plane: String(plane || "XZ").toUpperCase(), offsetM: Number(offsetM || 0), snapM: Number(snapM || 0.1) };
     },
     setPendingStart(ptOrNull) {
+      if (drag) finishDrag(drag.pointerId);
       pendingStart = ptOrNull;
       if (!ptOrNull) previewLine.setAttribute("visibility", "hidden");
       updateOverlay();
     },
     selectId(id) {
+      if (selectedId === id) return;
       selectedId = id;
-      draw(true);
+      queue(false);
     },
+    getSelectedId: () => selectedId,
+    getSlice: () => ({ ...sliceFilter }),
+    hasEntity: id => rawLines.some(line => line.id === id),
+    isEntityInSlice: id => packed.idList.includes(id),
     getStats() {
       return { totalSegments: rawLines.length, activeSliceSegments: packed.count, entities: packed.idList.length, lastFrameMs: Math.round(lastFrameMs * 100) / 100 };
     },
