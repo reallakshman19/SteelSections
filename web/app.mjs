@@ -1,4 +1,5 @@
 import { attachWorkbenchPanel } from "./workbench-panel.mjs";
+import { copyCaseSections, caseSectionRows, caseSectionPayload } from "./case-catalog.mjs";
 import { plateView } from "./plate-view.mjs";
 import { attachDesignFields } from "./design-fields.mjs";
 import { readCataloguePart } from "./db-catalog.mjs";
@@ -90,6 +91,7 @@ let lastRevision;
 let recommendation;
 let baseCatalogRows = [];
 let customSectionsCache = [];
+let caseCustomSections = [];
 let activeView = "svg";
 let activeMode = "single";
 let workbenchStore;
@@ -158,11 +160,9 @@ function model() {
   }
   const designObj = readObjectJSON($("design").value, "Design settings");
   const payload = { command: "design", tag, input: data, design: designObj, report: true };
-  if (customSectionsCache.length) {
-    const usedNames = new Set([data.post_section, data.beam_section, data.brace_section]);
-    const activeCustom = customSectionsCache.filter((cs) => usedNames.has(cs.name));
-    if (activeCustom.length) payload.custom_sections = activeCustom;
-  }
+  const usedNames = new Set([data.post_section, data.beam_section, data.brace_section]);
+  const selectedCustom = caseSectionPayload(customSectionsCache,caseCustomSections,usedNames);
+  if (selectedCustom.length) payload.custom_sections = selectedCustom;
   return payload;
 }
 
@@ -201,8 +201,11 @@ function tryModelSnapshot() {
   return { tag, input: inp, design: designObj, preview_errors };
 }
 
+function getGlobalSectionRows() {
+  return caseSectionRows(baseCatalogRows,customSectionsCache,[]);
+}
 function getAllSectionRows() {
-  return [...baseCatalogRows, ...customSectionsCache.map((c) => ({ ...c, custom: true }))];
+  return caseSectionRows(baseCatalogRows,customSectionsCache,caseCustomSections);
 }
 
 function refreshSvgModeller() {
@@ -417,6 +420,8 @@ catalogueNote.className = "hint";
 catalogueNote.id = "catalogue-status";
 catalogueNote.setAttribute("role", "status");
 form.before(catalogueNote);
+const caseCatalogueNote = text("div", "");
+caseCatalogueNote.id="case-catalogue-status";caseCatalogueNote.className="hint";form.before(caseCatalogueNote);
 
 function setSectionValue(select, value) {
   if (value != null && value !== "" && !Array.from(select.options).some(o => o.value === String(value))) {
@@ -434,9 +439,22 @@ function populateSectionSelects() {
     if (!select) continue;
     const old = select.dataset.initialized ? select.value : preferred;
     select.replaceChildren(new Option("Select section", ""), ...Array.from(allRows.values(),
-      r => new Option(r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name)));
+      r => new Option(r.case_custom ? `${r.name} [CASE CUSTOM · UNVERIFIED]` : r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name)));
     select.dataset.initialized = "true";
     setSectionValue(select, old);
+  }
+  renderCaseCatalogue();
+}
+function renderCaseCatalogue() {
+  caseCatalogueNote.replaceChildren();
+  const current = new Set(getGlobalSectionRows().map(c=>c.name));
+  for(const record of caseCustomSections){
+    const row=text("div",`${record.name} · case-embedded section (USER_SUPPLIED_UNVERIFIED). Current local/catalogue properties do not replace it.`);
+    if(current.has(record.name)){
+      const use=text("button","Use current catalogue record instead");use.type="button";use.className="secondary";
+      use.onclick=()=>{if(svgWeldDraft){err(Error("Apply or discard the pending SVG edit first."));return;}caseCustomSections=caseCustomSections.filter(c=>c.name!==record.name);populateSectionSelects();invalidate();};row.append(" ",use);
+    }
+    caseCatalogueNote.append(row);
   }
 }
 
@@ -705,6 +723,13 @@ function applyLoadedModel(m) {
     err(Error("Apply or discard the pending SVG edit before opening another model."));
     return false;
   }
+  let embedded;
+  try {
+    if (!m || typeof m.input!=="object" || !m.input || !m.design || typeof m.design!=="object") throw Error("Expected a Single Support model with input and design.");
+    embedded=copyCaseSections(m.custom_sections);
+  } catch(e) { err(e); return false; }
+  caseCustomSections=embedded;
+  populateSectionSelects();
   for (const [k, v] of Object.entries({ ...m.input, tag: m.tag })) {
     const el = form.elements[k];
     if (el) {
@@ -1008,7 +1033,7 @@ registerServiceWorker();
 loadCatalogueAndStorage();
 start().catch(e => { $("engine").textContent = `Solver unavailable: ${e.message || e}`; });
 
-workbenchStore = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getAllSectionRows}).getStore();
+workbenchStore = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getGlobalSectionRows}).getStore();
 workbenchStore.subscribe(updateCodeBadge);
 selectWorkspace("single");
 applyResultTab(activeView);

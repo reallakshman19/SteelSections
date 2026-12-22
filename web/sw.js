@@ -8,6 +8,7 @@ const SHELL_ASSETS = [
   "./analysis-worker.mjs",
   "./design-fields.mjs",
   "./db-catalog.mjs",
+  "./case-catalog.mjs",
   "./context-menu.mjs",
   "./workbench-entity-inspector.mjs",
   "./array-section-picker.mjs",
