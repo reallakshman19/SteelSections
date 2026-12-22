@@ -53,6 +53,12 @@ for(const c of cases){
     const h=dbHarness(),m=await fresh();let p=c.save(m);const failed=assert.rejects(p,/controlled request error/);await tick();h.pending.shift().error();await failed;
     h.quota(true);await assert.rejects(c.save(m),/controlled quota/);assert.equal(h.stores.get(c.store).size,0);assert.equal(h.closed(),2);
   });
+  test(`${c.label}: aborted delete preserves committed record; failed read does not masquerade as empty`,async()=>{
+    const h=dbHarness(),m=await fresh();await finish(h,c.save(m));
+    const deletion=c.del(m);const failed=assert.rejects(deletion,/controlled abort/);await tick();const q=h.pending.shift();q.success();q.abort();await failed;assert.equal(h.stores.get(c.store).size,1);
+    const reading=c.list(m);const readFailed=assert.rejects(reading,/controlled request error/);await tick();h.pending.shift().error();await readFailed;
+    const list=await finish(h,c.list(m));assert.equal(list.length,1);assert.equal(list[0].storage_scope,'indexeddb');
+  });
   test(`${c.label}: absent or denied IndexedDB is explicitly temporary and fresh module loses it`,async()=>{
     noIDB();let m=await fresh();const r=await c.save(m);assert.equal(r.storage_scope,'temporary');assert.match(r.storage_reason,/unavailable/i);const list=await c.list(m);assert.equal(list.storage_scope,'temporary');assert.equal(list[0].storage_scope,'temporary');assert.equal((await c.list(await fresh())).length,0);
     await c.del(m);assert.equal((await c.list(m)).length,0);deniedGetter();m=await fresh();assert.equal((await c.save(m)).storage_scope,'temporary');assert.match((await c.list(m)).storage_reason,/restricted origin/);
