@@ -123,7 +123,13 @@ def design_json(payload):
     sec_db, custom_warnings = _resolve_sections(obj)
     grade=opts["grade"];weld_leg=opts["weld_leg_mm"]
     if command=="optimize":
-        return json.dumps(auto_size_support(inp,grade=grade,weld_leg_mm=weld_leg,sections=sec_db,**obj["optimize"]),allow_nan=False)
+        # The existing section search evaluates BS 5950 member and weld
+        # resistance only; never present its recommendation as Eurocode.
+        if code_basis != "BS5950_BS8110_LEGACY":
+            return json.dumps({"found":False,"status":"NOT_EVALUATED","code_basis":code_basis,
+                               "message":"Automatic section sizing is currently BS 5950 only. Manual Eurocode member screening remains available; no BS recommendation was calculated."},allow_nan=False)
+        result=auto_size_support(inp,grade=grade,weld_leg_mm=weld_leg,sections=sec_db,**obj["optimize"])
+        return json.dumps({**result,"code_basis":code_basis},allow_nan=False)
     if command!="design": raise ValueError("Unknown design command")
     answer=json.loads(solve_json(json.dumps({"schema":"steel-sections/analysis-v1","input":obj["input"]}),sections=sec_db))
     res=answer["result"]

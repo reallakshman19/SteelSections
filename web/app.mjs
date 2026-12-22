@@ -773,7 +773,7 @@ $("optimize").onclick = async () => {
     recommendation = r;
     $("detail").textContent = pretty(r);
     $("apply").disabled = !r.found;
-    $("status").textContent = r.found ? "Recommendation — REVIEW" : "No feasible screening result";
+    $("status").textContent = r.found ? "Recommendation — REVIEW" : r.status === "NOT_EVALUATED" ? r.message : "No feasible screening result";
   } catch (e) {
     err(e);
   }

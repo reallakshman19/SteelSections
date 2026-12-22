@@ -155,3 +155,21 @@ def test_bearing_sls_vs_unassessed_uls_and_structural_status_keys(monkeypatch):
     assert "SLS allowable pressure" in r["cases"]["U"]["bearing"]["reason"]
     no_s=foundation_screen(f, [s], reactions, ul, {}, EC_BASE)
     assert no_s["bearing_sls_status"] == no_s["bearing_uls_status"] == "NOT_EVALUATED"
+
+
+def test_legacy_optimizer_does_not_present_bs_section_search_as_ec(monkeypatch):
+    import json
+    from core import design_api
+    from test_static_v2_and_falsifiers import _base_payload
+    calls=[]
+    def witness(*args,**kwargs):
+        calls.append(args)
+        return {"found":False,"message":"BS witness"}
+    monkeypatch.setattr(design_api,"auto_size_support",witness)
+    payload=_base_payload(code_basis=EC_BASE)|{"command":"optimize","optimize":{}}
+    result=json.loads(design_api.design_json(json.dumps(payload)))
+    assert result["status"]=="NOT_EVALUATED" and result["found"] is False and not calls
+    assert result["code_basis"]==EC_BASE
+    payload["design"]["code_basis"]="BS5950_BS8110_LEGACY"
+    bs=json.loads(design_api.design_json(json.dumps(payload)))
+    assert len(calls)==1 and bs["code_basis"]=="BS5950_BS8110_LEGACY"
