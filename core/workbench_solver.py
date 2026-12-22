@@ -1,7 +1,7 @@
 """Canonical workbench solver; separated compile/assemble/solve/postprocess, stiffness LU cache, and P-Delta."""
 from __future__ import annotations
 
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 import math
 import time
 from typing import Any
@@ -625,12 +625,23 @@ def solve_workbench_v2(
     ltb = span_checks(topo_compat, member_results, sec_db, E, G, uls_combos, cfg.ltb_profiles_json)
 
     t6 = time.perf_counter()
-    from core.workbench_foundation import assess_support_components
+    from core.workbench_foundation import assess_support_components, component_status
     components = assess_support_components(model, reactions, uls_combos, sls_combos, sec_db)
     from core.workbench_joint_connections import assess_joint_connections
     joint_checks=assess_joint_connections(model,fe,ends,uls_combos,p_delta=use_p_delta)
-    components["joint_connections"]=joint_checks
-    if joint_checks["status"]=="FAIL":components["status"]="FAIL"
+    components["joint_connections"] = joint_checks
+    existing_component_rows = [row for family in ("foundations", "sleepers", "connections")
+                               for row in components[family].values()]
+    declared_joints = model.design_opts.get("joint_connection_checks", [])
+    joint_family_scoped = not isinstance(declared_joints, list) or bool(declared_joints)
+    # The joint result retains its own unconfigured-demand coverage, but an
+    # entirely undeclared optional family must not downgrade a frame-only run.
+    if joint_family_scoped:
+        existing_component_rows.append(joint_checks)
+    components["status"] = component_status(*existing_component_rows)
+    components["scope_declared"] = bool(existing_component_rows)
+    components["coverage_by_family"]["joint_connections"] = dict(
+        Counter(check["status"] for check in joint_checks.get("checks", [])))
     steel_design = (
         {"status": "NOT_EVALUATED", "reason": "Skipped on synthetic scalability run", "members": {}}
         if model.metadata.get("skip_steel_design", False)
@@ -663,22 +674,26 @@ def solve_workbench_v2(
 
     if max_defl_mm > defl_limit_mm:
         warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared service limit is exceeded")
-    overall_fail = (
+    frame_fail = (
         max_defl_mm > defl_limit_mm
         or ltb["status"] == "FAIL"
         or stability["status"] == "FAIL"
-        or components["status"] == "FAIL"
-        or steel_design.get("status") == "FAIL"
         or any(r["status"] == "FAIL" for r in equilibrium.values())
     )
-
-    # A known failure remains dominant. A failed/missing stability check is
-    # not an ordinary REVIEW even if the static force receipt balances.
-    overall_status = ("FAIL" if overall_fail else
-                      stability["status"] if stability["status"] in {"ERROR", "NOT_EVALUATED"} else "REVIEW")
+    # Preserve independent frame and component receipts. A known failure
+    # dominates error or incomplete coverage in the overall screening rollup.
+    frame_status = component_status(
+        {"status": "FAIL" if frame_fail else "REVIEW"}, stability)
+    scopes = [{"status": frame_status}]
+    if components["scope_declared"]:
+        scopes.append(components)
+    if not model.metadata.get("skip_steel_design", False):
+        scopes.append(steel_design)
+    overall_status = component_status(*scopes)
 
     return {
         "analysis_status": overall_status,
+        "frame_analysis_status": frame_status,
         "analysis_warnings": warnings,
         "phase_timings_ms": {
             "validate": validate_ms,

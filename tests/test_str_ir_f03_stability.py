@@ -163,3 +163,29 @@ def test_modal_error_does_not_look_like_normal_review(monkeypatch):
     result = solver.solve_workbench_v2(_portal((True,)*6, 0.))
     assert result["equilibrium_by_combo"]["U1"]["status"] == "PASS"
     assert result["analysis_status"] == "ERROR"
+
+
+def test_overall_screening_distinguishes_unconfigured_optional_and_incomplete_declared_scope(tmp_path):
+    import json
+    from core.solve_api import write_workbench_result
+
+    m = _portal((True,)*6, 0.)
+    frame = solve_workbench_v2(m)
+    assert frame["analysis_status"] == frame["frame_analysis_status"] == "REVIEW"
+    assert frame["component_design"]["status"] == "NOT_EVALUATED"
+    assert not frame["component_design"]["scope_declared"]
+
+    m = replace(m, design_opts={"joint_connection_checks":[{"member_id":"MISSING","end":"i"}]})
+    screened = solve_workbench_v2(m)
+    assert screened["frame_analysis_status"] == "REVIEW"
+    assert screened["component_design"]["scope_declared"]
+    assert screened["component_design"]["joint_connections"]["configured"] == 1
+    assert screened["component_design"]["coverage_by_family"]["joint_connections"] == {"NOT_EVALUATED":1}
+    assert screened["analysis_status"] == "NOT_EVALUATED"
+
+    path = tmp_path / "export.json"
+    result = json.loads(write_workbench_result(json.dumps({"workbench":m.to_dict()}), str(path)))
+    summary = result["summary"]["result"]
+    assert summary["frame_analysis_status"] == "REVIEW"
+    assert summary["analysis_status"] == summary["component_design_status"] == "NOT_EVALUATED"
+    assert summary["component_scope_declared"] is True

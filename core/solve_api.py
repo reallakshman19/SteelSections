@@ -61,7 +61,7 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
     r = envelope["result"]
     small = {k:v for k,v in envelope.items() if k != "result"}
     small["result"] = {k:r[k] for k in (
-        "analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
+        "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
         "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit",
     ) if k in r}
     steel = r.get("steel_design", {})
@@ -70,6 +70,8 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
     small["result"]["member_count"] = len(r.get("members", {}))
     small["result"]["support_reaction_count"] = len(r.get("reactions", {}))
     comp = r.get("component_design", {})
+    small["result"]["component_design_status"] = comp.get("status", "NOT_EVALUATED")
+    small["result"]["component_scope_declared"] = comp.get("scope_declared", False)
     small["result"]["component_counts"] = {
         group:dict(Counter(row.get("status","NOT_EVALUATED") for row in comp.get(group, {}).values()))
         for group in ("connections","foundations","sleepers")
