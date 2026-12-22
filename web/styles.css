@@ -592,3 +592,6 @@ canvas {
 .wb-entity-fields input,.wb-entity-fields select { width:100%; min-width:0; }
 .wb-entity-fields input[type=checkbox] { width:auto; }
 .wb-entity-case { grid-column:1/-1; font-weight:700; border-top:1px solid #d5dfe8; padding-top:.45rem; }
+
+.reference-catalogue-link { color:#fff; border:1px solid #a9c4dd; border-radius:4px; padding:.45rem .85rem; text-decoration:none; }
+.reference-catalogue-link:focus-visible { outline:3px solid #fff; outline-offset:3px; }

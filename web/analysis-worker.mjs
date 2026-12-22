@@ -35,6 +35,7 @@ const sourcePaths = [
   "core/member_orientation.py",
   "core/open_section_warping.py",
   "core/plate2d.py",
+  "core/published_supplement.py",
   "core/plate_contact.py",
   "core/plate_strip_reference.py",
   "core/rc_section.py",
@@ -60,6 +61,7 @@ const sourcePaths = [
   "data/anchors_eta_catalog.json",
   "data/bs_sections_catalog.csv",
   "data/materials_catalog.json",
+  "data/published_supplement_r01.json",
   "data/examples/T1_2Tier_Rack_BS5950.json",
   "data/examples/T2_Mixed_Sleeper_Corridor_EC3.json",
   "data/examples/T3_Equipment_Combined_Footing_Plate2D_EC3.json"

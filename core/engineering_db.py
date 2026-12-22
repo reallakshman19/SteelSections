@@ -6,7 +6,7 @@ import json
 import math
 from pathlib import Path
 
-from core.bs_sections import BSSection
+from core.bs_sections import BSSection, parse_section_number, reject_unmodelled_process
 
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -114,6 +114,9 @@ def validate_custom_section(raw: dict) -> BSSection:
     st = str(raw.get("section_type", "")).strip().upper()
     if not name or st not in {"UC", "UB", "PFC", "SHS", "RHS", "CHS", "EA"}:
         raise ValueError("Custom section requires valid name and family (UC/UB/PFC/SHS/RHS/CHS/EA)")
+    from core.published_supplement import is_reserved
+    if is_reserved(name): raise ValueError("Published section keys are immutable; not custom sections")
+    reject_unmodelled_process(raw.get("forming_process"))
     sec = BSSection(
         name=name,
         section_type=st,
@@ -127,13 +130,13 @@ def validate_custom_section(raw: dict) -> BSSection:
         Iyy=float(raw["Iyy"]),
         Zxx=float(raw["Zxx"]),
         Zyy=float(raw["Zyy"]),
-        Sxx=float(raw["Sxx"]),
-        Syy=float(raw["Syy"]),
+        Sxx=parse_section_number(raw["Sxx"], "Sxx", st),
+        Syy=parse_section_number(raw["Syy"], "Syy", st),
         rxx=float(raw["rxx"]),
         ryy=float(raw["ryy"]),
         J=float(raw["J"]),
-        u=float(raw.get("u", 0.85)),
-        x=float(raw.get("x", 15.0)),
+        u=parse_section_number(raw.get("u", 0.85), "u", st),
+        x=parse_section_number(raw.get("x", 15.0), "x", st),
         source="USER_SUPPLIED_UNVERIFIED",
         source_line=str(raw.get("source_line", "local-custom")),
     )

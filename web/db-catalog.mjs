@@ -1,6 +1,7 @@
 // Read-only catalogue view. Solver inputs remain explicit in the model.
 const FAMILIES = new Set(["UC", "UB", "PFC", "SHS", "RHS", "CHS", "EA"]);
 const NUMERIC = ["mass_kg_m","D","B","t","T","A","Ixx","Iyy","Zxx","Zyy","Sxx","Syy","rxx","ryy","J","u","x"];
+const NONAPPLICABLE = {CHS:["u","x"],SHS:["u","x"],RHS:["u","x"],EA:["u","x","Sxx","Syy"]};
 const NAMES = ["name","section_type",...NUMERIC,"source","source_line","root_radius_m","root_radius_source"];
 
 function csvRows(text) {
@@ -44,7 +45,9 @@ export function parseSectionCatalogue(text) {
     sec.section_type = sec.section_type.trim().toUpperCase();
     if (!sec.name || seen.has(sec.name) || !FAMILIES.has(sec.section_type)) throw Error("Duplicate or invalid section: " + sec.name);
     seen.add(sec.name);
+    if (/cold/i.test(row.forming_process || "")) throw Error("Cold-formed section process is reference-only");
     for (const k of NUMERIC) {
+      if (!sec[k].trim() && (NONAPPLICABLE[sec.section_type] || []).includes(k)) { sec[k] = null; continue; }
       if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(sec[k].trim()) || !positive(Number(sec[k]))) throw Error("Invalid " + k + " in " + sec.name);
       sec[k] = Number(sec[k]);
     }
