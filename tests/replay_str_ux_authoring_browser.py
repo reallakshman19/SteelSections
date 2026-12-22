@@ -64,7 +64,7 @@ def main():
                 row.get_by_label("Combination group").select_option(group)
                 row.get_by_label("Combination name").fill(name)
                 row.get_by_label("Combination case").fill("D")
-                row.get_by_label("Combination factor").fill("1")
+                row.get_by_label("Combination factor",exact=True).fill("1")
             settings.get_by_role("button",name="Apply project settings").click()
             assert model()["load_combinations"]=={"ULS":{"U1":{"D":1}},"SLS":{"S1":{"D":1}}}
             assert model()["metadata"]["include_self_weight"] is False
