@@ -3,6 +3,7 @@ import { copyCaseSections, caseSectionRows, caseSectionPayload } from "./case-ca
 import { plateView } from "./plate-view.mjs";
 import { attachDesignFields } from "./design-fields.mjs";
 import { readCataloguePart } from "./db-catalog.mjs";
+import {readPublishedSupplement,reservedPublishedName,publishedBindings,validateSavedBindings} from "./published-supplement.mjs";
 import { buildPreviewSceneFromState, renderStructureSvgModeller } from "./svg-structure.mjs";
 import {
   saveProjectLocal,
@@ -90,6 +91,8 @@ let lastModel;
 let lastRevision;
 let recommendation;
 let baseCatalogRows = [];
+let publishedSectionRows = [];
+let casePublishedBindings = null;
 let customSectionsCache = [];
 let caseCustomSections = [];
 let activeView = "svg";
@@ -161,6 +164,8 @@ function model() {
   const designObj = readObjectJSON($("design").value, "Design settings");
   const payload = { command: "design", tag, input: data, design: designObj, report: true };
   const usedNames = new Set([data.post_section, data.beam_section, data.brace_section]);
+  const published=publishedBindings([...usedNames],publishedSectionRows,casePublishedBindings);
+  if(Object.keys(published).length)payload.published_section_bindings=published;
   const selectedCustom = caseSectionPayload(customSectionsCache,caseCustomSections,usedNames);
   if (selectedCustom.length) payload.custom_sections = selectedCustom;
   return payload;
@@ -202,10 +207,10 @@ function tryModelSnapshot() {
 }
 
 function getGlobalSectionRows() {
-  return caseSectionRows(baseCatalogRows,customSectionsCache,[]);
+  return caseSectionRows([...baseCatalogRows,...publishedSectionRows],customSectionsCache.filter(c=>!reservedPublishedName(c.name)),[]);
 }
 function getAllSectionRows() {
-  return caseSectionRows(baseCatalogRows,customSectionsCache,caseCustomSections);
+  return caseSectionRows([...baseCatalogRows,...publishedSectionRows],customSectionsCache.filter(c=>!reservedPublishedName(c.name)),caseCustomSections);
 }
 
 function refreshSvgModeller() {
@@ -338,6 +343,7 @@ function invalidate() {
     $("export").textContent = "Export previous results JSON";
     $("report").textContent = "Download previous HTML report";
   }
+  renderCaseCatalogue();
   refreshSvgModeller();
 }
 
@@ -414,7 +420,7 @@ const initialSectionNames = {
   beam_section: "UB 203x133x25",
   brace_section: "EA 75x75x8",
 };
-const catalogueStatus = { sections: "loading", materials: "loading", anchors: "loading" };
+const catalogueStatus = { sections: "loading", published: "loading", materials: "loading", anchors: "loading" };
 const catalogueNote = text("p", "Loading same-origin catalogues…");
 catalogueNote.className = "hint";
 catalogueNote.id = "catalogue-status";
@@ -439,7 +445,7 @@ function populateSectionSelects() {
     if (!select) continue;
     const old = select.dataset.initialized ? select.value : preferred;
     select.replaceChildren(new Option("Select section", ""), ...Array.from(allRows.values(),
-      r => new Option(r.case_custom ? `${r.name} [CASE CUSTOM · UNVERIFIED]` : r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name)));
+      r => new Option(r.published_supplement ? `${r.nominal_designation} · ${r.source} [Published R01]` : r.case_custom ? `${r.name} [CASE CUSTOM · UNVERIFIED]` : r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name)));
     select.dataset.initialized = "true";
     setSectionValue(select, old);
   }
@@ -448,6 +454,8 @@ function populateSectionSelects() {
 function renderCaseCatalogue() {
   caseCatalogueNote.replaceChildren();
   const current = new Set(getGlobalSectionRows().map(c=>c.name));
+  const selected=new Set(Object.keys(initialSectionNames).map(k=>form.elements[k]?.value));
+  for(const r of publishedSectionRows.filter(r=>selected.has(r.name))){caseCatalogueNote.append(text("div",`${r.nominal_designation} · ${r.source_line} · ${r.grade_scope}. Published section properties, not project design approval.`));}
   for(const record of caseCustomSections){
     const row=text("div",`${record.name} · case-embedded section (USER_SUPPLIED_UNVERIFIED). Current local/catalogue properties do not replace it.`);
     if(current.has(record.name)){
@@ -463,11 +471,12 @@ function loadCatalogueAndStorage() {
   refreshSvgModeller();
   const load = async (part, apply, describe) => {
     try {
-      const data = await readCataloguePart(part);
+      const data = part==="published" ? await readPublishedSupplement(baseCatalogRows) : await readCataloguePart(part);
       apply(data);
       catalogueStatus[part] = describe(data);
     } catch (e) {
       catalogueStatus[part] = `unavailable (${e.message || e}); existing inputs retained`;
+      if(part==="sections") catalogueStatus.published="unavailable until locked catalogue is validated";
     }
     catalogueNote.textContent = Object.entries(catalogueStatus).map(([k,v]) => `${k}: ${v}`).join(" · ");
   };
@@ -475,6 +484,7 @@ function loadCatalogueAndStorage() {
     baseCatalogRows = data;
     populateSectionSelects();
     refreshSvgModeller();
+    void load("published", rows=>{publishedSectionRows=rows;populateSectionSelects();refreshSvgModeller();}, rows=>`${rows.length} separately selectable published sections, opt-in by selection; grade unchanged`);
   }, data => `${data.length} from locked CSV`);
   void load("materials", materials => syncDesign.setCatalogue({materials}), () => "reference loaded");
   void load("anchors", anchors => syncDesign.setCatalogue({anchors}), () => "reference loaded");
@@ -727,8 +737,10 @@ function applyLoadedModel(m) {
   try {
     if (!m || typeof m.input!=="object" || !m.input || !m.design || typeof m.design!=="object") throw Error("Expected a Single Support model with input and design.");
     embedded=copyCaseSections(m.custom_sections);
+    validateSavedBindings([m.input.post_section,m.input.beam_section,m.input.brace_section],m.published_section_bindings);
   } catch(e) { err(e); return false; }
   caseCustomSections=embedded;
+  casePublishedBindings=m.published_section_bindings??null;
   populateSectionSelects();
   for (const [k, v] of Object.entries({ ...m.input, tag: m.tag })) {
     const el = form.elements[k];

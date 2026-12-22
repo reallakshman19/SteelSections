@@ -8,6 +8,7 @@ from typing import Any
 
 from core.analysis_settings import load_combinations
 from core.bs_sections import BS_SECTIONS, BSSection
+from core.published_supplement import bindings
 from core.frame_stability import elastic_stability
 from core.frame_topology import SupportInput, build_frame_topology
 from core.ltb_solver import span_checks
@@ -276,6 +277,7 @@ def support_input_to_workbench_v2(
     )
     arr_inst = ArrayInstance(id="ARR-01", array_def_id="ADEF-01", station_xyz_m=(0.0, 0.0, 0.0))
 
+    published=bindings(m.section for m in members)
     return ProjectModel(
         project_id=tag,
         code_basis=code_basis,
@@ -300,6 +302,7 @@ def support_input_to_workbench_v2(
             "defl_ref_m": float(topo["defl_ref_m"]),
             "anchor_orientation": topo["anchor_orientation"],
             "source_template_input": asdict(inp),
+            **({"published_section_bindings":published} if published else {}),
         },
         revision=1,
     )

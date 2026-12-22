@@ -28,6 +28,7 @@ export function arraySectionDetails(row) {
   const properties = pieces.join(" · ");
   if (row.scope === "MODEL_CUSTOM") return properties + " · Workbench custom · user-supplied, unverified";
   if (row.scope === "LOCAL_CUSTOM") return properties + " · Local custom · not imported into this Workbench";
+  if(row.published_supplement)return properties+" · Published R01 · "+row.source+" · "+row.grade_scope;
   const source = typeof row.source === "string" && row.source.trim() ? row.source.trim().slice(0,150) : "source not supplied";
   return properties + " · Catalogue: " + source;
 }

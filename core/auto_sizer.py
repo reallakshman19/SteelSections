@@ -51,11 +51,13 @@ def auto_size_support(
     use_exact_m_factors: bool = True,
     weld_leg_mm: float = 8.0,
     sections: dict[str, BSSection] | None = None,
+    candidate_sections: dict[str, BSSection] | None = None,
 ) -> dict:
     """Two-pass PyNite-coupled minimum-weight auto-sizer verifying post, beam, brace, weld & deflection."""
     sec_db = sections or BS_SECTIONS
-    post_pool = filter_sections_by_type(sec_db, ["UC", "SHS", "CHS"] if post_families is None else post_families) if post_families != [] else {}
-    beam_pool = filter_sections_by_type(sec_db, ["UB", "SHS", "RHS", "PFC"] if beam_families is None else beam_families) if beam_families != [] else {}
+    pool_db = sec_db if candidate_sections is None else candidate_sections
+    post_pool = filter_sections_by_type(pool_db, ["UC", "SHS", "CHS"] if post_families is None else post_families) if post_families != [] else {}
+    beam_pool = filter_sections_by_type(pool_db, ["UB", "SHS", "RHS", "PFC"] if beam_families is None else beam_families) if beam_families != [] else {}
     if inp.support_type == "Cantilever":
         post_pool = {inp.post_section: sec_db[inp.beam_section]}
 
