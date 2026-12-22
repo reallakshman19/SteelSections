@@ -976,11 +976,17 @@ $("add-ecc-sample").onclick = () => {
 };
 
 $("open").onchange = async () => {
+  const input = $("open");
+  const file = input.files[0];
+  if (!file) return;
   try {
-    const m = JSON.parse(await $("open").files[0].text());
+    const m = JSON.parse(await file.text());
     applyLoadedModel(m);
   } catch (e) {
     err(e);
+  } finally {
+    // Selecting the same saved file again must reopen it, not silently retain edits.
+    input.value = "";
   }
 };
 

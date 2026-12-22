@@ -1081,11 +1081,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     load(raw.model ?? raw, `Loaded industrial prototype ${name}; solve separately.`);
   });
   q("file").onchange = run(async () => {
-    const f = q("file").files[0];
+    const input = q("file");
+    const f = input.files[0];
     if (!f) return;
-    if (q("example")) q("example").value = "";
-    const raw = JSON.parse(await f.text());
-    load(raw.model ?? raw);
+    try {
+      const raw = JSON.parse(await f.text());
+      load(raw.model ?? raw);
+      if (q("example")) q("example").value = "";
+    } finally {
+      // Clear after success or failure so an unchanged file can be selected again.
+      input.value = "";
+    }
   });
   q("solve").onclick = run(async () => {
     const m = canonicalSnapshot();
