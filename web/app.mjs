@@ -94,6 +94,7 @@ let workbenchStore;
 let engineReady = false;
 let svgAutoSolve = true;
 let svgSelectedTarget = null;
+let svgWeldDraft = null;
 
 const numberKeys = [
   "height_m",
@@ -138,6 +139,7 @@ function registerServiceWorker() {
 }
 
 function model() {
+  if (svgWeldDraft) throw Error("Apply or discard the pending SVG weld edit before using the model.");
   const data = Object.fromEntries(new FormData(form));
   const tag = data.tag;
   delete data.tag;
@@ -146,12 +148,13 @@ function model() {
     data[k] = Number(data[k]);
   }
   for (const k of boolKeys) data[k] = form.elements[k].checked;
-  data.analysis = JSON.parse($("settings").value);
-  data.pipe_loads = $("pipes").value.trim() ? JSON.parse($("pipes").value) : null;
-  if (data.pipe_loads !== null && (!Array.isArray(data.pipe_loads) || !data.pipe_loads.length)) {
+  data.analysis = readObjectJSON($("settings").value, "Analysis settings");
+  const rawPipes = $("pipes").value.trim();
+  data.pipe_loads = rawPipes ? JSON.parse(rawPipes) : null;
+  if (rawPipes && (!Array.isArray(data.pipe_loads) || !data.pipe_loads.length)) {
     throw Error("Explicit multi-pipe schedule is empty or malformed");
   }
-  const designObj = JSON.parse($("design").value);
+  const designObj = readObjectJSON($("design").value, "Design settings");
   const payload = { command: "design", tag, input: data, design: designObj, report: true };
   if (customSectionsCache.length) {
     const usedNames = new Set([data.post_section, data.beam_section, data.brace_section]);
@@ -161,23 +164,39 @@ function model() {
   return payload;
 }
 
+function readObjectJSON(raw, label) {
+  const value = JSON.parse(raw);
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw Error(`${label} must be a JSON object.`);
+  return value;
+}
+
 function tryModelSnapshot() {
   const inp = Object.fromEntries(new FormData(form));
   const tag = inp.tag || "PS-101";
   delete inp.tag;
   for (const k of numberKeys) {
     const num = Number(inp[k]);
-    inp[k] = inp[k] !== "" && Number.isFinite(num) ? num : 0;
+    inp[k] = inp[k] !== "" && Number.isFinite(num) ? num : null;
   }
   for (const k of boolKeys) inp[k] = form.elements[k].checked;
-  inp.post_section = inp.post_section || "UC 152x152x30";
-  inp.beam_section = inp.beam_section || "UB 203x133x25";
-  inp.brace_section = inp.brace_section || "EA 75x75x8";
-  try { inp.analysis = JSON.parse($("settings").value); } catch { inp.analysis = { ...initialSettings }; }
-  try { inp.pipe_loads = $("pipes").value.trim() ? JSON.parse($("pipes").value) : null; } catch { inp.pipe_loads = null; }
-  let designObj = initialDesign;
-  try { designObj = JSON.parse($("design").value); } catch {}
-  return { tag, input: inp, design: designObj };
+  const preview_errors = [];
+  for (const key of ["post_section", "beam_section", "brace_section"]) {
+    if (!inp[key] && (key === "beam_section" || (key === "post_section" && inp.support_type !== "Cantilever") || (key === "brace_section" && inp.use_knee_brace))) {
+      preview_errors.push(`Select a valid ${key.replace("_section", " section")}.`);
+    }
+  }
+  try { inp.analysis = readObjectJSON($("settings").value, "Analysis settings"); }
+  catch { inp.analysis = null; preview_errors.push("Analysis settings JSON is invalid."); }
+  try {
+    const rawPipes = $("pipes").value.trim();
+    inp.pipe_loads = rawPipes ? JSON.parse(rawPipes) : null;
+    if (rawPipes && (!Array.isArray(inp.pipe_loads) || !inp.pipe_loads.length)) throw Error("Explicit pipe schedule must be a nonempty array.");
+  }
+  catch { inp.pipe_loads = { invalidJSON: true }; preview_errors.push("Pipe schedule JSON is invalid."); }
+  let designObj = null;
+  try { designObj = readObjectJSON($("design").value, "Design settings"); }
+  catch { preview_errors.push("Design settings JSON is invalid."); }
+  return { tag, input: inp, design: designObj, preview_errors };
 }
 
 function getAllSectionRows() {
@@ -190,7 +209,7 @@ function refreshSvgModeller() {
   const snap = tryModelSnapshot();
   const hasSolvedMatch = last && lastRevision === revision && last.analysis?.result?.svg_scene;
   const scene = hasSolvedMatch ? last.analysis.result.svg_scene : buildPreviewSceneFromState(snap, sectionMap);
-  const diagrams = hasSolvedMatch ? last.analysis.result.diagrams : last?.analysis?.result?.diagrams ?? null;
+  const diagrams = hasSolvedMatch ? last.analysis.result.diagrams : null;
   const svgView = renderStructureSvgModeller({
     scene,
     diagrams,
@@ -200,6 +219,7 @@ function refreshSvgModeller() {
     engineReady,
     isStale: Boolean(last && lastRevision !== revision),
     selectedTarget: svgSelectedTarget,
+    pendingWeld: svgWeldDraft,
     onAction: handleSvgAction,
   });
   if (svgView) {
@@ -210,6 +230,14 @@ function refreshSvgModeller() {
 
 function handleSvgAction(action) {
   if (!action) return;
+  if (action.kind === "set_weld_draft") {
+    svgWeldDraft = action.draft ? structuredClone(action.draft) : null;
+    return;
+  }
+  if (svgWeldDraft) {
+    $("status").textContent = "Apply or discard the pending SVG weld edit first.";
+    return;
+  }
   if (action.kind === "select") {
     svgSelectedTarget = action.target;
     return;
@@ -225,8 +253,18 @@ function handleSvgAction(action) {
 
   let settingsObj;
   let designObj;
-  try { settingsObj = JSON.parse($("settings").value); } catch { settingsObj = { ...initialSettings }; }
-  try { designObj = JSON.parse($("design").value); } catch { designObj = structuredClone(initialDesign); }
+  try {
+    settingsObj = readObjectJSON($("settings").value, "Analysis settings");
+    designObj = readObjectJSON($("design").value, "Design settings");
+    // A graphical edit must not replace a malformed schedule with synthesized loads.
+    if ($("pipes").value.trim()) {
+      const schedule = JSON.parse($("pipes").value);
+      if (!Array.isArray(schedule) || !schedule.length) throw Error("Explicit pipe schedule is empty or malformed.");
+    }
+  } catch (e) {
+    err(Error(`Correct invalid model JSON before graphical editing: ${e.message}`));
+    return;
+  }
 
   if (action.kind === "set_typology") {
     form.elements.support_type.value = action.support_type;
@@ -292,6 +330,8 @@ function invalidate() {
     $("notice").textContent =
       "Previous calculation shown — not for current edited model. Saved design SHA256: " +
       (last.design_sha256 ?? "unavailable");
+    $("export").textContent = "Export previous results JSON";
+    $("report").textContent = "Download previous HTML report";
   }
   refreshSvgModeller();
 }
@@ -508,6 +548,7 @@ function render(r) {
     engineReady,
     isStale: false,
     selectedTarget: svgSelectedTarget,
+    pendingWeld: svgWeldDraft,
     onAction: handleSvgAction,
   });
   if (svgView) {
@@ -553,6 +594,8 @@ function render(r) {
   });
   $("export").disabled = false;
   $("report").disabled = !r.report_html;
+  $("export").textContent = "Export results JSON";
+  $("report").textContent = "Download HTML report";
   applyResultTab(activeView);
 }
 
@@ -570,6 +613,10 @@ function err(e) {
 }
 
 function applyLoadedModel(m) {
+  if (svgWeldDraft) {
+    err(Error("Apply or discard the pending SVG weld edit before opening another model."));
+    return false;
+  }
   for (const [k, v] of Object.entries({ ...m.input, tag: m.tag })) {
     const el = form.elements[k];
     if (el) {
@@ -582,6 +629,7 @@ function applyLoadedModel(m) {
   $("design").value = pretty(m.design);
   syncDesign();
   invalidate();
+  return true;
 }
 
 function projectStorageState(message, offerExport=false) {
@@ -619,7 +667,7 @@ async function renderSavedProjectsList() {
       loadBtn.type = "button";
       loadBtn.className = "secondary";
       loadBtn.textContent = "Load";
-      loadBtn.onclick = () => { applyLoadedModel(item.model); projectStorageState(temporary?`Loaded temporary model ${item.tag}; NOT saved to IndexedDB. Export JSON to keep it.`:`Loaded committed snapshot ${item.tag} from IndexedDB.`,temporary); };
+      loadBtn.onclick = () => { if (applyLoadedModel(item.model)) projectStorageState(temporary?`Loaded temporary model ${item.tag}; NOT saved to IndexedDB. Export JSON to keep it.`:`Loaded committed snapshot ${item.tag} from IndexedDB.`,temporary); };
       const exportBtn=document.createElement("button");
       exportBtn.type="button";exportBtn.className="secondary";exportBtn.textContent="Export JSON";
       exportBtn.onclick=()=>download("steel-model.json",pretty(item.model));
