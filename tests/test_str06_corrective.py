@@ -1,5 +1,7 @@
 """Independent analytic regressions for STR-06: station custody and native reactions."""
 from dataclasses import replace
+import json
+from pathlib import Path
 
 import pytest
 
@@ -12,7 +14,11 @@ from test_str03_falsifiers import _cantilever_column_model
 @pytest.mark.parametrize("plane,axis", [("XY", 2), ("YZ", 0), ("XZ", 1)])
 def test_array_insert_detach_and_no_serial_reuse(plane, axis):
     definition = ArrayDef("A", "Goalpost", plane, {"height_m": 3})
-    model = instantiate_section_array(ProjectModel(), definition, [0, 5, 10], connect_ties=False)
+    if plane == "XZ":
+        historic = json.loads((Path(__file__).with_name("fixtures")/"legacy_xz_arrays.json").read_text())
+        model = ProjectModel.from_dict(historic["fixtures"]["str06_corrective"])
+    else:
+        model = instantiate_section_array(ProjectModel(), definition, [0, 5, 10], connect_ties=False)
     support = replace(model.supports[2], foundation_id="F", baseplate={"project_anchor_resistance": {"r": 1}})
     model = replace(model, supports=tuple(support if s.id == support.id else s for s in model.supports))
     model = apply_instance_override(model, "A_S2", "A_S2__COL_L1", section="UC 203x203x46")

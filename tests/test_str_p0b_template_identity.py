@@ -4,6 +4,7 @@ import math
 import shutil
 import subprocess
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -31,6 +32,13 @@ def build(template, plane="XY", stations=(0.,4.5), params=PARAMS, base=None):
     return instantiate_section_array(base or ProjectModel(), ArrayDef("A",template,plane,params),
                                      stations, connect_ties=False)
 
+def historic_xz(template):
+    p = Path(__file__).with_name("fixtures") / "legacy_xz_arrays.json"
+    d = json.loads(p.read_text())
+    assert d["source_commit"] == "4dccecbf134876459b6f55ece59e1b54df9b1dc5"
+    return ProjectModel.from_dict(d["fixtures"]["unit:"+template])
+
+
 def node_descriptors(model):
     return {p.xyz_m for p in model.joint_ports}
 
@@ -55,7 +63,7 @@ def test_independent_topology_and_parametric_orientation(topology,parametric,sup
 
 @pytest.mark.parametrize("legacy,explicit", ALIASES.items())
 def test_legacy_wire_and_canonical_geometry_unchanged_on_reopen_and_rebuild(legacy,explicit):
-    original = build(legacy, "XZ")
+    original = historic_xz(legacy)
     reopened = ProjectModel.from_dict(json.loads(original.to_json()))
     rebuilt = build(explicit, "XZ", base=reopened)
     assert rebuilt.to_dict() == original.to_dict()
@@ -70,6 +78,13 @@ def test_wrong_shape_plane_and_unrecognised_ids_never_guess():
     for shape, plane in [("wall_cantilever","YZ"),("floor_l_frame","XZ"),("overhead_l_frame","XZ")]:
         with pytest.raises(ValueError, match="global Y is vertical"):
             build(shape,plane)
+    for alias in ALIASES:
+        with pytest.raises(ValueError,match="global Y is vertical"):
+            build(alias,"XZ")
+    with pytest.raises(ValueError,match="global Y is vertical"):
+        build("Cantilever","XZ",base=legacy)
+    with pytest.raises(ValueError,match="cannot be reoriented in place"):
+        build("L-Type","XY",base=historic_xz("L-Type"))
     with pytest.raises(ValueError,match="Unknown array topology"):
         build("typo-portal")
     # Existing historical fallback can still rebuild exactly, without migrating.
@@ -84,14 +99,23 @@ def test_native_browser_store_array_identity_and_analysis_parity(template,plane)
     node = shutil.which("node")
     if not node:
         pytest.skip("Node unavailable")
-    native=build(template,plane)
+    native=historic_xz(template) if plane == "XZ" else build(template,plane)
     js = """
     import { createEmptyWorkbench, createWorkbenchStore, resolveArrayTemplateId } from './web/workbench-store.mjs';
     import assert from 'node:assert/strict';
-    const [id, plane, p] = JSON.parse(process.argv[1]);
-    const s = createWorkbenchStore(createEmptyWorkbench());
+    const [id, plane, p, historic] = JSON.parse(process.argv[1]);
+    const s = createWorkbenchStore(historic || createEmptyWorkbench());
     const definition = {id:'A', template_id:id, plane, parameters:p};
-    s.buildSectionArray(definition, [0,4.5], { connect_ties:false });
+    if (plane === "XZ") {
+      const fresh = createWorkbenchStore(createEmptyWorkbench());
+      assert.throws(() => fresh.buildSectionArray(definition, [0,4.5]), /global Y is vertical/);
+      assert.throws(() => s.buildSectionArray({...definition, plane:"XY"}, [0,4.5]), /cannot be reoriented in place/);
+    } else {
+      s.buildSectionArray(definition, [0,4.5], { connect_ties:false });
+      if (id !== "wall_cantilever") {
+        assert.throws(() => s.buildSectionArray({...definition, plane:"XZ"}, [0,4.5]), /global Y is vertical/);
+      }
+    }
     const first = s.getModel();
     const reopened = createWorkbenchStore(JSON.parse(JSON.stringify(first)));
     const explicit = resolveArrayTemplateId(id);
@@ -102,7 +126,7 @@ def test_native_browser_store_array_identity_and_analysis_parity(template,plane)
     assert.deepEqual(reopened.getModel(), rebuilt);
     console.log(JSON.stringify(first));
     """
-    result=subprocess.run([node,"--input-type=module","-e",js,json.dumps([template,plane,PARAMS])],
+    result=subprocess.run([node,"--input-type=module","-e",js,json.dumps([template,plane,PARAMS,native.to_dict() if plane=="XZ" else None])],
                           check=True, text=True,capture_output=True)
     jsmodel=json.loads(result.stdout)
     for field in ("array_defs","array_instances","joint_ports","supports","members","grid"):

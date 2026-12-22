@@ -547,8 +547,8 @@ export function createWorkbenchStore(initialModel = null) {
       if (new Set(stations).size !== stations.length) throw Error("Section array stations must be distinct");
       return commit("build_array", (draft) => {
         const id = String(arrayDefInput.id || nextUniqueId("ARR", new Set(draft.array_defs.map((d) => d.id))));
-        const plane = String(arrayDefInput.plane || "XY").toUpperCase();
         const oldDef = draft.array_defs.find((def) => def.id === id);
+        const plane = String(arrayDefInput.plane ?? oldDef?.plane ?? "XY").toUpperCase();
         const requestedId = String(arrayDefInput.template_id ?? oldDef?.template_id ?? "");
         const topologyId = resolveArrayTemplateId(requestedId, { storedLegacy: oldDef?.template_id === requestedId });
         if (oldDef && resolveArrayTemplateId(oldDef.template_id, { storedLegacy: true }) !== topologyId) {
@@ -556,7 +556,11 @@ export function createWorkbenchStore(initialModel = null) {
         }
         const storedId = oldDef?.template_id ?? requestedId;
         const isWall = topologyId === "wall_cantilever";
-        if (arrayTemplateOrientations.has(storedId) && !(plane === "XY" || (!isWall && plane === "YZ"))) {
+        const legacyXZ = oldDef && !arrayTemplateOrientations.has(oldDef.template_id)
+          && String(oldDef.plane).toUpperCase() === "XZ";
+        if (legacyXZ && plane !== "XZ") throw Error("Legacy XZ array " + id + " cannot be reoriented in place; use a new Array ID.");
+        const savedXZ = legacyXZ && plane === "XZ" && draft.array_instances.some(i => i.array_def_id === id);
+        if (!savedXZ && !(plane === "XY" || (!isWall && plane === "YZ"))) {
           throw Error("Topology " + topologyId + " requires " + (isWall ? "XY" : "XY or YZ") + "; global Y is vertical.");
         }
         const orientation = ["Inverted Goalpost", "L-Type"].includes(storedId)

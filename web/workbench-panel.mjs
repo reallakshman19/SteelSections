@@ -93,7 +93,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <label style="grid-column:span 2">Beam / arm section <input data-wb="arr-beam" list="wb-array-section-list" value="UB 203x133x25" aria-describedby="wb-array-beam-note"><small class="muted" id="wb-array-beam-note" data-wb="arr-beam-note"></small></label>
       <datalist id="wb-array-section-list" data-wb="arr-section-list"></datalist>
       <p class="muted" style="grid-column:1 / -1" data-wb="arr-catalog-status" aria-live="polite"></p>
-      <p class="muted" style="grid-column:1 / -1">Wall arm uses width as its span and XY only. New floor and overhead layouts use XY or YZ so Y remains vertical. Use a new Array ID to change topology.</p>
+      <p class="muted" style="grid-column:1 / -1">Wall arm uses width as its span and XY only. Floor and overhead layouts use XY or YZ so Y remains vertical. Existing XZ arrays are retained as legacy geometry, not qualified templates. Use a new Array ID to change topology or reorient a legacy XZ array.</p>
       <label style="grid-column:span 2">Stations (comma m) <input data-wb="arr-stations" value="0, 4.5, 10, 14"></label>
       <label class="check"><input type="checkbox" data-wb="arr-ties" checked> Longitudinal Ties</label>
       <label class="check"><input type="checkbox" data-wb="arr-brace"> Knee Braces</label>
@@ -339,7 +339,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         const arrayDef = model.array_defs.find(d => d.id === inst.array_def_id);
         const shownTopology = arrayDef && arrayTemplateChoices.find(
           ([id]) => id === resolveArrayTemplateId(arrayDef.template_id, { storedLegacy: true }))?.[1];
-        lbl.textContent = `${inst.id} @ (${inst.station_xyz_m.map((v) => Number(v).toFixed(2)).join(", ")}) · ${inst.detached ? "DETACHED" : "LINKED"}${shownTopology ? " · " + shownTopology : ""}${ovKeys.length ? ` · overrides:${ovKeys.length}` : ""}`;
+        const legacyXZ = String(arrayDef?.plane).toUpperCase() === "XZ";
+        lbl.textContent = `${inst.id} @ (${inst.station_xyz_m.map((v) => Number(v).toFixed(2)).join(", ")}) · ${inst.detached ? "DETACHED" : "LINKED"}${shownTopology ? " · " + shownTopology : ""}${legacyXZ ? " · legacy XZ geometry" : ""}${ovKeys.length ? ` · overrides:${ovKeys.length}` : ""}`;
         row.append(lbl);
 
         const acts = document.createElement("div");

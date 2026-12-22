@@ -236,10 +236,16 @@ def instantiate_section_array(
         raise ValueError(f"Array {array_def.id} already has a different topology; use a new Array ID.")
     stored_id = old_def.template_id if old_def else array_def.template_id
     is_wall = topology == "wall_cantilever"
-    if stored_id in _ARRAY_ORIENTATIONS:
-        permitted = {"XY"} if is_wall else {"XY", "YZ"}
-        if array_def.plane.upper() not in permitted:
-            raise ValueError(f"Topology {topology} requires {' or '.join(sorted(permitted))}; global Y is vertical.")
+    plane = array_def.plane.upper()
+    legacy_xz = bool(old_def and old_def.template_id not in _ARRAY_ORIENTATIONS
+                     and old_def.plane.upper() == "XZ")
+    if legacy_xz and plane != "XZ":
+        raise ValueError(f"Legacy XZ array {array_def.id} cannot be reoriented in place; use a new Array ID.")
+    saved_xz = (legacy_xz and plane == "XZ"
+                and any(i.array_def_id == array_def.id for i in model.array_instances))
+    permitted = {"XY"} if is_wall else {"XY", "YZ"}
+    if plane not in permitted and not saved_xz:
+        raise ValueError(f"Topology {topology} requires {' or '.join(sorted(permitted))}; global Y is vertical.")
     if is_wall and (not math.isfinite(float(params["width_m"])) or float(params["width_m"]) <= 0):
         raise ValueError("Wall-mounted cantilever span must be finite and positive.")
     orientation = ("ceiling_hanger" if stored_id in {"Inverted Goalpost", "L-Type"} else _ARRAY_ORIENTATIONS[topology])
