@@ -11,7 +11,7 @@ from scipy.sparse.linalg import splu
 from core.bs_sections import BS_SECTIONS, BSSection
 from core.workbench_schema import ProjectModel, compute_model_hashes, validate_solve_ready
 from core.analysis_settings import load_combinations
-from core.frame_stability import elastic_stability
+from core.frame_stability import elastic_stability, require_positive_stiffness
 from core.ltb_solver import span_checks
 from core.member_deflection import frame_peak_translation
 from core.signed_actions import (
@@ -92,6 +92,7 @@ def _solve_linear_cached(
         K21_csr = K21.tocsr()
         K22_csr = K22.tocsr()
         if K11_csr.shape != (0, 0):
+            require_positive_stiffness(K11_csr, "Global mechanism / invalid elastic stiffness")
             try:
                 K11_lu = splu(K11_csr.tocsc())
             except RuntimeError as exc:
@@ -449,8 +450,41 @@ def solve_workbench_v2(
         k11_nnz = int(K_pre.nnz)
         method_label = "p_delta_second_order + unilateral supports" if unilateral else "p_delta_second_order"
     elif unilateral:
+        from Pynite import Analysis
         ta0 = time.perf_counter()
-        fe.analyze(log=False, check_stability=True, check_statics=False, sparse=True)
+        # Validate active elastic stiffness after unilateral iteration as well;
+        # a spring that opens must not mask a coupled mechanism under zero RHS.
+        try:
+            fe.analyze(log=False, check_stability=True, check_statics=False, sparse=True)
+        except Exception as exc:
+            # PyNite exposes its global rank diagnostic as plain
+            # Exception, rather than the documented ValueError.
+            if str(exc) == getattr(Analysis, "_SINGULAR_MSG", None):
+                raise ValueError(f"Global mechanism / invalid unilateral stiffness: {exc}") from exc
+            raise
+        free, _, _ = Analysis._partition_D(fe)
+        verified_states = set()
+        directional = [(node, dof, getattr(node, "spring_" + dof))
+                       for node in fe.nodes.values() for dof in dof_names
+                       if getattr(node, "spring_" + dof)[1] is not None]
+        original_states = [spring[2] for _, _, spring in directional]
+        try:
+            for cname in all_combos:
+                # Match the existing PyNite zero-tolerance active-set rule.
+                for node, dof, spring in directional:
+                    d = getattr(node, dof)[cname]
+                    spring[2] = ((spring[1] == "-" and d <= 0.0)
+                                 or (spring[1] == "+" and d >= 0.0))
+                state = tuple(spring[2] for _, _, spring in directional)
+                if state not in verified_states:
+                    Ke = fe.Ke(cname, log=False, check_stability=False, sparse=True).tocsr()
+                    require_positive_stiffness(
+                        Ke[free, :][:, free], f"Global mechanism / invalid unilateral stiffness ({cname})")
+                    verified_states.add(state)
+        finally:
+            # Reading reactions later must not see a changed solver state.
+            for (_, _, spring), was_active in zip(directional, original_states):
+                spring[2] = was_active
         assemble_ms = 0.0
         solve_ms = (time.perf_counter() - ta0) * 1000.0
         method_label = "iterative unilateral supports"
@@ -638,8 +672,13 @@ def solve_workbench_v2(
         or any(r["status"] == "FAIL" for r in equilibrium.values())
     )
 
+    # A known failure remains dominant. A failed/missing stability check is
+    # not an ordinary REVIEW even if the static force receipt balances.
+    overall_status = ("FAIL" if overall_fail else
+                      stability["status"] if stability["status"] in {"ERROR", "NOT_EVALUATED"} else "REVIEW")
+
     return {
-        "analysis_status": "FAIL" if overall_fail else "REVIEW",
+        "analysis_status": overall_status,
         "analysis_warnings": warnings,
         "phase_timings_ms": {
             "validate": validate_ms,

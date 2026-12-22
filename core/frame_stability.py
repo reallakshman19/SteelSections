@@ -174,7 +174,7 @@ def _checked_scale(K):
     return diags(1.0 / np.sqrt(d))
 
 
-def _verify_stiffness(A):
+def _verify_stiffness(A, *, build_inverse=True):
     """Require positive elastic stiffness before solving the generalized eigenproblem.
 
     For large systems use SuperLU only to form a candidate symmetric LDLᵀ
@@ -202,7 +202,7 @@ def _verify_stiffness(A):
             return None
 
         try:
-            return _sparse_positive_certificate(A, symmetry_error)
+            return _sparse_positive_certificate(A, symmetry_error, build_inverse=build_inverse)
         except _StiffnessGateError as exc:
             if exc.status == "FAIL":
                 raise
@@ -219,7 +219,7 @@ def _verify_stiffness(A):
         raise _StiffnessGateError("ERROR", f"Elastic stiffness not verified: {exc}") from exc
 
 
-def _sparse_positive_certificate(A, symmetry_error):
+def _sparse_positive_certificate(A, symmetry_error, *, build_inverse=True):
     n = A.shape[0]
     order = reverse_cuthill_mckee(A, symmetric_mode=True)
     B = A[order, :][:, order].tocsr()
@@ -263,9 +263,31 @@ def _sparse_positive_certificate(A, symmetry_error):
         if not math.isfinite(defect) or defect >= limit:
             raise _StiffnessGateError("ERROR", "Elastic stiffness not verified: factor residual exceeds the positive margin.")
 
+    if not build_inverse:
+        return None
     # Keep the actual generalized solve on the existing unshifted stiffness.
     lu = splu(A.tocsc())
     return LinearOperator(shape=A.shape, matvec=lu.solve, dtype=float)
+
+
+def verify_constrained_stiffness(K):
+    """Require a positive free-DOF stiffness matrix, independent of the RHS.
+
+    Use the same diagonal scaling and verified positive factor certificate as
+    elastic bifurcation. Do not form an inverse or discard zero-load DOFs.
+    An empty free partition is valid (all physical DOFs explicitly restrained).
+    """
+    if K.shape[0]:
+        S = _checked_scale(K)
+        _verify_stiffness((S @ K @ S).tocsr(), build_inverse=False)
+
+
+def require_positive_stiffness(K, context):
+    """Raise with a distinct negative versus unverified stiffness receipt."""
+    try:
+        verify_constrained_stiffness(K)
+    except _StiffnessGateError as exc:
+        raise ValueError(f"{context}: {exc}") from exc
 
 
 def _largest_factor(K, Q, K_scaled=None, S=None, Minv=None):
@@ -449,7 +471,7 @@ def _build_template(topology: dict[str, Any], sections: dict[str, Any], E: float
                 fixed_list.append(base_id + j)
         for dof, kval in spec.get("springs", {}).items():
             if spec.get("directions", {}).get(dof) is not None:
-                tpl = {"error": ValueError("Unilateral support tangent stability not qualified")}
+                tpl = {"error": _StiffnessGateError("NOT_EVALUATED", "Elastic buckling factor not qualified for unilateral support springs")}
                 return _remember_template(key, tpl)
             j = base_id + dofs.index(dof)
             k_rows_parts.append(np.array([j], dtype=np.int32))
