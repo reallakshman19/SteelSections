@@ -1,5 +1,8 @@
 import { planPortMove, planSectionReassignment } from "./workbench-canvas-geometry.mjs";
 import { readGenericSupportShapes, generateGenericSupportShape } from "./generic-support-shapes.mjs";
+import {recordParametricRecipe} from "./workbench-parametric-study.mjs";
+import {mountStudyPanel} from "./workbench-study-panel.mjs";
+import {mountSupportApplicability} from "./support-applicability.mjs";
 import { canvasSectionRows, resolveCanvasSection, exactCanvasTarget, axisEndpoint } from "./workbench-canvas-authoring.mjs";
 import { createSupportTemplatePanel } from "./workbench-support-templates.mjs";
 import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
@@ -135,6 +138,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="member-loads" class="wb-inspector">Select a member to author loads.</div>
   </details>
   <details data-wb="generic-shape-box"><summary>Repository quick shape · exact geometry</summary><div data-wb="generic-shape-editor" class="wb-inspector">Choose a shape from the library.</div></details>
+  <details data-wb="study-box"><summary>Parametric H/L and section study</summary><div data-wb="study-editor" class="wb-inspector"></div></details>
   <details data-wb="create-member-box">
     <summary>Create member · exact XYZ and section</summary>
     <div data-wb="create-member-editor" class="wb-inspector"></div>
@@ -273,7 +277,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   openPalette.onclick=()=>{workspace.classList.remove("wb-palette-hidden");openPalette.hidden=true;};
   const sections=[
     ["inspector-box","Geometry / Section"],["settings-box","Settings"],["member-loads-box","Loads"],["bulk-load-box","Load register"],["health-box","Model health"],["joint-context-box","Connections"],
-    ["attach-box","Attach member"],["physical-stub-box","Physical stub"],["support-templates-box","Support templates"],["assembly-library-box","Assemblies"],["schedule-report-box","MTO / Report"],["generic-shape-box","Quick shape"],["create-member-box","New member"],["section-catalogue-box","Catalogue"],["arrays-box","Arrays"],
+    ["attach-box","Attach member"],["physical-stub-box","Physical stub"],["support-templates-box","Support templates"],["assembly-library-box","Assemblies"],["schedule-report-box","MTO / Report"],["generic-shape-box","Quick shape"],["study-box","H/L study"],["create-member-box","New member"],["section-catalogue-box","Catalogue"],["arrays-box","Arrays"],
     ["results-box","Results"],["local-box","Files"],["sleeper-box","Sleepers"],["foundation-rebar-box","Foundations"],
     ["joint-box","Weld / bolt capacity"]
   ];
@@ -291,8 +295,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const box=q(key);if(!box)return;
     if(hudCollapsed)collapseHud(false);
     activeHudKey=key;
-    lookup.hidden=key==="support-templates-box"||key==="generic-shape-box";
-    hud.classList.toggle("wb-quick-card",key==="generic-shape-box");
+    lookup.hidden=key==="support-templates-box"||key==="generic-shape-box"||key==="study-box";
+    hud.classList.toggle("wb-quick-card",key==="generic-shape-box"||key==="study-box");
+    workspace.classList.toggle("wb-study-hud",key==="study-box");
     for(const child of Array.from(hudBody.children)){
       const visible=child===box || key==="local-box"&&child===q("json-box");
       child.classList.toggle("wb-hud-panel-hidden",!visible);
@@ -306,6 +311,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(key==="support-templates-box")supportTemplatePanel?.refresh();
     if(key==="assembly-library-box"&&!q("assembly-library").childElementCount)renderAssemblyCurrent();
     if(key==="schedule-report-box")renderReportCurrent();
+    if(key==="study-box")studyPanel?.refresh({rebuild:false});
 
     if(focus)box.querySelector("summary")?.focus({preventScroll:true});
   }
@@ -327,6 +333,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let pendingAttachPick=null;
   let pendingStubPick=null;
   let genericCatalogue=null;
+  let studyPanel=null,workbenchSolving=false;
   let secondaryEnabled = false;
   let activeSlice = { axis: "all", station: 0, tol: 0.05 };
   let currentResult = null;
@@ -1566,6 +1573,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   store.subscribe(({ model, reason, memberChange, canUndo, canRedo }) => {
     rev++;
+    studyPanel?.markChanged();
     closeContextMenu();
     q("undo").disabled = !canUndo;
     q("redo").disabled = !canRedo;
@@ -1641,6 +1649,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   };
   const clearAnalysis = () => {
     rev++;
+    studyPanel?.markChanged();
     resetResult();
   };
   q("show-raw").onclick = () => {
@@ -1723,6 +1732,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
   });
   q("solve").onclick = run(async () => {
+    if(studyPanel?.isRunning())throw Error("Finish or cancel the H/L study before solving the current model.");
+    if(workbenchSolving)throw Error("Current model solve is already running.");
+    workbenchSolving=true;
+    try{
     const m = canonicalSnapshot();
     clearAnalysis();
     const token = rev;
@@ -1742,8 +1755,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     renderCoverageSummary(result);
     showHud("results-box");
     state("Analysis returned. Review equilibrium, stability, and component coverage; not a design approval.");
+    }finally{workbenchSolving=false;}
   });
   q("cancel").onclick = () => {
+    studyPanel?.cancel({terminate:false});
     clearAnalysis();
     cancel("Cancelled by user");
     state("Analysis cancelled; ready for edit or fresh solve.");
@@ -1832,6 +1847,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   });
   host.addEventListener("keydown",e=>{if(e.key==="Escape"&&q("tool").value!=="select"){q("cancel-tool").click();e.preventDefault();}});
   refreshDrawBrush();
+  studyPanel=mountStudyPanel(q("study-editor"),{
+    getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");return store.getModel();},
+    getRevision:()=>rev,getCatalogue:()=>genericCatalogue,getSections,
+    onCommit:(m,reason)=>{commitContext(m,reason);view.fit();if(secondaryEnabled)view2.fit();},
+    solveCandidate:async(m,onProgress,shouldStop)=>{
+      if(workbenchSolving)throw Error("Current workbench analysis is already running.");
+      await start();
+      if(shouldStop())throw Error("Cancelled by user");
+      return await call("design",{payload:{command:"workbench_solve",workbench:m}},onProgress);
+    },cancel,canRun:()=>!workbenchSolving,onStatus:state
+  });
   async function loadGenericShapes(){
     const box=q("generic-shapes");
     try{genericCatalogue=await readGenericSupportShapes();
@@ -1840,6 +1866,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const form=()=>{fields.replaceChildren();const shape=genericCatalogue.shapes.find(x=>x.id===picker.value);if(!shape){fields.textContent="Choose a repository quick shape.";return;}
         fields.append(ui("h4",shape.label),ui("p",shape.description));changeTool("select");showHud("generic-shape-box");
         const p={},roles={};for(const k of shape.parameters)p[k.id]=inputField(fields,k.label+" (mm)",{type:"number"});
+        const criteriaHost=ui("div"),criteria=mountSupportApplicability(criteriaHost);
+        const mapped=()=>Object.fromEntries(Object.entries(p).map(([k,v])=>[k,v.value.trim()===""?null:Number(v.value)]));
+        const refreshCriteria=()=>criteria.setShape(shape,mapped());
+        Object.values(p).forEach(v=>v.addEventListener("input",refreshCriteria));refreshCriteria();
         const rows=canvasSectionRows(getSections(),store.getModel()).filter(r=>!r.conflict);
         for(const role of shape.sectionRoles){const choice=inputField(fields,role.label,{options:[["","Select section"],...rows.map(r=>[r.name,r.name])]});if(rows.some(x=>x.name===q("draw-section").value))choice.value=q("draw-section").value;roles[role.id]=choice;}
         const direction=inputField(fields,"Direction",{options:["X+","X-","Z+","Z-"].map(x=>[x,x]),value:"X+"});
@@ -1860,20 +1890,28 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");
           const model=store.getModel(),sectionRows=getSections(),selected=Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.value]));
           const customSections=Object.values(selected).filter((name,i,a)=>a.indexOf(name)===i).map(name=>resolveCanvasSection(sectionRows,model,name).customSection).filter(Boolean);
-          const r=generateGenericSupportShape(genericCatalogue,{shapeId:shape.id,params:Object.fromEntries(Object.entries(p).map(([k,v])=>[k,finiteInput(v,k)])),sections:selected,sectionRows,customSections,baseModel:model,originMm:origin.value.split(",").map(x=>x.trim()===""?NaN:Number(x)),direction:direction.value,restraint:restraint.value});
-          let next=r.model;const used=new Set((next.interface_loads??[]).map(x=>x.id));let serial=1;
+          const opts={shapeId:shape.id,params:Object.fromEntries(Object.entries(p).map(([k,v])=>[k,finiteInput(v,k)])),sections:selected,sectionRows,customSections,baseModel:model,originMm:origin.value.split(",").map(x=>x.trim()===""?NaN:Number(x)),direction:direction.value,restraint:restraint.value};
+          const r=generateGenericSupportShape(genericCatalogue,opts);
+          let next=r.model;const used=new Set((next.interface_loads??[]).map(x=>x.id)),loadDatumById={};let serial=1;
           for(const l of loadRows){
             if(l.station.value.trim()===""&&l.fy.value.trim()==="")continue;
             const idx=shape.members.findIndex(m=>m.id===l.member.value);if(idx<0)throw Error("Select the actual target member for each point load.");
             while(used.has("PL-"+serial))serial++;const id="PL-"+serial++;used.add(id);
             next=createMemberLoad(next,r.memberIds[idx],{id,label:"Point load "+id,end:"i",station_mm:finiteInput(l.station,"station"),interface_kind:"shoe",action_reference:"target",eccentricity_xyz_mm:[0,0,0],actions_by_case:{[l.cname.value.trim()]:{FY:finiteInput(l.fy,"FY")}}});
+            loadDatumById[id]="member-i";
           }
+          const recorded=recordParametricRecipe({...r,model:next},opts);
+          next=recorded.model;const recipe=next.metadata.parametric_recipes.find(x=>x.id===recorded.recipeId);
+          recipe.applicability=criteria.getSnapshot();recipe.loadDatumById=loadDatumById;
           commitContext(next,"generic_support_create");changeTool("select");handleSelection(r.memberIds[0],"members");showHud("inspector-box");view.fit();if(secondaryEnabled)view2.fit();state("Created "+r.memberIds.length+" connected members. "+(next.interface_loads.length-model.interface_loads.length)+" explicit point loads. "+r.warnings.join(" "));
-          if(solveNow)q("solve").click();
+          studyPanel.select(recorded.recipeId);
+          if(solveNow===true)q("solve").click();
+          else if(solveNow==="study")showHud("study-box");
         };
         const make=ui("button","Create editable support");make.type="button";make.onclick=run(()=>create(false));
         const solve=ui("button","Create & solve");solve.type="button";solve.onclick=run(()=>create(true));
-        fields.append(loadBox,make,solve);
+        const study=ui("button","Create & study H/L");study.type="button";study.className="secondary";study.onclick=run(()=>create("study"));
+        fields.append(loadBox,make,solve,study,criteriaHost);
       };picker.onchange=form;box.replaceChildren(picker);
     }catch(e){box.textContent=e.message||String(e);}
   }
