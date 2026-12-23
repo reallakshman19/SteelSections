@@ -31,6 +31,7 @@ on:
       - 'tests/replay_civil_ux07_geometry.py'
       - 'tests/replay_civil_ux08_site.py'
       - 'tests/replay_civil_ux09_catalogue_report.py'
+      - 'tests/replay_civil_ux10_matched.py'
       - 'tests/test_workbench_catalogue_report_s09.mjs'
       - 'tests/test_workbench_site_detail_s08.mjs'
       - 'tests/fixtures/site-detail-reference.json'
@@ -124,6 +125,19 @@ jobs:
         run: node --test tests/test_workbench_catalogue_report_s09.mjs
       - name: Replay actual catalogue, revision restore and source-matched reports
         run: python tests/replay_civil_ux09_catalogue_report.py --site _site --evidence evidence/civil-ux09
+      - name: Check out exact audited baseline for matched journeys
+        uses: actions/checkout@v4
+        with:
+          ref: 89f4da70e2d19999ef2c243fab11aac55561d85a
+          path: baseline-s10
+      - name: Build audited baseline and compare actual desktop journeys
+        shell: bash
+        run: |
+          git -C baseline-s10 rev-parse HEAD | grep -x 89f4da70e2d19999ef2c243fab11aac55561d85a
+          python baseline-s10/scripts/build_pages.py --runtime runtime --wheels wheels --out _baseline-s10
+          python tests/replay_civil_ux10_matched.py --baseline _baseline-s10 --site _site --evidence evidence/civil-ux10
+          cp _baseline-s10/build-manifest.json evidence/civil-ux10/baseline-build-manifest.json
+          cp _site/build-manifest.json evidence/civil-ux10/candidate-build-manifest.json
       - name: Retain exact hosted static build manifest
         run: cp _site/build-manifest.json evidence/candidate-build-manifest.json
       - uses: actions/upload-artifact@v4
@@ -133,8 +147,14 @@ jobs:
           path: |
             evidence
             !evidence/civil-ux09/**
+            !evidence/civil-ux10/**
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: civil-ux09-exact
           path: evidence/civil-ux09
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: civil-ux10-exact-matched
+          path: evidence/civil-ux10

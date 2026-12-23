@@ -258,6 +258,12 @@ export function renderPipeReactionImport(host,{getModel,onCommit=()=>{},onStatus
       const target=field(row,'Steel case for '+c,{value:defaultPipeCase(source,c)});
       caseFields.push({source:c,check,target});form.append(row);
     }
+    const caseActions=n('div',undefined,'actions');
+    // Explicit bulk choice over the exact eligible list only. Every selected
+    // node/case still goes through the existing per-node preview/refusal.
+    caseActions.append(button('Select all listed absolute cases',()=>{caseFields.forEach(x=>x.check.checked=true);invalidate();}),
+      button('Clear selected source cases',()=>{caseFields.forEach(x=>x.check.checked=false);invalidate();}));
+    form.append(caseActions);
     form.append(n('p','Dedicated PCD_ cases only: source SUS, operating and HYD are separate complete states, not D/T/H increments. Set explicit separate ULS/SLS factors in Project settings after import. No automatic factors or self-weight additions.','muted'),n('h4','2. Map exact source nodes to members'));
     const mapHost=n('div'),mappings=[];
     form.append(mapHost);

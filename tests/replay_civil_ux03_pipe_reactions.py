@@ -35,6 +35,13 @@ try:
     assert model()==original
     inp.set_input_files(a.evidence/'source-current.json');expect(imp.get_by_role('status')).to_contain_text('Source read')
     expect(imp).to_contain_text('3 eligible / 13 held')
+    imp.get_by_role('button',name='Select all listed absolute cases').click()
+    assert all(imp.get_by_label('Import source case '+c,exact=True).is_checked() for c in ['SUS','OPE1','HYD'])
+    assert imp.locator('input[aria-label^="Import source case"]').count()==3 and model()==original
+    imp.get_by_role('button',name='Clear selected source cases').click()
+    assert not any(imp.get_by_label('Import source case '+c,exact=True).is_checked() for c in ['SUS','OPE1','HYD'])
+    assert model()==original
+
     imp.get_by_text('Review held source rows (13)',exact=True).click()
     expect(imp).to_contain_text('N1 / EXP')
     expect(imp).to_contain_text('not CALCULATED')
