@@ -154,13 +154,14 @@ export function mountStudyPanel(host,options){
   function drawRows(){
     output.replaceChildren();if(!study)return;
     const stale=baseRev!==getRevision();
-    const info=el("p",(stale?"STALE · Model changed. Apply disabled. ":"")+rows.filter(x=>x.status==="SOLVED").length+"/"+rows.length+" solved; comparisons are not engineering approval.");
-    output.append(info);
-    const sort=el("select");sort.append(option("grid","Grid order"),option("coverage","Coverage groups (reviewed first)"),option("mass","Coverage, then support steel mass"),option("ur","Coverage, then member utilisation"),option("defl","Coverage, then deflection"));sort.value=sortBy;sort.disabled=busy;
-    sort.onchange=()=>{sortBy=sort.value;drawRows();};field(output,"Compare rows by",sort);
-    const filter=el("select");filter.append(option("all","All candidates"),...[[0,"Screen reviewed"],[1,"Incomplete"],[2,"Failed screen / criterion"],[3,"Not solved / held"]].map(([rank,label])=>option(String(rank),label)));filter.value=coverageFilter;filter.disabled=busy;filter.onchange=()=>{coverageFilter=filter.value;drawRows();};field(output,"Candidate coverage filter",filter);
     const counts=[0,0,0,0];for(const row of rows)counts[studyCoverage(row).rank]++;
-    output.append(el("p",counts[0]+" reviewed / "+counts[1]+" incomplete / "+counts[2]+" failed / "+counts[3]+" unsolved. A low mass or UR does not establish acceptance."));
+    const info=el("p",(stale?"STALE · Model changed. Apply disabled. ":"")+rows.filter(x=>x.status==="SOLVED").length+"/"+rows.length+" solved; comparisons are not engineering approval. "+counts[0]+" reviewed · "+counts[1]+" incomplete · "+counts[2]+" failed · "+counts[3]+" unsolved.");
+    info.className="wb-study-summary";output.append(info);
+    const toolbar=el("div");toolbar.className="wb-study-ranking";
+    const sort=el("select");sort.append(option("grid","Grid order"),option("coverage","Coverage groups (reviewed first)"),option("mass","Coverage then mass"),option("ur","Coverage then utilisation"),option("defl","Coverage then deflection"));sort.value=sortBy;sort.disabled=busy;
+    sort.onchange=()=>{sortBy=sort.value;drawRows();};field(toolbar,"Compare rows by",sort);
+    const filter=el("select");filter.append(option("all","All candidates"),...[[0,"Screen reviewed"],[1,"Incomplete"],[2,"Failed screen / criterion"],[3,"Not solved / held"]].map(([rank,label])=>option(String(rank),label)));filter.value=coverageFilter;filter.disabled=busy;filter.onchange=()=>{coverageFilter=filter.value;drawRows();};field(toolbar,"Candidate coverage filter",filter);
+    output.append(toolbar);
     const arranged=rows.filter(r=>coverageFilter==="all"||String(studyCoverage(r).rank)===coverageFilter);
     const sortMetric=r=>sortBy==="mass"?r.steelMassKg:sortBy==="ur"?r.summary?.maxUr:r.summary?.maxDefl;
     if(sortBy!=="grid")arranged.sort((a,b)=>studyCoverage(a).rank-studyCoverage(b).rank||(sortMetric(a)??Infinity)-(sortMetric(b)??Infinity));

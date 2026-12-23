@@ -88,7 +88,9 @@ def main():
             assert "MEETS_ENTERED_LIMIT" in rows.nth(0).inner_text()
             assert "MEETS_ENTERED_LIMIT UR 0.666667" in rows.nth(0).inner_text()
             assert "ABOVE_ENTERED_MAXIMUM UR 1.09577" in rows.nth(1).inner_text()
-            assert p.locator(".wb-study-scroll").bounding_box()["y"]<650
+            study_table_y=p.locator(".wb-study-scroll").bounding_box()["y"]
+            assert study_table_y<650,study_table_y
+            page.screenshot(path=str(args.evidence/"02-study-initial-layout.png"))
             coverage=[row.locator("td").nth(2).inner_text() for row in rows.all()]
             assert any("Failed screen / criterion" in x for x in coverage)
             assert any("Incomplete / not evaluated" in x for x in coverage)
@@ -177,7 +179,7 @@ def main():
             q("undo").click();assert model()==after
             assert p.get_by_role("button",name="Apply Study-2",exact=True).is_disabled()
             assert not errors,errors
-            receipt={"18_real_worker_solves":18,"coverage_classification":coverage,"coverage_ranked":True,"equilibrium_combinations":72,"baseline_not_applied":True,"candidate_station_mm":250,"source_criterion_rechecked":True,"mapped_strip_recalculated_for_section_alternative":True,"undo_redo_exact":True,"restore_exact":True,"held_shortening":True,"held_manual_criteria_input_preserved_no_receipt":True,"cancelled_without_mutation":True,"stale_apply_disabled":True,"page_errors":errors}
+            receipt={"18_real_worker_solves":18,"coverage_classification":coverage,"coverage_ranked":True,"study_table_y_px":study_table_y,"equilibrium_combinations":72,"baseline_not_applied":True,"candidate_station_mm":250,"source_criterion_rechecked":True,"mapped_strip_recalculated_for_section_alternative":True,"undo_redo_exact":True,"restore_exact":True,"held_shortening":True,"held_manual_criteria_input_preserved_no_receipt":True,"cancelled_without_mutation":True,"stale_apply_disabled":True,"page_errors":errors}
         except Exception:
             page.screenshot(path=str(args.evidence/"failure.png"))
             print("STATUS",q("status").text_content(),"STUDY",q("study-editor").inner_text(),"ERRORS",errors,flush=True)
