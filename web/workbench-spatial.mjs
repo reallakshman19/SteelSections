@@ -572,6 +572,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   const hoverTipBg = el("rect", { x: 0, y: 0, width: 10, height: 22, rx: 4, fill: "#0f172a", "fill-opacity": 0.9, stroke: "#334155", "stroke-width": 1 });
   const hoverTipText = el("text", { x: 7, y: 14.5, "font-size": 11, "font-weight": 600, fill: "#f8fafc" });
   hoverTooltip.append(hoverTipBg, hoverTipText);
+  const geometryGhostLayer=el("g",{"data-layer":"geometry-preview","pointer-events":"none",visibility:"hidden","aria-label":"Draft geometry only, never selectable"});
   const ghostLoadLayer = el("g", { "data-layer": "ghost-load", "pointer-events": "none", visibility: "hidden", "aria-label": "Draft load live preview" });
   const ghostLoadStem = el("line", { stroke: "#d97706", "stroke-width": 1.6, "stroke-dasharray": "4 3" });
   const ghostLoadTarget = el("polygon", { fill: "#fef3c7", stroke: "#d97706", "stroke-width": 1.8 });
@@ -585,7 +586,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   const drawPillBg = el("rect", { x: 0, y: 0, width: 10, height: 22, rx: 4, fill: "#0f172a", "fill-opacity": 0.9, stroke: "#38bdf8", "stroke-width": 1 });
   const drawPillText = el("text", { x: 7, y: 14.5, "font-size": 11, "font-weight": 600, fill: "#f8fafc" });
   drawPreviewPill.append(drawPillBg, drawPillText);
-  svg.append(flangeOutlineLayer, overlay, releaseLayer, supportPreviewLayer, ghostLoadLayer, marqueeRect, triadLayer, workplaneNotice, drawPreviewPill, hoverTooltip);
+  svg.append(flangeOutlineLayer, overlay, releaseLayer, supportPreviewLayer, geometryGhostLayer, ghostLoadLayer, marqueeRect, triadLayer, workplaneNotice, drawPreviewPill, hoverTooltip);
   host.replaceChildren(svg);
 
   let currentModel = null;
@@ -622,6 +623,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   let supportPreviewKind = "fixed";
   let analysisResult = null;
   let ghostLoad = null;
+  let geometryPreview=null;
   let axisLock = null;
   let typedLength = "";
   let lastHoverSnap = null;
@@ -658,6 +660,14 @@ export function createSpatialView(host, optsOrOnSelect) {
         if (by > hi1) hi1 = by;
       }
       boundsCache = { lo0, hi0, lo1, hi1 };
+    }
+    if(geometryPreview){
+      let hasPoint=n>0;
+      for(const l of geometryPreview.lines||[])for(const p of [l.a,l.b])if(finite3(p)){
+        const v=projectPoint(p,axes);
+        if(!hasPoint){boundsCache={lo0:v[0],hi0:v[0],lo1:v[1],hi1:v[1]};hasPoint=true;}
+        else{boundsCache.lo0=Math.min(boundsCache.lo0,v[0]);boundsCache.hi0=Math.max(boundsCache.hi0,v[0]);boundsCache.lo1=Math.min(boundsCache.lo1,v[1]);boundsCache.hi1=Math.max(boundsCache.hi1,v[1]);}
+      }
     }
     cachedYaw = yaw;
     cachedPitch = pitch;
@@ -997,6 +1007,28 @@ export function createSpatialView(host, optsOrOnSelect) {
     drawPreviewPill.setAttribute("transform", `translate(${tx.toFixed(1)},${ty.toFixed(1)})`);
     drawPreviewPill.setAttribute("visibility", "visible");
   }
+  function updateGeometryGhost(){
+    geometryGhostLayer.replaceChildren();
+    if(!geometryPreview){geometryGhostLayer.setAttribute("visibility","hidden");return;}
+    geometryGhostLayer.setAttribute("visibility","visible");
+    const lines=geometryPreview.lines||[],frag=document.createDocumentFragment(),colors={added:"#047b65",changed:"#1469a5",removed:"#b32635",retained:"#64748b"};
+    for(const l of lines.slice(0,1800)){
+      if(!finite3(l.a)||!finite3(l.b))continue;
+      if(sliceFilter.axis!=="all"&&!pointMatchesSlice(l.a,sliceFilter)&&!pointMatchesSlice(l.b,sliceFilter))continue;
+      const a=projectWorldPoint(l.a,lastCamState),b=projectWorldPoint(l.b,lastCamState);
+      const n=el("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:colors[l.change]||colors.retained,"stroke-width":3,"stroke-dasharray":l.change==="removed"?"5 3":"7 3","stroke-opacity":.9,"data-ghost-member":l.id,"data-ghost-change":l.change});
+      const t=el("title");t.textContent=l.id+" · "+l.section+" · draft "+l.change;n.append(t);frag.append(n);
+    }
+    for(const m of (geometryPreview.markers||[]).slice(0,500)){
+      if(!finite3(m.xyz)||!pointMatchesSlice(m.xyz,sliceFilter))continue;
+      const [x,y]=projectWorldPoint(m.xyz,lastCamState);
+      const attrs={fill:m.kind==="load"?"#a16207":"#fff",stroke:"#047b65","stroke-width":1.8,"data-ghost-point":m.id};
+      const mark=m.kind==="support"?el("rect",{x:x-5,y:y-5,width:10,height:10,...attrs}):m.kind==="load"?el("polygon",{points:`${x},${y-5} ${x+5},${y} ${x},${y+5} ${x-5},${y}`,...attrs}):el("circle",{cx:x,cy:y,r:3.5,...attrs});
+      const title=el("title");title.textContent=m.id+" · draft "+(m.kind||"port");mark.append(title);frag.append(mark);
+    }
+    const text=el("text",{x:12,y:18,fill:"#14614f","font-size":12,"font-weight":700,stroke:"#fff","stroke-width":3,"paint-order":"stroke"});text.textContent="DRAFT PREVIEW · "+lines.length+" changed lines"+(lines.length>1800?" (first 1800 drawn)":"");frag.append(text);
+    geometryGhostLayer.append(frag);
+  }
   function updateOverlay() {
     updateWorkplaneGrid();
     updateFlangeOutline();
@@ -1005,6 +1037,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     updateTriad();
     updateWorkplaneNotice();
     updateGhostLoad();
+    if(geometryPreview||geometryGhostLayer.childElementCount)updateGeometryGhost();
     if(Object.keys(currentModel?.metadata?.physical_stubs??{}).length||physicalStubLayer.childElementCount)updatePhysicalStubGeometry();
     for (const g of shownGlyphs) {
       const [x, y] = projectWorldPoint(g.xyz, lastCamState);
@@ -1063,7 +1096,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     frame = 0;
     const axes = cameraAxes(yaw, pitch);
     const { lo0, hi0, lo1, hi1 } = computeBounds(axes);
-    const baseS = packed.count
+    const baseS = (packed.count||geometryPreview?.lines?.length)
       ? Math.min((W - 46) / Math.max(0.01, hi0 - lo0), (H - 46) / Math.max(0.01, hi1 - lo1))
       : 40;
     const s = zoom * baseS;
@@ -1806,6 +1839,11 @@ export function createSpatialView(host, optsOrOnSelect) {
     },
     setAnalysisResult(result) {
       analysisResult = result || null;
+    },
+    setGeometryPreview(spec){
+      if(!spec&&!geometryPreview)return;
+      geometryPreview=spec||null;boundsCache=null;baseCam=null;
+      queue(false);
     },
     setGhostLoad(spec) {
       ghostLoad = spec || null;

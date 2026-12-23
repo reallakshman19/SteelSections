@@ -28,6 +28,8 @@ on:
       - 'tests/replay_civil_ux04_joint_context.py'
       - 'tests/replay_civil_ux05_connection_detail.py'
       - 'tests/replay_civil_ux06_review.py'
+      - 'tests/replay_civil_ux07_geometry.py'
+      - 'tests/test_workbench_geometry_preview_s07.mjs'
       - 'tests/test_workbench_result_register_s06.mjs'
       - 'tests/fixtures/civil-ux06-source-reference.json'
       - 'tests/test_workbench_connection_detail_s05.mjs'
@@ -105,6 +107,10 @@ jobs:
         run: node --test tests/test_workbench_result_register_s06.mjs
       - name: Replay actual T1 T2 T3 results and failed Single Support in desktop WASM
         run: python tests/replay_civil_ux06_review.py --site _site --evidence evidence/civil-ux06
+      - name: Verify exact array and assembly custody before Apply
+        run: node --test tests/test_workbench_geometry_preview_s07.mjs
+      - name: Replay actual array, assembly and quick shape previews
+        run: python tests/replay_civil_ux07_geometry.py --site _site --evidence evidence/civil-ux07
       - name: Retain exact hosted static build manifest
         run: cp _site/build-manifest.json evidence/candidate-build-manifest.json
       - uses: actions/upload-artifact@v4

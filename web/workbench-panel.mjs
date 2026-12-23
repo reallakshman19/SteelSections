@@ -16,6 +16,7 @@ import { renderPipeReactionImport } from "./workbench-pipe-reactions.mjs";
 import { actualActionCases, stageSeparateCaseFactors, stagePipeCaseFactors } from "./workbench-combination-register.mjs";
 import { renderWorkbenchHealth } from "./workbench-health.mjs";
 import { renderResultsExplorer,workbenchResultBody,utilizationFor } from "./workbench-results-explorer.mjs";
+import {stageArrayGeometry,renderArrayReview,geometryDiff,renderGeometryDiagram} from "./workbench-geometry-preview.mjs";
 import { renderAssemblyLibrary } from "./workbench-assembly-library.mjs";
 import { renderScheduleReport } from "./workbench-report-schedule.mjs";
 import { previewPhysicalStub,applyPhysicalStub,removePhysicalStub,PHYSICAL_STUB_BASIS } from "./workbench-physical-stub.mjs";
@@ -201,8 +202,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <label style="grid-column:span 2">Stations (comma m) <input data-wb="arr-stations" value="0, 4.5, 10, 14"></label>
       <label class="check"><input type="checkbox" data-wb="arr-ties" checked> Longitudinal Ties</label>
       <label class="check"><input type="checkbox" data-wb="arr-brace"> Knee Braces</label>
-      <div class="actions"><button type="button" class="secondary" data-wb="arr-load-settings">Load saved array settings</button><button type="button" data-wb="arr-build">Build / Update Array</button></div>
+      <div class="actions"><button type="button" class="secondary" data-wb="arr-load-settings">Load saved array settings</button><button type="button" class="secondary" data-wb="arr-preview">Preview exact array</button><button type="button" data-wb="arr-build">Build / Update Array</button></div>
     </div>
+    <section data-wb="arr-review" class="wb-geometry-review" aria-live="polite" hidden></section><button type="button" data-wb="arr-apply-preview" hidden disabled>Apply reviewed array</button>
     <div data-wb="arr-instances" class="saved-list" style="margin-top:.5rem"></div>
   </details>
   <details data-wb="sleeper-box"><summary>Sleeper endpoint restraints (local axes)</summary>
@@ -344,6 +346,19 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     flowNav.append(b);
   }
   let hudCollapsed=false,activeHudKey="inspector-box",hudWide=false;
+  let stagedArray=null;
+  const geometryPreviews=new Map();
+  function setGeometryGhost(owner,spec){
+    if(spec)geometryPreviews.set(owner,{spec,model:store.getModel()});else geometryPreviews.delete(owner);
+    if(activeHudKey===owner){view.setGeometryPreview(spec);view2.setGeometryPreview(spec);}
+  }
+  function clearGeometryPreviews(){
+    if(!geometryPreviews.size&&!stagedArray)return;
+    geometryPreviews.clear();stagedArray=null;view.setGeometryPreview(null);view2.setGeometryPreview(null);
+    q("arr-review").hidden=true;q("arr-apply-preview").hidden=true;q("arr-apply-preview").disabled=true;
+    for(const p of host.querySelectorAll("[data-geometry-stage]"))p.hidden=true;
+    for(const b of host.querySelectorAll("[data-geometry-apply]"))b.disabled=true;
+  }
   function collapseHud(collapsed){
     hudCollapsed=collapsed;workspace.classList.toggle("wb-hud-hidden",collapsed);restore.hidden=!collapsed;
     q("hud-collapse").setAttribute("aria-expanded",String(!collapsed));
@@ -356,6 +371,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const box=q(key);if(!box)return;
     if(hudCollapsed)collapseHud(false);
     const priorHudKey=activeHudKey;activeHudKey=key;
+    if(priorHudKey!==key&&(geometryPreviews.has(priorHudKey)||geometryPreviews.has(key))){
+      const p=geometryPreviews.get(key),spec=p?.model===store.getModel()&&!jsonEdited?p.spec:null;
+      view.setGeometryPreview(spec);view2.setGeometryPreview(spec);
+    }
     if(priorHudKey==="member-loads-box"||key==="member-loads-box"){
       const spec=key==="member-loads-box"?memberLoadPreviewSpec:null;
       view.setGhostLoad(spec);if(secondaryEnabled)view2.setGhostLoad(spec);
@@ -1373,7 +1392,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function renderAssemblyCurrent(){
     renderAssemblyLibrary(q("assembly-library"),{model:store.getModel(),selectedId:selectedKind==="members"?selectedId:null,getSelectedId:()=>selectedKind==="members"?selectedId:null,getModel:()=>{
       if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");return store.getModel();
-    },onCommit:commitContext,onSelect:(id,kind)=>handleSelection(id,kind),onStatus:state,sections:getSections()});
+    },onCommit:commitContext,onSelect:(id,kind)=>handleSelection(id,kind),onStatus:state,sections:getSections(),onPreview:spec=>setGeometryGhost("assembly-library-box",spec)});
   }
   function renderReportCurrent(){
     renderScheduleReport(q("schedule-report"),{
@@ -2187,6 +2206,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("load-case").onchange=()=>{view.setLoadCase(q("load-case").value,!!q("load-case").value);if(secondaryEnabled)view2.setLoadCase(q("load-case").value,!!q("load-case").value);};
 
   store.subscribe(({ model, reason, memberChange, canUndo, canRedo }) => {
+    clearGeometryPreviews();
     rev++;
     studyPanel?.markChanged();
     closeContextMenu();
@@ -2298,6 +2318,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     return {...m,metadata};
   };
   q("json").oninput = () => {
+    clearGeometryPreviews();
     jsonEdited = true;
     clearAnalysis();
     state("Model edited; update view and re-solve.");
@@ -2573,7 +2594,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const picker=document.createElement("select");picker.setAttribute("aria-label","Repository quick shape");picker.append(new Option("Select quick shape",""),...genericCatalogue.shapes.map(x=>new Option(x.label,x.id)));
       const fields=q("generic-shape-editor");fields.classList.add("wb-generic-fields");
       let buildCard=null;
-      const form=()=>{buildCard?.dispose();buildCard=null;fields.replaceChildren();const shape=genericCatalogue.shapes.find(x=>x.id===picker.value);if(!shape){fields.textContent="Choose a repository quick shape.";return;}
+      const form=()=>{setGeometryGhost("generic-shape-box",null);buildCard?.dispose();buildCard=null;fields.replaceChildren();const shape=genericCatalogue.shapes.find(x=>x.id===picker.value);if(!shape){fields.textContent="Choose a repository quick shape.";return;}
         fields.append(ui("h4",shape.label),ui("p",shape.description));changeTool("select");showHud("generic-shape-box");
         const p={},roles={};for(const k of shape.parameters)p[k.id]=inputField(fields,k.label+" (mm)",{type:"number"});
         const criteriaHost=ui("div"),criteria=mountSupportApplicability(criteriaHost);
@@ -2606,10 +2627,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           const station=inputField(row,"Station from i (mm)",{type:"number"});
           const fy=inputField(row,"FY (kN)",{type:"number"});const cname=inputField(row,"Case",{value:"D"});
           const entry={member,station,fy,cname};loadRows.push(entry);
-          const rm=ui("button","Remove row");rm.type="button";rm.className="secondary";rm.onclick=()=>{loadRows.splice(loadRows.indexOf(entry),1);row.remove();};row.append(rm);rowsWrap.append(row);
-        };addDraftLoad();const extra=ui("button","+ Point load");extra.type="button";extra.className="secondary";extra.onclick=addDraftLoad;
+          const rm=ui("button","Remove row");rm.type="button";rm.className="secondary";rm.onclick=()=>{loadRows.splice(loadRows.indexOf(entry),1);row.remove();clearShapePreview();};row.append(rm);rowsWrap.append(row);
+        };addDraftLoad();const extra=ui("button","+ Point load");extra.type="button";extra.className="secondary";extra.onclick=()=>{addDraftLoad();clearShapePreview();};
         loadBox.append(ui("p","Blank station and force = no load. Supply actual station and signed FY; other components are not supplied. Analytical target, zero offset. Advanced cases/offsets can be added in the member load editor."),rowsWrap,extra);
-        const create=async(solveNow)=>{
+        const shapePreview=ui("div");shapePreview.className="wb-geometry-review";shapePreview.dataset.geometryStage="quick-shape";shapePreview.hidden=true;fields.append(shapePreview);
+        const clearShapePreview=()=>{shapePreview.hidden=true;setGeometryGhost("generic-shape-box",null);};
+        fields.oninput=clearShapePreview;fields.onchange=clearShapePreview;
+        const stageShape=()=>{
           const model=store.getModel(),opts=readShapeOptions();
           const r=generateGenericSupportShape(genericCatalogue,opts);
           let next=r.model;const used=new Set((next.interface_loads??[]).map(x=>x.id)),loadDatumById={};let serial=1;
@@ -2623,6 +2647,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           const recorded=recordParametricRecipe({...r,model:next},opts);
           next=recorded.model;const recipe=next.metadata.parametric_recipes.find(x=>x.id===recorded.recipeId);
           recipe.applicability=criteria.getSnapshot();recipe.loadDatumById=loadDatumById;
+          return {model,next,r,recorded,opts};
+        };
+        const previewShape=ui("button","Preview exact quick shape");previewShape.type="button";previewShape.className="secondary";
+        previewShape.onclick=run(()=>{const d=stageShape(),diff=geometryDiff(d.model,d.next);shapePreview.hidden=false;
+          shapePreview.replaceChildren(ui("h4","Quick shape · draft actual geometry"),ui("p",d.r.memberIds.length+" generated members · "+diff.changes.interface_loads.added.length+" explicit loads · no model edit."));
+          const v=ui("div");shapePreview.append(v);renderGeometryDiagram(v,diff.lines,{axes:d.opts.direction.startsWith("Z")?[2,1]:[0,1],label:"Exact quick shape geometry",markers:diff.markers});
+          for(const [role,section]of Object.entries(d.opts.sections)){const m=d.next.members.find(x=>d.r.memberIds.includes(x.id)&&x.section===section),src=m?.provenance?.section_identity;shapePreview.append(ui("p",role+": "+section+" · "+(src?.identity||"source not reported")+" · "+(src?.reference||"reference not reported")));}
+          setGeometryGhost("generic-shape-box",diff);state("Quick shape preview only; review explicit dimensions and section source.");
+        });
+        const create=async(solveNow)=>{
+          const {model,next,r,recorded}=stageShape();
           commitContext(next,"generic_support_create");changeTool("select");handleSelection(r.memberIds[0],"members");showHud("inspector-box");view.fit();if(secondaryEnabled)view2.fit();state("Created "+r.memberIds.length+" connected members. "+(next.interface_loads.length-model.interface_loads.length)+" explicit point loads. "+r.warnings.join(" "));
           studyPanel.select(recorded.recipeId);
           if(solveNow===true)q("solve").click();
@@ -2631,7 +2666,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         const make=ui("button","Create editable support");make.type="button";make.onclick=run(()=>create(false));
         const solve=ui("button","Create & solve");solve.type="button";solve.onclick=run(()=>create(true));
         const study=ui("button","Create & study H/L");study.type="button";study.className="secondary";study.onclick=run(()=>create("study"));
-        fields.append(loadBox,make,solve,study,criteriaHost);
+        fields.append(loadBox,previewShape,make,solve,study,criteriaHost);
       };picker.onchange=form;box.replaceChildren(picker);
     }catch(e){box.textContent=e.message||String(e);}
   }
@@ -2740,6 +2775,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (["load", "load_local", "convert", "undo", "redo"].includes(reason)) loadedArraySettings = null;
   });
   q("arr-load-settings").onclick = run(() => {
+    invalidateArrayPreview();
     const model = store.getModel();
     const saved = model.array_defs.find(d => d.id === targetArrayId());
     if (!saved) throw Error("No saved array found for that Array ID.");
@@ -2762,11 +2798,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     state(isParametricSnapshot(model,saved) ? convertedArrayRebuildMessage(saved.id)
       : "Loaded existing array settings for " + saved.id + "; its saved topology identity is unchanged.");
   });
-  q("arr-build").onclick = run(() => {
+  const arraySignature=()=>JSON.stringify(["arr-id","arr-template","arr-plane","arr-height","arr-width","arr-tiers","arr-post","arr-beam","arr-stations"].map(k=>q(k).value).concat(q("arr-ties").checked,q("arr-brace").checked));
+  function invalidateArrayPreview(){
+    stagedArray=null;q("arr-review").hidden=true;q("arr-apply-preview").hidden=true;q("arr-apply-preview").disabled=true;setGeometryGhost("arrays-box",null);
+  }
+  for(const el of q("arrays-box").querySelectorAll(".wb-array-grid input,.wb-array-grid select"))el.addEventListener("input",invalidateArrayPreview);
+  function buildArrayStage(){
     const fields = q("arr-stations").value.split(",").map(s => s.trim());
     if (fields.some(s => !s || !Number.isFinite(Number(s)))) throw Error("Enter only comma-separated finite stations.");
     const stations = fields.map(Number);
-    const source = canonicalSnapshot();
+    if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
+    const source = store.getModel();
     const saved = source.array_defs.find(d => d.id === targetArrayId());
     if (isParametricSnapshot(source,saved)) throw Error(convertedArrayRebuildMessage(targetArrayId()));
     if (saved && loadedArraySettings !== arraySettingsToken(source, saved)) {
@@ -2783,7 +2825,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (!beam.trim() || (!post.trim() && q("arr-template").value !== "wall_cantilever")) {
       throw Error("Enter an exact name for each required section; no automatic substitution.");
     }
-    const id = store.buildSectionArray(
+    const stage = stageArrayGeometry(source,
       {
         id: targetArrayId(),
         template_id: q("arr-template").value,
@@ -2801,17 +2843,31 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       stations,
       { connect_ties: q("arr-ties").checked, tie_section: ties[0]?.section, pinned_ties: ties[0]?.pinned }
     );
-    const current = store.getModel();
-    loadedArraySettings = arraySettingsToken(current, current.array_defs.find(d => d.id === id));
-    const validTargets = {
-      port:new Set(current.joint_ports.map(p=>p.id)),
-      member:new Set(current.members.map(m=>m.id)),
-      sleeper:new Set(current.sleepers.map(s=>s.id)),
-    };
-    const unresolved = (current.interface_loads || []).filter(l=>!validTargets[l.target_type]?.has(l.target_id));
-    state(unresolved.length
-      ? `Built ${id}; draft retained. Remap missing load targets before solving: ${unresolved.map(l=>`${l.id} → ${l.target_id}`).join(", ")}.`
-      : `Built Section Array ${id} (${stations.length} stations); solve separately.`);
+    return {...stage,signature:arraySignature()};
+  }
+  function showArrayStage(stage){
+    stagedArray=stage;const box=q("arr-review");box.hidden=false;renderArrayReview(box,stage);
+    const note=ui("p","Post section: "+q("arr-post-note").textContent+" · Beam section: "+q("arr-beam-note").textContent);note.className="muted";box.append(note);
+    q("arr-apply-preview").hidden=false;q("arr-apply-preview").disabled=stage.blocked.length>0;
+    setGeometryGhost("arrays-box",stage.diff);
+    state(stage.blocked.length?"Array preview BLOCKED — "+stage.blocked.length+" custody issue(s); no canonical change.":"Exact array candidate ready for review; no canonical change.");
+  }
+  function applyArrayStage(stage){
+    if(!stage||stage.base!==store.getModel()||stage.signature!==arraySignature()||jsonEdited)throw Error("Array preview stale; preview current settings again.");
+    if(stage.blocked.length){showArrayStage(stage);return;}
+    const id=stage.id;commitContext(stage.model,"build_array");
+    const current=store.getModel();loadedArraySettings=arraySettingsToken(current,current.array_defs.find(d=>d.id===id));
+    invalidateArrayPreview();
+    state("Built Section Array "+id+" ("+stage.instances.length+" stations); reviewed geometry only, solve separately.");
+  }
+  q("arr-preview").onclick=run(()=>{invalidateArrayPreview();showArrayStage(buildArrayStage());});
+  q("arr-apply-preview").onclick=run(()=>applyArrayStage(stagedArray));
+  q("arr-build").onclick=run(()=>{
+    // Existing direct Build is retained for safe non-removal edits. New
+    // dangling custody or removals require a visible preview and separate review.
+    const stage=stagedArray&&stagedArray.base===store.getModel()&&stagedArray.signature===arraySignature()?stagedArray:buildArrayStage();
+    if(stage.blocked.length||stage.requiresReview){showArrayStage(stage);return;}
+    applyArrayStage(stage);
   });
   q("save-local").onclick = async () => {
     const button=q("save-local");

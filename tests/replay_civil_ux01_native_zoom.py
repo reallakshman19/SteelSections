@@ -30,7 +30,7 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
     functools.partial(Quiet, directory=site))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/web/index.html"
-errors, records, joint_records, connection_records, result_records = [], [], [], [], []
+errors, records, joint_records, connection_records, result_records, geometry_records = [], [], [], [], [], []
 try:
     with tempfile.TemporaryDirectory(prefix="steel-native-zoom-") as tmp:
         root = pathlib.Path(tmp)
@@ -175,6 +175,26 @@ try:
                 assert json.loads(q("json").input_value())==model
                 page.screenshot(path=str(out/f"actual-chrome-results-zoom-{round(100*zoom)}.png"))
                 result_records.append({"requested":zoom,"browser_getZoom":actual,"steel_review_rows":36,"top_member":"RACK1_S2__BEAM_T2","governing":"U1","deflection":"FAIL",**rd})
+                # S07: exact staged array geometry at native Chrome zoom.
+                page.locator('[data-ux-stage="model"]').click();page.locator('[data-hud="arrays-box"]').click()
+                q("arr-id").fill("RACK1");q("arr-load-settings").click()
+                q("arr-stations").fill("0,4.5,10,14,18");q("arr-preview").click()
+                review=q("arr-review");assert review.is_visible()
+                assert q("arr-apply-preview").is_enabled()
+                review.get_by_label("Preview exact array station").select_option(label="RACK1_S5 · 18 m · linked")
+                cross=review.locator('[data-geometry-diagram="Selected station cross-section"]')
+                longitudinal=review.locator('[data-geometry-diagram="Longitudinal exact station and ties"]')
+                assert cross.locator("[data-preview-member]").count()==6
+                longitudinal.scroll_into_view_if_needed()
+                ghost=page.locator('[data-layer="geometry-preview"]').first
+                page.wait_for_function("document.querySelectorAll('[data-layer=geometry-preview] [data-ghost-change=added]').length >= 10")
+                assert ghost.locator('[data-ghost-change="added"]').count()==10
+                gd=page.evaluate("""()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],cross:document.querySelector('[data-geometry-diagram="Selected station cross-section"]').getBoundingClientRect().width,longitudinal:document.querySelector('[data-geometry-diagram="Longitudinal exact station and ties"]').getBoundingClientRect().width})""")
+                assert gd["document"][0]<=gd["screen"][0]+1 and gd["document"][1]<=gd["screen"][1]+1 and gd["cross"]>180 and gd["longitudinal"]>180,gd
+                assert json.loads(q("json").input_value())==model
+                page.screenshot(path=str(out/f"actual-chrome-array-preview-zoom-{round(100*zoom)}.png"))
+                geometry_records.append({"requested":zoom,"browser_getZoom":actual,"ghost_additions":10,"cross_members":6,"model_unchanged":True,**gd})
+                q("arr-stations").fill("0,4.5,10,14")
                 # Restore original load route for the next native-zoom check.
                 page.locator('[data-ux-stage="loads"]').click()
                 q("entity-kind").select_option("members")
@@ -183,7 +203,7 @@ try:
                 page.locator('[data-hud="member-loads-box"]').click()
             assert not errors,errors
             (out/"actual-zoom-receipt.json").write_text(json.dumps({
-                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"result_checks":result_records,"model_unchanged":True,"page_errors":errors,
+                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"result_checks":result_records,"geometry_checks":geometry_records,"model_unchanged":True,"page_errors":errors,
                 "method":"chrome.tabs.setZoom/getZoom, DPR and CSS viewport verified; no CSS zoom or viewport override"
             },indent=2))
             c.close()

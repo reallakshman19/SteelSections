@@ -1009,3 +1009,12 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-single-review-summary[data-review-status=STALE]{border-color:#825400;color:#825400;background:#fff2db}
 
 .metric[data-review-status=FAIL]{border-color:#92262c;background:#fce9e9;color:#92262c}.metric[data-review-status=FAIL] strong{color:#92262c}
+
+.wb-geometry-review{border:1px solid #9fbad0;background:#f8fbfe;color:#173d63;border-radius:5px;padding:.45rem;margin:.45rem 0;min-width:0;overflow-wrap:anywhere}
+.wb-geometry-review h4{margin:.25rem 0}.wb-geometry-review p{margin:.25rem 0;font-size:12px}
+.wb-geometry-review svg{display:block;width:100%;max-width:100%;height:auto;background:#f8fbfe;border-radius:4px}
+.wb-geometry-review select{width:100%;max-width:100%}.wb-geometry-blocks{margin:.3rem 0;padding-left:1.15rem;font-size:12px}
+.wb-geometry-blocks li[data-array-block]{color:#92262c;font-weight:600}
+.wb-geometry-stations{max-height:8rem;overflow:auto;background:#edf4f8;border-radius:4px;padding:.3rem}
+
+.wb-generic-fields > .wb-geometry-review{grid-column:1/-1;width:100%;box-sizing:border-box}
