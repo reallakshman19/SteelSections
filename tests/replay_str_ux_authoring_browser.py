@@ -180,7 +180,29 @@ def main():
             b=q("canvas").bounding_box();assert b and b["height"]>250 and b["y"]+b["height"]<=1081
             page.screenshot(path=str(a.evidence/"05-desktop-1920.png"))
             assert page.evaluate("window.scrollY")==0 and not errors,errors
-            browser.close()
+            # Independent decimal-coordinate endpoint control and staged case register.
+            page.set_viewport_size({"width":1440,"height":900});page.once("dialog",lambda dialog:dialog.accept());q("new-model").click()
+            assert not model()["members"] and not model()["supports"]
+            q("draw-section").select_option("UB 203x133x25");q("generic-shapes").get_by_label("Repository quick shape").select_option("WALL_CANTILEVER")
+            panel=q("generic-shape-editor");panel.get_by_label("Length L (mm)",exact=True).fill("400");panel.get_by_label("Origin XYZ (mm)",exact=True).fill("175,0,0");panel.get_by_label("Host idealization",exact=True).select_option("fixed")
+            panel.get_by_role("button",name="Create editable support").click();m=model()["members"][0];mid=m["id"];port=m["ni_port"]
+            assert len(model()["supports"])==1
+            nav("bulk-load-box");q("hud-wide").click();box=q("bulk-load-register")
+            head="member_id\tload_id\tload_name\tfrom_end\tstation_mm\tinterface_kind\taction_reference\tecc_x_mm\tecc_y_mm\tecc_z_mm\tcase\tFX\tFY\tFZ\tMX\tMY\tMZ"
+            rows=[[mid,"TIP","End load","i","400","shoe","target","0","0","0","PILOT_A","","-2","","","",""],[mid,"TIP","End load","j","0","shoe","target","0","0","0","PILOT_ZERO","","0","","","",""],[mid,"TOO_LONG","Invalid station","i","400.001","shoe","target","0","0","0","PILOT_A","","-2","","","",""]]
+            box.get_by_label("Paste Excel TSV or CSV").fill(head+"\n"+"\n".join("\t".join(row) for row in rows));box.get_by_role("button",name="Preview register").click()
+            expect(box.get_by_text("2 valid · 1 held",exact=True)).to_be_visible();box.get_by_role("button",name="Select all valid rows").click();box.get_by_role("button",name="Apply selected valid rows").click();q("hud-wide").click()
+            before_stage=model();assert len(before_stage["interface_loads"])==1;tip=before_stage["interface_loads"][0];assert tip["station_ratio"]==1 and tip["xyz_m"]==[.575,0,0];assert tip["actions_by_case"]["PILOT_ZERO"]["FY"]==0
+            nav("settings-box");settings=q("project-settings");settings.get_by_label("Include self-weight",exact=True).select_option("no");settings.get_by_label("Load combination basis",exact=True).select_option("explicit")
+            settings.get_by_text("Stage separate checks from actual load cases",exact=True).click();settings.get_by_role("button",name="Select all actual cases").click();stage=settings.get_by_role("button",name="Stage selected separate combinations")
+            stage.click();expect(settings.get_by_role("status")).to_contain_text("Enter a factor");assert settings.locator("tbody tr").count()==0
+            settings.get_by_label("Separate ULS factor",exact=True).fill("1");settings.get_by_label("Separate SLS factor",exact=True).fill("1");stage.click();expect(settings.get_by_role("status")).to_contain_text("4 separate combinations staged");assert model()==before_stage
+            stage.click();expect(settings.get_by_role("status")).to_contain_text("0 separate combinations staged");assert settings.locator("tbody tr").count()==4
+            settings.get_by_label("Separate ULS factor",exact=True).fill("2");stage.click();expect(settings.get_by_role("status")).to_contain_text("already exists");assert settings.locator("tbody tr").count()==4 and model()==before_stage
+            page.screenshot(path=str(a.evidence/"06-staged-combinations.png"));settings.get_by_role("button",name="Apply project settings").click();assert model()["load_combinations"]=={"ULS":{"ULS_PILOT_A":{"PILOT_A":1},"ULS_PILOT_ZERO":{"PILOT_ZERO":1}},"SLS":{"SLS_PILOT_A":{"PILOT_A":1},"SLS_PILOT_ZERO":{"PILOT_ZERO":1}}}
+            r3=solve("endpoint-and-combinations-result.json");actual=r3["reactions"][port]["ULS_combos"];assert abs(actual["ULS_PILOT_A"]["Fy_kn"]-2)<1e-8 and abs(actual["ULS_PILOT_A"]["Mz_knm"]-.8)<1e-8 and abs(actual["ULS_PILOT_ZERO"]["Fy_kn"])<1e-8
+            checks.append({"journey":"decimal endpoint, explicit zero and staged separate combinations","valid_endpoint_xyz":tip["xyz_m"],"true_overrun_held":True,"separate_checks":4,"no_mutation_until_apply":True,"conflict_rejected":True})
+            assert not errors,errors;browser.close()
     finally:
         server.shutdown()
     save("authoring-receipt.json",{"checks":checks,"page_errors":errors})

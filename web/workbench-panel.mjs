@@ -11,6 +11,7 @@ import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
 import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
 import { renderMemberLoadEditor } from "./workbench-load-editor.mjs";
 import { renderBulkLoadRegister } from "./workbench-bulk-load-register.mjs";
+import { actualActionCases, stageSeparateCaseFactors } from "./workbench-combination-register.mjs";
 import { renderWorkbenchHealth } from "./workbench-health.mjs";
 import { renderResultsExplorer,workbenchResultBody } from "./workbench-results-explorer.mjs";
 import { renderAssemblyLibrary } from "./workbench-assembly-library.mjs";
@@ -814,7 +815,25 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const button=ui("button","×");button.type="button";button.className="secondary";button.setAttribute("aria-label","Remove combination factor");button.onclick=()=>row.remove();row.insertCell().append(button);
     };
     for(const [g,entries] of Object.entries(model.load_combinations||{}))for(const [combo,factors] of Object.entries(entries))for(const [k,f] of Object.entries(factors))addRow(g,combo,k,f);
-    const comboWrap=ui("div");comboWrap.append(ui("p","Enter one factor per case in each named combination. Both ULS and SLS are required in explicit mode."),table);
+    const comboWrap=ui("div");comboWrap.append(ui("p","Enter one factor per case in each named combination. Both ULS and SLS are required in explicit mode."));
+    const staging=ui("details");staging.append(ui("summary","Stage separate checks from actual load cases"));
+    const cases=actualActionCases(model), picks=[];
+    staging.append(ui("p","Only cases present in actual loads. Each selected case gets its own combination, not a sum. Enter factors explicitly (blank group is not staged); these are not code-prescribed factors. Review the editable register and Apply project settings."));
+    const caseList=ui("div");
+    for(const name of cases){const label=ui("label"),check=ui("input");check.type="checkbox";check.setAttribute("aria-label","Stage case "+name);label.append(check,document.createTextNode(" "+name));caseList.append(label);picks.push({name,check});}
+    const pickAll=ui("button","Select all actual cases");pickAll.type="button";pickAll.className="secondary";pickAll.disabled=!cases.length;pickAll.onclick=()=>picks.forEach(p=>p.check.checked=true);
+    const factorFields=ui("div");factorFields.className="wb-entity-fields";
+    const u=inputField(factorFields,"Separate ULS factor",{type:"number",value:""}),v=inputField(factorFields,"Separate SLS factor",{type:"number",value:""});
+    const stage=ui("button","Stage selected separate combinations");stage.type="button";stage.className="secondary";stage.disabled=!cases.length;
+    const stageStatus=ui("p");stageStatus.setAttribute("role","status");
+    stage.onclick=()=>{try{
+      if(store.getModel()!==model)throw Error("Model changed; reopen project settings.");
+      const existingRows=Array.from(body.rows,row=>{const [g,cn,lc,f]=Array.from(row.querySelectorAll("select,input"));return {group:g.value,name:cn.value.trim(),caseName:lc.value.trim(),factor:f.value};});
+      const rows=stageSeparateCaseFactors({model,cases:picks.filter(p=>p.check.checked).map(p=>p.name),ulsFactor:u.value,slsFactor:v.value,existingRows});
+      for(const row of rows)addRow(row.group,row.name,row.caseName,row.factor);
+      stageStatus.textContent=rows.length+" separate combinations staged; review and Apply project settings. No model changes yet.";
+    }catch(e){stageStatus.textContent=e.message||String(e);}};
+    staging.append(caseList,pickAll,factorFields,stage,stageStatus);comboWrap.append(staging,table);
     const add=ui("button","Add combination factor");add.type="button";add.className="secondary";add.onclick=()=>addRow();comboWrap.append(add);
     const update=()=>comboWrap.hidden=combinationMode.value!=="explicit";combinationMode.onchange=update;update();
     const apply=ui("button","Apply project settings");apply.type="button";

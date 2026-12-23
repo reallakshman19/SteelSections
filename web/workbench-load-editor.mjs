@@ -43,8 +43,13 @@ function geometry(member) {
 export function memberStation(member, end, stationMM) {
   if (end !== 'i' && end !== 'j') fail('Select i-end or j-end as the measurement origin.');
   const { a, b, delta, length_mm } = geometry(member);
-  const station_mm = number(stationMM, 'Station (mm)');
-  if (station_mm < 0 || station_mm > length_mm) fail('Station outside the selected member (0 to ' + length_mm + ' mm).');
+  let station_mm = number(stationMM, 'Station (mm)');
+  // A decimal endpoint can exceed the floating point length by a few ULPs
+  // after subtracting nonzero global coordinates. Only normalize numerical
+  // endpoint roundoff, with a sub-nanometre absolute cap; no physical overrun.
+  const endpointRoundoff = Math.min(1e-7, 8*Number.EPSILON*Math.max(length_mm, ...a.map(x=>Math.abs(x)*1000), ...b.map(x=>Math.abs(x)*1000)));
+  if (station_mm > 0 && Math.abs(station_mm-length_mm) <= endpointRoundoff) station_mm=length_mm;
+  if (station_mm < 0 || station_mm > length_mm) fail('Station outside the selected member (0 to ' + Number(length_mm.toPrecision(12)) + ' mm).');
   const ratio = end === 'i' ? station_mm / length_mm : (length_mm - station_mm) / length_mm;
   const xyz_m = ratio === 0 ? [...a] : ratio === 1 ? [...b] : a.map((x, i) => x + delta[i] * ratio);
   return { station_ratio: ratio, xyz_m, length_mm };

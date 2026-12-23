@@ -80,3 +80,18 @@ test('JSON save/reopen retains action datum, offset, signed 6-DOF and independen
   assert.deepEqual(a.xyz_m,b.xyz_m);
   assert.deepEqual(a.actions_by_case,b.actions_by_case);
 });
+
+test('decimal endpoints on translated 400 mm beam accept roundoff only, not physical overrun',()=>{
+  const beam={...forward,xi_m:.175,xj_m:.575,yi_m:.5,yj_m:.5,zi_m:0,zj_m:0};
+  assert.equal(Math.hypot(.575-.175)*1000,399.99999999999994);
+  assert.deepEqual(memberStation(beam,'i',400).xyz_m,[.575,.5,0]);
+  assert.deepEqual(memberStation(beam,'j',400).xyz_m,[.175,.5,0]);
+  assert.equal(memberStation(beam,'i',400).station_ratio,1);
+  assert.equal(memberStation(beam,'j',400).station_ratio,0);
+  const above={...beam,xj_m:.5750000000000001};
+  assert.equal(memberStation(above,'i',400).station_ratio,1);
+  assert.equal(memberStation(above,'j',400).station_ratio,0);
+  assert.throws(()=>memberStation(beam,'i',400.000001),/outside/);
+  assert.throws(()=>memberStation(beam,'j',-.000000000001),/outside/);
+  assert.notEqual(memberStation(beam,'i',399.999).station_ratio,1);
+});

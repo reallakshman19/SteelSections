@@ -104,3 +104,11 @@ test('versioned published binding follows exact selected role, then clears on re
  assert.equal(reverted.error,null);
  assert.equal(reverted.model.metadata.published_section_bindings,undefined);
 });
+
+test('constant overhang endpoint stays at candidate endpoint after translation roundoff, physical shorten still held',()=>{
+ const a=shape({shapeId:'OVERHUNG_GOALPOST',params:{H_mm:500,L_mm:100,O_mm:175},originMm:[175,0,0],direction:'X+'});
+ const member=a.model.members.find(m=>m.id.endsWith('-far_overhang'));
+ assert.ok(member);a.model.interface_loads.push({id:'TIP',label:'TIP',target_type:'member',target_id:member.id,xyz_m:[member.xj_m,member.yj_m,member.zj_m],station_ratio:1,actions_by_case:{D:{FY:-1}}});
+ const p=plan(a.model,a.recipeId,[{id:'translated',L_mm:475},{id:'short',L_mm:475,O_mm:174.999}],{TIP:'member-i'});
+ assert.equal(p.rows[0].error,null);const r=p.rows[0].model,m=r.members.find(x=>x.id===member.id);assert.equal(r.interface_loads[0].station_ratio,1);assert.deepEqual(r.interface_loads[0].xyz_m,[m.xj_m,m.yj_m,m.zj_m]);assert.match(p.rows[1].error,/outside/);
+});
