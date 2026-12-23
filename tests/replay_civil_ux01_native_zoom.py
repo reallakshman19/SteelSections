@@ -30,7 +30,7 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
     functools.partial(Quiet, directory=site))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/web/index.html"
-errors, records = [], []
+errors, records, joint_records = [], [], []
 try:
     with tempfile.TemporaryDirectory(prefix="steel-native-zoom-") as tmp:
         root = pathlib.Path(tmp)
@@ -107,9 +107,35 @@ try:
                 page.screenshot(path=str(out/f"actual-chrome-zoom-{round(100*zoom)}.png"))
                 records.append({"requested":zoom,"browser_getZoom":actual,**dims})
                 print(json.dumps(records[-1]),flush=True)
+                # S04: same real Chrome zoom, actual five-ended rack port.
+                page.locator('[data-ux-stage="connections"]').click()
+                q("entity-kind").select_option("joint_ports")
+                q("entity-id").fill("RACK1_S2__L1")
+                q("find-entity").click()
+                page.locator('[data-hud="joint-context-box"]').click()
+                ctx=q("joint-context")
+                ctx.get_by_role("button",name="Inspect RACK1_S2__BEAM_T1 i-end",exact=True).click()
+                assert ctx.locator("[data-joint-end]").count()==5
+                assert ctx.locator("[data-joint-end='RACK1_S2__BEAM_T1:i'] [data-release-state]").count()==6
+                axes=ctx.locator("[data-joint-axes] [data-axis-value]").evaluate_all("cells=>cells.map(c=>Number(c.dataset.axisValue))")
+                assert axes==[1,0,0,0,1,0,0,0,1],axes
+                ctx.locator("[data-joint-end]").first.scroll_into_view_if_needed()
+                joint_dims=page.evaluate("""()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],
+                    cells:Array.from(document.querySelectorAll('.wb-joint-topology .wb-joint-dof-grid td, [data-joint-axes] td')).map(e=>({width:e.clientWidth,scroll:e.scrollWidth}))})""")
+                assert joint_dims["document"][0]<=joint_dims["screen"][0]+1 and joint_dims["document"][1]<=joint_dims["screen"][1]+1,joint_dims
+                assert all(x["scroll"]<=x["width"]+2 for x in joint_dims["cells"]),joint_dims
+                assert json.loads(q("json").input_value())==model
+                page.screenshot(path=str(out/f"actual-chrome-joint-zoom-{round(100*zoom)}.png"))
+                joint_records.append({"requested":zoom,"browser_getZoom":actual,"connected_ends":5,"six_dofs":6,"axes":axes,**joint_dims})
+                # Restore original load route for the next native-zoom check.
+                page.locator('[data-ux-stage="loads"]').click()
+                q("entity-kind").select_option("members")
+                q("entity-id").fill(load["target_id"])
+                q("find-entity").click()
+                page.locator('[data-hud="member-loads-box"]').click()
             assert not errors,errors
             (out/"actual-zoom-receipt.json").write_text(json.dumps({
-                "checks":records,"model_unchanged":True,"page_errors":errors,
+                "checks":records,"joint_checks":joint_records,"model_unchanged":True,"page_errors":errors,
                 "method":"chrome.tabs.setZoom/getZoom, DPR and CSS viewport verified; no CSS zoom or viewport override"
             },indent=2))
             c.close()

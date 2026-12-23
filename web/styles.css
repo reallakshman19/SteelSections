@@ -940,3 +940,29 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-pipe-preview-table tbody tr:last-child { background:#e6f0fa;font-weight:700; }
 .wb-pipe-preview-paging { display:flex;gap:.3rem;align-items:center;flex-wrap:wrap; }
 .wb-pipe-import input[type=checkbox] { width:auto;display:inline;vertical-align:middle; }
+
+/* S04: shared topology, six explicit local DOFs, selected member axis and capacity. */
+.wb-joint-dof-grid { border-collapse:collapse;width:100%;table-layout:fixed;font-size:11px;margin:.3rem 0; }
+.wb-joint-dof-grid th,.wb-joint-dof-grid td { border:1px solid #cbd9e6;padding:.24rem;overflow-wrap:anywhere;vertical-align:middle;text-align:center; }
+.wb-joint-dof-grid th { background:#e8f1f9; }
+.wb-joint-topology .wb-joint-dof-grid th:first-child,.wb-joint-batch-preview .wb-joint-dof-grid th:first-child { width:37%; }
+.wb-joint-dof-grid td:first-child { text-align:left; }
+.wb-joint-dof-grid td[data-release-state="Released"] { background:#fff1d5;color:#82500d;font-weight:700; }
+.wb-joint-dof-grid td[data-release-state="Retained"] { background:#edf4fc;color:#20517c; }
+.wb-joint-dof-grid td.wb-joint-dof-changed { background:#fbd58d;color:#593700;font-weight:700; }
+.wb-joint-selected-row td:first-child { box-shadow:inset 3px 0 #e58b18; }
+.wb-joint-topology button { white-space:normal;overflow-wrap:anywhere;font-size:11px;padding:.2rem;width:100%;text-align:left; }
+.wb-joint-local-axis,.wb-joint-support-basis,.wb-joint-batch { border:1px solid #cbd9e6;border-radius:5px;padding:.38rem;margin:.38rem 0;min-width:0;overflow-wrap:anywhere; }
+.wb-joint-local-axis svg { max-width:180px;display:block;margin:auto; }
+.wb-joint-batch-list { max-height:13rem;overflow:auto;display:grid;gap:.3rem; }
+.wb-joint-batch-list label { overflow-wrap:anywhere; }
+.wb-joint-batch-list input[type=checkbox] { width:auto;margin-right:.35rem; }
+.wb-joint-batch-preview { max-width:100%;overflow:auto; }
+.wb-joint-axis-layout { display:grid;grid-template-columns:minmax(80px,160px) minmax(0,1fr);align-items:center;gap:.4rem; }
+.wb-joint-axis-layout svg { min-width:0;width:100%; }
+.wb-hud [data-wb=joint-context] .wb-joint-batch-list label { display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start;flex-wrap:nowrap;text-align:left;gap:.35rem; }
+.wb-hud [data-wb=joint-context] .wb-joint-batch-list label input[type=checkbox] { flex:none;width:auto;margin:.15rem 0 0; }
+.wb-joint-selected-summary { display:grid;gap:.2rem;padding:.35rem;border:1px solid #cbd9e6;border-radius:4px;background:#f0f5fa;overflow-wrap:anywhere; }
+.wb-joint-selected-summary[data-joint-summary-status="FAIL"] { border-color:#a5232a;background:#fce9e7; }
+.wb-joint-selected-summary[data-joint-summary-status="REVIEW"] { border-color:#aa7a2e;background:#fff2d7; }
+@media(max-width:1100px){.wb-joint-axis-layout { grid-template-columns:1fr; }}

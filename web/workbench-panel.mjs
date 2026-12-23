@@ -19,7 +19,7 @@ import { renderResultsExplorer,workbenchResultBody,utilizationFor } from "./work
 import { renderAssemblyLibrary } from "./workbench-assembly-library.mjs";
 import { renderScheduleReport } from "./workbench-report-schedule.mjs";
 import { previewPhysicalStub,applyPhysicalStub,removePhysicalStub,PHYSICAL_STUB_BASIS } from "./workbench-physical-stub.mjs";
-import { renderJointContext } from "./workbench-joint-editor.mjs";
+import { renderJointContext, incidentJointEnds, jointMemberAxes, renderJointReleasePreview } from "./workbench-joint-editor.mjs";
 import { renderJointTemplates,jointTemplateBasis,sameJointTemplateBasis } from "./workbench-joint-templates.mjs";
 import { attachMember, attachmentHostOwner, ATTACHMENT_BASIS } from "./workbench-attachment.mjs";
 import { memberStation, createMemberLoad } from "./workbench-load-editor.mjs";
@@ -371,6 +371,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     hudBody.scrollTop=0;
     if(key==="health-box")renderHealthCurrent(true);
     if(key==="results-box")refreshResultExplorer();
+    if(key==="joint-context-box")renderJointCurrent();
     if(key==="physical-stub-box")renderPhysicalStubCurrent();
     if(key==="support-templates-box")supportTemplatePanel?.refresh();
     if(key==="assembly-library-box"&&!q("assembly-library").childElementCount)renderAssemblyCurrent();
@@ -1438,15 +1439,28 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(activeHudKey==="results-box")refreshResultExplorer();
     if(activeHudKey==="physical-stub-box")renderPhysicalStubCurrent();
     if(activeHudKey==="schedule-report-box")renderReportCurrent();
+    renderJointCurrent();
+  }
+  function renderJointCurrent(){
+    const model=store.getModel();
+    const member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
     let port=selectedKind==="joint_ports"?selectedId:member?.ni_port;
     let jsel=jointContextSelection;
     if(jsel&&model.joint_ports.some(p=>p.id===jsel.portId))port=jsel.portId;
     if(!port||!renderJointContext(q("joint-context"),{
       model,port,memberId:jsel?.memberId??member?.id,end:jsel?.end??"i",getModel:()=>store.getModel(),
+      result:currentResultModel&&!jsonEdited?workbenchResultBody(currentResult):null,
+      onReviewOwnership:()=>showHud("arrays-box"),
       onCommit:commitContext,onStatus:state,
       onSelect:(memberId,end,portId)=>{
+        // Keep the chosen shared port AND selected member/end in context;
+        // highlight the same exact member on the live structural canvas.
         jointContextSelection={memberId,end,portId};
-        if(portId!==port){selectedId=portId;selectedKind="joint_ports";q("entity-id").value=portId;q("entity-kind").value="joint_ports";view.selectId(portId,"joint_ports");if(secondaryEnabled)view2.selectId(portId,"joint_ports");updateSelectionText();renderInspector();refreshContextEditors();}
+        selectedId=memberId;selectedKind="members";selectedIds=[memberId];
+        q("entity-id").value=memberId;q("entity-kind").value="members";
+        view.selectId(memberId,"members");if(secondaryEnabled)view2.selectId(memberId,"members");
+        updateSelectionText();renderInspector();
+        if(portId!==port)renderJointCurrent();
       },
       onFurtherAssessment:(memberId,end)=>{
         q("joint-member").value=memberId;q("joint-end").value=end;loadJointSelection();showHud("joint-box");
@@ -1468,25 +1482,43 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
             for(const end of ["i","j"]){
               if(m.id===sourceMemberId&&end===sourceEnd)continue;
               const label=ui("label"), tick=ui("input");tick.type="checkbox";
-              label.append(tick,document.createTextNode(m.id+" · "+end+"-end · "+(m["n"+end+"_port"]??"port")));
+              label.append(tick,document.createTextNode(m.id+" · "+end+"-end · "+(m["n"+end+"_port"]??"port")+" · "+m.role+" · roll "+(m.rotation_deg??0)+"°"));
               list.append(label);picked.push({tick,memberId:m.id,end});
             }
           }
           if(!picked.length){state("No other matching section member ends.");return;}
           chooser.append(list);
+          const review=ui("div");review.className="wb-joint-batch-preview";let stagedCopy=null;
           const apply=ui("button","Apply releases to selected ends");apply.type="button";apply.disabled=true;
-          list.addEventListener("change",()=>{apply.disabled=!picked.some(p=>p.tick.checked);});
-          apply.onclick=()=>{
+          const invalidate=()=>{stagedCopy=null;apply.disabled=true;review.replaceChildren();};
+          list.addEventListener("change",invalidate);
+          const preview=ui("button","Preview comparable end releases");preview.type="button";preview.className="secondary";
+          preview.onclick=()=>{
+            invalidate();
             try{
               if(jsonEdited||store.getModel()!==curModel)throw Error("Model changed; reopen this joint.");
+              if(!jointMemberAxes(srcM))throw Error("Source local axes unavailable; review the member orientation.");
               const targetEnds=picked.filter(p=>p.tick.checked).map(({memberId,end})=>({memberId,end}));
-              if(!targetEnds.length)return;
               const r=planCopyJointReleases(curModel,{sourceMemberId,sourceEnd,targetEnds,includeConnectionCheck:false});
-              commitContext(r.model,"copy_joint_releases");state(r.warnings.join(" "));
+              const changes=r.applied.map(target=>{
+                const before=incidentJointEnds(curModel,target.portId).find(x=>x.member.id===target.memberId&&x.end===target.end);
+                const after=incidentJointEnds(r.model,target.portId).find(x=>x.member.id===target.memberId&&x.end===target.end);
+                if(!before||!after||!jointMemberAxes(before.member))throw Error("Target local axes unavailable; review "+target.memberId);
+                return {...target,before:before.release,after:after.release};
+              });
+              renderJointReleasePreview(review,changes);stagedCopy=r;
+              apply.disabled=!changes.some(c=>c.before.some((v,k)=>v!==c.after[k]));
+              state("Comparable end preview ready; model unchanged. Existing physical checks remain separate.");
+            }catch(e){state(String(e.message||e));}
+          };
+          apply.onclick=()=>{
+            try{
+              if(jsonEdited||store.getModel()!==curModel||!stagedCopy)throw Error("Model or selection changed; preview comparable ends again.");
+              commitContext(stagedCopy.model,"copy_joint_releases");state(stagedCopy.warnings.join(" "));
             }catch(e){state(String(e.message||e));}
           };
           const close=ui("button","Cancel");close.type="button";close.className="secondary";close.onclick=()=>chooser.remove();
-          chooser.append(apply,close);box.append(chooser);chooser.scrollIntoView({block:"nearest"});
+          chooser.append(preview,review,apply,close);box.append(chooser);chooser.scrollIntoView({block:"nearest"});
         }catch(e){state(String(e.message||e));}
       }
     }))q("joint-context").textContent="Select a joint or a connected member to inspect its ends.";
@@ -2184,6 +2216,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     renderCoverageSummary(null);
     view.setAnalysisResult(null);view.setResultOverlay({mode:"off"});if(secondaryEnabled){view2.setAnalysisResult(null);view2.setResultOverlay({mode:"off"});}
     refreshResultExplorer();
+    if(activeHudKey==="joint-context-box")renderJointCurrent();
   };
   const clearAnalysis = () => {
     rev++;

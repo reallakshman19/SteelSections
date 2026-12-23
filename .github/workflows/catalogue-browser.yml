@@ -25,6 +25,10 @@ on:
       - 'tests/replay_civil_ux01_native_zoom.py'
       - 'tests/replay_civil_ux02_loads.py'
       - 'tests/replay_civil_ux03_pipe_reactions.py'
+      - 'tests/replay_civil_ux04_joint_context.py'
+      - 'tests/test_workbench_joint_context_s04.mjs'
+      - 'tests/fixtures/joint-local-axes-reference.json'
+      - 'tests/fixtures/joint-s04-controlled.json'
       - 'tests/test_workbench_pipe_reactions.mjs'
       - 'tests/fixtures/pipe-reactions/**'
       - 'core/**'
@@ -83,6 +87,10 @@ jobs:
         run: node --test tests/test_workbench_pipe_reactions.mjs
       - name: Replay actual source reaction import in desktop WASM
         run: python tests/replay_civil_ux03_pipe_reactions.py --site _site --evidence evidence/civil-ux03
+      - name: Verify selected member-end context and actual upstream axes
+        run: node --test tests/test_workbench_joint_context_s04.mjs
+      - name: Replay real five-ended joint and reviewed release changes
+        run: python tests/replay_civil_ux04_joint_context.py --site _site --evidence evidence/civil-ux04
       - name: Retain exact hosted static build manifest
         run: cp _site/build-manifest.json evidence/candidate-build-manifest.json
       - uses: actions/upload-artifact@v4
