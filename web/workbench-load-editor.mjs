@@ -5,6 +5,7 @@ export const MEMBER_LOAD_COMPONENTS = Object.freeze(['FX', 'FY', 'FZ', 'MX', 'MY
 const KINDS = ['shoe', 'guide', 'stop', 'anchor'];
 const REFERENCES = ['target', 'interface'];
 const LEGACY_CASES = ['D', 'T', 'W', 'H', 'E'];
+const MATRIX_CASES = ['D', 'T', 'W', 'H'];
 const DRAFT_KEYS = ['id', 'label', 'end', 'station_mm', 'interface_kind', 'action_reference',
   'eccentricity_xyz_mm', 'actions_by_case'];
 const own = (object, key) => Object.hasOwn(object, key);
@@ -39,10 +40,7 @@ function geometry(member) {
   return { a, b, delta, length_mm };
 }
 
-/** Compute global target XYZ, not eccentric action point, from signed local station basis. */
-export function memberStation(member, end, stationMM) {
-  if (end !== 'i' && end !== 'j') fail('Select i-end or j-end as the measurement origin.');
-  const { a, b, delta, length_mm } = geometry(member);
+function boundedStation(stationMM, {a=[],b=[],length_mm}) {
   let station_mm = number(stationMM, 'Station (mm)');
   // A decimal endpoint can exceed the floating point length by a few ULPs
   // after subtracting nonzero global coordinates. Only normalize numerical
@@ -50,9 +48,50 @@ export function memberStation(member, end, stationMM) {
   const endpointRoundoff = Math.min(1e-7, 8*Number.EPSILON*Math.max(length_mm, ...a.map(x=>Math.abs(x)*1000), ...b.map(x=>Math.abs(x)*1000)));
   if (station_mm > 0 && Math.abs(station_mm-length_mm) <= endpointRoundoff) station_mm=length_mm;
   if (station_mm < 0 || station_mm > length_mm) fail('Station outside the selected member (0 to ' + Number(length_mm.toPrecision(12)) + ' mm).');
+  return station_mm;
+}
+
+/** Compute global target XYZ, not eccentric action point, from signed local station basis. */
+export function memberStation(member, end, stationMM) {
+  if (end !== 'i' && end !== 'j') fail('Select i-end or j-end as the measurement origin.');
+  const geo = geometry(member);
+  const { a, b, delta, length_mm } = geo;
+  const station_mm = boundedStation(stationMM, geo);
   const ratio = end === 'i' ? station_mm / length_mm : (length_mm - station_mm) / length_mm;
   const xyz_m = ratio === 0 ? [...a] : ratio === 1 ? [...b] : a.map((x, i) => x + delta[i] * ratio);
-  return { station_ratio: ratio, xyz_m, length_mm };
+  return { station_ratio: ratio, xyz_m, length_mm, station_mm };
+}
+
+export function stationPresetsForLength(lengthMm) {
+  const L = number(lengthMm, 'Member length (mm)');
+  if (L <= 0) fail('Member length must be positive.');
+  return { L2: L / 2, L3: L / 3, L4: L / 4 };
+}
+
+export function roundStationMm(stationMm, stepMm, lengthMm, member=null) {
+  const step = number(stepMm, 'Rounding step (mm)');
+  const L = number(lengthMm, 'Member length (mm)');
+  if (step <= 0 || L <= 0) fail('Step and member length must be positive.');
+  const geo=member?geometry(member):{length_mm:L};
+  if(geo.length_mm!==L)fail('Member length changed; reopen the load editor.');
+  const s=boundedStation(stationMm,geo);
+  const rounded=Math.round(s/step)*step;
+  try {return boundedStation(rounded,geo);}
+  catch {fail('Rounded station is outside the selected member; choose another step or enter an exact station.');}
+}
+
+/** This shortcut is deliberately narrower than measured global XYZ. */
+export function flangeEccentricityMm(sectionDims, face, member) {
+  if (face !== 'top' && face !== 'bottom') fail('Choose top or bottom flange face.');
+  const {h_mm:h,b_mm:b,family,sectionName,source,faceBasis} = sectionDims || {};
+  if (![h,b].every(v=>typeof v==='number' && Number.isFinite(v) && v>0)
+      || !['UB','UC'].includes(family) || !['repository-catalogue','published-catalogue'].includes(source)
+      || faceBasis!=='rolled-symmetric-centreline' || !sectionName || sectionName!==member?.section)
+    fail('Verified rolled UB/UC depth and width with matching section and face basis are required; enter a measured global point.');
+  const {delta}=geometry(member);
+  if(delta[1]!==0 || member.rotation_deg!==0 || member.rotated_90===true)
+    fail('Only horizontal, unrotated rolled UB/UC have shortcut flange datums; enter a measured global point.');
+  return [0, face === 'top' ? h/2 : -h/2, 0];
 }
 
 function cases(v) {
@@ -118,6 +157,69 @@ export function createMemberLoad(model, memberID, draft) {
   assertUnique(model, row.id);
   return withRows(model, [...(model.interface_loads || []), row]);
 }
+export function createEquallySpacedMemberLoads(model, memberID, {
+  count,
+  mode = 'interior',
+  startMm = null,
+  spacingMm = null,
+  end = 'i',
+  idPrefix = 'PL-',
+  labelPrefix = 'Pipe load',
+  interface_kind = 'shoe',
+  action_reference = 'target',
+  eccentricity_xyz_mm = [0, 0, 0],
+  actions_by_case,
+} = {}) {
+  const member = memberOf(model, memberID);
+  const geo = geometry(member);
+  const { length_mm } = geo;
+  const n = number(count, 'Load count');
+  if (!Number.isInteger(n) || n < 2 || n > 50) fail('Choose an integer load count between 2 and 50.');
+  let stationsMm;
+  if (mode === 'fixed-spacing') {
+    const start = number(startMm, 'Start station (mm)');
+    const step = number(spacingMm, 'Spacing (mm)');
+    if (step <= 0) fail('Spacing (mm) must be positive.');
+    try {
+      stationsMm = Array.from({ length: n }, (_, k) => boundedStation(start + k * step, geo));
+    } catch {
+      fail('Repeated loads exceed member length or start before the member. No station was clamped.');
+    }
+  } else if (mode === 'interior') {
+    stationsMm = Array.from({ length: n }, (_, k) => (length_mm / (n + 1)) * (k + 1));
+  } else {
+    fail('Unknown repeat spacing mode: ' + mode);
+  }
+  if (stationsMm.some((s,k)=> k>0 && s<=stationsMm[k-1]))
+    fail('Repeated stations are not distinct at available precision.');
+  const points=stationsMm.map(s=>memberStation(member,end,s));
+  if(new Set(points.map(p=>p.station_ratio)).size!==n||new Set(points.map(p=>JSON.stringify(p.xyz_m))).size!==n)
+    fail('Repeated analytical targets are not distinct at available precision.');
+  const used = new Set((model.interface_loads || []).map(l => l.id));
+  const prefix = label(idPrefix, 'Load ID prefix');
+  const lblPrefix = label(labelPrefix, 'Load label prefix');
+  let seq = 1;
+  const rows = [...(model.interface_loads || [])];
+  const loadIds = [];
+  for (let k = 0; k < n; k++) {
+    while (used.has(prefix + seq)) seq++;
+    const id = prefix + seq;
+    used.add(id);
+    const row = canonical(member, {
+      id,
+      label: lblPrefix + ' ' + (k + 1),
+      end,
+      station_mm: stationsMm[k],
+      interface_kind,
+      action_reference,
+      eccentricity_xyz_mm,
+      actions_by_case,
+    });
+    rows.push(row);
+    loadIds.push(id);
+  }
+  return { model: withRows(model, rows), loadIds, stationsMm };
+}
 export function editMemberLoad(model, memberID, id, draft) {
   const old = memberLoad(model, memberID, id);
   const row = canonical(memberOf(model, memberID), draft, old);
@@ -168,11 +270,12 @@ const xyz = (v) => Array.isArray(v) ? v.map(fm).join(', ') : '—';
  * owns the store transaction/invalidation; onSelect(loadID) locates a load.
  */
 export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
-  onCommit=()=>{}, onStatus=()=>{}, onSelect=()=>{}, initialStationMm=undefined}) {
+  onCommit=()=>{}, onStatus=()=>{}, onSelect=()=>{}, initialStationMm=undefined,
+  sectionDims=null, onPreview=()=>{}}) {
   const doc = host.ownerDocument;
   const memberID = typeof member === 'string' ? member : member?.id;
   const found = (model?.members || []).find(m => m.id === memberID);
-  if (!found) { host.replaceChildren(); return false; }
+  if (!found) { host.replaceChildren(); onPreview(null); return false; }
   const box = el(doc, 'section', undefined, 'wb-load-editor');
   const title = el(doc, 'h4', 'Member loads · ' + memberID);
   const help = el(doc, 'p', 'Station is measured along this member, not a global coordinate. Blank action components are not supplied. Saved changes invalidate current analysis.', 'muted');
@@ -186,12 +289,18 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
   const fresh = () => { if (getModel() !== model) fail('Model changed; reopen this member load editor before applying.'); };
   const commit = (next, reason, message) => {
     if (onCommit(next, reason) === false) fail('The model did not accept this load change.');
+    onPreview(null);
     editor.replaceChildren(); say(message + ' Re-run analysis.');
   };
   const safe = (f) => () => { try { f(); } catch (e) { say(e.message || String(e)); } };
   let g;
   try { g = geometry(found); }
-  catch (error) { box.append(title,el(doc,'p',error.message));host.replaceChildren(box);return true; }
+  catch (error) { box.append(title,el(doc,'p',error.message));host.replaceChildren(box);onPreview(null);return true; }
+  let flangeTop=null, flangeBottom=null;
+  try {
+    flangeTop=flangeEccentricityMm(sectionDims,'top',found);
+    flangeBottom=flangeEccentricityMm(sectionDims,'bottom',found);
+  } catch {}
   const bounds = el(doc, 'p', 'Length ' + fm(g.length_mm) + ' mm · i XYZ (' + xyz(g.a)
     + ') m · j XYZ (' + xyz(g.b) + ') m', 'muted');
   const table = el(doc, 'table', undefined, 'wb-load-table');
@@ -219,21 +328,103 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     }
   }
   const tableWrap=el(doc,'div',undefined,'wb-load-table-scroll');tableWrap.append(table);
-  box.append(title,help,bounds,tableWrap,btn('Add member load',safe(() => { fresh(); buildForm('add'); })),editor,status);
+  const topActions=el(doc,'div',undefined,'wb-load-actions');
+  topActions.append(
+    btn('Add member load',safe(() => { fresh(); buildForm('add'); })),
+    btn('Repeat N equally spaced',safe(() => { fresh(); buildRepeatForm(); }))
+  );
+  box.append(title,help,bounds,tableWrap,topActions,editor,status);
   host.replaceChildren(box);
   const suggestedId=()=>{const used=new Set((model.interface_loads||[]).map(l=>l.id));let i=1;while(used.has('PL-'+i))i++;return 'PL-'+i;};
   // Visible, editable drafting conveniences only. These do not alter solver
   // defaults or apply any action until the user saves a signed value.
   const defaultDraft = () => ({id:suggestedId(),label:'Point load',end:'i',station_mm:'',interface_kind:'shoe',
     action_reference:'target', eccentricity_xyz_mm:['0','0','0'],actions_by_case:{D:{}}});
+
+  function stationPresetBar(stationInput, onChange) {
+    const bar = el(doc, 'div', undefined, 'wb-load-presets');
+    const presets = stationPresetsForLength(g.length_mm);
+    for (const [lbl, val] of [['L/2', presets.L2], ['L/3', presets.L3], ['L/4', presets.L4]]) {
+      bar.append(btn(lbl, () => { stationInput.value = String(val); onChange(); }));
+    }
+    for (const step of [50, 100]) {
+      bar.append(btn('Round ' + step, safe(() => {
+        const cur = stationInput.value;
+        const rounded = roundStationMm(cur, step, g.length_mm, found);
+        stationInput.value = String(rounded);
+        onChange();
+        say('Draft station ' + cur + ' → ' + rounded + ' mm; apply to save.');
+      })));
+    }
+    return bar;
+  }
+
   function askDelete(load) {
+    onPreview(null);
     const confirm = el(doc,'div',undefined,'wb-load-actions');
     confirm.append(el(doc,'p','Delete load '+load.id+'? Other loads, even at the same station, are unchanged.'),
       btn('Delete '+load.id, safe(() => {
         fresh(); commit(deleteMemberLoad(model,memberID,load.id),'delete_member_load','Deleted load '+load.id+'.');
-      })),btn('Cancel',() => editor.replaceChildren()));
+      })),btn('Cancel',() => { onPreview(null); editor.replaceChildren(); }));
     editor.replaceChildren(confirm);
   }
+
+  const filledActions=inputs=>Object.fromEntries(Object.entries(inputs).filter(([,i])=>i.value.trim()!=='').map(([k,i])=>[k,i.value]));
+  function buildRepeatForm() {
+    onPreview(null);
+    const wrap = el(doc, 'div', undefined, 'wb-load-fields');
+    const mk = (lbl, val, spec = {}) => {
+      const l = el(doc, 'label', lbl);
+      const inp = el(doc, spec.options ? 'select' : 'input');
+      if (spec.options) for (const [v, cap] of spec.options) { const o = el(doc, 'option', cap); o.value = v; inp.append(o); }
+      if (spec.numeric) inp.inputMode = 'decimal';
+      inp.value = val == null ? '' : String(val);
+      l.append(inp); wrap.append(l); return inp;
+    };
+    const count = mk('Count N (2–50)', '3', { numeric: true });
+    const mode = mk('Spacing mode', 'interior', { options: [['interior', 'Equal interior (L/(N+1))'], ['fixed-spacing', 'Fixed spacing from start']] });
+    const startMm = mk('Start from i (mm)', '', { numeric: true });
+    const spacingMm = mk('Spacing (mm)', '', { numeric: true });
+    const lblPrefix = mk('Label prefix', 'Pipe load');
+    const caseName = mk('Case', 'D');
+    const components=Object.fromEntries(MEMBER_LOAD_COMPONENTS.map(axis=>[axis,mk(axis+' ('+(axis.startsWith('F')?'kN':'kN·m')+')','',{numeric:true})]));
+    const ref = mk('Action reference','target',{options:[['target','Target (already transported)'],['interface','Interface (transport each offset × force)']]});
+    const repeatOffsets=['X','Y','Z'].map(axis=>mk('Eccentricity '+axis+' (mm)','0',{numeric:true}));
+    if (flangeTop) {
+      for(const [cap,value] of [['Top flange (+',flangeTop],['Bottom flange (−',flangeBottom]]){
+        wrap.append(btn(cap+Math.abs(value[1])+' mm, interface)',()=>{
+          ref.value='interface';repeatOffsets.forEach((input,i)=>input.value=String(value[i]));
+        }));
+      }
+    }
+    const syncMode = () => {
+      const fixed = mode.value === 'fixed-spacing';
+      startMm.closest('label').hidden = !fixed;
+      spacingMm.closest('label').hidden = !fixed;
+    };
+    mode.addEventListener('change', syncMode); syncMode();
+    const save = btn('Create N pipe loads', safe(() => {
+      fresh();
+      const actions=filledActions(components);
+      const r = createEquallySpacedMemberLoads(model, memberID, {
+        count: count.value,
+        mode: mode.value,
+        startMm: startMm.value,
+        spacingMm: spacingMm.value,
+        labelPrefix: lblPrefix.value,
+        action_reference: ref.value,
+        eccentricity_xyz_mm: repeatOffsets.map(input=>input.value),
+        actions_by_case: { [caseName.value]: actions },
+      });
+      commit(r.model, 'add_equally_spaced_member_loads', 'Created ' + r.loadIds.length + ' pipe loads (' + r.loadIds.join(', ') + ').');
+    }), '');
+    editor.replaceChildren(
+      el(doc, 'h5', 'Repeat N equally spaced pipe loads'),
+      el(doc, 'p', 'Commits N explicit individual interface_loads atomically (single Undo). Station and spacing are used without quantization; blank action components stay unsupplied. Interface offsets are global XYZ from each station.', 'muted'),
+      wrap, save, btn('Cancel', () => { onPreview(null); editor.replaceChildren(); })
+    );
+  }
+
   function buildForm(mode, originalID, initialDraft) {
     const d = mode==='add' ? (initialDraft??defaultDraft()) : memberLoadDraft(model,memberID,originalID);
     if(mode==='add'&&!initialDraft&&Number.isFinite(initialStationMm))d.station_mm=String(initialStationMm);
@@ -256,28 +447,133 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     const end = field(fields,'Measure from',d.end,{options:[['i','i-end'],['j','j-end']]});
     const station = field(fields,'Station (mm)',d.station_mm,{numeric:true});
     const preview = el(doc,'output','', 'wb-load-position'); preview.setAttribute('aria-live','polite');
-    const show = () => {
-      try { preview.textContent = 'Target XYZ ('+xyz(memberStation(found,end.value,station.value).xyz_m)+') m'; }
-      catch (error) { preview.textContent = station.value ? error.message : 'Target XYZ · enter a local station.'; }
-    };
-    let previousEnd = end.value;
-    end.addEventListener('change',() => {
-      // Changing only the dimension origin retains the physical point when valid.
-      try { const old = memberStation(found,previousEnd,station.value); station.value = String(old.length_mm-number(station.value,'Station')); }
-      catch { /* invalid/blank input stays invalid so the user can correct it */ }
-      previousEnd=end.value;show();
-    });
-    station.addEventListener('input',show);show();
+
     const kind = field(fields,'Interface type',d.interface_kind,{options:[['','Select type'],...KINDS.map(k=>[k,k])]});
     const reference = field(fields,'Action reference',d.action_reference,{options:[
       ['','Select datum'],['target','Target (already transported)'],['interface','Interface (transport eccentricity × force)']]});
     const ecc = d.eccentricity_xyz_mm.map((v,i)=>field(fields,'Eccentricity '+'XYZ'[i]+' (mm)',v,{numeric:true}));
-    const noOffset = btn('Set all offsets to zero',() => ecc.forEach(input => input.value='0'));
+    const offsetBar = el(doc, 'div', undefined, 'wb-load-actions');
+    const noOffset = btn('Set all offsets to zero',() => { ecc.forEach(input => input.value='0'); showActual(); });
+    offsetBar.append(noOffset);
+    if (flangeTop) {
+      const half = flangeTop[1];
+      offsetBar.append(
+        btn('Top flange (+' + half + ' mm)', () => {
+          const v = flangeTop;
+          ecc.forEach((inp, i) => inp.value = String(v[i]));
+          reference.value = 'interface';
+          showActual();
+        }),
+        btn('Bottom flange (−' + half + ' mm)', () => {
+          const v = flangeBottom;
+          ecc.forEach((inp, i) => inp.value = String(v[i]));
+          reference.value = 'interface';
+          showActual();
+        })
+      );
+    }
     const datumNote=el(doc,'p','Offsets are global XYZ from the analytical target; for an actual flange load choose Interface and supply the physical eccentricity. The target option assumes moments are already transported.','muted');
+    if(!flangeTop)datumNote.append(' For unsupported or unverified flange geometry use the measured global XYZ inputs below.');
     const actual=el(doc,'output','','wb-load-position');
-    const showActual=()=>{try{const x=memberStation(found,end.value,station.value).xyz_m.map((v,i)=>v+number(ecc[i].value,'Offset')/1000);actual.textContent=reference.value==='interface'?'Actual action XYZ ('+xyz(x)+') m':'Actions shown at analytical target; no added offset moment.';}catch{actual.textContent='Enter the station and all three offset components to preview the action point.';}};
+
+    // Compact D / T / W / H matrix (blank = unsupplied)
+    const matrixWrap = el(doc, 'div', undefined, 'wb-load-matrix-wrap');
+    const matrixTable = el(doc, 'table', undefined, 'wb-load-matrix');
+    const mHead = matrixTable.createTHead().insertRow();
+    for (const h of ['Case', ...MEMBER_LOAD_COMPONENTS.map(comp=>comp+' ('+(comp.startsWith('F')?'kN':'kN·m')+')')]){
+      const cell=el(doc,'th',h);cell.scope='col';mHead.append(cell);
+    }
+    const mBody = matrixTable.createTBody();
+    const matrixInputs = Object.create(null);
+    for (const c of MATRIX_CASES) {
+      const row = mBody.insertRow();
+      const cell=el(doc,'th',c);cell.scope='row';row.append(cell);
+      matrixInputs[c] = Object.create(null);
+      const vals = d.actions_by_case?.[c] || {};
+      for (const comp of MEMBER_LOAD_COMPONENTS) {
+        const inp = el(doc, 'input');
+        inp.inputMode = 'decimal';
+        inp.setAttribute('aria-label', c + ' ' + comp + ' ('+(comp.startsWith('F')?'kN':'kN·m')+')');
+        inp.value = vals[comp] != null ? String(vals[comp]) : '';
+        inp.addEventListener('input', () => emitPreview());
+        matrixInputs[c][comp] = inp;
+        row.insertCell().append(inp);
+      }
+    }
+    matrixWrap.append(el(doc, 'p', 'Quick multi-case matrix (D/T/W/H · kN / kN·m · blank = unsupplied):', 'muted'), matrixTable);
+
+    const actionList = el(doc,'div',undefined,'wb-load-case-list');
+    const entries = new Map();
+    const addCase = (caseName='', components={}) => {
+      const group = el(doc,'fieldset',undefined,'wb-load-case');
+      group.append(el(doc,'legend','Custom signed global case actions'));
+      const caseInput = field(group,'Case name',caseName);
+      caseInput.addEventListener('input',()=>emitPreview());
+      const comps = Object.create(null);
+      for (const axis of [...new Set([...MEMBER_LOAD_COMPONENTS, ...Object.keys(components)])]) {
+        comps[axis] = field(group,axis+' ('+(axis.startsWith('F')?'kN':'kN·m')+')',components[axis],{numeric:true});
+        comps[axis].addEventListener('input', () => emitPreview());
+      }
+      group.append(btn('Remove case',() => { entries.delete(group); group.remove(); emitPreview(); }));
+      entries.set(group,{caseInput,comps}); actionList.append(group);
+    };
+    for (const [caseName,components] of Object.entries(d.actions_by_case || {})) {
+      if (!MATRIX_CASES.includes(caseName)) addCase(caseName, components);
+    }
+
+    function collectActions() {
+      const map=Object.create(null);
+      for(const c of MATRIX_CASES){
+        const row=filledActions(matrixInputs[c]);if(Object.keys(row).length)map[c]=row;
+      }
+      for(const {caseInput,comps} of entries.values()){
+        const cname=label(caseInput.value,'Case name');
+        if(own(map,cname))fail('Case '+cname+' is repeated; enter one row per case.');
+        map[cname]=filledActions(comps);
+      }
+      return map;
+    }
+    function emitPreview() {
+      try{
+        const row=canonical(found,{id:id.value,label:name.value,end:end.value,station_mm:station.value,
+          interface_kind:kind.value,action_reference:reference.value,
+          eccentricity_xyz_mm:ecc.map(input=>input.value),actions_by_case:collectActions()});
+        const vectors=Object.entries(row.actions_by_case).map(([key,actions])=>[key,['FX','FY','FZ'].map(c=>actions[c]??0)]);
+        const [activeCase,force]=vectors.find(([,v])=>v.some(x=>x!==0))||vectors[0];
+        onPreview({memberId:memberID,xyz_m:row.xyz_m,
+          eccentricity_xyz_m:row.action_reference==='interface'?row.eccentricity_xyz_m:[0,0,0],
+          action_reference:row.action_reference,force_kn:force,label:row.label+' · '+activeCase});
+      }catch{onPreview(null);}
+    }
+
+    const show = () => {
+      try { preview.textContent = 'Target XYZ ('+xyz(memberStation(found,end.value,station.value).xyz_m)+') m'; }
+      catch (error) { preview.textContent = station.value ? error.message : 'Target XYZ · enter a local station.'; }
+      emitPreview();
+    };
+    let previousEnd = end.value;
+    end.addEventListener('change',() => {
+      try { const old = memberStation(found,previousEnd,station.value); station.value = String(old.length_mm-old.station_mm); }
+      catch {}
+      previousEnd=end.value;show();
+    });
+    const showActual=()=>{
+      try{
+        if(!REFERENCES.includes(reference.value))fail('Choose an action datum.');
+        const x=memberStation(found,end.value,station.value).xyz_m.map((v,i)=>v+number(ecc[i].value,'Offset')/1000);
+        if(!x.every(Number.isFinite))fail('Action point outside numeric range.');
+        actual.textContent=reference.value==='interface'?'Actual action XYZ ('+xyz(x)+') m':'Actions shown at analytical target; no added offset moment.';
+      }catch{
+        actual.textContent='Enter the station and all three offset components to preview the action point.';
+      }
+      emitPreview();
+    };
+    const presetsBar = stationPresetBar(station, () => { show(); showActual(); });
+    station.addEventListener('input',show);
+    for(const input of [id,name,kind])input.addEventListener('input',emitPreview);
     for(const input of [station,end,reference,...ecc])input.addEventListener(input===end||input===reference?'change':'input',showActual);
-    noOffset.addEventListener('click',showActual);showActual();
+    show();showActual();
+
     const physicalPoint=el(doc,'details');physicalPoint.append(el(doc,'summary','Physical flange / load point (optional)'));
     physicalPoint.append(el(doc,'p','Enter measured global XYZ in mm at the actual point of application. This calculates the offset from the analytical station and selects raw interface actions. The section and load height remain distinct.','muted'));
     const pointFields=el(doc,'div',undefined,'wb-load-fields');
@@ -290,32 +586,10 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     }));
     physicalPoint.append(pointFields,adoptPoint);
 
-    const actionList = el(doc,'div',undefined,'wb-load-case-list');
-    const entries = new Map();
-    const addCase = (caseName='', components={}) => {
-      const group = el(doc,'fieldset',undefined,'wb-load-case');
-      group.append(el(doc,'legend','Signed global case actions'));
-      const caseInput = field(group,'Case name',caseName);
-      const comps = Object.create(null);
-      for (const axis of [...new Set([...MEMBER_LOAD_COMPONENTS, ...Object.keys(components)])]) {
-        comps[axis] = field(group,axis+' ('+(axis.startsWith('F')?'kN':'kN·m')+')',components[axis],{numeric:true});
-      }
-      group.append(btn('Remove case',() => { entries.delete(group); group.remove(); }));
-      entries.set(group,{caseInput,comps}); actionList.append(group);
-    };
-    const draftCases = Object.entries(d.actions_by_case);
-    if (draftCases.length) for (const [caseName,components] of draftCases) addCase(caseName,components);
-    else addCase();
-    const add = btn('Add load case',() => addCase());
+    const add = btn('Add custom load case',() => {addCase();emitPreview();});
     const save = btn(mode==='duplicate'?'Save duplicate load':'Apply member load',safe(() => {
       fresh();
-      const map = Object.create(null);
-      for (const {caseInput,comps} of entries.values()) {
-        const cname = label(caseInput.value,'Case name');
-        if (own(map,cname)) fail('Case '+cname+' is repeated; enter one row per case.');
-        map[cname]=Object.fromEntries(Object.entries(comps).filter(([,input])=>input.value.trim()!=='')
-          .map(([key,input])=>[key,input.value]));
-      }
+      const map=collectActions();
       const draft = {id:id.value,label:name.value,end:end.value,station_mm:station.value,
         interface_kind:kind.value,action_reference:reference.value,
         eccentricity_xyz_mm:ecc.map(input=>input.value),actions_by_case:map};
@@ -328,19 +602,30 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
       commit(ops[mode](),mode+'_member_load','Saved load '+draft.id+'.'+(uncombined.length
         ? ' Not included in a nonzero combination: '+uncombined.join(', ')+'. Review load combinations.' : ''));
     }),'');
-    editor.replaceChildren(el(doc,'h5',heading),fields,preview,datumNote,actual,noOffset,physicalPoint,
+    editor.replaceChildren(el(doc,'h5',heading),fields,presetsBar,preview,datumNote,actual,offsetBar,physicalPoint,
       el(doc,'p','Actions use global axes. Supply at least one signed component per case; use an explicit 0 when intentionally zero. Check that named cases appear in the intended combinations.','muted'),
-      actionList,add,save,btn('Cancel',() => editor.replaceChildren()));
+      matrixWrap,actionList,add,save,btn('Cancel',() => { onPreview(null); editor.replaceChildren(); }));
   }
   function buildQuickForm(){
     const d=defaultDraft(),wrap=el(doc,"div",undefined,"wb-load-fields");
     const field=(name,value)=>{const l=el(doc,"label",name),i=el(doc,"input");i.value=value??"";l.append(i);wrap.append(l);return i;};
     const name=field("Load name",d.label),station=field("Station (mm)",String(initialStationMm)),caseName=field("Case name","D");
     const forces={};for(const axis of ["FX","FY","FZ"])forces[axis]=field(axis+" (kN)","");
-    const snapshot=()=>({...d,label:name.value,station_mm:station.value,actions_by_case:{[caseName.value]:Object.fromEntries(Object.entries(forces).filter(([,i])=>i.value.trim()!=="").map(([k,i])=>[k,i.value]))}});
+    const snapshot=()=>({...d,label:name.value,station_mm:station.value,actions_by_case:{[caseName.value]:filledActions(forces)}});
+    const emitQuick=()=>{
+      try{
+        const row=canonical(found,snapshot());
+        const actions=row.actions_by_case[caseName.value];
+        onPreview({memberId:memberID,xyz_m:row.xyz_m,eccentricity_xyz_m:[0,0,0],action_reference:"target",
+          force_kn:['FX','FY','FZ'].map(k=>actions[k]??0),label:row.label+' · '+caseName.value});
+      }catch{onPreview(null);}
+    };
+    const presetsBar=stationPresetBar(station,emitQuick);
+    for(const inp of [name,station,caseName,forces.FX,forces.FY,forces.FZ])inp.addEventListener("input",emitQuick);
+    emitQuick();
     const save=btn("Apply member load",safe(()=>{fresh();const draft=snapshot();commit(createMemberLoad(model,memberID,draft),"add_member_load","Saved load "+draft.id+".");}),"");
     const adv=btn("Advanced actions / offsets",()=>buildForm("add",null,snapshot()));
-    editor.replaceChildren(el(doc,"h5","Point load at selected station"),el(doc,"p","Measure from i-end · analytical target · offsets 0,0,0 mm. Enter at least one actual signed force; blank means not supplied. Use Advanced to change datum, specify moments or additional cases.","muted"),wrap,save,adv,btn("Cancel",()=>editor.replaceChildren()));
+    editor.replaceChildren(el(doc,"h5","Point load at selected station"),el(doc,"p","Measure from i-end · analytical target · offsets 0,0,0 mm. Enter at least one actual signed force; blank means not supplied. Use Advanced to change datum, specify moments or additional cases.","muted"),wrap,presetsBar,save,adv,btn("Cancel",()=>{onPreview(null);editor.replaceChildren();}));
     forces.FY.focus({preventScroll:true});
   }
   if(Number.isFinite(initialStationMm))buildQuickForm();

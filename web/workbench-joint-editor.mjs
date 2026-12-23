@@ -127,7 +127,7 @@ function sketch(port, rows, selected, activate) {
 
 export function renderJointContext(host, {
   model, port, memberId=null, end=null, getModel=()=>model, onCommit=()=>{},
-  onStatus=()=>{}, onSelect=()=>{}, onFurtherAssessment=()=>{},
+  onStatus=()=>{}, onSelect=()=>{}, onFurtherAssessment=()=>{}, onCopyToSimilar=null,
 }={}) {
   const portId = typeof port === "string" ? port : port?.id;
   const node = (model?.joint_ports || []).find(p=>p.id===portId);
@@ -222,6 +222,16 @@ export function renderJointContext(host, {
         } catch (err) { onStatus(err.message||String(err)); }
       });
       assumptions.append(apply);
+      if (onCopyToSimilar) {
+        const copyBtn = dom("button", "Choose similar ends · copy releases");
+        copyBtn.type = "button";
+        copyBtn.className = "secondary";
+        copyBtn.addEventListener("click", () => {
+          if (getModel() !== model) { onStatus("The model changed; reopen this joint before copying."); return; }
+          onCopyToSimilar(row.member.id, row.end, portId, Boolean(assigned));
+        });
+        assumptions.append(copyBtn);
+      }
     }
     const capacity=dom("fieldset");
     capacity.append(dom("legend","2. Design: weld or bolt-group assessment"));

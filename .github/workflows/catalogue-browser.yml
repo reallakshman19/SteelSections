@@ -12,6 +12,8 @@ on:
       - 'tests/replay_str_ux_authoring_browser.py'
       - 'tests/replay_str_roi_browser.py'
       - 'tests/replay_str_parametric_browser.py'
+      - 'tests/replay_canvas_phase123_ui.py'
+      - 'tests/replay_canvas_mechanics_browser.py'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
@@ -44,6 +46,10 @@ jobs:
         run: python tests/replay_str_roi_browser.py --site _site --evidence evidence/roi --base-model evidence/authoring/two-loads.json
       - name: Replay repository support H/L and section sizing studies
         run: python tests/replay_str_parametric_browser.py --site _site --evidence evidence/parametric
+      - name: Replay corrected canvas keyboard and viewport
+        run: python tests/replay_canvas_phase123_ui.py --chrome "$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" --evidence evidence/canvas-ui
+      - name: Replay actual flange datum and split mechanics
+        run: python tests/replay_canvas_mechanics_browser.py --site _site --evidence evidence/canvas-mechanics
       - uses: actions/upload-artifact@v4
         if: always()
         with:

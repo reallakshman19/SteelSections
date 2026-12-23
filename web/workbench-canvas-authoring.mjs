@@ -47,3 +47,82 @@ export function chooseProjectedPort(candidates,threshold=11,ambiguity=2){
   if(equal.length===1)return rows[0];
   return {kind:"ambiguous",portId:null,xyz:[...equal[0].xyz],screen:[...equal[0].screen],candidates:equal};
 }
+
+export function applyAxisLock(startXyz, targetXyz, axis) {
+  if (!valid(startXyz) || !valid(targetXyz) || !["X", "Y", "Z"].includes(axis)) return targetXyz;
+  const idx = "XYZ".indexOf(axis);
+  return startXyz.map((v, i) => Math.round((i === idx ? targetXyz[i] : v) * 1e6) / 1e6);
+}
+
+export function formatDrawDelta(startXyz, endXyz) {
+  if (!valid(startXyz) || !valid(endXyz)) return null;
+  const dxMm = Math.round((endXyz[0] - startXyz[0]) * 1000);
+  const dyMm = Math.round((endXyz[1] - startXyz[1]) * 1000);
+  const dzMm = Math.round((endXyz[2] - startXyz[2]) * 1000);
+  const lengthMm = Math.round(Math.hypot(dxMm, dyMm, dzMm));
+  const label = `L=${lengthMm} mm (ΔX ${dxMm}, ΔY ${dyMm}, ΔZ ${dzMm})`;
+  return { lengthMm, dxMm, dyMm, dzMm, label };
+}
+
+export function checkVerticalBeamHint(startXyz, endXyz, role) {
+  if (!valid(startXyz) || !valid(endXyz) || !["beam", "girder"].includes(role)) return null;
+  const dx = endXyz[0] - startXyz[0], dy = endXyz[1] - startXyz[1], dz = endXyz[2] - startXyz[2];
+  const absY = Math.abs(dy);
+  const horiz = Math.hypot(dx, dz);
+  if (absY >= 0.02 && horiz <= absY * 0.02) {
+    return "Note: member is vertical — consider role 'column' or 'post'.";
+  }
+  return null;
+}
+
+export function findMemberMidpointAndPerpSnaps(members, startXyz, projectFn, sx, sy, threshold = 11) {
+  let best = null;
+  const check = (cand) => {
+    if (cand.distance < threshold && (!best || cand.distance < best.distance)) best = cand;
+  };
+  for (const m of members ?? []) {
+    const a = [m.xi_m, m.yi_m, m.zi_m], b = [m.xj_m, m.yj_m, m.zj_m];
+    if (!valid(a) || !valid(b)) continue;
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+    const lenSq = dx * dx + dy * dy + dz * dz;
+    if (lenSq < 1e-6) continue;
+    const lenMm = Math.sqrt(lenSq) * 1000;
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2].map(v => Math.round(v * 1e6) / 1e6);
+    const midScreen = projectFn(mid);
+    if (midScreen && Number.isFinite(midScreen[0]) && Number.isFinite(midScreen[1])) {
+      check({
+        kind: "midpoint",
+        memberId: m.id,
+        stationRatio: 0.5,
+        distanceMm: Math.round(lenMm * 0.5 * 10) / 10,
+        portId: null,
+        xyz: mid,
+        screen: midScreen,
+        distance: Math.hypot(midScreen[0] - sx, midScreen[1] - sy),
+      });
+    }
+    if (valid(startXyz)) {
+      const t = ((startXyz[0] - a[0]) * dx + (startXyz[1] - a[1]) * dy + (startXyz[2] - a[2]) * dz) / lenSq;
+      if (t > 0.02 && t < 0.98 && Math.abs(t - 0.5) > 0.01) {
+        const foot = [a[0] + dx * t, a[1] + dy * t, a[2] + dz * t].map(v => Math.round(v * 1e6) / 1e6);
+        const startToFoot = Math.hypot(foot[0] - startXyz[0], foot[1] - startXyz[1], foot[2] - startXyz[2]);
+        if (startToFoot >= 0.02) {
+          const footScreen = projectFn(foot);
+          if (footScreen && Number.isFinite(footScreen[0]) && Number.isFinite(footScreen[1])) {
+            check({
+              kind: "perpendicular",
+              memberId: m.id,
+              stationRatio: Math.round(t * 1e9) / 1e9,
+              distanceMm: Math.round(lenMm * t * 10) / 10,
+              portId: null,
+              xyz: foot,
+              screen: footScreen,
+              distance: Math.hypot(footScreen[0] - sx, footScreen[1] - sy),
+            });
+          }
+        }
+      }
+    }
+  }
+  return best;
+}

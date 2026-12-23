@@ -1,4 +1,4 @@
-import { snapCanvasPlane, chooseProjectedPort } from "./workbench-canvas-authoring.mjs";
+import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
 const NS = "http://www.w3.org/2000/svg";
@@ -44,6 +44,166 @@ export function projectPoint(p, axes) {
     -(p[0] * axes.up[0] + p[1] * axes.up[1] + p[2] * axes.up[2]),
     p[0] * axes.depth[0] + p[1] * axes.depth[1] + p[2] * axes.depth[2],
   ];
+}
+
+export function cssDeltaToSvg(dx, dy, ctm) {
+  const sx = ctm && Number.isFinite(ctm.a) && Math.abs(ctm.a) > 1e-6 ? ctm.a : 1;
+  const sy = ctm && Number.isFinite(ctm.d) && Math.abs(ctm.d) > 1e-6 ? ctm.d : 1;
+  return [dx / sx, dy / sy];
+}
+
+export function zoomAroundPoint(pan, zoom, nextZoom, sx, sy, width, height) {
+  if (!Number.isFinite(zoom) || zoom <= 0 || !Number.isFinite(nextZoom) || nextZoom <= 0) return [pan[0], pan[1]];
+  const k = nextZoom / zoom;
+  return [
+    (sx - width * 0.5) * (1 - k) + pan[0] * k,
+    (sy - height * 0.5) * (1 - k) + pan[1] * k,
+  ];
+}
+
+export function isWorkplaneEdgeOn(axes, plane = "XZ") {
+  if (!axes?.depth) return false;
+  const p = String(plane || "XZ").toUpperCase();
+  const normIdx = p === "XY" ? 2 : p === "YZ" ? 0 : 1;
+  return Math.abs(axes.depth[normIdx]) <= 1e-6;
+}
+
+export function supportGlyphKind(support) {
+  const r = support?.restraint_6dof;
+  if (!Array.isArray(r) || r.length !== 6 || r.some((v) => typeof v !== "boolean")) return "unspecified";
+  if (r.every(Boolean)) return "fixed";
+  if (r[0] && r[1] && r[2] && !r[3] && !r[4] && !r[5]) return "pinned";
+  return "guided";
+}
+
+export function memberReleaseEnds(member) {
+  if (!member) return { i: false, j: false };
+  if (member.pinned === true) return { i: true, j: true };
+  const hasBending = (flags) => Array.isArray(flags) && flags.length === 6 && Boolean(flags[4] || flags[5]);
+  return { i: hasBending(member.releases_i), j: hasBending(member.releases_j) };
+}
+
+function cross3(a, b) {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function norm3(v) {
+  const len = Math.hypot(v[0], v[1], v[2]);
+  return len > 0 ? [v[0] / len, v[1] / len, v[2] / len] : null;
+}
+
+// Matches core/spatial_axes.py: global Y vertical, local z horizontal at zero rotation.
+export function memberLocalAxes(a, b, rotationDeg = 0) {
+  if (!finite3(a) || !finite3(b)) return null;
+  const x = norm3(sub(b, a));
+  if (!x) return null;
+  const horizontal = Math.hypot(x[0], x[2]);
+  let z;
+  if (horizontal <= 1e-12) {
+    const seed = [0, 0, 1];
+    const proj = dot(seed, x);
+    z = norm3(sub(seed, scaleVec(x, proj)));
+  } else {
+    z = [-x[2] / horizontal, 0, x[0] / horizontal];
+  }
+  if (!z) return null;
+  const y0 = norm3(cross3(z, x));
+  if (!y0) return null;
+  const z0 = cross3(x, y0);
+  const rad = ((Number.isFinite(Number(rotationDeg)) ? Number(rotationDeg) : 0) * Math.PI) / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  return {
+    x,
+    y: add(scaleVec(y0, c), scaleVec(z0, s)),
+    z: add(scaleVec(y0, -s), scaleVec(z0, c)),
+  };
+}
+
+export function workplaneGridSegments(plane = "XZ", offsetM = 0, bounds3d = null, stepM = 1) {
+  const p = String(plane || "XZ").toUpperCase();
+  const off = Number.isFinite(Number(offsetM)) ? Number(offsetM) : 0;
+  const uIdx = p === "YZ" ? 2 : 0;
+  const vIdx = p === "XY" ? 1 : p === "YZ" ? 1 : 2;
+  const nIdx = p === "XY" ? 2 : p === "YZ" ? 0 : 1;
+  const fallback = [-4, 4];
+  const rawU = bounds3d ? [bounds3d.min[uIdx], bounds3d.max[uIdx]] : fallback;
+  const rawV = bounds3d ? [bounds3d.min[vIdx], bounds3d.max[vIdx]] : fallback;
+  const padU = Math.max(1, (rawU[1] - rawU[0]) * 0.15);
+  const padV = Math.max(1, (rawV[1] - rawV[0]) * 0.15);
+  const uMin = Math.floor(rawU[0] - padU), uMax = Math.ceil(rawU[1] + padU);
+  const vMin = Math.floor(rawV[0] - padV), vMax = Math.ceil(rawV[1] + padV);
+  const span = Math.max(uMax - uMin, vMax - vMin, 1);
+  const minStep = Number.isFinite(Number(stepM)) && Number(stepM) > 0 ? Number(stepM) : 1;
+  const rawStep = Math.max(minStep, span / 16);
+  const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const norm = rawStep / mag;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+  const startU = Math.floor(uMin / step) * step;
+  const endU = Math.ceil(uMax / step) * step;
+  const startV = Math.floor(vMin / step) * step;
+  const endV = Math.ceil(vMax / step) * step;
+  const makePt = (u, v) => {
+    const pt = [0, 0, 0];
+    pt[uIdx] = u;
+    pt[vIdx] = v;
+    pt[nIdx] = off;
+    return pt;
+  };
+  const segs = [];
+  for (let u = startU, c = 0; u <= endU + step * 1e-6 && c < 30; u += step, c++) {
+    segs.push([makePt(u, startV), makePt(u, endV)]);
+  }
+  for (let v = startV, c = 0; v <= endV + step * 1e-6 && c < 30; v += step, c++) {
+    segs.push([makePt(startU, v), makePt(endU, v)]);
+  }
+  return { step, segments: segs, anchor: makePt(startU, startV) };
+}
+
+// Lightweight flange-orientation outline (two flange centrelines at +/-h/2 along local y,
+// plus width ticks at +/-b/2 along local z) matching core/spatial_axes.py.
+export function memberFlangeSegments(member, dims = null) {
+  if (!member || member.rotated_90 || !dims ||
+    !["UB","UC"].includes(dims.family) || dims.sectionName!==member.section ||
+    dims.faceBasis!=="rolled-symmetric-centreline" || dims.source!=="repository-catalogue" ||
+    !Number.isFinite(dims.h_mm) || dims.h_mm<=0 || !Number.isFinite(dims.b_mm) || dims.b_mm<=0) return [];
+  const a = [member.xi_m, member.yi_m, member.zi_m];
+  const b = [member.xj_m, member.yj_m, member.zj_m];
+  const axes = memberLocalAxes(a, b, member.rotation_deg ?? 0);
+  if (!axes) return [];
+  const hM = dims.h_mm / 1000;
+  const bM = dims.b_mm / 1000;
+  const hy = scaleVec(axes.y, hM * 0.5);
+  const hz = scaleVec(axes.z, bM * 0.5);
+  const segs = [
+    [add(a, hy), add(b, hy)],
+    [sub(a, hy), sub(b, hy)],
+  ];
+  for (const t of [0.2, 0.5, 0.8]) {
+    const mid = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    const top = add(mid, hy);
+    const bot = sub(mid, hy);
+    segs.push([sub(top, hz), add(top, hz)], [sub(bot, hz), add(bot, hz)]);
+  }
+  return segs;
+}
+
+export function formatMemberHoverSummary(member, result = null) {
+  if (!member) return "";
+  const a = [member.xi_m, member.yi_m, member.zi_m];
+  const b = [member.xj_m, member.yj_m, member.zj_m];
+  const lenMm = finite3(a) && finite3(b) ? Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 1000 : NaN;
+  const parts = [member.id, member.section || "section unset"];
+  if (Number.isFinite(lenMm)) parts.push(`L ${Math.round(lenMm)} mm`);
+  if (result) {
+    const u = utilizationFor(result, member.id);
+    if (u.ur !== null) parts.push(`UR ${u.lowerBound ? "≥ " : ""}${u.ur.toFixed(2)} (${u.status})`);
+    else if (u.status) parts.push(u.status);
+  }
+  return parts.join(" · ");
 }
 
 function addBox(lines, id, kind, center, dx, dy, dz) {
@@ -219,10 +379,19 @@ export function loadForceCue(load,caseId,axes) {
     point:interfaceDatum?add(load.xyz_m,load.eccentricity_xyz_m):load.xyz_m};
 }
 
-export function spatialGlyphs(model) {
-  if (GLYPH_COLLECTIONS.reduce((n, kind) => n + (model?.[kind]?.length || 0), 0) > GLYPH_LIMIT) return [];
-  return GLYPH_COLLECTIONS.flatMap(kind => (model?.[kind] || [])
-    .filter(entity => finite3(entity.xyz_m)).map(entity => ({ id: entity.id, kind, xyz: entity.xyz_m })));
+export function spatialGlyphs(model, slice = null) {
+  const sliced = Boolean(slice?.axis && slice.axis !== "all");
+  if (!sliced && GLYPH_COLLECTIONS.reduce((n, kind) => n + (model?.[kind]?.length || 0), 0) > GLYPH_LIMIT) return [];
+  const out = [];
+  for (const kind of GLYPH_COLLECTIONS) {
+    for (const entity of model?.[kind] || []) {
+      if (!finite3(entity.xyz_m)) continue;
+      if (sliced && !pointMatchesSlice(entity.xyz_m, slice)) continue;
+      out.push({ id: entity.id, kind, xyz: entity.xyz_m });
+      if (out.length > GLYPH_LIMIT) return [];
+    }
+  }
+  return out;
 }
 
 export function packLinesForSlice(rawLines, slice) {
@@ -266,8 +435,12 @@ export function packLinesForSlice(rawLines, slice) {
 export function createSpatialView(host, optsOrOnSelect) {
   const opts = typeof optsOrOnSelect === "function" ? { onSelect: optsOrOnSelect } : (optsOrOnSelect || {});
   const onSelect = opts.onSelect || (() => {});
+  const onMultiSelect = opts.onMultiSelect || null;
   const onContext = opts.onContext;
   const onHover = opts.onHover || (() => {});
+  const onStatus = opts.onStatus || (() => {});
+  const onViewChange = opts.onViewChange || (() => {});
+  const getSectionDims = opts.getSectionDims || (() => null);
   const onWorkplaneClick = opts.onWorkplaneClick || (() => {});
   const onSectionDrop=opts.onSectionDrop;const onPortMove=opts.onPortMove;const onMemberPoint=opts.onMemberPoint;
   const W = Number(opts.width || 900);
@@ -321,7 +494,11 @@ export function createSpatialView(host, optsOrOnSelect) {
     if(resultOverlay){resultOverlay=null;initResultLayer("off");return true;}
     return false;
   }
-  svg.append(viewportGroup);
+  const workplaneGridLayer = el("g", { "data-layer": "workplane-grid", "pointer-events": "none", visibility: "hidden", "aria-label": "Active workplane reference grid" });
+  const workplaneGridPath = el("path", { fill: "none", stroke: "#cbd5e1", "stroke-width": 0.9, "stroke-dasharray": "3 3" });
+  const workplaneGridLabel = el("text", { "font-size": 10.5, "font-weight": 600, fill: "#64748b", stroke: "#ffffff", "stroke-width": 2.5, "paint-order": "stroke" });
+  workplaneGridLayer.append(workplaneGridPath, workplaneGridLabel);
+  svg.append(workplaneGridLayer, viewportGroup);
 
   // Single <g> overlay preserves exact count of 5 top-level <path> elements.
   const overlay = el("g", { "data-layer": "overlay" });
@@ -332,7 +509,69 @@ export function createSpatialView(host, optsOrOnSelect) {
   const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
   const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
   overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing);
-  svg.append(overlay);
+  const releaseLayer = el("g", { "data-layer": "release-markers", "pointer-events": "none", "aria-label": "Member end bending releases" });
+  const flangeOutlineLayer = el("g", { "data-layer": "flange-outline", "pointer-events": "none", visibility: "hidden", "aria-label": "Member flange orientation outline" });
+  const flangeOutlinePath = el("path", { fill: "none", stroke: "#475569", "stroke-width": 1, "stroke-opacity": 0.65 });
+  flangeOutlineLayer.append(flangeOutlinePath);
+  const supportPreviewLayer = el("g", { "data-layer": "support-preview", "pointer-events": "none", visibility: "hidden", "aria-label": "Support placement preview" });
+  const supportPreviewPoly = el("polygon", { fill: "#dbeafe", "fill-opacity": 0.65, stroke: "#1d4ed8", "stroke-width": 1.6, "stroke-dasharray": "3 2" });
+  const supportPreviewExtra = el("path", { fill: "none", stroke: "#1d4ed8", "stroke-width": 1.3 });
+  supportPreviewLayer.append(supportPreviewPoly, supportPreviewExtra);
+  const triadLayer = el("g", { "data-layer": "hud-triad", "aria-label": "Global XYZ orientation triad (click axis to snap view)" });
+  const triadOrigin = [46, H - 46];
+  const snapPose = (poseName) => {
+    [yaw, pitch] = POSES[poseName] || POSES.iso;
+    zoom = 1;
+    pan = [0, 0];
+    draw(true);
+    onViewChange(poseName);
+  };
+  const triadAxes = [
+    { key: "X", pose: "left", vec: [1, 0, 0], color: "#dc2626", label: "+X" },
+    { key: "Y", pose: "top", vec: [0, 1, 0], color: "#15803d", label: "+Y" },
+    { key: "Z", pose: "front", vec: [0, 0, 1], color: "#1d4ed8", label: "+Z" },
+  ].map((item) => {
+    const group = el("g", { "data-triad-axis": item.key, style: "cursor:pointer" });
+    const title = el("title");
+    title.textContent = `Snap to ${item.pose} view (${item.label})`;
+    const hit = el("circle", { cx: triadOrigin[0], cy: triadOrigin[1], r: 10, fill: "transparent" });
+    const line = el("line", { x1: triadOrigin[0], y1: triadOrigin[1], x2: triadOrigin[0], y2: triadOrigin[1], stroke: item.color, "stroke-width": 2, "stroke-linecap": "round" });
+    const text = el("text", { "font-size": 10, "font-weight": 700, fill: item.color, stroke: "#ffffff", "stroke-width": 2.5, "paint-order": "stroke", "text-anchor": "middle", "dominant-baseline": "central" });
+    text.textContent = item.label;
+    group.append(title, line, hit, text);
+    group.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+    group.addEventListener("click", (e) => { e.stopPropagation(); snapPose(item.pose); });
+    triadLayer.append(group);
+    return { ...item, group, hit, line, text };
+  });
+  const triadDot = el("circle", { cx: triadOrigin[0], cy: triadOrigin[1], r: 4, fill: "#334155", style: "cursor:pointer" });
+  const triadDotTitle = el("title");
+  triadDotTitle.textContent = "Snap to isometric view";
+  triadDot.append(triadDotTitle);
+  triadDot.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+  triadDot.addEventListener("click", (e) => { e.stopPropagation(); snapPose("iso"); });
+  triadLayer.append(triadDot);
+  const workplaneNotice = el("g", { "data-layer": "workplane-notice", "pointer-events": "none", visibility: "hidden" });
+  const noticeBg = el("rect", { x: 10, y: 10, width: 320, height: 24, rx: 4, fill: "#fef3c7", stroke: "#d97706", "stroke-width": 1 });
+  const noticeText = el("text", { x: 18, y: 26, "font-size": 11.5, "font-weight": 600, fill: "#92400e" });
+  workplaneNotice.append(noticeBg, noticeText);
+  const marqueeRect = el("rect", { "data-layer": "marquee-box", fill: "#2563eb", "fill-opacity": 0.12, stroke: "#2563eb", "stroke-width": 1.2, "stroke-dasharray": "4 2", "pointer-events": "none", visibility: "hidden" });
+  const hoverTooltip = el("g", { "data-layer": "hover-tooltip", "pointer-events": "none", visibility: "hidden" });
+  const hoverTipBg = el("rect", { x: 0, y: 0, width: 10, height: 22, rx: 4, fill: "#0f172a", "fill-opacity": 0.9, stroke: "#334155", "stroke-width": 1 });
+  const hoverTipText = el("text", { x: 7, y: 14.5, "font-size": 11, "font-weight": 600, fill: "#f8fafc" });
+  hoverTooltip.append(hoverTipBg, hoverTipText);
+  const ghostLoadLayer = el("g", { "data-layer": "ghost-load", "pointer-events": "none", visibility: "hidden", "aria-label": "Draft load live preview" });
+  const ghostLoadStem = el("line", { stroke: "#d97706", "stroke-width": 1.6, "stroke-dasharray": "4 3" });
+  const ghostLoadTarget = el("polygon", { fill: "#fef3c7", stroke: "#d97706", "stroke-width": 1.8 });
+  const ghostLoadShaft = el("line", { stroke: "#ea580c", "stroke-width": 2.4, "stroke-dasharray": "5 3", "stroke-linecap": "round" });
+  const ghostLoadHead = el("polygon", { fill: "#ea580c" });
+  const ghostLoadLabel = el("text", { "font-size": 11.5, "font-weight": 700, fill: "#9a3412", stroke: "#ffffff", "stroke-width": 2.8, "paint-order": "stroke" });
+  ghostLoadLayer.append(ghostLoadStem, ghostLoadTarget, ghostLoadShaft, ghostLoadHead, ghostLoadLabel);
+  const drawPreviewPill = el("g", { "data-layer": "draw-preview-pill", "pointer-events": "none", visibility: "hidden" });
+  const drawPillBg = el("rect", { x: 0, y: 0, width: 10, height: 22, rx: 4, fill: "#0f172a", "fill-opacity": 0.9, stroke: "#38bdf8", "stroke-width": 1 });
+  const drawPillText = el("text", { x: 7, y: 14.5, "font-size": 11, "font-weight": 600, fill: "#f8fafc" });
+  drawPreviewPill.append(drawPillBg, drawPillText);
+  svg.append(flangeOutlineLayer, overlay, releaseLayer, supportPreviewLayer, ghostLoadLayer, marqueeRect, triadLayer, workplaneNotice, drawPreviewPill, hoverTooltip);
   host.replaceChildren(svg);
 
   let currentModel = null;
@@ -347,6 +586,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   let pan = [0, 0];
   let selectedId = null;
   let selectedKind = null;
+  let selectedIds = new Set();
   let glyphs = [];
   let shownGlyphs = [];
   let loadCase = "";
@@ -363,6 +603,15 @@ export function createSpatialView(host, optsOrOnSelect) {
   let workplane = { plane: "XZ", offsetM: 0, snapM: 0.1 };
   let toolMode = "select";
   let pendingStart = null;
+  let showGrid = false;
+  let showFlangeOutline = false;
+  let supportPreviewKind = "fixed";
+  let analysisResult = null;
+  let ghostLoad = null;
+  let axisLock = null;
+  let typedLength = "";
+  let lastHoverSnap = null;
+  let modelBounds3d = null;
   let lastCamState = { axes: cameraAxes(yaw, pitch), s: 1, cx: 0, cy: 0, pan: [0, 0] };
   let baseCam = null; // Cache base projection for O(1) CSS/SVG transform pan & zoom without re-building path strings!
   let lastFrameMs = 0;
@@ -427,15 +676,26 @@ export function createSpatialView(host, optsOrOnSelect) {
       }
     }
     const frag = document.createDocumentFragment();
+    const supportMap = new Map((currentModel?.supports || []).map((s) => [s.id, s]));
     shownGlyphs = next.map(g => {
       const port = g.kind === "joint_ports", support = g.kind === "supports";
+      const supKind = support ? supportGlyphKind(supportMap.get(g.id)) : null;
+      const supPoints = supKind === "fixed" ? "-5.5,-4.5 5.5,-4.5 5.5,4.5 -5.5,4.5"
+        : supKind === "pinned" ? "0,-5 6,4.5 -6,4.5"
+        : supKind === "guided" ? "0,-5 6,3.5 -6,3.5"
+        : "0,-4 6,4 -6,4";
       const shape = port ? el("circle", { cx: 0, cy: 0, r: 3.5 }) :
-        el("polygon", { points: support ? "0,-4 6,4 -6,4" : "0,-6 6,0 0,6 -6,0" });
+        el("polygon", support ? { points: supPoints, "data-support-glyph": supKind } : { points: "0,-6 6,0 0,6 -6,0" });
       const title = el("title");
-      title.textContent = (port ? "Joint port" : support ? "Support" : "Load target") + ": " + g.id;
+      title.textContent = (port ? "Joint port" : support ? `Support${supKind !== "unspecified" ? " (" + supKind + ")" : ""}` : "Load target") + ": " + g.id;
       shape.append(title);
       const node = el("g", { "data-entity-kind": g.kind, "data-entity-id": g.id });
       node.append(shape);
+      if (supKind === "fixed") {
+        node.append(el("path", { d: "M-6.5,6.8L-3.5,4.5M-1.5,6.8L1.5,4.5M3.5,6.8L6.5,4.5", fill: "none", stroke: "#1d4ed8", "stroke-width": 1.2, "pointer-events": "none" }));
+      } else if (supKind === "guided") {
+        node.append(el("line", { x1: -6.5, y1: 6.5, x2: 6.5, y2: 6.5, stroke: "#1d4ed8", "stroke-width": 1.5, "pointer-events": "none" }));
+      }
       let cue=null;
       if(g.kind==="interface_loads"){
         const load=currentModel?.interface_loads?.find(ld=>ld.id===g.id);
@@ -487,12 +747,231 @@ export function createSpatialView(host, optsOrOnSelect) {
     if(!pointMatchesSlice(a,sliceFilter)||!pointMatchesSlice(b,sliceFilter))return;
     const p=projectWorldPoint(a,lastCamState),q=projectWorldPoint(b,lastCamState),d=Math.hypot(q[0]-p[0],q[1]-p[1]);
     if(d<20)return;
-    for(const point of [p,q])authorDimensions.append(el("rect",{x:point[0]-4,y:point[1]-4,width:8,height:8,fill:"#fff",stroke:"#17658e","stroke-width":1.5}));
-    const len=Math.hypot(...b.map((x,i)=>x-a[i]))*1000,text=el("text",{x:(p[0]+q[0])/2,y:(p[1]+q[1])/2-8,"font-size":12,"font-weight":600,"text-anchor":"middle",fill:"#17658e",stroke:"#fff","stroke-width":3,"paint-order":"stroke"});
+    const ux=(q[0]-p[0])/d,uy=(q[1]-p[1])/d;
+    const nx=-uy,ny=ux;
+    for(const [point,tag] of [[p,"i"],[q,"j"]]){
+      authorDimensions.append(el("rect",{x:point[0]-4,y:point[1]-4,width:8,height:8,fill:"#fff",stroke:"#17658e","stroke-width":1.5}));
+      const lbl=el("text",{x:(point[0]+nx*11).toFixed(1),y:(point[1]+ny*11).toFixed(1),"font-size":10.5,"font-weight":700,"text-anchor":"middle","dominant-baseline":"central",fill:"#0f3d6e",stroke:"#fff","stroke-width":2.6,"paint-order":"stroke","data-member-end-label":tag});
+      lbl.textContent=tag;
+      authorDimensions.append(lbl);
+    }
+    const midX=(p[0]+q[0])/2,midY=(p[1]+q[1])/2;
+    const len=Math.hypot(...b.map((x,i)=>x-a[i]))*1000,text=el("text",{x:midX,y:midY-8,"font-size":12,"font-weight":600,"text-anchor":"middle",fill:"#17658e",stroke:"#fff","stroke-width":3,"paint-order":"stroke"});
     text.textContent=Number(len.toPrecision(8))+" mm";authorDimensions.append(text);
+    const local=memberLocalAxes(a,b,m.rotation_deg??0);
+    if(local&&d>=36){
+      for(const [vec,color,name] of [[local.y,"#0d9488","y"],[local.z,"#b45309","z"]]){
+        const [px,py]=projectPoint(vec,lastCamState.axes);
+        const norm=Math.hypot(px,py);
+        if(norm<=1e-3)continue;
+        const ax=midX+(px/norm)*18,ay=midY+(py/norm)*18;
+        authorDimensions.append(el("line",{x1:midX.toFixed(1),y1:midY.toFixed(1),x2:ax.toFixed(1),y2:ay.toFixed(1),stroke:color,"stroke-width":1.7,"stroke-linecap":"round","data-local-axis":name}));
+        const al=el("text",{x:(midX+(px/norm)*25).toFixed(1),y:(midY+(py/norm)*25).toFixed(1),"font-size":10,"font-weight":700,"text-anchor":"middle","dominant-baseline":"central",fill:color,stroke:"#fff","stroke-width":2.4,"paint-order":"stroke"});
+        al.textContent=name;
+        authorDimensions.append(al);
+      }
+    }
+  }
+  function updateReleaseMarkers(){
+    const frag=document.createDocumentFragment();
+    const members=currentModel?.members||[];
+    const allowAll=packed.count<=1200;
+    let count=0;
+    for(const m of members){
+      if(!allowAll&&!(selectedKind==="members"&&selectedId===m.id))continue;
+      const rel=memberReleaseEnds(m);
+      if(!rel.i&&!rel.j)continue;
+      const a=[m.xi_m,m.yi_m,m.zi_m],b=[m.xj_m,m.yj_m,m.zj_m];
+      if(!finite3(a)||!finite3(b))continue;
+      if(!pointMatchesSlice(a,sliceFilter)&&!pointMatchesSlice(b,sliceFilter))continue;
+      const p=projectWorldPoint(a,lastCamState),q=projectWorldPoint(b,lastCamState);
+      const d=Math.hypot(q[0]-p[0],q[1]-p[1]);
+      if(d<28)continue;
+      const inset=Math.min(12,d*0.22);
+      const ux=(q[0]-p[0])/d,uy=(q[1]-p[1])/d;
+      const drawPin=(cx,cy,endTag)=>{
+        if(cx<-8||cx>W+8||cy<-8||cy>H+8)return;
+        frag.append(el("circle",{cx:cx.toFixed(1),cy:cy.toFixed(1),r:3.5,fill:"#ffffff",stroke:selectedKind==="members"&&selectedId===m.id?"#dc2626":"#193e62","stroke-width":1.6,"data-release-member":m.id,"data-release-end":endTag}));
+        count++;
+      };
+      if(rel.i)drawPin(p[0]+ux*inset,p[1]+uy*inset,"i");
+      if(rel.j)drawPin(q[0]-ux*inset,q[1]-uy*inset,"j");
+      if(count>=GLYPH_LIMIT*2)break;
+    }
+    releaseLayer.replaceChildren(frag);
+  }
+  function computeModelBounds3d(model){
+    let min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],found=false;
+    const visit=(p)=>{if(!finite3(p))return;found=true;for(let i=0;i<3;i++){if(p[i]<min[i])min[i]=p[i];if(p[i]>max[i])max[i]=p[i];}};
+    for(const m of model?.members||[]){visit([m.xi_m,m.yi_m,m.zi_m]);visit([m.xj_m,m.yj_m,m.zj_m]);}
+    for(const p of model?.joint_ports||[])visit(p.xyz_m);
+    return found?{min,max}:null;
+  }
+  function updateWorkplaneGrid(){
+    if(!showGrid||isWorkplaneEdgeOn(lastCamState.axes,workplane.plane)){
+      workplaneGridLayer.setAttribute("visibility","hidden");
+      return;
+    }
+    const grid=workplaneGridSegments(workplane.plane,workplane.offsetM,modelBounds3d,Math.max(0.5,Number(workplane.snapM)||1));
+    const segs=[];
+    for(const [a,b] of grid.segments){
+      const p=projectWorldPoint(a,lastCamState),q=projectWorldPoint(b,lastCamState);
+      if(Math.max(p[0],q[0])<-10||Math.min(p[0],q[0])>W+10||Math.max(p[1],q[1])<-10||Math.min(p[1],q[1])>H+10)continue;
+      segs.push(`M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}`);
+    }
+    workplaneGridPath.setAttribute("d",segs.join(""));
+    const anchorScreen=projectWorldPoint(grid.anchor,lastCamState);
+    const axisName=workplane.plane==="XY"?"Z":workplane.plane==="YZ"?"X":"Y";
+    workplaneGridLabel.textContent=`${workplane.plane} · ${axisName}=${Number(workplane.offsetM).toFixed(2)} m · step ${grid.step} m`;
+    workplaneGridLabel.setAttribute("x",Math.max(12,Math.min(W-180,anchorScreen[0]+6)).toFixed(1));
+    workplaneGridLabel.setAttribute("y",Math.max(22,Math.min(H-12,anchorScreen[1]-6)).toFixed(1));
+    workplaneGridLayer.setAttribute("visibility",segs.length?"visible":"hidden");
+  }
+  function updateFlangeOutline(){
+    if(!showFlangeOutline){flangeOutlineLayer.setAttribute("visibility","hidden");return;}
+    const members=currentModel?.members||[];
+    const allowAll=packed.count<=400;
+    const segs=[];
+    for(const m of members){
+      if(!allowAll&&!(selectedKind==="members"&&selectedId===m.id))continue;
+      const a=[m.xi_m,m.yi_m,m.zi_m],b=[m.xj_m,m.yj_m,m.zj_m];
+      if(!finite3(a)||!finite3(b))continue;
+      if(!pointMatchesSlice(a,sliceFilter)&&!pointMatchesSlice(b,sliceFilter))continue;
+      const dims=getSectionDims(m.section);
+      for(const [p3,q3] of memberFlangeSegments(m,dims)){
+        const p=projectWorldPoint(p3,lastCamState),q=projectWorldPoint(q3,lastCamState);
+        if(Math.max(p[0],q[0])<-4||Math.min(p[0],q[0])>W+4||Math.max(p[1],q[1])<-4||Math.min(p[1],q[1])>H+4)continue;
+        segs.push(`M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}`);
+      }
+    }
+    flangeOutlinePath.setAttribute("d",segs.join(""));
+    flangeOutlineLayer.setAttribute("visibility",segs.length?"visible":"hidden");
+  }
+  function hideHoverTooltip(){hoverTooltip.setAttribute("visibility","hidden");}
+  function showHoverTooltip(sx,sy,text){
+    hoverTipText.textContent=text;
+    const width=Math.max(96,text.length*6.3+16);
+    hoverTipBg.setAttribute("width",width.toFixed(1));
+    const tx=Math.max(6,Math.min(W-width-6,sx+12));
+    const ty=Math.max(6,Math.min(H-28,sy-28));
+    hoverTooltip.setAttribute("transform",`translate(${tx.toFixed(1)},${ty.toFixed(1)})`);
+    hoverTooltip.setAttribute("visibility","visible");
+  }
+  function updateSupportPreview(snap){
+    if(toolMode!=="add-support"||snap?.kind!=="port"||!snap.screen){
+      supportPreviewLayer.setAttribute("visibility","hidden");
+      return;
+    }
+    const [sx,sy]=snap.screen;
+    const py=sy+9;
+    const kind=supportPreviewKind==="pin"?"pinned":supportPreviewKind;
+    const pts=kind==="fixed"?"-5.5,-4.5 5.5,-4.5 5.5,4.5 -5.5,4.5":kind==="guided"?"0,-5 6,3.5 -6,3.5":"0,-5 6,4.5 -6,4.5";
+    supportPreviewPoly.setAttribute("points",pts);
+    supportPreviewExtra.setAttribute("d",kind==="fixed"?"M-6.5,6.8L-3.5,4.5M-1.5,6.8L1.5,4.5M3.5,6.8L6.5,4.5":kind==="guided"?"M-6.5,6.5L6.5,6.5":"");
+    supportPreviewLayer.setAttribute("transform",`translate(${sx.toFixed(1)},${py.toFixed(1)})`);
+    supportPreviewLayer.setAttribute("visibility","visible");
+  }
+  function updateTriad(){
+    const [ox,oy]=triadOrigin;
+    const sorted=triadAxes.map((item)=>{
+      const [px,py,pz]=projectPoint(item.vec,lastCamState.axes);
+      return {item,px,py,pz};
+    }).sort((a,b)=>a.pz-b.pz);
+    for(const {item,px,py} of sorted){
+      const x2=ox+px*26,y2=oy+py*26;
+      item.line.setAttribute("x2",x2.toFixed(1));
+      item.line.setAttribute("y2",y2.toFixed(1));
+      const len=Math.hypot(px,py);
+      const lx=len>0.12?ox+px*35:ox,ly=len>0.12?oy+py*35:oy;
+      item.hit.setAttribute("cx",lx.toFixed(1));
+      item.hit.setAttribute("cy",ly.toFixed(1));
+      item.text.setAttribute("x",lx.toFixed(1));
+      item.text.setAttribute("y",ly.toFixed(1));
+      item.text.setAttribute("visibility",len>0.12?"visible":"hidden");
+      triadLayer.append(item.group);
+    }
+    triadLayer.append(triadDot);
+  }
+  function updateWorkplaneNotice(){
+    const usesWorkplane=toolMode==="add-member"||toolMode==="move-port";
+    const edgeOn=usesWorkplane&&isWorkplaneEdgeOn(lastCamState.axes,workplane.plane);
+    workplaneNotice.setAttribute("visibility",edgeOn?"visible":"hidden");
+    if(edgeOn){
+      noticeText.textContent=`Workplane ${workplane.plane} is edge-on — switch workplane or orbit`;
+    }
+  }
+  function updateGhostLoad() {
+    if (!ghostLoad || !finite3(ghostLoad.xyz_m)) {
+      ghostLoadLayer.setAttribute("visibility", "hidden");
+      return;
+    }
+    const ecc = finite3(ghostLoad.eccentricity_xyz_m) ? ghostLoad.eccentricity_xyz_m : [0, 0, 0];
+    const actionPt = ghostLoad.action_reference === "interface" ? add(ghostLoad.xyz_m, ecc) : ghostLoad.xyz_m;
+    const [tx, ty] = projectWorldPoint(ghostLoad.xyz_m, lastCamState);
+    const [ax, ay] = projectWorldPoint(actionPt, lastCamState);
+    ghostLoadTarget.setAttribute("points", `${tx.toFixed(1)},${(ty - 6).toFixed(1)} ${(tx + 6).toFixed(1)},${ty.toFixed(1)} ${tx.toFixed(1)},${(ty + 6).toFixed(1)} ${(tx - 6).toFixed(1)},${ty.toFixed(1)}`);
+    const hasStem = Math.hypot(ax - tx, ay - ty) > 1;
+    ghostLoadStem.setAttribute("visibility", hasStem ? "visible" : "hidden");
+    if (hasStem) {
+      ghostLoadStem.setAttribute("x1", tx.toFixed(1)); ghostLoadStem.setAttribute("y1", ty.toFixed(1));
+      ghostLoadStem.setAttribute("x2", ax.toFixed(1)); ghostLoadStem.setAttribute("y2", ay.toFixed(1));
+    }
+    const f = finite3(ghostLoad.force_kn) ? ghostLoad.force_kn : [0, 0, 0];
+    const mag = Math.hypot(f[0], f[1], f[2]);
+    if (mag > 0) {
+      const dx = dot(f, lastCamState.axes.right), dy = -dot(f, lastCamState.axes.up), n = Math.hypot(dx, dy);
+      if (n > 1e-6) {
+        const ux = dx / n, uy = dy / n, lx = ax - ux * 44, ly = ay - uy * 44;
+        ghostLoadShaft.setAttribute("x1", lx.toFixed(1)); ghostLoadShaft.setAttribute("y1", ly.toFixed(1));
+        ghostLoadShaft.setAttribute("x2", ax.toFixed(1)); ghostLoadShaft.setAttribute("y2", ay.toFixed(1));
+        ghostLoadShaft.setAttribute("visibility", "visible");
+        ghostLoadHead.setAttribute("points", [[ax, ay], [ax - ux * 8 - uy * 4, ay - uy * 8 + ux * 4], [ax - ux * 8 + uy * 4, ay - uy * 8 - ux * 4]].map(p => p.map(v => v.toFixed(1)).join(",")).join(" "));
+        ghostLoadHead.setAttribute("visibility", "visible");
+        ghostLoadLabel.setAttribute("x", (lx + 6).toFixed(1)); ghostLoadLabel.setAttribute("y", (ly - 6).toFixed(1));
+      } else {
+        ghostLoadShaft.setAttribute("visibility", "hidden");
+        ghostLoadHead.setAttribute("visibility", "hidden");
+        ghostLoadLabel.setAttribute("x", (ax + 8).toFixed(1)); ghostLoadLabel.setAttribute("y", (ay - 8).toFixed(1));
+      }
+      ghostLoadLabel.textContent = `${ghostLoad.label || "Draft"} (${Number(mag.toPrecision(4))} kN)`;
+    } else {
+      ghostLoadShaft.setAttribute("visibility", "hidden");
+      ghostLoadHead.setAttribute("visibility", "hidden");
+      ghostLoadLabel.setAttribute("x", (ax + 8).toFixed(1)); ghostLoadLabel.setAttribute("y", (ay - 8).toFixed(1));
+      ghostLoadLabel.textContent = ghostLoad.label || "Draft station";
+    }
+    ghostLoadLayer.setAttribute("visibility", "visible");
+  }
+  function hideDrawPreviewPill() {
+    drawPreviewPill.setAttribute("visibility", "hidden");
+  }
+  function updateDrawPreviewPill(ax, ay, bx, by, endXyz, snapKind = null) {
+    if (!pendingStart) { hideDrawPreviewPill(); return; }
+    const delta = formatDrawDelta(pendingStart.xyz, endXyz);
+    if (!delta) { hideDrawPreviewPill(); return; }
+    const parts = [delta.label];
+    if (axisLock) parts.push(`[${axisLock}-lock]`);
+    if (typedLength) parts.push(`len: ${typedLength} mm ↵`);
+    if (snapKind === "midpoint") parts.push("MID");
+    else if (snapKind === "perpendicular") parts.push("PERP");
+    const text = parts.join(" · ");
+    drawPillText.textContent = text;
+    const width = Math.max(110, text.length * 6.2 + 16);
+    drawPillBg.setAttribute("width", width.toFixed(1));
+    const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5;
+    const tx = Math.max(6, Math.min(W - width - 6, mx - width * 0.5));
+    const ty = Math.max(6, Math.min(H - 28, my - 28));
+    drawPreviewPill.setAttribute("transform", `translate(${tx.toFixed(1)},${ty.toFixed(1)})`);
+    drawPreviewPill.setAttribute("visibility", "visible");
   }
   function updateOverlay() {
+    updateWorkplaneGrid();
+    updateFlangeOutline();
     updateAuthorDimensions();
+    updateReleaseMarkers();
+    updateTriad();
+    updateWorkplaneNotice();
+    updateGhostLoad();
     if(Object.keys(currentModel?.metadata?.physical_stubs??{}).length||physicalStubLayer.childElementCount)updatePhysicalStubGeometry();
     for (const g of shownGlyphs) {
       const [x, y] = projectWorldPoint(g.xyz, lastCamState);
@@ -559,6 +1038,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       baseCam.sliceRev === sliceRev &&
       baseCam.selectedId === selectedId &&
       baseCam.selectedKind === selectedKind &&
+      baseCam.selectedMultiKey === [...selectedIds].join(",") &&
       zoom / baseCam.zoom >= 0.6 &&
       zoom / baseCam.zoom <= 1.65
     ) {
@@ -590,6 +1070,14 @@ export function createSpatialView(host, optsOrOnSelect) {
     const screenBuf = packed.screenBuf;
     const selectedIdx = selectedId && selectedKind ? packed.idToIdx.get(entityKey(selectedKind, selectedId)) ?? -1 :
       selectedId ? idList.indexOf(selectedId) : -1;
+    const selectedIdxSet = new Set();
+    if (selectedIdx >= 0) selectedIdxSet.add(selectedIdx);
+    if (selectedKind === "members" && selectedIds.size > 1) {
+      for (const mid of selectedIds) {
+        const idx = packed.idToIdx.get(entityKey("members", mid));
+        if (idx !== undefined) selectedIdxSet.add(idx);
+      }
+    }
 
     const d0 = [];
     const d1 = [];
@@ -623,7 +1111,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         continue;
       }
       const seg = useQuantized
-        ? `M${Math.round(sx1)},${Math.round(sx2 === sx1 ? sy1 : sy1)}L${Math.round(sx2)},${Math.round(sy2)}`
+        ? `M${Math.round(sx1)},${Math.round(sy1)}L${Math.round(sx2)},${Math.round(sy2)}`
         : `M${sx1.toFixed(1)},${sy1.toFixed(1)}L${sx2.toFixed(1)},${sy2.toFixed(1)}`;
       if (k === 0) d0.push(seg);
       else if (k === 1) d1.push(seg);
@@ -641,7 +1129,7 @@ export function createSpatialView(host, optsOrOnSelect) {
           }
         }
       }
-      if (ei === selectedIdx) d4.push(seg);
+      if (selectedIdxSet.has(ei)) d4.push(seg);
     }
 
     if(resultOverlay?.mode==="reactions"){
@@ -664,7 +1152,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     paths[2].setAttribute("d", d2.join(""));
     paths[3].setAttribute("d", d3.join(""));
     paths[4].setAttribute("d", d4.join(""));
-    baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], sliceRev, selectedId, selectedKind };
+    baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], sliceRev, selectedId, selectedKind, selectedMultiKey: [...selectedIds].join(",") };
     updateOverlay();
     lastFrameMs = performance.now() - tDraw0;
   }
@@ -694,6 +1182,8 @@ export function createSpatialView(host, optsOrOnSelect) {
   function findSnapPoint(sx, sy) {
     const candidates=[];
     for (const pt of slicePorts) {
+      if(pendingStart && axisLock && toolMode==="add-member" &&
+        pt.xyz_m.some((v,i)=>i!=="XYZ".indexOf(axisLock)&&Math.abs(v-pendingStart.xyz[i])>1e-6)) continue;
       const [px,py]=projectWorldPoint(pt.xyz_m,lastCamState);
       const distance=Math.hypot(px-sx,py-sy);
       if(distance<11)candidates.push({kind:"port",portId:pt.id,xyz:[...pt.xyz_m],screen:[px,py],distance});
@@ -705,8 +1195,16 @@ export function createSpatialView(host, optsOrOnSelect) {
       if(wp){const xyz=snapCanvasPlane(wp,workplane.plane,workplane.offsetM,Number(workplane.snapM));if(pointMatchesSlice(xyz,sliceFilter))bestPort.independent={kind:"workplane",portId:null,xyz,screen:projectWorldPoint(xyz,lastCamState)};}
       return bestPort;
     }
+    if(toolMode==="add-member" && !axisLock && (currentModel?.members?.length||0)<=1200){
+      const visibleMembers=(currentModel?.members||[]).filter(m=>pointMatchesSlice([m.xi_m,m.yi_m,m.zi_m],sliceFilter)&&pointMatchesSlice([m.xj_m,m.yj_m,m.zj_m],sliceFilter));
+      const mpSnap=findMemberMidpointAndPerpSnaps(visibleMembers,pendingStart?.xyz??null,pt=>projectWorldPoint(pt,lastCamState),sx,sy,11);
+      if(mpSnap)return mpSnap;
+    }
     if(!wp)return null;
-    const snapped=snapCanvasPlane(wp,workplane.plane,workplane.offsetM,Number(workplane.snapM));
+    let snapped=snapCanvasPlane(wp,workplane.plane,workplane.offsetM,Number(workplane.snapM));
+    if(pendingStart && axisLock && toolMode==="add-member"){
+      snapped=applyAxisLock(pendingStart.xyz,snapped,axisLock);
+    }
     if (!pointMatchesSlice(snapped, sliceFilter)) return null;
     const [gx, gy] = projectWorldPoint(snapped, lastCamState);
     return { kind: "workplane", portId: null, xyz: snapped.map((v) => Math.round(v * 1e6) / 1e6), screen: [gx, gy] };
@@ -720,6 +1218,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       if (d < glyphDist) { glyph = g; glyphDist = d; }
     }
     if (glyph) return { id: glyph.id, kind: glyph.kind };
+    if (!baseCam) return null;
     // A recent fast pan/zoom can leave screenBuf in the previous path's
     // coordinates until settle. Invert SVG's transform before hit testing.
     const k = zoom / baseCam.zoom;
@@ -755,6 +1254,28 @@ export function createSpatialView(host, optsOrOnSelect) {
       }
     }
     return bestIdx >= 0 ? {id: packed.idList[bestIdx], kind: packed.kindList[bestIdx]} : null;
+  }
+
+  function pickMembersInBox(x1, y1, x2, y2) {
+    if (!baseCam) return [];
+    const k = zoom / baseCam.zoom;
+    const tx = W * 0.5 + pan[0] - k * (W * 0.5 + baseCam.pan[0]);
+    const ty = H * 0.5 + pan[1] - k * (H * 0.5 + baseCam.pan[1]);
+    const loX = (Math.min(x1, x2) - tx) / k, hiX = (Math.max(x1, x2) - tx) / k;
+    const loY = (Math.min(y1, y2) - ty) / k, hiY = (Math.max(y1, y2) - ty) / k;
+    const hits = new Set();
+    const buf = packed.screenBuf;
+    for (let i = 0; i < packed.count; i++) {
+      const ei = packed.entityIdx[i];
+      if (packed.kindList[ei] !== "members") continue;
+      const sb = i * 4;
+      const ax = buf[sb], ay = buf[sb + 1], bx = buf[sb + 2], by = buf[sb + 3];
+      if (ax < -50000) continue;
+      if (ax >= loX && ax <= hiX && ay >= loY && ay <= hiY && bx >= loX && bx <= hiX && by >= loY && by <= hiY) {
+        hits.add(packed.idList[ei]);
+      }
+    }
+    return [...hits];
   }
 
   function memberPointAt(sx,sy){
@@ -795,22 +1316,34 @@ export function createSpatialView(host, optsOrOnSelect) {
     const current = drag;
     drag = null;
     if(current.port){previewLine.setAttribute("visibility","hidden");snapRing.setAttribute("visibility","hidden");}
+    if(current.marquee){marqueeRect.setAttribute("visibility","hidden");}
     if (svg.hasPointerCapture?.(pointerId)) {
       try { svg.releasePointerCapture(pointerId); } catch {}
     }
     return current;
   }
 
+  svg.addEventListener("pointerleave", () => {
+    lastHoverSnap=null;onHover(null);
+    hideHoverTooltip();
+    hideDrawPreviewPill();
+    supportPreviewLayer.setAttribute("visibility", "hidden");
+  });
+
   svg.addEventListener("pointerdown", (e) => {
+    hideHoverTooltip();
     const buttonMask = e.button === PRIMARY_BUTTON ? 1 : e.button === MIDDLE_BUTTON ? 4 : 0;
     if (e.isPrimary === false || !buttonMask || e.buttons !== buttonMask || drag) return;
     // Preserve browser right-click context behavior; only middle is consumed
     // to prevent the browser's own autoscroll over the drawing.
     if (e.button === MIDDLE_BUTTON) e.preventDefault();
+    else if(e.button===PRIMARY_BUTTON)svg.focus({preventScroll:true});
     let port=null;
     if(toolMode==="move-port"&&e.button===PRIMARY_BUTTON&&!e.shiftKey){if(frame||!baseCam)draw(true);const c=svgCoords(e),snap=c?findSnapPoint(...c):null;if(snap?.kind==="port")port=snap;}
-    drag = { pointerId: e.pointerId, button: e.button, mask: buttonMask, tool: toolMode, port,
-      x: e.clientX, y: e.clientY, moved: 0, pan: e.shiftKey || e.button === MIDDLE_BUTTON };
+    const marquee = Boolean(onMultiSelect && toolMode === "select" && e.altKey && e.button === PRIMARY_BUTTON && !e.shiftKey);
+    const startSvg = marquee ? svgCoords(e) : null;
+    drag = { pointerId: e.pointerId, button: e.button, mask: buttonMask, tool: toolMode, port, marquee, startSvg,
+      x: e.clientX, y: e.clientY, moved: 0, pan: !marquee && (e.shiftKey || e.button === MIDDLE_BUTTON) };
     if (svg.setPointerCapture) {
       try { svg.setPointerCapture(e.pointerId); } catch {}
     }
@@ -838,10 +1371,23 @@ export function createSpatialView(host, optsOrOnSelect) {
       drag.y = e.clientY;
       drag.moved += Math.hypot(dx, dy);
       if (drag.moved > NAV_THRESHOLD_CSS_PX) {
+        if (drag.marquee && drag.startSvg) {
+          const cur = svgCoords(e);
+          if (cur) {
+            const rx = Math.min(drag.startSvg[0], cur[0]), ry = Math.min(drag.startSvg[1], cur[1]);
+            marqueeRect.setAttribute("x", rx.toFixed(1));
+            marqueeRect.setAttribute("y", ry.toFixed(1));
+            marqueeRect.setAttribute("width", Math.abs(cur[0] - drag.startSvg[0]).toFixed(1));
+            marqueeRect.setAttribute("height", Math.abs(cur[1] - drag.startSvg[1]).toFixed(1));
+            marqueeRect.setAttribute("visibility", "visible");
+          }
+          return;
+        }
         if(drag.port){const xyz=movedPoint(e,drag);if(xyz){const a=projectWorldPoint(drag.port.xyz,lastCamState),b=projectWorldPoint(xyz,lastCamState);for(const [k,v] of Object.entries({x1:a[0],y1:a[1],x2:b[0],y2:b[1]}))previewLine.setAttribute(k,v);previewLine.setAttribute("visibility","visible");snapRing.setAttribute("cx",b[0]);snapRing.setAttribute("cy",b[1]);snapRing.setAttribute("visibility","visible");onHover({kind:"workplane",xyz});}return;}
         if (drag.pan) {
-          pan[0] += dx;
-          pan[1] += dy;
+          const [pdx, pdy] = cssDeltaToSvg(dx, dy, svg.getScreenCTM?.());
+          pan[0] += pdx;
+          pan[1] += pdy;
         } else {
           yaw += dx * 0.35;
           pitch = Math.max(-90, Math.min(90, pitch + dy * 0.35));
@@ -852,13 +1398,61 @@ export function createSpatialView(host, optsOrOnSelect) {
     }
     // No preview, hit testing or callbacks during non-primary mouse drags.
     if (e.buttons) return;
-    if (toolMode !== "select" && slicePorts.length + packed.count <= 8000) {
+    if (toolMode === "select") {
+      supportPreviewLayer.setAttribute("visibility", "hidden");
+      if (baseCam && packed.count <= 4000) {
+        const coord = svgCoords(e);
+        const picked = coord && coord[0] >= 0 && coord[0] <= W && coord[1] >= 0 && coord[1] <= H ? pickEntityAt(...coord) : null;
+        if (picked?.kind === "members") {
+          const m = currentModel?.members?.find((x) => x.id === picked.id);
+          if (m) showHoverTooltip(coord[0], coord[1], formatMemberHoverSummary(m, analysisResult));
+          else hideHoverTooltip();
+        } else {
+          hideHoverTooltip();
+        }
+      } else {
+        hideHoverTooltip();
+      }
+      return;
+    }
+    hideHoverTooltip();
+    if (["add-load", "attach-member", "physical-stub"].includes(toolMode)) {
+      supportPreviewLayer.setAttribute("visibility", "hidden");
+      hideDrawPreviewPill();
+      previewLine.setAttribute("visibility", "hidden");
+      const coord = svgCoords(e);
+      const hit = coord && coord[0] >= 0 && coord[0] <= W && coord[1] >= 0 && coord[1] <= H ? memberPointAt(...coord) : null;
+      if (hit?.memberId) {
+        const m = currentModel?.members?.find((x) => x.id === hit.memberId);
+        if (m) {
+          const a = [m.xi_m, m.yi_m, m.zi_m], b = [m.xj_m, m.yj_m, m.zj_m];
+          const lenMm = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 1000;
+          const ratio = lenMm > 0 ? Math.max(0, Math.min(1, hit.stationMm / lenMm)) : 0;
+          const pt3 = a.map((v, i) => v + (b[i] - v) * ratio);
+          const scr = projectWorldPoint(pt3, lastCamState);
+          snapRing.setAttribute("cx", scr[0].toFixed(1));
+          snapRing.setAttribute("cy", scr[1].toFixed(1));
+          snapRing.setAttribute("stroke", "#d97706");
+          snapRing.setAttribute("visibility", "visible");
+          const rounded50 = Math.round(hit.stationMm / 50) * 50;
+          showHoverTooltip(scr[0], scr[1], `${m.id} · ${Math.round(hit.stationMm)} mm (≈${rounded50} mm · ${ratio.toFixed(2)} L)`);
+          onHover({ kind: "member-station", memberId: m.id, stationMm: hit.stationMm, xyz: pt3, screen: scr });
+          return;
+        }
+      }
+      snapRing.setAttribute("visibility", "hidden");
+      onHover(null);
+      return;
+    }
+    if (slicePorts.length + packed.count <= 8000) {
       const coord = svgCoords(e);
       const snap = coord ? findSnapPoint(...coord) : null;
+      lastHoverSnap = snap;
+      updateSupportPreview(snap);
       if (snap) {
         snapRing.setAttribute("cx", snap.screen[0].toFixed(1));
         snapRing.setAttribute("cy", snap.screen[1].toFixed(1));
-        snapRing.setAttribute("stroke", snap.kind === "port" ? "#16a34a" : snap.kind === "ambiguous" ? "#be185d" : "#d97706");
+        snapRing.setAttribute("stroke", snap.kind === "port" ? "#16a34a" : snap.kind === "ambiguous" ? "#be185d" : (snap.kind === "midpoint" || snap.kind === "perpendicular") ? "#7c3aed" : "#d97706");
         snapRing.setAttribute("visibility", "visible");
         if (pendingStart) {
           const [ax, ay] = projectWorldPoint(pendingStart.xyz, lastCamState);
@@ -867,23 +1461,40 @@ export function createSpatialView(host, optsOrOnSelect) {
           previewLine.setAttribute("x2", snap.screen[0].toFixed(1));
           previewLine.setAttribute("y2", snap.screen[1].toFixed(1));
           previewLine.setAttribute("visibility", "visible");
+          updateDrawPreviewPill(ax, ay, snap.screen[0], snap.screen[1], snap.xyz, snap.kind);
         } else {
           previewLine.setAttribute("visibility", "hidden");
+          hideDrawPreviewPill();
         }
         onHover(snap);
       } else {
         snapRing.setAttribute("visibility", "hidden");
         previewLine.setAttribute("visibility", "hidden");
+        hideDrawPreviewPill();
+        onHover(null);
       }
     }
   });
 
   svg.addEventListener("pointerup", (e) => {
     const gesture = finishDrag(e.pointerId);
-    if(gesture?.port&&gesture.moved>NAV_THRESHOLD_CSS_PX&&gesture.tool===toolMode&&!e.buttons&&e.button===PRIMARY_BUTTON&&!e.shiftKey){const xyzM=movedPoint(e,gesture);if(xyzM)onPortMove?.({portId:gesture.port.portId,xyzM});return;}
+    if(gesture?.port&&gesture.moved>NAV_THRESHOLD_CSS_PX&&gesture.tool===toolMode&&!e.buttons&&e.button===PRIMARY_BUTTON&&!e.shiftKey){const xyzM=movedPoint(e,gesture);if(xyzM)onPortMove?.({portId:gesture.port.portId,xyzM});else if(isWorkplaneEdgeOn(lastCamState.axes,workplane.plane))onStatus(`Workplane ${workplane.plane} is edge-on in this view; switch workplane or orbit the camera.`);return;}
+    if (gesture?.marquee && gesture.startSvg && gesture.moved > NAV_THRESHOLD_CSS_PX && gesture.tool === toolMode && !e.buttons && e.button === PRIMARY_BUTTON) {
+      const endSvg = svgCoords(e);
+      if (endSvg) {
+        if (frame || !baseCam) draw(true);
+        const ids = pickMembersInBox(gesture.startSvg[0], gesture.startSvg[1], endSvg[0], endSvg[1]);
+        if (ids.length) {
+          setSelectedIds(ids, "members");
+          onMultiSelect?.(ids);
+        }
+      }
+      return;
+    }
+    const stationary = gesture && (gesture.moved + Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) <= NAV_THRESHOLD_CSS_PX);
+    const additive = Boolean(onMultiSelect && toolMode === "select" && stationary && (e.shiftKey || e.ctrlKey || e.metaKey));
     if (!gesture || gesture.button !== PRIMARY_BUTTON || e.button !== PRIMARY_BUTTON ||
-        e.buttons || gesture.pan || e.shiftKey || gesture.tool !== toolMode ||
-        gesture.moved + Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > NAV_THRESHOLD_CSS_PX) return;
+        e.buttons || (!additive && (gesture.pan || e.shiftKey)) || gesture.tool !== toolMode || !stationary) return;
     const coord = svgCoords(e);
     if (!coord || coord[0] < 0 || coord[0] > W || coord[1] < 0 || coord[1] > H) return;
     // Refresh projection if a navigation/model frame is still queued.
@@ -891,12 +1502,25 @@ export function createSpatialView(host, optsOrOnSelect) {
     if(["add-load","attach-member","physical-stub"].includes(toolMode)){onMemberPoint?.({...memberPointAt(...coord),toolMode});return;}
     if (toolMode === "select") {
       const picked = pickEntityAt(...coord);
+      if (additive && picked?.kind === "members") {
+        const next = new Set(selectedKind === "members" ? selectedIds : []);
+        if (next.has(picked.id)) next.delete(picked.id);
+        else next.add(picked.id);
+        const list = [...next];
+        if (!list.length) { setSelection(null, null); onSelect(null, null); }
+        else if (list.length === 1) { setSelection(list[0], "members"); onSelect(list[0], "members"); }
+        else { setSelectedIds(list, "members"); onMultiSelect?.(list); }
+        return;
+      }
       setSelection(picked?.id ?? null, picked?.kind ?? null);
       // Emit once for the user action; selectId replays are silent.
       onSelect(picked?.id ?? null, picked?.kind ?? null);
     } else {
       const snap = findSnapPoint(...coord);
-      if (snap) onWorkplaneClick(snap, { toolMode, pendingStart });
+      if (snap) onWorkplaneClick(snap, { toolMode, pendingStart, event: e });
+      else if (isWorkplaneEdgeOn(lastCamState.axes, workplane.plane)) {
+        onStatus(`Workplane ${workplane.plane} is edge-on in this view; switch workplane or orbit the camera.`);
+      }
     }
   });
 
@@ -920,10 +1544,23 @@ export function createSpatialView(host, optsOrOnSelect) {
   }
 
   function setSelection(id, kind) {
-    if (selectedId === id && selectedKind === kind) return;
+    const nextMulti = id && kind === "members" ? new Set([id]) : new Set();
+    const sameMulti = nextMulti.size === selectedIds.size && [...nextMulti].every((x) => selectedIds.has(x));
+    if (selectedId === id && selectedKind === kind && sameMulti) return;
     const before = selectedKind;
     selectedId = id;
     selectedKind = kind;
+    selectedIds = nextMulti;
+    if (GLYPH_COLLECTIONS.includes(before) || GLYPH_COLLECTIONS.includes(kind) || before==="members" || kind==="members") setGlyphs();
+    queue(false);
+  }
+  function setSelectedIds(ids, kind = "members") {
+    const list = Array.isArray(ids) ? [...new Set(ids.filter(Boolean))] : [];
+    if (!list.length) { setSelection(null, null); return; }
+    const before = selectedKind;
+    selectedId = list[0];
+    selectedKind = kind;
+    selectedIds = new Set(list);
     if (GLYPH_COLLECTIONS.includes(before) || GLYPH_COLLECTIONS.includes(kind) || before==="members" || kind==="members") setGlyphs();
     queue(false);
   }
@@ -932,7 +1569,10 @@ export function createSpatialView(host, optsOrOnSelect) {
     "wheel",
     (e) => {
       e.preventDefault();
-      zoom = Math.max(0.1, Math.min(100, zoom * Math.exp(-e.deltaY * 0.001)));
+      const nextZoom = Math.max(0.1, Math.min(100, zoom * Math.exp(-e.deltaY * 0.001)));
+      const coord = svgCoords(e);
+      if (coord) pan = zoomAroundPoint(pan, zoom, nextZoom, coord[0], coord[1], W, H);
+      zoom = nextZoom;
       queue(true);
     },
     { passive: false }
@@ -941,13 +1581,14 @@ export function createSpatialView(host, optsOrOnSelect) {
   return {
     setModel(model, preserveCamera = true) {
       if (drag) finishDrag(drag.pointerId);
-      if(currentModel!==model)dropResultLayer();
+      if(currentModel!==model){dropResultLayer();analysisResult=null;}
       currentModel = model;
+      modelBounds3d = computeModelBounds3d(model);
       rawLines = sceneLines(model);
       ports = model?.joint_ports || [];
       slicePorts = sliceFilter.axis === "all" ? ports : ports.filter(p => pointMatchesSlice(p.xyz_m, sliceFilter));
       packed = packLinesForSlice(rawLines, sliceFilter);
-      glyphs = spatialGlyphs(currentModel);
+      glyphs = spatialGlyphs(currentModel, sliceFilter);
       setGlyphs();
       sliceRev++;
       if (!preserveCamera) {
@@ -1013,7 +1654,15 @@ export function createSpatialView(host, optsOrOnSelect) {
       resultOverlay=out;initResultLayer(mode);baseCam=null;queue(false);
       return true;
     },
-    setLoadCase(caseId,show=true) { loadCase=String(caseId??"");showForceCues=Boolean(show);draw(true); },
+    setLoadCase(caseId, show = true) {
+      const nextCase = String(caseId ?? "");
+      const nextShow = Boolean(show);
+      if (nextCase === loadCase && nextShow === showForceCues && baseCam) return;
+      loadCase = nextCase;
+      showForceCues = nextShow;
+      if (baseCam && !frame) updateOverlay();
+      else queue(false);
+    },
     setSlice(slice) {
       const next = { axis: slice?.axis || "all", station: Number(slice?.station || 0), tol: Number(slice?.tol ?? 0.05) };
       if (next.axis !== sliceFilter.axis || next.station !== sliceFilter.station || next.tol !== sliceFilter.tol) {
@@ -1021,6 +1670,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         sliceFilter = next;
         slicePorts = next.axis === "all" ? ports : ports.filter(p => pointMatchesSlice(p.xyz_m, next));
         packed = packLinesForSlice(rawLines, next);
+        glyphs = spatialGlyphs(currentModel, next);
         setGlyphs();
         sliceRev++;
         queue(false);
@@ -1053,6 +1703,12 @@ export function createSpatialView(host, optsOrOnSelect) {
     setTool(mode) {
       if (drag) finishDrag(drag.pointerId);
       toolMode = mode || "select";
+      lastHoverSnap=null;
+      axisLock = null;
+      typedLength = "";
+      hideHoverTooltip();
+      hideDrawPreviewPill();
+      supportPreviewLayer.setAttribute("visibility", "hidden");
       if (toolMode === "select") {
         pendingStart = null;
         snapRing.setAttribute("visibility", "hidden");
@@ -1063,15 +1719,22 @@ export function createSpatialView(host, optsOrOnSelect) {
     setWorkplane(plane, offsetM, snapM = 0.1) {
       if (drag) finishDrag(drag.pointerId);
       workplane = { plane: String(plane || "XZ").toUpperCase(), offsetM: Number(offsetM || 0), snapM: Number(snapM || 0.1) };
+      updateWorkplaneNotice();
     },
     setPendingStart(ptOrNull) {
       if (drag) finishDrag(drag.pointerId);
       pendingStart = ptOrNull;
-      if (!ptOrNull) previewLine.setAttribute("visibility", "hidden");
+      axisLock = null;
+      typedLength = "";
+      lastHoverSnap=null;
+      previewLine.setAttribute("visibility", "hidden");
+      hideDrawPreviewPill();
       updateOverlay();
     },
     selectId(id, kind = null) { setSelection(id, kind); },
+    setSelectedIds(ids, kind = "members") { setSelectedIds(ids, kind); },
     getSelectedId: () => selectedId,
+    getSelectedIds: () => [...selectedIds],
     getSelectedKind: () => selectedKind,
     getSlice: () => ({ ...sliceFilter }),
     hasEntity: (id, kind = null) => Boolean(findSpatialEntity(currentModel, id, kind)),
@@ -1086,6 +1749,49 @@ export function createSpatialView(host, optsOrOnSelect) {
     projectSnap(sx, sy) {
       return findSnapPoint(sx, sy);
     },
+    setGridVisible(visible) {
+      showGrid = Boolean(visible);
+      if (baseCam && !frame) updateWorkplaneGrid();
+      else queue(false);
+    },
+    setFlangeOutline(visible) {
+      showFlangeOutline = Boolean(visible);
+      if (baseCam && !frame) updateFlangeOutline();
+      else queue(false);
+    },
+    setSupportPreviewKind(kind) {
+      supportPreviewKind = String(kind || "fixed");
+    },
+    setAnalysisResult(result) {
+      analysisResult = result || null;
+    },
+    setGhostLoad(spec) {
+      ghostLoad = spec || null;
+      if (baseCam && !frame) updateGhostLoad();
+      else queue(false);
+    },
+    setAxisLock(axis) {
+      axisLock = ["X", "Y", "Z"].includes(axis) ? axis : null;
+      if (pendingStart && lastHoverSnap) {
+        const [ax, ay] = projectWorldPoint(pendingStart.xyz, lastCamState);
+        const endXyz = axisLock ? applyAxisLock(pendingStart.xyz, lastHoverSnap.xyz, axisLock) : lastHoverSnap.xyz;
+        const [bx, by] = projectWorldPoint(endXyz, lastCamState);
+        previewLine.setAttribute("x1", ax.toFixed(1)); previewLine.setAttribute("y1", ay.toFixed(1));
+        previewLine.setAttribute("x2", bx.toFixed(1)); previewLine.setAttribute("y2", by.toFixed(1));
+        updateDrawPreviewPill(ax, ay, bx, by, endXyz, lastHoverSnap.kind);
+      }
+    },
+    getAxisLock: () => axisLock,
+    setTypedLength(str) {
+      typedLength = String(str ?? "");
+      if (pendingStart && lastHoverSnap) {
+        const [ax, ay] = projectWorldPoint(pendingStart.xyz, lastCamState);
+        const endXyz = axisLock ? applyAxisLock(pendingStart.xyz, lastHoverSnap.xyz, axisLock) : lastHoverSnap.xyz;
+        const [bx, by] = projectWorldPoint(endXyz, lastCamState);
+        updateDrawPreviewPill(ax, ay, bx, by, endXyz, lastHoverSnap.kind);
+      }
+    },
+    getLastHoverSnap: () => lastHoverSnap,
     drawNow(precise = true) {
       draw(precise);
     },
