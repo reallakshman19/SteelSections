@@ -21,6 +21,7 @@ on:
       - 'tests/replay_pilot04_shapes.py'
       - 'tests/replay_pilot06_build_calculate.py'
       - 'tests/replay_pilot07_sections.py'
+      - 'tests/replay_civil_ux01_workflow.py'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
@@ -67,6 +68,8 @@ jobs:
         run: python tests/replay_pilot06_build_calculate.py --site _site --evidence evidence/build-calculate
       - name: Replay three source-bound R02 sections and D/H weight scope
         run: python tests/replay_pilot07_sections.py --site _site --evidence evidence/R02-sections
+      - name: Replay Civil UX workflow routing and compact desktop layout
+        run: CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_civil_ux01_workflow.py --site _site --evidence evidence/civil-ux01
       - uses: actions/upload-artifact@v4
         if: always()
         with:

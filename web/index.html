@@ -37,6 +37,12 @@
           <a href="#sec-local-db">Local DB</a>
         </nav>
       </div>
+      <div class="actions primary-actions">
+        <button id="run">Analyze &amp; design</button>
+        <button id="cancel" class="secondary">Cancel</button>
+        <button id="save" class="secondary">Save model JSON</button>
+        <label class="upload">Open model<input id="open" type="file" accept=".json"></label>
+      </div>
       <form id="model">
         <div id="sec-frame" class="subhead">Frame Typology &amp; Primary Actions</div>
         <label>Support tag<input name="tag" value="PS-101"></label>
@@ -75,12 +81,7 @@
         <p class="hint">Select non-blended <code>code_basis</code> above (<code>BS5950_BS8110_LEGACY</code> or <code>EUROCODE_EN1993_EN1992</code>; <code>AISC360_ACI318_GULF</code> reserved for next PR). Leave project stiffness/resistance and bar layout fields blank when not established. Optional 2D plate accepts <code>washer_d_mm</code>, <code>divisions</code> up to 24, <code>solver</code> (dense/sparse), and <code>return_fields: true</code>.</p>
         <details><summary>Advanced design JSON (same values)</summary><label>Audit / edit JSON<textarea id="design" rows="8"></textarea></label></details>
       </details>
-      <div class="actions primary-actions">
-        <button id="run">Analyze &amp; design</button>
-        <button id="cancel" class="secondary">Cancel</button>
-        <button id="save" class="secondary">Save model JSON</button>
-        <label class="upload">Open model<input id="open" type="file" accept=".json"></label>
-      </div>
+
       <details id="sec-opt">
         <summary>Section optimization</summary>
         <label>Candidate families &amp; target UR<textarea id="opt" rows="5"></textarea></label>

@@ -313,7 +313,8 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
   if (!loads.length) { const empty = body.insertRow().insertCell(); empty.colSpan=4; empty.textContent='No loads on this member.'; }
   for (const load of loads) {
     const row = body.insertRow();
-    row.insertCell().textContent=load.label+' · '+load.id;
+    const nameCell=row.insertCell();
+    nameCell.append(el(doc,'span',load.label,'wb-load-row-name'),el(doc,'small',load.id,'wb-load-row-id'));
     const stationCell=row.insertCell();stationCell.textContent=fm(load.station_ratio==null?NaN:load.station_ratio*g.length_mm);
     stationCell.title='Target XYZ ('+xyz(load.xyz_m)+') m';
     row.insertCell().textContent=Object.keys(load.actions_by_case||{}).join(', ')||'None';

@@ -843,3 +843,59 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-mini-toolbar input { width:auto; max-width:110px; }
 .wb-copy-targets { max-height:10rem; overflow:auto; border:1px solid #b7c8d8; padding:.3rem; }
 .wb-copy-targets label { display:flex; flex-direction:row; align-items:center; gap:.35rem; }
+
+/* S01 workflow-first shell: preserve all existing inspector tools and routing. */
+.wb-workflow-nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:.3rem 0;}
+.wb-workflow-nav button {font-size:11px;line-height:1.25;padding:.38rem .25rem;white-space:normal;min-width:0;}
+.wb-workflow-nav button[aria-pressed=true] {background:#174e7d;color:#fff;border-color:#174e7d;}
+.wb-workflow-tools {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px;align-items:center;min-width:0;}
+.wb-workflow-caption {grid-column:1/-1;color:#365a77;font-size:11px;font-weight:650;}
+.wb-workflow-tools .wb-tools-prev,.wb-workflow-tools .wb-tools-next {font-size:10px;padding:4px;min-width:23px}
+.wb-workflow-tools .wb-hud-nav {display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;min-width:0;gap:4px;margin:0;padding:2px 1px 4px;scrollbar-width:thin;}
+.wb-workflow-tools .wb-hud-nav button {flex:0 0 auto;}
+.wb-workflow-tools .wb-hud-nav button[data-workflow-group]:not([aria-pressed=true]) {background:#e6eef7;}
+.wb-workflow-tools .wb-hud-nav:focus-visible,.wb-workflow-nav button:focus-visible {outline:2px solid #2879a9;outline-offset:1px;}
+/* Long load names/IDs are distinct wrapping lines, not ink over other cells. */
+#workbench-panel .wb-load-table th,#workbench-panel .wb-load-table td {white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:0;}
+#workbench-panel .wb-load-row-name,#workbench-panel .wb-load-row-id {display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.3;}
+#workbench-panel .wb-load-row-id {color:#50677b;margin-top:3px;font-size:10px;}
+#workbench-panel .wb-load-table .wb-load-actions {min-width:0;}
+#workbench-panel .wb-load-table .wb-load-actions button {white-space:normal;overflow-wrap:anywhere;min-width:0;}
+/* The existing tool actions remain visible via bounded scroll with explicit affordance.
+   At desktop zoom, let controls wrap rather than clip off canvas edges. */
+#workbench-panel .wb-stage .wb-tools:not([hidden]) {flex-wrap:wrap;overflow:visible;white-space:normal;}
+#workbench-panel .wb-stage .wb-tools label {white-space:nowrap;}
+#workbench-panel .wb-stage .wb-tools select {max-width:min(165px,100%);}
+#single-inspector .primary-actions {position:sticky;top:0;z-index:4;background:#fff;padding:6px 0;border-bottom:1px solid #d3e0eb;margin:0 0 9px;}
+/* 1440 desktop can afford more of the model; narrow/zoomed views auto-compact
+   the library only via explicit toggle (unchanged semantic state). */
+.wb-desktop-workspace {--hud-width:clamp(330px,30vw,500px);}
+.wb-desktop-workspace:not(.wb-palette-hidden){grid-template-columns:166px minmax(0,1fr) var(--hud-width);}
+.wb-desktop-workspace.wb-hud-hidden:not(.wb-palette-hidden){grid-template-columns:166px minmax(0,1fr);}
+@media (max-width:1155px) {
+  .wb-desktop-workspace {--hud-width:clamp(300px,34vw,420px);}
+  .wb-desktop-workspace:not(.wb-palette-hidden){grid-template-columns:130px minmax(0,1fr) var(--hud-width);}
+  .wb-desktop-workspace.wb-hud-hidden:not(.wb-palette-hidden){grid-template-columns:130px minmax(0,1fr);}
+  .wb-workflow-nav button{font-size:10.5px;}
+}
+
+.wb-tool-strip {display:block;min-width:0;flex:0 0 auto;}
+.wb-tool-scroll {display:none;}
+@media (max-width:1155px),(max-height:730px) {
+  body:has(main.mode-workbench)>header {padding:4px 12px;gap:3px;}
+  body:has(main.mode-workbench)>header h1 {font-size:16px;}
+  body:has(main.mode-workbench)>header p {font-size:10px;line-height:1.2;}
+  body:has(main.mode-workbench) .workspace-modes {gap:4px;}
+  body:has(main.mode-workbench) .workspace-modes button {font-size:11px;padding:4px 8px;}
+  body:has(main.mode-workbench) .header-badges {gap:3px;}
+  body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px;}
+  #workbench-panel .wb-desktop-help {font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #workbench-panel .wb-project-toolbar {flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:thin;margin:2px 0;padding:2px;}
+  #workbench-panel .wb-project-toolbar>* {flex:0 0 auto;}
+  #workbench-panel .wb-project-toolbar [data-wb=solve] {position:sticky;left:0;z-index:3;}
+  #workbench-panel .wb-tool-strip {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px;}
+  #workbench-panel .wb-tool-strip .wb-tool-scroll {display:block;font-size:10px;padding:3px;}
+  #workbench-panel .wb-tool-strip .wb-tools:not([hidden]) {flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:thin;margin:1px 0;padding:2px;}
+  #workbench-panel .wb-stage [data-wb=glyph-help] {font-size:10px;max-height:26px;overflow:auto;}
+  #workbench-panel .wb-stage [data-wb=status] {height:32px;min-height:32px;max-height:32px;flex-basis:32px;font-size:11px;}
+}

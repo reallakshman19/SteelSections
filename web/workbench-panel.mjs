@@ -253,7 +253,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const hud = document.createElement("aside");
   hud.className = "wb-hud"; hud.setAttribute("aria-label", "Contextual engineering inspector");
   const hudHeader=document.createElement("div");hudHeader.className="wb-hud-head";
-  hudHeader.innerHTML='<div class="wb-hud-title"><strong>Context inspector</strong><span class="wb-hud-size"><button type="button" data-wb="hud-wide" class="secondary" aria-pressed="false" aria-label="Widen inspector">Wide</button><button type="button" data-wb="hud-collapse" class="secondary" aria-expanded="true" aria-label="Collapse context inspector">Hide ◀</button></span></div><nav class="wb-hud-nav" aria-label="Inspector sections"></nav>';
+  hudHeader.innerHTML='<div class="wb-hud-title"><strong>Context inspector</strong><span class="wb-hud-size"><button type="button" data-wb="hud-wide" class="secondary" aria-pressed="false" aria-label="Widen inspector">Wide</button><button type="button" data-wb="hud-collapse" class="secondary" aria-expanded="true" aria-label="Collapse context inspector">Hide ◀</button></span></div><nav class="wb-workflow-nav" aria-label="Engineering workflow"></nav><div class="wb-workflow-tools"><span class="wb-workflow-caption" data-wb="workflow-caption">Model tools</span><button type="button" class="secondary wb-tools-prev" aria-label="Scroll to earlier tools">◀</button><nav class="wb-hud-nav" aria-label="Inspector sections" tabindex="0"></nav><button type="button" class="secondary wb-tools-next" aria-label="Scroll to more tools">▶</button></div>';
   const hudBody=document.createElement("div");hudBody.className="wb-hud-body";
   const stage=document.createElement("div");stage.className="wb-stage";
   const workspace=document.createElement("div");workspace.className="wb-desktop-workspace";
@@ -270,7 +270,22 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   lookup.innerHTML="<summary>Find entity by ID</summary>"; lookup.open=true;
   lookup.append(finder);
   hudHeader.append(q("selection"), lookup);
-  stage.append(q("view-tools"),toolBar,q("draw-tools"),q("mini-toolbar"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
+  // At compact desktop viewports the leading solve action stays visible and
+  // remaining controls are explicitly scrollable rather than silently clipped.
+  projectBar.prepend(q("solve"),q("cancel"));
+  projectBar.tabIndex=0;projectBar.setAttribute("aria-label","Project and analysis actions (scroll for more)");
+  function toolStrip(node,label){
+    const wrap=document.createElement("div");wrap.className="wb-tool-strip";
+    const left=document.createElement("button"),right=document.createElement("button");
+    for(const [b,txt,direction] of [[left,"◀",-1],[right,"▶",1]]){
+      b.type="button";b.className="secondary wb-tool-scroll";b.textContent=txt;
+      b.setAttribute("aria-label",(direction<0?"Earlier ":"More ")+label);
+      b.onclick=()=>node.scrollBy({left:direction*Math.max(100,node.clientWidth*.75),behavior:"smooth"});
+    }
+    node.tabIndex=0;node.setAttribute("aria-label",label+" (scroll for more)");
+    wrap.append(left,node,right);return wrap;
+  }
+  stage.append(toolStrip(q("view-tools"),"view controls"),toolStrip(toolBar,"model tools"),q("draw-tools"),q("mini-toolbar"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
   for(const node of nodes) if(node.tagName==="DETAILS") hudBody.append(node);
   for(const node of nodes) if(node.classList.contains("wb-status-bar")) node.remove();
   const restore=document.createElement("button");
@@ -282,13 +297,37 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const openPalette=document.createElement("button");openPalette.type="button";openPalette.className="secondary wb-palette-reopen";openPalette.textContent="Sections ▶";openPalette.hidden=true;stage.prepend(openPalette);
   q("palette-hide").onclick=()=>{workspace.classList.add("wb-palette-hidden");openPalette.hidden=false;};
   openPalette.onclick=()=>{workspace.classList.remove("wb-palette-hidden");openPalette.hidden=true;};
-  const sections=[
-    ["inspector-box","Geometry / Section"],["settings-box","Settings"],["member-loads-box","Loads"],["bulk-load-box","Load register"],["health-box","Model health"],["joint-context-box","Connections"],
-    ["attach-box","Attach member"],["physical-stub-box","Physical stub"],["support-templates-box","Support templates"],["assembly-library-box","Assemblies"],["schedule-report-box","MTO / Report"],["generic-shape-box","Quick shape"],["study-box","H/L study"],["create-member-box","New member"],["section-catalogue-box","Catalogue"],["arrays-box","Arrays"],
-    ["results-box","Results"],["local-box","Files"],["sleeper-box","Sleepers"],["foundation-rebar-box","Foundations"],
-    ["joint-box","Weld / bolt capacity"]
+  // Workflow stages route to the *same* single inspector controls. All
+  // existing tools remain keyboard-accessible in one horizontally scrollable
+  // strip; no model data or analysis policy lives in this presentation layer.
+  const workflow=[
+    ["project","Project",[["settings-box","Settings"],["local-box","Files"]]],
+    ["model","Model",[["inspector-box","Geometry / Section"],["create-member-box","New member"],["attach-box","Attach member"],["generic-shape-box","Quick shape"],["support-templates-box","Support templates"],["assembly-library-box","Assemblies"],["arrays-box","Arrays"],["section-catalogue-box","Catalogue"]]],
+    ["loads","Loads",[["member-loads-box","Loads"],["bulk-load-box","Load register"],["physical-stub-box","Physical stub"]]],
+    ["connections","Connections",[["joint-context-box","Connections"],["joint-box","Weld / bolt capacity"],["foundation-rebar-box","Foundations"],["sleeper-box","Sleepers"]]],
+    ["analyze","Analyze",[["health-box","Model health"],["study-box","H/L study"]]],
+    ["review","Review & report",[["results-box","Results"],["schedule-report-box","MTO / Report"]]]
   ];
-  const nav=hudHeader.querySelector("nav");
+  const sections=workflow.flatMap(([,,items])=>items);
+  const groupByPanel=new Map(workflow.flatMap(([id,label,items])=>items.map(([key])=>[key,{id,label}])));
+  const nav=hudHeader.querySelector(".wb-hud-nav");
+  const flowNav=hudHeader.querySelector(".wb-workflow-nav");
+  const caption=q("workflow-caption");
+  const prevTool=hudHeader.querySelector(".wb-tools-prev"),nextTool=hudHeader.querySelector(".wb-tools-next");
+  const syncToolArrows=()=>{
+    prevTool.disabled=nav.scrollLeft<1;
+    nextTool.disabled=nav.scrollLeft+nav.clientWidth>=nav.scrollWidth-1;
+  };
+  nav.addEventListener("scroll",syncToolArrows,{passive:true});
+  prevTool.onclick=()=>nav.scrollBy({left:-Math.max(110,nav.clientWidth*.8),behavior:"smooth"});
+  nextTool.onclick=()=>nav.scrollBy({left:Math.max(110,nav.clientWidth*.8),behavior:"smooth"});
+  for(const [id,label,items] of workflow){
+    const b=document.createElement("button");
+    b.type="button";b.className="secondary";b.dataset.uxStage=id;b.textContent=label;
+    b.setAttribute("aria-pressed","false");
+    b.onclick=()=>showHud(items[0][0],{focus:true});
+    flowNav.append(b);
+  }
   let hudCollapsed=false,activeHudKey="inspector-box",hudWide=false;
   function collapseHud(collapsed){
     hudCollapsed=collapsed;workspace.classList.toggle("wb-hud-hidden",collapsed);restore.hidden=!collapsed;
@@ -310,7 +349,19 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       child.classList.toggle("wb-hud-panel-hidden",!visible);
       if(child===box)child.open=true;
     }
-    for(const b of nav.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.hud===key));
+    for(const b of nav.querySelectorAll("[data-hud]"))b.setAttribute("aria-pressed",String(b.dataset.hud===key));
+    const group=groupByPanel.get(key);
+    if(group){
+      caption.textContent=group.label+" tools";
+      for(const b of flowNav.querySelectorAll("[data-ux-stage]"))b.setAttribute("aria-pressed",String(b.dataset.uxStage===group.id));
+      const current=nav.querySelector('[data-hud="'+key+'"]');
+      if(current){
+        const a=nav.getBoundingClientRect(),b=current.getBoundingClientRect();
+        if(b.left<a.left)nav.scrollLeft+=b.left-a.left-2;
+        else if(b.right>a.right)nav.scrollLeft+=b.right-a.right+2;
+      }
+      syncToolArrows();
+    }
     hudBody.scrollTop=0;
     if(key==="health-box")renderHealthCurrent(true);
     if(key==="results-box")refreshResultExplorer();
@@ -324,10 +375,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   for(const [key,label] of sections){
     const b=document.createElement("button");b.type="button";b.dataset.hud=key;
-    b.className="secondary";b.textContent=label;b.setAttribute("aria-pressed",String(key==="inspector-box"));
+    b.className="secondary";b.textContent=label;b.dataset.workflowGroup=groupByPanel.get(key).id;b.setAttribute("aria-pressed",String(key==="inspector-box"));
     b.onclick=()=>showHud(key,{focus:true});nav.append(b);
   }
-  const moreNav=document.createElement("button");moreNav.type="button";moreNav.className="secondary wb-quick-nav-toggle";moreNav.textContent="All panels ▸";moreNav.onclick=()=>hud.classList.remove("wb-quick-card");nav.append(moreNav);
+  const moreNav=document.createElement("button");moreNav.type="button";moreNav.className="secondary wb-quick-nav-toggle";moreNav.textContent="All panels ▸";moreNav.onclick=()=>{hud.classList.remove("wb-quick-card");syncToolArrows();};nav.append(moreNav);
   showHud("inspector-box");
 
   let selectedId = null;
