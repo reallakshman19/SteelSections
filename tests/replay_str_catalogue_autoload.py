@@ -29,16 +29,16 @@ def main():
         errors=[]
         page.on("pageerror",lambda e:errors.append(str(e)))
         page.goto(root+"reference-catalogue.html")
-        expect(page.locator('[data-cat=count]')).to_contain_text("95 of 95")
-        assert page.locator('[data-cat=body] tr').count()==95
+        expect(page.locator('[data-cat=count]')).to_contain_text("98 of 98")
+        assert page.locator('[data-cat=body] tr').count()==98
         assert page.locator('input[type=file]').count()==0
         page.get_by_label("Search sections").fill("76.1x5")
-        expect(page.locator('[data-cat=count]')).to_contain_text("1 of 95")
+        expect(page.locator('[data-cat=count]')).to_contain_text("1 of 98")
         page.get_by_role("button",name=label,exact=True).click()
         expect(page.locator('[data-cat=detail]')).to_contain_text("Source-bound published geometry")
         page.get_by_label("Search sections").fill("")
         page.screenshot(path=str(args.evidence/"01-auto-catalogue.png"))
-        checks.append("Automatic standalone 95; no upload, search and source details")
+        checks.append("Automatic standalone 98; no upload, search and source details")
         page.goto(root+"index.html")
         expect(page.locator("#catalogue-status")).to_contain_text("6 separately selectable published sections",timeout=30000)
         page.get_by_role("button",name="3D Workbench",exact=True).click()
@@ -59,7 +59,7 @@ def main():
         page.get_by_role("button",name="Select and inspect",exact=True).click()
         page.locator('[data-hud="section-catalogue-box"]').click()
         table=page.locator('[data-wb="section-catalogue"]')
-        expect(table.locator('[data-cat=count]')).to_contain_text("95 of 95")
+        expect(table.locator('[data-cat=count]')).to_contain_text("98 of 98")
         table.get_by_label("Search sections").fill("76.1x5")
         table.get_by_role("button",name=label,exact=True).click()
         assert json.loads(modelbox.input_value())==before, "Row selection changed model"
@@ -75,7 +75,7 @@ def main():
         assert json.loads(modelbox.input_value())==before
         page.get_by_role("button",name="Redo",exact=True).click()
         assert json.loads(modelbox.input_value())==after
-        checks.append("95 Workbench rows; row selection inert; exact member-only assignment, undo/redo, other members and loads unchanged")
+        checks.append("98 Workbench rows; row selection inert; exact member-only assignment, undo/redo, other members and loads unchanged")
         # Assignment/undo/redo must retain the catalogue operation context,
         # not merely keep the controls in a hidden DOM subtree.
         expect(table).to_be_visible()

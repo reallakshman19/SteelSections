@@ -261,6 +261,8 @@ def assess_joint_connections(model,fe,ends,uls,*,p_delta=False):
             if counts[key]>1:raise ValueError("Duplicate member-end connection; neither definition evaluated")
             m=members[key[0]];port=m.ni_port if key[1]=="i" else m.nj_port
             if port in supports or len(incident[port])<2:raise ValueError("Not a non-baseplate internal joint")
+            from core.published_supplement import is_elastic_reference
+            if any(is_elastic_reference(members[mid].section) for mid,_ in incident[port]):raise ValueError("Published elastic-reference carrier; local joint resistance not qualified")
             if spec.get("port_id")!=port or spec.get("section")!=m.section or spec.get("code_basis")!=model.code_basis:
                 raise ValueError("Connection binding changed: reassign after topology, section or code edit")
             if spec.get("rotation_deg")!=m.rotation_deg or spec.get("rotated_90")!=m.rotated_90:

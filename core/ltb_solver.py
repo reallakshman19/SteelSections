@@ -92,6 +92,10 @@ def span_checks(topo,members,sections,E,G,combos,config):
     for span,profile in profiles.items():
         if not isinstance(profile,dict) or not {"start","end"}<=set(profile)<={"start","end","height_terms_by_combo"}:raise ValueError("Specify start/end LTB restraints and optional explicit combo height terms")
         names=grouped[span];sec=sections[members[names[0]]["section"]]
+        from core.published_supplement import is_elastic_reference
+        if is_elastic_reference(sec.name):
+            output[span]={"section":sec.name,"status":"NOT_RUN","basis":"Published elastic-reference carrier; LTB not qualified","cases":{}}
+            continue
         if sec.section_type not in {"UB","UC"}:
             output[span]={"section":sec.name,"status":"NOT_RUN","basis":"Coupled LTB currently supports doubly symmetric UB/UC only","cases":{}}
             continue

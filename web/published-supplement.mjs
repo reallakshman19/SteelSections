@@ -1,6 +1,15 @@
 import {parseSectionCatalogue} from "./db-catalog.mjs";
 export const PUBLISHED_SHA256_R01="7a3a97fac2078080d7d0fd007b7827c469b7e30b8cc78fa34b48b0911ff79605";
 const prefix="SUP-R01 | ";
+export const PUBLISHED_SHA256_R02="e1d91999b3bc637bff665b56f11d29e79edbc4e8a9b03f0f2dd99f84b23ec6a2";
+const r02Types=new Map([
+ ["SUP-R02 | EA 80x80x10 | AM/SCI",["EA","EA 80x80x10","BS EN 10056-1","principal u-u major, v-v minor",false]],
+ ["SUP-R02 | HEA 160 | AM (elastic reference)",["UC","HEA 160","EN 10365","centroidal y-y major, z-z minor",true]],
+ ["SUP-R02 | UPN 100 | AM (elastic reference)",["PFC","UPN 100","EN 10365","centroidal y-y major, z-z minor",true]],
+]);
+export const publishedDigestForName=name=>typeof name==="string"&&name.startsWith(prefix)?PUBLISHED_SHA256_R01:r02Types.has(name)?PUBLISHED_SHA256_R02:null;
+export const publishedRevision=name=>publishedDigestForName(name)===PUBLISHED_SHA256_R02?"R02":"R01";
+export const elasticReferenceName=name=>r02Types.get(name)?.[4]===true;
 const nominal=name=>String(name).trim().toLowerCase().replaceAll("×","x").replace(/(\d+)\.0+(?=x|$)/g,"$1");
 export const reservedPublishedName=name=>typeof name==="string"&&name.startsWith("SUP-");
 const fields=["name","section_type","mass_kg_m","D","B","t","T","A","Ixx","Iyy","Zxx","Zyy","Sxx","Syy","rxx","ryy","J","u","x","source","source_line","root_radius_m","root_radius_source","forming_process"];
@@ -25,6 +34,30 @@ export function validatePublishedSupplement(doc,locked) {
   }
   return rows;
 }
+export function validatePublishedSupplementR02(doc,locked){
+ if(doc?.schema!=="steel-sections/published-supplement-v1"||doc.revision!=="R02"||!Array.isArray(doc.records)||!Array.isArray(locked)||!locked.length)throw Error("Invalid R02 catalogue");
+ const names=new Set(locked.map(r=>r.name)),used=new Set(locked.map(r=>nominal(r.nominal_designation??r.name))),rows=[];
+ const positive=x=>typeof x==="number"&&Number.isFinite(x)&&x>0;
+ const close=(a,b)=>Math.abs(a-b)<=.02*Math.max(a,b);
+ for(const r of doc.records){
+  const spec=r02Types.get(r.name);
+  if(!spec||names.has(r.name)||used.has(nominal(r.nominal_designation))||JSON.stringify([r.section_type,r.nominal_designation,r.product_standard,r.axis_convention,r.elastic_reference_only])!==JSON.stringify(spec))throw Error("Unknown or duplicate R02 identity/basis");
+  if(r.forming_process!=="hot-rolled"||!r.grade_scope||!r.source||!r.source_line||!r.source_urls?.length||!r.source_unit_values||r.root_radius_m!==null||r.root_radius_source!==""||r.u!==null||r.x!==null||fields.some(k=>!Object.hasOwn(r,k)))throw Error("Invalid R02 provenance or inferred section properties");
+  for(const k of fields.slice(2,17))if(!(positive(r[k])||(spec[0]==="EA"&&["Sxx","Syy"].includes(k)&&r[k]===null)))throw Error("Invalid R02 property "+k);
+  if(!close(r.mass_kg_m,7850*r.A)||!close(r.rxx,Math.sqrt(r.Ixx/r.A))||!close(r.ryy,Math.sqrt(r.Iyy/r.A)))throw Error("R02 mass/radius inconsistency");
+  names.add(r.name);used.add(nominal(r.nominal_designation));rows.push({...r,published_supplement:true,supplement_sha256:PUBLISHED_SHA256_R02});
+ }
+ if(rows.length!==r02Types.size)throw Error("Incomplete R02 batch");
+ return rows;
+}
+export async function readPublishedSupplementR02(locked,fetcher=fetch) {
+  const response=await fetcher(new URL("../data/published_supplement_r02.json",import.meta.url));
+  if(!response.ok)throw Error("Published R02 catalogue HTTP "+response.status);
+  const bytes=await response.arrayBuffer();if(!globalThis.crypto?.subtle)throw Error("Catalogue hash verification unavailable");
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+  if(digest!==PUBLISHED_SHA256_R02)throw Error("Published R02 hash mismatch");
+  return validatePublishedSupplementR02(JSON.parse(new TextDecoder().decode(bytes)),locked);
+}
 export async function readPublishedSupplement(locked,fetcher=fetch) {
   const response=await fetcher(new URL("../data/published_supplement_r01.json",import.meta.url));
   if(!response.ok)throw Error("Published catalogue HTTP "+response.status);
@@ -41,8 +74,8 @@ export function publishedBindings(names,rows,previous=null){
  const result={};
  for(const name of [...new Set(names.filter(reservedPublishedName))].sort()){
   const expected=available.get(name);
-  if(previous&&Object.hasOwn(previous,name)&&previous[name]!==PUBLISHED_SHA256_R01)throw Error("Stale published section binding: "+name);
-  if(!expected)throw Error("Published section data unavailable: "+name);
+  if(previous&&Object.hasOwn(previous,name)&&previous[name]!==publishedDigestForName(name))throw Error("Stale published section binding: "+name);
+  if(!expected||expected!==publishedDigestForName(name))throw Error("Published section data unavailable: "+name);
   if(previous&&Object.hasOwn(previous,name)&&previous[name]!==expected)throw Error("Published section binding mismatch: "+name);
   result[name]=expected;
  }
@@ -52,5 +85,5 @@ export function validateSavedBindings(names,declared){
  if(declared==null)return;
  if(typeof declared!=="object"||Array.isArray(declared))throw Error("Invalid saved published section bindings");
  const keys=[...new Set(names.filter(reservedPublishedName))].sort();
- if(JSON.stringify(Object.keys(declared).sort())!==JSON.stringify(keys)||keys.some(k=>declared[k]!==PUBLISHED_SHA256_R01))throw Error("Stale or inconsistent saved published section binding");
+ if(JSON.stringify(Object.keys(declared).sort())!==JSON.stringify(keys)||keys.some(k=>!publishedDigestForName(k)||declared[k]!==publishedDigestForName(k)))throw Error("Stale or inconsistent saved published section binding");
 }

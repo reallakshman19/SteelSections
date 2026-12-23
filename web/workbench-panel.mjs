@@ -719,7 +719,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       return b;
     }));
     if(visible.length>80){const n=document.createElement("p");n.textContent="Filter to see remaining "+(visible.length-80)+" sections.";cards.append(n);}
-    q("draw-source").textContent=row?(row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned":"Repository DB"):"Select a section; no substitute.";
+    q("draw-source").textContent=row?(row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned"+(row.elastic_reference_only?" · ELASTIC REFERENCE only (capacity not evaluated)":""):"Repository DB"):"Select a section; no substitute.";
     syncExactMemberSection();
   }
   function chooseDrawSnap(snap,toolMode,event=null){
@@ -1088,7 +1088,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(requested&&!row){const missing=new Option(requested+" · unavailable",requested);missing.disabled=true;options.push(missing);}
     editor.section.replaceChildren(...options);
     editor.section.value=requested;
-    const basis=!requested?"Choose an exact section; no substitute.":!row||row.conflict?"Section identity unavailable/conflicting; choose another exact section.":row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned":"Repository DB";
+    const basis=!requested?"Choose an exact section; no substitute.":!row||row.conflict?"Section identity unavailable/conflicting; choose another exact section.":row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned"+(row.elastic_reference_only?" · ELASTIC REFERENCE only (capacity not evaluated)":""):"Repository DB";
     editor.source.textContent=(editor.follow.checked?"Active drawing section: ":"Exact member override: ")+(requested?requested+" · ":"")+basis;
   }
   function buildExactMemberEditor(model){

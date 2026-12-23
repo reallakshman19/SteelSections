@@ -9,3 +9,6 @@ data/published_supplement_r01.json text eol=lf
 
 # Lock generic repository-fed shape input definitions across Windows and Pages.
 data/generic_support_shapes_r01.json text eol=lf
+
+# R02 published property supplement is separately byte-hash pinned.
+data/published_supplement_r02.json text eol=lf

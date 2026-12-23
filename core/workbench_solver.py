@@ -256,8 +256,14 @@ def _evaluate_steel_members(
     checks: dict[str, dict[str, Any]] = {}
     max_ur = 0.0
     any_fail = False
+    from core.published_supplement import is_elastic_reference
+    unassessed = 0
     for m_name, m_res in member_results.items():
         sec = sec_db[m_res["section"]]
+        if is_elastic_reference(sec.name):
+            checks[m_name] = {"Status":"NOT_EVALUATED","Gov. UR":None,"reason":"Published elastic-reference carrier; section resistance not qualified"}
+            unassessed += 1
+            continue
         out = fn(sec, m_res, grade)
         checks[m_name] = out
         ur = float(out.get("Gov. UR", 0.0))
@@ -265,10 +271,10 @@ def _evaluate_steel_members(
         if out.get("Status") == "FAIL":
             any_fail = True
     return {
-        "status": "FAIL" if any_fail else "REVIEW",
+        "status": "FAIL" if any_fail else "NOT_EVALUATED" if unassessed else "REVIEW",
         "code_basis": code_basis,
         "grade": grade,
-        "max_ur": max_ur,
+        "max_ur": None if unassessed == len(checks) else max_ur,
         "members": checks,
     }
 
@@ -671,6 +677,9 @@ def solve_workbench_v2(
 
     translation_ratio = max_defl_mm / (1000.0 * max(defl_ref_m, 1e-6))
     warnings = list(ready["gaps"]) + bracing_warnings
+    from core.published_supplement import is_elastic_reference
+    if any(is_elastic_reference(m.section) for m in model.members):
+        warnings.append("ELASTIC_REFERENCE_ONLY: HEA/UPN source stiffness and mass used; UC/PFC are centreline carriers, not product aliases. Local strength, LTB and affected connections not qualified. Reactions and deflection available.")
     if any(x["status"]=="REVIEW" for x in physical_stubs.values()):
         warnings.append("Physical stub: equivalent first-order host actions only. Local connection, host flange, coupled stability, self-weight and higher-order response are not evaluated.")
     if inactive_ports:

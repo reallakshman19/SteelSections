@@ -717,8 +717,11 @@ def assess_support_components(
         else foundation_screen(f, [supports[x] for x in f.support_ids], reactions, uls, sls, model.code_basis)
         for f in model.foundations
     }
+    from core.published_supplement import is_elastic_reference
+    def hold_elastic():
+        return {"status":"NOT_EVALUATED","reason":"Published elastic-reference carrier; local resistance not qualified"}
     sleepers = {
-        s.id: sleeper_screen(
+        s.id: hold_elastic() if is_elastic_reference(s.section) else sleeper_screen(
             s,
             [l for l in model.interface_loads if l.target_type == "sleeper" and l.target_id == s.id],
             uls,
@@ -742,7 +745,7 @@ def assess_support_components(
     connections: dict[str, Any] = {}
     for sp in model.supports:
         if sp.baseplate:
-            connections[sp.id] = hold_xz() if sp.port_id in xz_ports else _connection_screen(
+            connections[sp.id] = hold_xz() if sp.port_id in xz_ports else hold_elastic() if any(is_elastic_reference(m.section) and sp.port_id in (m.ni_port,m.nj_port) for m in model.members) else _connection_screen(
                 sp, port_member.get(sp.port_id), reactions.get(sp.port_id, {}), sections,
                 model.code_basis, model.grade, model.weld_leg_mm,
             )
