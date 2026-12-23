@@ -10,6 +10,7 @@ from scipy.sparse.linalg import splu
 
 from core.bs_sections import BS_SECTIONS, BSSection
 from core.workbench_schema import ProjectModel, compute_model_hashes, validate_solve_ready
+from core.workbench_serviceability import deflection_reference_m
 from core.analysis_settings import load_combinations
 from core.frame_stability import elastic_stability, require_positive_stiffness
 from core.ltb_solver import span_checks
@@ -596,7 +597,7 @@ def solve_workbench_v2(
         default=0.0,
     )
     supp_type = str(model.metadata.get("support_type", "Custom"))
-    defl_ref_m = float(model.metadata.get("defl_ref_m", max((m.length_m for m in model.members), default=1.0)))
+    defl_ref_m = deflection_reference_m(model)
     defl_limit_mm = (defl_ref_m * 1000.0) / (
         cfg.cantilever_deflection_ratio if supp_type in {"T-Post", "Cantilever", "L-Type"} else cfg.portal_deflection_ratio
     )

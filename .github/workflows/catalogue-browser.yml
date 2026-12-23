@@ -6,6 +6,7 @@ on:
       - 'web/**'
       - 'data/bs_sections_catalog.csv'
       - 'data/published_supplement_r01.json'
+      - 'data/generic_support_shapes_r02.json'
       - 'tests/replay_str_catalogue_autoload.py'
       - 'tests/replay_str_ir2_examples_browser.py'
       - 'tests/replay_str_ir2_converted_arrays_browser.py'
@@ -14,6 +15,9 @@ on:
       - 'tests/replay_str_parametric_browser.py'
       - 'tests/replay_canvas_phase123_ui.py'
       - 'tests/replay_canvas_mechanics_browser.py'
+      - 'tests/replay_pilot04_split_reference.py'
+      - 'tests/replay_pilot04_exact_member_section.py'
+      - 'tests/replay_pilot04_shapes.py'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
@@ -50,6 +54,12 @@ jobs:
         run: python tests/replay_canvas_phase123_ui.py --chrome "$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" --evidence evidence/canvas-ui
       - name: Replay actual flange datum and split mechanics
         run: python tests/replay_canvas_mechanics_browser.py --site _site --evidence evidence/canvas-mechanics
+      - name: Replay unchanged serviceability after pure split
+        run: python tests/replay_pilot04_split_reference.py --site _site --evidence evidence/split-reference
+      - name: Replay exact-member catalogue brush and override
+        run: python tests/replay_pilot04_exact_member_section.py --site _site --chrome "$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" --evidence evidence/section-brush
+      - name: Replay six new generic support shapes
+        run: python tests/replay_pilot04_shapes.py --site _site --evidence evidence/R02-shapes
       - uses: actions/upload-artifact@v4
         if: always()
         with:

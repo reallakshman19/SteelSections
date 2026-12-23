@@ -5,9 +5,9 @@ import {test} from "node:test";
 import {parseSectionCatalogue} from "../web/db-catalog.mjs";
 import {PUBLISHED_SHA256_R01, validatePublishedSupplement} from "../web/published-supplement.mjs";
 import {buildWorkbenchSchedules} from "../web/workbench-report-schedule.mjs";
-import {generateGenericSupportShape,readGenericSupportShapes,validateGenericSupportShapes,GENERIC_SUPPORT_SHA256} from "../web/generic-support-shapes.mjs";
+import {generateGenericSupportShape,readGenericSupportShapes,validateGenericSupportShapes,GENERIC_SUPPORT_R01_SHA256} from "../web/generic-support-shapes.mjs";
 const bytes=readFileSync(new URL("../data/generic_support_shapes_r01.json",import.meta.url));
-const cat=await readGenericSupportShapes(async()=>new Response(bytes));
+const cat=await readGenericSupportShapes(async()=>new Response(bytes),"R01");
 const sections=parseSectionCatalogue(readFileSync(new URL("../data/bs_sections_catalog.csv",import.meta.url),"utf8"));
 const names={post:"UC 203x203x46",beam:"UB 254x146x31",brace:"EA 75x75x8"};
 function args(shapeId,rest){
@@ -34,12 +34,12 @@ test("repository R01 bytes verified; missing or altered source unavailable",asyn
  const source=await readGenericSupportShapes(async url=>{
   assert.equal(url.pathname.split("/").at(-1),"generic_support_shapes_r01.json");
   return new Response(bytes);
- });
+ },"R01");
  assert.deepEqual(source,cat);
  assert.ok(Object.isFrozen(source.shapes[0].nodes[0]));
  assert.throws(()=>generateGenericSupportShape(JSON.parse(bytes),args("POST")),/verified repository/);
- await assert.rejects(readGenericSupportShapes(async()=>new Response(bytes.toString().replace("Floor post","Other post"))),/does not match R01/);
- await assert.rejects(readGenericSupportShapes(async()=>new Response(null,{status:404})),/HTTP 404/);
+ await assert.rejects(readGenericSupportShapes(async()=>new Response(bytes.toString().replace("Floor post","Other post")),"R01"),/does not match R01/);
+ await assert.rejects(readGenericSupportShapes(async()=>new Response(null,{status:404}),"R01"),/HTTP 404/);
 });
 
 test("nine public profiles produce connected exact XYZ with complete distinct ids and only explicit fixed hosts",()=>{
@@ -48,7 +48,7 @@ test("nine public profiles produce connected exact XYZ with complete distinct id
   const {model,memberIds,portIds,supportIds}=gen(shapeId);
   assert.equal(portIds.length,pn);assert.equal(memberIds.length,mn);assert.equal(supportIds.length,sn);
   assert.ok(model.supports.every(s=>s.orientation===orientation&&s.restraint_6dof.every(Boolean)&&!Object.keys(s.baseplate).length));
-  assert.ok(model.members.every(m=>m.provenance.catalogue_sha256===GENERIC_SUPPORT_SHA256&&m.provenance.section_identity.reference));
+  assert.ok(model.members.every(m=>m.provenance.catalogue_sha256===GENERIC_SUPPORT_R01_SHA256&&m.provenance.section_identity.reference));
   assert.deepEqual(model.interface_loads,[]);assert.deepEqual(model.foundations,[]);assert.deepEqual(model.sleepers,[]);
   assert.deepEqual(model.design_opts,{});
   const schedule=buildWorkbenchSchedules(model,sections);

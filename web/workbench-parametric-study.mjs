@@ -1,4 +1,4 @@
-import {generateGenericSupportShape,GENERIC_SUPPORT_SHA256} from './generic-support-shapes.mjs';
+import {generateGenericSupportShape,GENERIC_SUPPORT_SHA256,GENERIC_SUPPORT_R01_SHA256,GENERIC_SUPPORT_DIMENSIONS,LEGACY_GENERIC_SHAPES,genericCatalogueDigest} from './generic-support-shapes.mjs';
 import {deriveWorkbenchGrid} from './workbench-store.mjs';
 import {validateSavedBindings} from './published-supplement.mjs';
 import {memberStation} from './workbench-load-editor.mjs';
@@ -6,7 +6,8 @@ import {memberStation} from './workbench-load-editor.mjs';
 export const PARAMETRIC_RECIPE_SCHEMA='steel-sections/parametric-recipe-v1';
 export const MAX_PARAMETRIC_CANDIDATES=24;
 const groups={members:'memberIds',joint_ports:'portIds',supports:'supportIds'};
-const dims=['H_mm','L_mm','O_mm'];
+const dims=GENERIC_SUPPORT_DIMENSIONS;
+const knownDigest=(hash,id)=>hash===GENERIC_SUPPORT_SHA256||(hash===GENERIC_SUPPORT_R01_SHA256&&LEGACY_GENERIC_SHAPES.includes(id));
 const own=(o,k)=>Object.hasOwn(o,k);
 const fail=m=>{throw Error(m);};
 const plain=o=>o&&typeof o==='object'&&!Array.isArray(o)&&[Object.prototype,null].includes(Object.getPrototypeOf(o));
@@ -35,7 +36,7 @@ export function listParametricRecipes(model){
 export function generateParametricShape(catalogue,opts){
   const generated=generateGenericSupportShape(catalogue,opts);
   generationRecords.set(generated,clone({shapeId:opts.shapeId,params:opts.params,sections:opts.sections,
-    originMm:opts.originMm,direction:opts.direction,restraint:opts.restraint,prefix:opts.prefix,hostPortIds:opts.hostPortIds}));
+    originMm:opts.originMm,direction:opts.direction,restraint:opts.restraint,braceEndIntent:opts.braceEndIntent,prefix:opts.prefix,hostPortIds:opts.hostPortIds}));
   return recordParametricRecipe(generated,opts);
 }
 
@@ -46,20 +47,21 @@ export function recordParametricRecipe(generated,opts){
   const recipeOpts=generationRecords.get(generated)??opts;
   const shapeId=recipeOpts.shapeId, params=recipeOpts.params, sections=recipeOpts.sections;
   if(!plain(params)||!plain(sections)||!shapeId)fail('Expected explicit shape dimensions and section roles.');
-  const {originMm=[0,0,0],direction='X+',restraint,prefix='GEN-'+shapeId,hostPortIds={}}=recipeOpts;
+  const {originMm=[0,0,0],direction='X+',restraint,braceEndIntent,prefix='GEN-'+shapeId,hostPortIds={}}=recipeOpts;
   if(!isVec(originMm)||!['X+','X-','Z+','Z-'].includes(direction)||!['fixed','geometry-only'].includes(restraint))
     fail('Supply explicit origin, signed direction and restraint recipe.');
   const ids=Object.fromEntries(Object.entries(groups).map(([key,field])=>[key,[...(generated[field]??[])]]));
   if(!ids.members.length||!ids.joint_ports.length)fail('No generated physical member/port mapping.');
   for(const list of Object.values(ids))if(list.some(x=>typeof x!=='string')||new Set(list).size!==list.length)fail('Unresolved generated identity mapping.');
   const entities=Object.fromEntries(Object.keys(groups).map(key=>[key,ids[key].map(id=>clone(exact(model,key,id)))]));
-  if(entities.members.some(r=>r.provenance?.shape_id!==shapeId||r.provenance?.catalogue_sha256!==GENERIC_SUPPORT_SHA256))
+  const digest=entities.members[0]?.provenance?.catalogue_sha256;
+  if(!knownDigest(digest,shapeId)||entities.members.some(r=>r.provenance?.shape_id!==shapeId||r.provenance?.catalogue_sha256!==digest))
     fail('Generated members do not match the declared repository shape.');
   const id='recipe:'+ids.members[0];
   const recipes=listParametricRecipes(model);
   if(recipes.some(r=>r.id===id))fail('Recipe identity already exists.');
-  const recipe={schema:PARAMETRIC_RECIPE_SCHEMA,id,catalogueSha256:GENERIC_SUPPORT_SHA256,shapeId,params:clone(params),
-    sections:clone(sections),originMm:[...originMm],direction,restraint,prefix,ids,entities,
+  const recipe={schema:PARAMETRIC_RECIPE_SCHEMA,id,catalogueSha256:digest,shapeId,params:clone(params),
+    sections:clone(sections),originMm:[...originMm],direction,restraint,...(braceEndIntent===undefined?{}:{braceEndIntent}),prefix,ids,entities,
     sourceRef:generated.reference?.id,linkedHostPortIds:[...(generated.linkedHostPortIds??[])],
     hasExplicitHostLinks:Object.keys(hostPortIds).length>0};
   const next=clone(model);
@@ -69,7 +71,7 @@ export function recordParametricRecipe(generated,opts){
 
 function selection(model,id){
   const recipe=exact({recipes:listParametricRecipes(model)},'recipes',id);
-  if(recipe.schema!==PARAMETRIC_RECIPE_SCHEMA||recipe.catalogueSha256!==GENERIC_SUPPORT_SHA256||
+  if(recipe.schema!==PARAMETRIC_RECIPE_SCHEMA||!knownDigest(recipe.catalogueSha256,recipe.shapeId)||
      !plain(recipe.ids)||!plain(recipe.entities)||!plain(recipe.params)||!plain(recipe.sections))
     fail('Unsupported or incomplete saved recipe; regenerate a new draft.');
   if(recipe.hasExplicitHostLinks||recipe.linkedHostPortIds?.length)fail('Recipe reuses external hosts; isolated parametric edits are not supported.');
@@ -120,7 +122,7 @@ function convertOne(catalogue,model,recipe,params,sectionSelections,sectionRows,
     base.metadata.published_section_bindings=Object.fromEntries(Object.entries(base.metadata.published_section_bindings).filter(([name])=>names.has(name)));
   }
   const fresh=generateGenericSupportShape(catalogue,{shapeId:recipe.shapeId,params,sections:sectionSelections,
-    sectionRows,baseModel:base,originMm:recipe.originMm,direction:recipe.direction,restraint:recipe.restraint,prefix:recipe.prefix});
+    sectionRows,baseModel:base,originMm:recipe.originMm,direction:recipe.direction,restraint:recipe.restraint,braceEndIntent:recipe.braceEndIntent,prefix:recipe.prefix});
   if(fresh.reference?.id!==recipe.sourceRef)fail('Recipe source reference changed.');
   const repositoryShape=catalogue.shapes.find(x=>x.id===recipe.shapeId);
   const records={},mapPorts=new Map(),mapSpans=new Map(),reverseSpans=new Map();
@@ -181,7 +183,7 @@ function convertOne(catalogue,model,recipe,params,sectionSelections,sectionRows,
     }
     impacted.push(l.id);return {...l,station_ratio:ratio,xyz_m:point(na,nb,ratio)};
   });
-  const changedRecipe={...recipe,params,sections:sectionSelections,entities:records};
+  const changedRecipe={...recipe,catalogueSha256:genericCatalogueDigest(catalogue),params,sections:sectionSelections,entities:records};
   next.metadata={...next.metadata,parametric_recipes:listParametricRecipes(next).map(r=>r.id===recipe.id?changedRecipe:r)};
   if(fresh.model.metadata?.published_section_bindings&&Object.keys(fresh.model.metadata.published_section_bindings).length)
     next.metadata.published_section_bindings=clone(fresh.model.metadata.published_section_bindings);

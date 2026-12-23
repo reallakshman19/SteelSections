@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {readGenericSupportShapes} from '../web/generic-support-shapes.mjs';
 import {parseSectionCatalogue} from '../web/db-catalog.mjs';
 import {generateParametricShape,listParametricRecipes,planParametricStudy,applyParametricCandidate} from '../web/workbench-parametric-study.mjs';
-const cat=await readGenericSupportShapes(async()=>new Response(readFileSync(new URL('../data/generic_support_shapes_r01.json',import.meta.url))));
+const cat=await readGenericSupportShapes(async()=>new Response(readFileSync(new URL('../data/generic_support_shapes_r01.json',import.meta.url))),"R01");
 const sectionRows=parseSectionCatalogue(readFileSync(new URL('../data/bs_sections_catalog.csv',import.meta.url),'utf8'));
 const shape=(o={})=>generateParametricShape(cat,{shapeId:'FLOOR_L',params:{H_mm:2400,L_mm:3000},sections:{post:'UC 203x203x46',beam:'UB 254x146x31'},sectionRows,originMm:[9000,2000,4000],direction:'Z-',restraint:'fixed',...o});
 function loaded(){
