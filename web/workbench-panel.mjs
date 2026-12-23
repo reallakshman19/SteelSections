@@ -425,6 +425,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let activeSlice = { axis: "all", station: 0, tol: 0.05 };
   let currentResult = null;
   let currentResultModel = null;
+  let lastSolvedRevision = null;
   let catalogueTable = null;
 
   const state = (msg) => {
@@ -1347,17 +1348,27 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     host.replaceChildren(hint,fields,comboWrap,apply);
   }
   function refreshResultExplorer(){
-    const result=workbenchResultBody(currentResult),qhead=q("result-headline");
-    qhead.textContent=result?"Overall screening: "+(result.analysis_status||"NOT_REPORTED")+" · frame "+(result.frame_analysis_status||"NOT_REPORTED")+" · component "+(result.component_design?.status||"NOT_EVALUATED")+" — not design qualification.":"No current analysis; solve after edits.";
+    const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;
+    const result=workbenchResultBody(current),qhead=q("result-headline");
+    const revisionLabel=result?"Current result · model revision "+rev:
+      lastSolvedRevision!==null?"STALE — previous solved revision "+lastSolvedRevision+"; current model revision "+rev+". Previous calculations removed from this review; re-solve.":"No current analysis; solve this model.";
+    qhead.textContent=result?"Overall screening: "+(result.analysis_status||"NOT_REPORTED")+" · frame "+(result.frame_analysis_status||"NOT_REPORTED")+" · component "+(result.component_design?.status||"NOT_EVALUATED")+" — not design qualification.":revisionLabel;
     renderResultsExplorer(q("results-explorer"),{
-      model:store.getModel(),result:currentResult,selectedId,selectedKind,
+      model:store.getModel(),result:current,selectedId,selectedKind,revisionLabel,
       onSelect:(id,kind)=>handleSelection(id,kind),onStatus:state,
+      onSelectJoint:(id,end)=>{
+        const m=store.getModel().members.find(v=>v.id===id);
+        if(!m||!["i","j"].includes(end))return;
+        handleSelection(id,"members");
+        jointContextSelection={memberId:id,end,portId:end==="i"?m.ni_port:m.nj_port};
+        showHud("joint-context-box");
+      },
       onOverlay:config=>{view.setResultOverlay(config);if(secondaryEnabled)view2.setResultOverlay(config);}
     });
   }
   function renderHealthCurrent(announce=false){
-    return renderWorkbenchHealth(q("health-register"),{model:store.getModel(),result:currentResult,
-      onSelect:(id,kind)=>handleSelection(id,kind),onStatus:announce?state:()=>{}});
+    return renderWorkbenchHealth(q("health-register"),{model:store.getModel(),result:currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null,
+      draftPending:jsonEdited,onSelect:(id,kind)=>handleSelection(id,kind),onResults:()=>showHud("results-box"),onStatus:announce?state:()=>{}});
   }
   function renderAssemblyCurrent(){
     renderAssemblyLibrary(q("assembly-library"),{model:store.getModel(),selectedId:selectedKind==="members"?selectedId:null,getSelectedId:()=>selectedKind==="members"?selectedId:null,getModel:()=>{
@@ -2357,6 +2368,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (token !== rev) return;
     currentResult=result;
     currentResultModel=m;
+    lastSolvedRevision=token;
     const solvedBody=workbenchResultBody(result);
     view.setAnalysisResult(solvedBody);if(secondaryEnabled)view2.setAnalysisResult(solvedBody);
     if (result.resultExport) q("result").textContent = "Full verified results are available through Download full analysis JSON.";

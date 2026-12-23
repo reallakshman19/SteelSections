@@ -30,7 +30,7 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
     functools.partial(Quiet, directory=site))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/web/index.html"
-errors, records, joint_records, connection_records = [], [], [], []
+errors, records, joint_records, connection_records, result_records = [], [], [], [], []
 try:
     with tempfile.TemporaryDirectory(prefix="steel-native-zoom-") as tmp:
         root = pathlib.Path(tmp)
@@ -63,6 +63,8 @@ try:
             q("example").select_option("T1_2Tier_Rack_BS5950")
             page.wait_for_function("document.querySelector('[data-wb=status]').textContent.includes('Loaded industrial prototype')")
             model = json.loads(q("json").input_value())
+            q("solve").click()
+            page.wait_for_function("document.querySelector('[data-wb=status]').textContent.includes('Analysis returned')", timeout=180000)
             load = next(l for l in model["interface_loads"] if l["target_type"]=="member")
             page.locator('[data-ux-stage="loads"]').click()
             q("entity-kind").select_option("members")
@@ -153,6 +155,26 @@ try:
                 assert json.loads(q("json").input_value())==model
                 page.screenshot(path=str(out/f"actual-chrome-baseplate-zoom-{round(100*zoom)}.png"))
                 connection_records.append({"requested":zoom,"browser_getZoom":actual,"draft_weld_lines":1,"draft_handles":2,"undeclared_anchors_not_drawn":True,"face":fd,"baseplate":pd})
+                # S06: actual current T1 result register at the same native zoom.
+                page.locator('[data-ux-stage="review"]').click()
+                page.locator('[data-hud="results-box"]').click()
+                ex=q("results-explorer")
+                ex.get_by_label("Review scope").select_option("Steel member")
+                ex.get_by_label("Review severity").select_option("review")
+                assert ex.locator('[data-review-row]').count()==36
+                first=ex.locator('[data-review-row]').first
+                assert first.get_attribute("data-review-row")=="RACK1_S2__BEAM_T2"
+                first.get_by_role("button").click()
+                assert q("entity-id").input_value()=="RACK1_S2__BEAM_T2"
+                assert ex.get_by_label("Member action combination").input_value()=="U1"
+                ex.locator("[data-review-domain=deflection]").scroll_into_view_if_needed()
+                assert ex.locator("[data-review-domain=deflection]").get_attribute("data-review-status")=="FAIL"
+                rd=page.evaluate("""()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],table:document.querySelector('.wb-review-table-scroll').getBoundingClientRect().toJSON(),cells:Array.from(document.querySelectorAll('.wb-review-table-scroll td,.wb-review-table-scroll th')).map(e=>({width:e.clientWidth,scroll:e.scrollWidth}))})""")
+                assert rd["document"][0]<=rd["screen"][0]+1 and rd["document"][1]<=rd["screen"][1]+1,rd
+                assert rd["table"]["width"]>180 and all(r["scroll"]<=r["width"]+2 for r in rd["cells"]),rd
+                assert json.loads(q("json").input_value())==model
+                page.screenshot(path=str(out/f"actual-chrome-results-zoom-{round(100*zoom)}.png"))
+                result_records.append({"requested":zoom,"browser_getZoom":actual,"steel_review_rows":36,"top_member":"RACK1_S2__BEAM_T2","governing":"U1","deflection":"FAIL",**rd})
                 # Restore original load route for the next native-zoom check.
                 page.locator('[data-ux-stage="loads"]').click()
                 q("entity-kind").select_option("members")
@@ -161,7 +183,7 @@ try:
                 page.locator('[data-hud="member-loads-box"]').click()
             assert not errors,errors
             (out/"actual-zoom-receipt.json").write_text(json.dumps({
-                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"model_unchanged":True,"page_errors":errors,
+                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"result_checks":result_records,"model_unchanged":True,"page_errors":errors,
                 "method":"chrome.tabs.setZoom/getZoom, DPR and CSS viewport verified; no CSS zoom or viewport override"
             },indent=2))
             c.close()

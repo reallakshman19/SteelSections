@@ -121,6 +121,15 @@ try:
     assert all(r['status']=='PASS' for r in resolved['equilibrium_by_combo'].values())
     bolt_check=next(r for r in resolved['component_design']['joint_connections']['checks'] if r['member_id']=='M2')
     assert bolt_check['status']=='NOT_EVALUATED' and all(c['bearing']['status']=='NOT_EVALUATED' for c in bolt_check['cases'].values()),bolt_check
+    # S06 exact configured member-end drilldown, without guessing a governing connection case.
+    nav("results-box");ex=q("results-explorer");ex.get_by_label("Review scope").select_option("Internal joint")
+    row=ex.locator('[data-review-row="M2 / i"]');expect(row).to_contain_text("NOT_EVALUATED");expect(row).to_contain_text("Not reported")
+    row.get_by_role("button",name="Inspect Internal joint M2 / i").click()
+    expect(q("entity-id")).to_have_value("M2")
+    expect(ctx.locator('[data-joint-end="M2:i"]')).to_have_count(1)
+    expect(ctx.locator('[data-joint-end="M2:i"] [data-release-state]')).to_have_count(6)
+    assert model()==bolt
+
     select('joint_ports','B');nav('joint-context-box');ctx.get_by_role('button',name='Inspect M2 i-end',exact=True).click();ctx.get_by_role('button',name='Open weld / bolt assessment').click()
     expect(demand.locator('[data-face-capacity]')).to_have_attribute('data-face-capacity','NOT_EVALUATED')
     expect(demand.locator('[data-face-capacity]')).to_have_attribute('data-face-freshness','CURRENT_RESULT')

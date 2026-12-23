@@ -987,3 +987,25 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-hud .wb-face-tools > label { display:flex;flex-direction:column;flex:1 1 120px;min-width:0;align-items:stretch;text-align:left;gap:.2rem; }
 .wb-hud .wb-baseplate-detail label.wb-baseplate-confirm { display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:.35rem; }
 .wb-baseplate-confirm input[type=checkbox] { flex:none;width:auto;margin:.15rem 0 0; }
+
+/* S06 source-bound severity register: compact, text and symbol independent of color. */
+.wb-review-summary,.wb-review-register{margin:.4rem 0;padding:.45rem;border:1px solid #cbd9e6;border-radius:.4rem;min-width:0;background:#f8fbfe;color:#173d63}
+.wb-review-chips{display:flex;gap:.25rem;flex-wrap:wrap;margin:.25rem 0}
+.wb-review-chip{display:inline-block;padding:.25rem .4rem;border:1px solid currentColor;border-radius:.3rem;font-size:11px}
+.wb-review-fail,[data-review-category=fail] td:nth-child(2){color:#92262c;background:#fce9e9}
+.wb-review-review,[data-review-category=review] td:nth-child(2){color:#825400;background:#fff2db}
+.wb-review-missing,[data-review-category=missing] td:nth-child(2){color:#455664;background:#e8edf3}
+.wb-review-pass,[data-review-category=pass] td:nth-child(2){color:#05604f;background:#e5f4ed}
+.wb-review-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:.3rem;align-items:end}
+.wb-review-filters label{min-width:0;display:flex;flex-direction:column}
+.wb-review-table-scroll{max-height:15rem;overflow:auto;margin:.25rem 0;max-width:100%}
+.wb-review-table-scroll table{table-layout:fixed;width:100%;max-width:100%}
+.wb-review-table-scroll th:first-child{width:43%}
+.wb-review-table-scroll td,.wb-review-table-scroll th{overflow-wrap:anywhere;white-space:normal;text-align:left}
+.wb-review-select{width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:.18rem .25rem;font-size:11px}
+.wb-review-table-scroll small{display:block;overflow-wrap:anywhere;color:#3e566d}
+.wb-single-review-summary{border:1px solid #a9bdcf;border-radius:.35rem;padding:.45rem;font-size:13px;font-weight:600;color:#173d63;background:#edf4f8}
+.wb-single-review-summary[data-review-status=FAIL]{border-color:#92262c;color:#92262c;background:#fce9e9}
+.wb-single-review-summary[data-review-status=STALE]{border-color:#825400;color:#825400;background:#fff2db}
+
+.metric[data-review-status=FAIL]{border-color:#92262c;background:#fce9e9;color:#92262c}.metric[data-review-status=FAIL] strong{color:#92262c}

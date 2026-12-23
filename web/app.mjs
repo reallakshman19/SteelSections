@@ -339,6 +339,8 @@ function invalidate() {
   updateCodeBadge();
   $("status").textContent = "Model changed — rerun (exports are previous run)";
   if (last) {
+    $("single-review-summary").textContent = "STALE — previous calculation only; rerun to review the edited model.";
+    $("single-review-summary").dataset.reviewStatus = "STALE";
     $("notice").textContent =
       "Previous calculation shown — not for current edited model. Saved design SHA256: " +
       (last.design_sha256 ?? "unavailable");
@@ -626,6 +628,11 @@ function render(r) {
   $("status").textContent = r.status + (r.checks_complete === false ? " — incomplete checks" : "");
   $("notice").textContent = [...r.warnings, "Preliminary calculation — review all unqualified checks before design use."].join(" | ");
   const res = r.analysis.result;
+  const review=$("single-review-summary");
+  const ds=typeof res.defl_ok==="boolean"?(res.defl_ok?"PASS":"FAIL"):"NOT_REPORTED";
+  const fmt=v=>Number.isFinite(v)?v.toFixed(3):"Not reported";
+  review.dataset.reviewStatus=ds;
+  review.textContent="Current calculation · overall "+r.status+" · deflection "+ds+" — "+fmt(res.max_defl_mm)+" mm / "+fmt(res.defl_limit_mm)+" mm limit"+(res.deflection_peak?.combo?" · "+res.deflection_peak.combo:"")+". Review component coverage separately.";
   const st = res.elastic_stability;
   const factor = st.alpha_cr == null
     ? st.stiffness_status === "NEGATIVE" ? "FAIL: negative stiffness"
@@ -639,7 +646,7 @@ function render(r) {
     r.code_basis === "EUROCODE_EN1993_EN1992"
       ? ["EC plate compression UR (only)", r.baseplate.compression_screen?.ur ?? "Not assessed"]
       : ["Anchor UR", r.baseplate["Gov. UR"] ?? "N/A"],
-    ["Deflection mm", res.max_defl_mm],
+    ["Deflection mm", fmt(res.max_defl_mm)+" / "+fmt(res.defl_limit_mm)+" · "+ds],
     ["Max SLS rotation (rad)", res.max_sls_rotation_rad],
     ["Elastic critical factor", factor],
     ["Weight kg", r.weight_kg],
@@ -649,6 +656,7 @@ function render(r) {
     ...metrics.map(([k, v]) => {
       const d = document.createElement("div");
       d.className = "metric";
+      if(k==="Deflection mm"){d.dataset.reviewStatus=ds;d.title="Reported maximum / allowable deflection · "+ds;}
       d.append(text("small", k), text("strong", typeof v === "number" ? v.toFixed(3) : v));
       return d;
     })
@@ -681,11 +689,13 @@ function render(r) {
     $("notice").textContent += ` | Peak: ${peak.member ?? peak.node ?? "node"} ${peak.station_m == null ? "" : peak.station_m.toFixed(3) + " m"}, ${peak.combo}; limit ${res.defl_limit_mm.toFixed(3)} mm`;
   }
   const reactions = Object.entries(res.reactions).flatMap(([Node, p]) =>
-    Object.entries(p.ULS_combos).map(([Combo, v]) => ({ Node, Combo, ...v }))
+    ["ULS","SLS"].flatMap(Group=>Object.entries(p[Group+"_combos"]||{}).map(([Combo,v])=>({
+      Node,Group,Combo,"Origin XYZ (m)":(res.node_coords?.[Node]||[]).length===3?res.node_coords[Node].map(n=>Number(n.toPrecision(8))).join(", "):"Not reported",...v
+    })))
   );
   $("tables").replaceChildren(
     table("Member resistance", r.steel, ["Member", "Section", "Gov. Combo", "Gov. UR", "Status", "Review warnings"]),
-    table("Signed ULS support reactions", reactions, ["Node", "Combo", "Fx_kn", "Fy_kn", "Fz_kn", "Mx_knm", "My_knm", "Mz_knm"]),
+    table("Signed named support-on-structure reactions (global; moments at node origin)", reactions, ["Node", "Group", "Combo", "Origin XYZ (m)", "Fx_kn", "Fy_kn", "Fz_kn", "Mx_knm", "My_knm", "Mz_knm"]),
     domainChecks("Weld resistance",r.weld),
     domainChecks(r.code_basis === "EUROCODE_EN1993_EN1992" ? "EC baseplate compression component only" : "Baseplate and anchors",r.baseplate),
     domainChecks("Foundation",r.footing,"Not applicable or not evaluated — inspect scope"),
