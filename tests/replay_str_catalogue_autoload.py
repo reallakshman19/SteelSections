@@ -44,7 +44,14 @@ def main():
         page.get_by_role("button",name="3D Workbench",exact=True).click()
         page.locator('[data-wb="example"]').select_option("T1_2Tier_Rack_BS5950")
         modelbox=page.locator('[data-wb="json"]')
-        page.wait_for_function("JSON.parse(document.querySelector('[data-wb=json]').value).members.length > 0")
+        # Example load is asynchronous; the model textarea can legitimately
+        # be empty during initialization. Wait for the exact requested fixture.
+        page.wait_for_function("""() => {
+          const field=document.querySelector('[data-wb=json]');
+          if(!field?.value?.trim())return false;
+          try { const m=JSON.parse(field.value);return m.project_id==='T1-2TIER-RACK-BS5950'&&m.members?.length===36; }
+          catch { return false; }
+        }""",timeout=30000)
         before=json.loads(modelbox.input_value())
         members=before["members"]; target=members[0]["id"]
         page.locator('[data-wb="entity-kind"]').select_option("members")
@@ -83,7 +90,8 @@ def main():
         exported=json.loads((args.evidence/"03-selected-model.json").read_text())
         assert exported["metadata"]["published_section_bindings"][key]=="7a3a97fac2078080d7d0fd007b7827c469b7e30b8cc78fa34b48b0911ff79605"
         page.locator('[data-wb="file"]').set_input_files(args.evidence/"03-selected-model.json")
-        page.wait_for_function("JSON.parse(document.querySelector('[data-wb=json]').value).metadata.published_section_bindings !== undefined")
+        expect(page.locator('[data-wb="status"]')).to_contain_text("Draft model loaded",timeout=30000)
+        assert json.loads(modelbox.input_value())==after
         checks.append("Export and reopen preserves exact source-bound published identity")
         page.get_by_role("button",name="Solve workbench",exact=True).click()
         expect(page.locator('[data-wb="download-result"]')).to_be_visible(timeout=180000)
