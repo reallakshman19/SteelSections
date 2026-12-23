@@ -1,6 +1,7 @@
 import { planPortMove, planSectionReassignment, adjacentFamilySection, planMemberSplit, planBatchMemberReleases, planBatchMemberRotation, selectSimilarMembers, planCopyJointReleases, planBayBracing } from "./workbench-canvas-geometry.mjs";
 import { readGenericSupportShapes, generateGenericSupportShape } from "./generic-support-shapes.mjs";
 import {recordParametricRecipe} from "./workbench-parametric-study.mjs";
+import {mountBuildCalculationCard} from "./workbench-build-card.mjs";
 import {mountStudyPanel} from "./workbench-study-panel.mjs";
 import {mountSupportApplicability} from "./support-applicability.mjs";
 import {supportStripContext} from "./support-local-strip.mjs";
@@ -2411,7 +2412,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     try{genericCatalogue=await readGenericSupportShapes();
       const picker=document.createElement("select");picker.setAttribute("aria-label","Repository quick shape");picker.append(new Option("Select quick shape",""),...genericCatalogue.shapes.map(x=>new Option(x.label,x.id)));
       const fields=q("generic-shape-editor");fields.classList.add("wb-generic-fields");
-      const form=()=>{fields.replaceChildren();const shape=genericCatalogue.shapes.find(x=>x.id===picker.value);if(!shape){fields.textContent="Choose a repository quick shape.";return;}
+      let buildCard=null;
+      const form=()=>{buildCard?.dispose();buildCard=null;fields.replaceChildren();const shape=genericCatalogue.shapes.find(x=>x.id===picker.value);if(!shape){fields.textContent="Choose a repository quick shape.";return;}
         fields.append(ui("h4",shape.label),ui("p",shape.description));changeTool("select");showHud("generic-shape-box");
         const p={},roles={};for(const k of shape.parameters)p[k.id]=inputField(fields,k.label+" (mm)",{type:"number"});
         const criteriaHost=ui("div"),criteria=mountSupportApplicability(criteriaHost);
@@ -2424,6 +2426,18 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         const restraint=inputField(fields,"Host idealization",{options:[["","Choose host intent"],["fixed","Fixed analytical hosts"],["geometry-only","Geometry only"]]});
         const braceEnds=shape.explicitBraceEnds?inputField(fields,"Brace bending-end intent",{options:[["","Choose explicit brace intent"],["rigid","Rigid analytical brace ends"],["bending-pinned","Release both bending rotations at both ends"]]}):null;
         const origin=inputField(fields,"Origin XYZ (mm)",{value:"0,0,0"});
+        const readShapeOptions=()=>{
+          if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");
+          const model=store.getModel(),sectionRows=getSections(),selected=Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.value]));
+          const customSections=Object.values(selected).filter((name,i,a)=>a.indexOf(name)===i).map(name=>resolveCanvasSection(sectionRows,model,name).customSection).filter(Boolean);
+          return {shapeId:shape.id,params:Object.fromEntries(Object.entries(p).map(([k,v])=>[k,finiteInput(v,k)])),sections:selected,sectionRows,customSections,baseModel:model,originMm:origin.value.split(",").map(x=>x.trim()===""?NaN:Number(x)),direction:direction.value,restraint:restraint.value,...(braceEnds?{braceEndIntent:braceEnds.value}:{})};
+        };
+        const buildHost=ui("section");buildHost.className="wb-build-calculate";buildHost.setAttribute("data-wb","build-calculation-card");fields.append(buildHost);
+        buildCard=mountBuildCalculationCard(buildHost,{shape,catalogue:genericCatalogue,getModel:()=>store.getModel(),getShapeOptions:readShapeOptions,getCriteria:()=>criteria.getSnapshot(),isBusy:()=>workbenchSolving||studyPanel?.isRunning(),onStatus:state,onCommit:r=>{
+          commitContext(r.model,"build_calculate_support");changeTool("select");handleSelection(r.memberIds[0],"members");view.fit();if(secondaryEnabled)view2.fit();
+          studyPanel.select(r.recipeId);q("solve").click();
+        }});
+        for(const field of [...Object.values(p),...Object.values(roles),direction,restraint,origin,...(braceEnds?[braceEnds]:[])]){field.addEventListener("input",()=>buildCard?.refresh());field.addEventListener("change",()=>buildCard?.refresh());}
         const loadBox=ui("div");loadBox.className="wb-quick-shape-loads";loadBox.append(ui("h5","Optional actual point loads · signed global FY"));
         const rowsWrap=ui("div");const loadRows=[];
         const addDraftLoad=()=>{
@@ -2436,10 +2450,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         };addDraftLoad();const extra=ui("button","+ Point load");extra.type="button";extra.className="secondary";extra.onclick=addDraftLoad;
         loadBox.append(ui("p","Blank station and force = no load. Supply actual station and signed FY; other components are not supplied. Analytical target, zero offset. Advanced cases/offsets can be added in the member load editor."),rowsWrap,extra);
         const create=async(solveNow)=>{
-          if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");
-          const model=store.getModel(),sectionRows=getSections(),selected=Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.value]));
-          const customSections=Object.values(selected).filter((name,i,a)=>a.indexOf(name)===i).map(name=>resolveCanvasSection(sectionRows,model,name).customSection).filter(Boolean);
-          const opts={shapeId:shape.id,params:Object.fromEntries(Object.entries(p).map(([k,v])=>[k,finiteInput(v,k)])),sections:selected,sectionRows,customSections,baseModel:model,originMm:origin.value.split(",").map(x=>x.trim()===""?NaN:Number(x)),direction:direction.value,restraint:restraint.value,...(braceEnds?{braceEndIntent:braceEnds.value}:{})};
+          const model=store.getModel(),opts=readShapeOptions();
           const r=generateGenericSupportShape(genericCatalogue,opts);
           let next=r.model;const used=new Set((next.interface_loads??[]).map(x=>x.id)),loadDatumById={};let serial=1;
           for(const l of loadRows){
