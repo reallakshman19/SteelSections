@@ -26,6 +26,9 @@ on:
       - 'tests/replay_civil_ux02_loads.py'
       - 'tests/replay_civil_ux03_pipe_reactions.py'
       - 'tests/replay_civil_ux04_joint_context.py'
+      - 'tests/replay_civil_ux05_connection_detail.py'
+      - 'tests/test_workbench_connection_detail_s05.mjs'
+      - 'tests/fixtures/connection-detail-reference.json'
       - 'tests/test_workbench_joint_context_s04.mjs'
       - 'tests/fixtures/joint-local-axes-reference.json'
       - 'tests/fixtures/joint-s04-controlled.json'
@@ -91,6 +94,10 @@ jobs:
         run: node --test tests/test_workbench_joint_context_s04.mjs
       - name: Replay real five-ended joint and reviewed release changes
         run: python tests/replay_civil_ux04_joint_context.py --site _site --evidence evidence/civil-ux04
+      - name: Verify existing signed face and baseplate geometry mapping
+        run: node --test tests/test_workbench_connection_detail_s05.mjs
+      - name: Replay graphical connection and baseplate details with signed demand
+        run: python tests/replay_civil_ux05_connection_detail.py --site _site --evidence evidence/civil-ux05
       - name: Retain exact hosted static build manifest
         run: cp _site/build-manifest.json evidence/candidate-build-manifest.json
       - uses: actions/upload-artifact@v4

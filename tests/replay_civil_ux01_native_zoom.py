@@ -30,7 +30,7 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
     functools.partial(Quiet, directory=site))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/web/index.html"
-errors, records, joint_records = [], [], []
+errors, records, joint_records, connection_records = [], [], [], []
 try:
     with tempfile.TemporaryDirectory(prefix="steel-native-zoom-") as tmp:
         root = pathlib.Path(tmp)
@@ -127,6 +127,32 @@ try:
                 assert json.loads(q("json").input_value())==model
                 page.screenshot(path=str(out/f"actual-chrome-joint-zoom-{round(100*zoom)}.png"))
                 joint_records.append({"requested":zoom,"browser_getZoom":actual,"connected_ends":5,"six_dofs":6,"axes":axes,**joint_dims})
+                # S05: actual face editor and partial declared baseplate at the same tab zoom.
+                ctx.get_by_role("button",name="Open weld / bolt assessment",exact=True).click()
+                q("joint-type").select_option("weld")
+                q("joint-plane").select_option("x");q("joint-offset").fill("0,0,0")
+                geometry=q("joint-geometry-table")
+                geometry.get_by_role("button",name="Add actual weld line").click()
+                for i,v in enumerate(["-30","0","30","0"]):geometry.locator("tbody tr input").nth(i).fill(v)
+                assert geometry.locator("[data-weld-line]").count()==1
+                assert geometry.locator("[data-geometry-handle]").count()==2
+                geometry.locator("[data-face-canvas]").scroll_into_view_if_needed()
+                fd=page.evaluate("""()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],width:document.querySelector('[data-face-canvas]').getBoundingClientRect().width})""")
+                assert fd["document"][0]<=fd["screen"][0]+1 and fd["document"][1]<=fd["screen"][1]+1 and fd["width"]>180,fd
+                page.screenshot(path=str(out/f"actual-chrome-face-zoom-{round(100*zoom)}.png"))
+                # Open the exact support's existing detail; missing count/edge must stay missing.
+                support=model["supports"][0]
+                q("entity-kind").select_option("supports");q("entity-id").fill(support["id"]);q("find-entity").click()
+                page.locator('[data-hud="inspector-box"]').click()
+                q("inspector").get_by_role("button",name="Open graphical baseplate detail",exact=True).click()
+                bp=q("baseplate-detail");assert bp.locator("[data-baseplate-outline]").count()==1
+                assert bp.locator("[data-baseplate-anchor]").count()==0
+                bp.locator("[data-baseplate-svg]").scroll_into_view_if_needed()
+                pd=page.evaluate("""()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],width:document.querySelector('[data-baseplate-svg]').getBoundingClientRect().width})""")
+                assert pd["document"][0]<=pd["screen"][0]+1 and pd["document"][1]<=pd["screen"][1]+1 and pd["width"]>180,pd
+                assert json.loads(q("json").input_value())==model
+                page.screenshot(path=str(out/f"actual-chrome-baseplate-zoom-{round(100*zoom)}.png"))
+                connection_records.append({"requested":zoom,"browser_getZoom":actual,"draft_weld_lines":1,"draft_handles":2,"undeclared_anchors_not_drawn":True,"face":fd,"baseplate":pd})
                 # Restore original load route for the next native-zoom check.
                 page.locator('[data-ux-stage="loads"]').click()
                 q("entity-kind").select_option("members")
@@ -135,7 +161,7 @@ try:
                 page.locator('[data-hud="member-loads-box"]').click()
             assert not errors,errors
             (out/"actual-zoom-receipt.json").write_text(json.dumps({
-                "checks":records,"joint_checks":joint_records,"model_unchanged":True,"page_errors":errors,
+                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"model_unchanged":True,"page_errors":errors,
                 "method":"chrome.tabs.setZoom/getZoom, DPR and CSS viewport verified; no CSS zoom or viewport override"
             },indent=2))
             c.close()

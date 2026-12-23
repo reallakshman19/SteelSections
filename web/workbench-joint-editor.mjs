@@ -282,7 +282,7 @@ export function renderJointReleasePreview(host,rows,{portBefore=null,portAfter=n
 }
 export function renderJointContext(host, {
   model, port, memberId=null, end=null, getModel=()=>model, onCommit=()=>{},
-  onStatus=()=>{}, onSelect=()=>{}, onFurtherAssessment=()=>{}, onCopyToSimilar=null, onReviewOwnership=()=>{}, result=null,
+  onStatus=()=>{}, onSelect=()=>{}, onFurtherAssessment=()=>{}, onCopyToSimilar=null, onReviewOwnership=()=>{}, onBaseplate=()=>{}, result=null,
 }={}) {
   const portId = typeof port === "string" ? port : port?.id;
   const node = (model?.joint_ports || []).find(p=>p.id===portId);
@@ -301,6 +301,7 @@ export function renderJointContext(host, {
   const controls = dom("div");
   host.replaceChildren(title,description,portIntent,...(intentNote?[intentNote]:[]),visual,supportDofDisplay(support),controls);
   if(flags(node.releases_6dof)?.some?.(Boolean)||node.stiffness_6dof&&Object.keys(node.stiffness_6dof).length||node.eccentric_offset_xyz_m?.some?.(Boolean)||node.connection_kind==="semi_rigid")host.insertBefore(dom("p","Unsupported port-level release, stiffness, offset or semi-rigid behavior; correct the explicit analytical model before editing."),visual);
+  if(support)host.insertBefore(actionButton("Open graphical baseplate detail",onBaseplate),controls);
   if (!rows.length) {
     controls.append(dom("p","No member ends connect to this port. Crossing lines without a shared port are not joints."));
     return true;

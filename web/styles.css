@@ -966,3 +966,24 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-joint-selected-summary[data-joint-summary-status="FAIL"] { border-color:#a5232a;background:#fce9e7; }
 .wb-joint-selected-summary[data-joint-summary-status="REVIEW"] { border-color:#aa7a2e;background:#fff2d7; }
 @media(max-width:1100px){.wb-joint-axis-layout { grid-template-columns:1fr; }}
+
+/* S05 actual connection-detail drafts, explicit source and signed demand. */
+.wb-connection-demand,.wb-baseplate-detail { border:1px solid #cbd9e6;border-radius:5px;padding:.4rem;margin:.5rem 0;min-width:0;overflow-wrap:anywhere; }
+.wb-connection-demand h4,.wb-baseplate-detail h4 { margin:.25rem 0; }
+.wb-connection-detail-table { border-collapse:collapse;width:100%;table-layout:fixed;font-size:11px;margin:.3rem 0; }
+.wb-connection-detail-table td,.wb-connection-detail-table th { border:1px solid #cedce7;padding:.28rem;text-align:center;overflow-wrap:anywhere; }
+.wb-connection-detail-table th { background:#e8f1f9; }
+.wb-face-tools { display:flex;gap:.35rem;flex-wrap:wrap;margin:.3rem 0; }
+.wb-face-tools select { min-width:0;max-width:100%; }
+[data-face-canvas] [data-geometry-handle] { cursor:grab; }
+[data-face-canvas] [data-geometry-handle]:focus { outline:none;stroke:#e58b18;stroke-width:4; }
+.wb-baseplate-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem; }
+.wb-hud .wb-baseplate-fields label { display:flex;flex-direction:column;min-width:0; }
+.wb-baseplate-fields input,.wb-baseplate-fields select { min-width:0;width:100%; }
+[data-wb=baseplate-detail]:empty { display:none; }
+[data-wb=joint-plate-outline] { margin:.35rem 0;padding:.25rem;border:1px solid #cbd9e6;border-radius:4px; }
+@media(max-width:1100px){.wb-baseplate-fields{grid-template-columns:1fr;}.wb-face-tools{display:grid;}}
+.wb-joint-geometry-grid tr.wb-face-row-selected td { background:#fff1d5; }
+.wb-hud .wb-face-tools > label { display:flex;flex-direction:column;flex:1 1 120px;min-width:0;align-items:stretch;text-align:left;gap:.2rem; }
+.wb-hud .wb-baseplate-detail label.wb-baseplate-confirm { display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:.35rem; }
+.wb-baseplate-confirm input[type=checkbox] { flex:none;width:auto;margin:.15rem 0 0; }

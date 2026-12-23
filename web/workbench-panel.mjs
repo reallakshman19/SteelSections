@@ -21,6 +21,7 @@ import { renderScheduleReport } from "./workbench-report-schedule.mjs";
 import { previewPhysicalStub,applyPhysicalStub,removePhysicalStub,PHYSICAL_STUB_BASIS } from "./workbench-physical-stub.mjs";
 import { renderJointContext, incidentJointEnds, jointMemberAxes, renderJointReleasePreview } from "./workbench-joint-editor.mjs";
 import { renderJointTemplates,jointTemplateBasis,sameJointTemplateBasis } from "./workbench-joint-templates.mjs";
+import { mountFaceGeometryCanvas, renderFaceDemand, renderBaseplateDetail, parsePlateOutline, validateEffectiveGeometry } from "./workbench-connection-detail.mjs";
 import { attachMember, attachmentHostOwner, ATTACHMENT_BASIS } from "./workbench-attachment.mjs";
 import { memberStation, createMemberLoad } from "./workbench-load-editor.mjs";
 import { ARRAY_SECTION_LIMIT, collectArraySections, arraySectionDetails } from "./array-section-picker.mjs";
@@ -175,6 +176,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   <details data-wb="joint-context-box">
     <summary>Joint connectivity and end behaviour</summary>
     <div data-wb="joint-context" class="wb-inspector">Select a joint or member end.</div>
+    <div data-wb="baseplate-detail" class="wb-inspector"></div>
   </details>
   <details data-wb="section-catalogue-box">
     <summary>Section catalogue (repository) — use in member / array</summary>
@@ -226,8 +228,19 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <label>Offset n,u,v (mm) <input data-wb="joint-offset" placeholder="e.g. 0,0,0"></label>
       <label>Resistance reference <input data-wb="joint-reference"></label>
     </div>
+    <div data-wb="joint-demand"></div>
+    <details data-wb="joint-plate-outline"><summary>Documented plate outline (optional)</summary>
+      <p class="muted">Actual plate edges relative to the selected face force origin. Display only; no edge, spacing, plate or web resistance inferred.</p>
+      <div class="wb-entity-fields">
+        <label>u minimum (mm)<input type="number" step="any" data-wb="joint-plate-umin"></label>
+        <label>u maximum (mm)<input type="number" step="any" data-wb="joint-plate-umax"></label>
+        <label>v minimum (mm)<input type="number" step="any" data-wb="joint-plate-vmin"></label>
+        <label>v maximum (mm)<input type="number" step="any" data-wb="joint-plate-vmax"></label>
+        <label>Plate outline reference<input data-wb="joint-plate-reference"></label>
+      </div>
+    </details>
     <div data-wb="joint-templates"></div>
-    <div data-wb="joint-template-review" hidden><label><input type="checkbox" data-wb="joint-template-confirm"> I reviewed and edited these candidate rows to reflect the actual effective geometry.</label><button type="button" data-wb="joint-template-discard" class="secondary">Discard staged geometry</button></div>
+    <div data-wb="joint-template-review" hidden><label><input type="checkbox" data-wb="joint-template-confirm"> I reviewed the actual effective geometry, declared outline and face datum; resistance values have a documented basis.</label><button type="button" data-wb="joint-template-discard" class="secondary">Discard staged geometry</button></div>
     <div data-wb="joint-geometry-table"></div>
     <details><summary>Advanced: geometry coordinate text</summary><label data-wb="joint-geometry-label">Effective geometry rows<textarea data-wb="joint-geometry" rows="4" placeholder="Each line: u1,v1,u2,v2 (weld) or u,v (bolt)"></textarea></label></details>
     <div data-wb="joint-parameters" class="wb-tools"></div>
@@ -372,6 +385,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(key==="health-box")renderHealthCurrent(true);
     if(key==="results-box")refreshResultExplorer();
     if(key==="joint-context-box")renderJointCurrent();
+    if(key==="joint-box")refreshJointDemand();
     if(key==="physical-stub-box")renderPhysicalStubCurrent();
     if(key==="support-templates-box")supportTemplatePanel?.refresh();
     if(key==="assembly-library-box"&&!q("assembly-library").childElementCount)renderAssemblyCurrent();
@@ -1444,13 +1458,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function renderJointCurrent(){
     const model=store.getModel();
     const member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
-    let port=selectedKind==="joint_ports"?selectedId:member?.ni_port;
+    let port=selectedKind==="joint_ports"?selectedId:selectedKind==="supports"?model.supports.find(s=>s.id===selectedId)?.port_id:member?.ni_port;
     let jsel=jointContextSelection;
     if(jsel&&model.joint_ports.some(p=>p.id===jsel.portId))port=jsel.portId;
     if(!port||!renderJointContext(q("joint-context"),{
       model,port,memberId:jsel?.memberId??member?.id,end:jsel?.end??"i",getModel:()=>store.getModel(),
       result:currentResultModel&&!jsonEdited?workbenchResultBody(currentResult):null,
       onReviewOwnership:()=>showHud("arrays-box"),
+      onBaseplate:()=>q("baseplate-detail").scrollIntoView({block:"start"}),
       onCommit:commitContext,onStatus:state,
       onSelect:(memberId,end,portId)=>{
         // Keep the chosen shared port AND selected member/end in context;
@@ -1527,7 +1542,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       support.onclick=()=>{try{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");if(store.getModel()!==model)throw Error("Model changed; reselect joint.");const sup=store.addSupportAt(port);handleSelection(sup.id,"supports");state("Fixed support at "+port+". Edit its six explicit restraint DOFs.");}catch(e){state(e.message||String(e));}};
       q("joint-context").append(support);
     }
-
+    const baseSupport=model.supports.find(s=>s.port_id===port);
+    if(baseSupport)renderBaseplateDetail(q("baseplate-detail"),{model,supportId:baseSupport.id,result:currentResultModel&&!jsonEdited?workbenchResultBody(currentResult):null,
+      getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,onHost:id=>{handleSelection(id,"members");showHud("inspector-box");}});
+    else q("baseplate-detail").replaceChildren();
   }
   let inspectorMember = null;
   // Hash the static catalogue itself (same CRLF→LF identity as Python), not
@@ -1571,46 +1589,55 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     !sameBearingBasis(spec.bearing_context,bearingContext(model,spec.port_id));
   const jointParams=(type,code)=>type==="bolt"?[["shear_capacity_kn","Bolt shear resistance kN"],["tension_capacity_kn","Bolt tension resistance kN"]]:
     type==="weld"?[["throat_mm","Effective throat mm"],...(code==="EUROCODE_EN1993_EN1992"?[["fu_mpa","Weaker part fu MPa"],["beta_w","Beta w"],["gamma_m2","Gamma M2"]]:[["allowable_mpa","Project weld stress MPa"]])]:[];
-  function drawJointGeometry(rows,type,stage){
-    const ns="http://www.w3.org/2000/svg",el=(name,attrs={},text)=>{const o=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))o.setAttribute(k,v);if(text!==undefined)o.textContent=text;return o;};
-    const svg=el("svg",{viewBox:"0 0 320 180",width:"100%",height:"180",role:"img","aria-label":"Effective weld lines or bolt centres in the selected local u-v face, millimetres"});
-    const n=type==="weld"?4:2,valid=rows.filter(r=>r.length===n&&r.every(x=>String(x).trim()!==""&&Number.isFinite(Number(x)))).map(r=>r.map(Number));
-    const coords=valid.flatMap(v=>type==="weld"?[[v[0],v[1]],[v[2],v[3]]]:[[v[0],v[1]]]);
-    const scale=65/Math.max(1,...coords.flatMap(v=>v.map(Math.abs)));
-    const P=(x,y)=>[160+x*scale,90-y*scale];
-    svg.append(el("rect",{x:1,y:1,width:318,height:178,fill:"#f8fbfe",stroke:"#c4d5e6"}),el("line",{x1:12,y1:90,x2:308,y2:90,stroke:"#91a4b7","stroke-dasharray":"4 4"}),el("line",{x1:160,y1:11,x2:160,y2:169,stroke:"#91a4b7","stroke-dasharray":"4 4"}),el("text",{x:293,y:85,"font-size":10,fill:"#304d68"},"+u"),el("text",{x:165,y:15,"font-size":10,fill:"#304d68"},"+v"));
-    valid.forEach((r,i)=>{const [x,y]=P(r[0],r[1]);if(type==="weld"){const [xx,yy]=P(r[2],r[3]);svg.append(el("line",{x1:x,y1:y,x2:xx,y2:yy,stroke:"#205d91","stroke-width":4,"stroke-linecap":"round"}));svg.append(el("text",{x:(x+xx)/2+4,y:(y+yy)/2-7,"font-size":10,fill:"#153953"},String(i+1)));}
-      else svg.append(el("circle",{cx:x,cy:y,r:5,fill:"#1d6a9e",stroke:"#fff"}),el("text",{x:x+7,y:y-5,"font-size":10,fill:"#153953"},String(i+1)));});
-    if(!valid.length)svg.append(el("text",{x:160,y:156,"text-anchor":"middle","font-size":11,fill:"#50677b"},"Enter actual effective geometry"));
-    stage.replaceChildren(svg);
+  const outlineKeys=["joint-plate-umin","joint-plate-umax","joint-plate-vmin","joint-plate-vmax"];
+  const jointOutline=()=>parsePlateOutline(outlineKeys.map(k=>q(k).value),q("joint-plate-reference").value);
+  let jointGeometryCanvas=null,loadedJointSignature=null,jointDemandCase="";
+  function jointSignature(){
+    return JSON.stringify(["joint-member","joint-end","joint-type","joint-plane","joint-offset","joint-reference","joint-geometry","joint-bearing",...outlineKeys,"joint-plate-reference"].map(k=>q(k).value)
+      .concat(Array.from(q("joint-parameters").querySelectorAll("input"),e=>[e.dataset.jointParam,e.value])));
+  }
+  const jointDraftChanged=()=>loadedJointSignature===null||jointSignature()!==loadedJointSignature;
+  function refreshJointDemand(){
+    renderFaceDemand(q("joint-demand"),{model:store.getModel(),result:currentResultModel&&!jsonEdited?workbenchResultBody(currentResult):null,
+      memberId:q("joint-member").value.trim(),end:q("joint-end").value,plane:q("joint-plane").value,offset:q("joint-offset").value,
+      dirty:jointDraftChanged(),draftReference:q("joint-reference").value,selectedCase:jointDemandCase,onCase:c=>jointDemandCase=c});
+  }
+  function markJointDraft(){
+    q("joint-template-confirm").checked=false;
+    q("joint-template-review").hidden=!jointDraftChanged()&&!stagedJointBasis;
+    refreshJointDemand();
   }
   function renderJointGeometryControls(){
     const area=q("joint-geometry-table"),type=q("joint-type").value;
-    area.replaceChildren();
+    area.replaceChildren();jointGeometryCanvas=null;
     if(!["weld","bolt"].includes(type))return;
     const n=type==="weld"?4:2,headers=type==="weld"?["u1 mm","v1 mm","u2 mm","v2 mm"]:["u mm","v mm"];
     const preview=document.createElement("div"),table=document.createElement("table");table.className="wb-joint-geometry-grid";
     const header=table.createTHead().insertRow();headers.forEach(t=>{const th=document.createElement("th");th.textContent=t;header.append(th);});
-    const th=document.createElement("th");th.textContent="Remove";header.append(th);
+    const th=document.createElement("th");th.textContent="Select / remove";header.append(th);
     const body=table.createTBody();
     const raw=q("joint-geometry").value;
     const rows=raw.trim()?raw.split(/\r?\n/).map(line=>line.split(",").map(x=>x.trim())):[];
-    const apply=()=>{const rr=Array.from(body.rows).map(row=>Array.from(row.querySelectorAll("input")).map(x=>x.value));q("joint-geometry").value=rr.map(v=>v.join(",")).join("\n");drawJointGeometry(rr,type,preview);};
-    const add=(vals=[])=>{const row=body.insertRow();for(let i=0;i<n;i++){const cell=row.insertCell(),input=document.createElement("input");input.type="number";input.step="any";input.value=vals[i]??"";input.setAttribute("aria-label",headers[i]);input.addEventListener("input",apply);cell.append(input);}
-      const remove=document.createElement("button");remove.type="button";remove.className="secondary";remove.textContent="×";remove.setAttribute("aria-label","Remove effective geometry row");remove.onclick=()=>{row.remove();apply();};row.insertCell().append(remove);};
+    if(rows.some(r=>r.length!==n)){const warning=document.createElement("p");warning.className="wb-health-warning";warning.textContent="Geometry row shape does not match the selected group. Correct the advanced coordinate text before using graphical handles; nothing is truncated.";area.append(warning);return;}
+    const collect=()=>Array.from(body.rows).map(row=>Array.from(row.querySelectorAll("input")).map(x=>x.value));
+    const sync=()=>{const rr=collect();q("joint-geometry").value=rr.map(v=>v.join(",")).join("\n");jointGeometryCanvas.setRows(rr);markJointDraft();state("Draft geometry updated; review actual coordinates.");};
+    const add=(vals=[])=>{const row=body.insertRow();for(let i=0;i<n;i++){const cell=row.insertCell(),input=document.createElement("input");input.type="number";input.step="any";input.value=vals[i]??"";input.setAttribute("aria-label",headers[i]);input.addEventListener("input",sync);cell.append(input);}
+      const pick=document.createElement("button");pick.type="button";pick.className="secondary";pick.textContent="Select";pick.setAttribute("aria-label","Select effective geometry row");pick.onclick=()=>jointGeometryCanvas.selectRow(Array.from(body.rows).indexOf(row));
+      const remove=document.createElement("button");remove.type="button";remove.className="secondary";remove.textContent="×";remove.setAttribute("aria-label","Remove effective geometry row");remove.onclick=()=>{row.remove();jointGeometryCanvas.selectRow(null);sync();};row.insertCell().append(pick,remove);};
     for(const r of rows)add(r);
-    const btn=document.createElement("button");btn.type="button";btn.className="secondary";btn.textContent=type==="weld"?"Add actual weld line":"Add bolt centre";btn.onclick=()=>{add();apply();};
-    const hint=document.createElement("p");hint.className="muted";hint.textContent="Local u-v coordinates in mm. Sketch shows entered geometry only (not member outline, weld capacity or load sharing).";
-    area.append(hint,preview,table,btn);drawJointGeometry(rows,type,preview);
+    jointGeometryCanvas=mountFaceGeometryCanvas(preview,{type,getOutline:jointOutline,onRows:rr=>{body.replaceChildren();for(const row of rr)add(row);sync();},onStatus:state,onSelection:index=>Array.from(body.rows).forEach((row,i)=>row.classList.toggle("wb-face-row-selected",i===index))});
+    const btn=document.createElement("button");btn.type="button";btn.className="secondary";btn.textContent=type==="weld"?"Add actual weld line":"Add bolt centre";btn.onclick=()=>{if(body.rows.length>=200){state("At most 200 actual geometry rows.");return;}add();sync();};
+    const hint=document.createElement("p");hint.className="muted";hint.textContent="Actual effective geometry in face-local millimetres. Graphical handles and typed rows share the same draft; only Apply commits.";
+    area.append(hint,preview,table,btn);jointGeometryCanvas.setRows(collect());
   }
-  q("joint-geometry").addEventListener("input",renderJointGeometryControls);
+  q("joint-geometry").addEventListener("input",()=>{renderJointGeometryControls();markJointDraft();});
   function renderJointParams(spec={}) {
     const box=q("joint-parameters");box.replaceChildren();
     q("joint-bearing-wrap").hidden=q("joint-type").value!=="bolt";
     q("joint-bearing").value=(Array.isArray(spec.bearing_parts)?spec.bearing_parts:[]).map(p=>[p.name,p.u_pos??"",p.u_neg??"",p.v_pos??"",p.v_neg??""].join(",")).join("\n");
     for(const [key,label] of jointParams(q("joint-type").value,store.getModel().code_basis)) {
       const wrap=document.createElement("label");wrap.textContent=label+" ";
-      const i=document.createElement("input");i.type="number";i.min="0";i.step="any";i.dataset.jointParam=key;i.setAttribute("aria-label",label);i.style.width="90px";i.value=spec[key]??"";
+      const i=document.createElement("input");i.type="number";i.min="0";i.step="any";i.dataset.jointParam=key;i.setAttribute("aria-label",label);i.addEventListener("input",markJointDraft);i.style.width="90px";i.value=spec[key]??"";
       wrap.append(i);box.append(wrap);
     }
   }
@@ -1631,18 +1658,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function clearJointStage(){stagedJointBasis=null;q("joint-template-review").hidden=true;q("joint-template-confirm").checked=false;}
   function refreshJointTemplates(){
     renderJointTemplates(q("joint-templates"),{...currentJointTemplateOptions(),getCurrent:currentJointTemplateOptions,onStatus:state,onStage:(type,rows,basis)=>{
-      if(q("joint-type").value!==type){q("joint-type").value=type;renderJointParams();}
+      if(q("joint-type").value!==type){q("joint-type").value=type;q("joint-reference").value="";renderJointParams();}
       q("joint-geometry").value=rows.map(r=>r.join(",")).join("\n");
       stagedJointBasis=basis;q("joint-template-review").hidden=false;q("joint-template-confirm").checked=false;
-      renderJointGeometryControls();
+      renderJointGeometryControls();markJointDraft();
     }});
   }
   q("joint-template-discard").onclick=()=>{clearJointStage();loadJointSelection();state("Staged geometry discarded; saved connection restored.");};
-  for(const k of ["joint-plane","joint-offset"])q(k).addEventListener("change",()=>{q("joint-template-confirm").checked=false;refreshJointTemplates();});
+  for(const k of ["joint-plane","joint-offset"])q(k).addEventListener("change",()=>{markJointDraft();refreshJointTemplates();});
+  q("joint-offset").addEventListener("input",markJointDraft);
+  for(const k of ["joint-reference","joint-bearing"])q(k).addEventListener("input",markJointDraft);
+  for(const k of [...outlineKeys,"joint-plate-reference"])q(k).addEventListener("input",()=>{jointGeometryCanvas?.redraw();markJointDraft();});
   function loadJointSelection() {
     clearJointStage();
     const m=store.getModel().members.find(m=>m.id===q("joint-member").value.trim()),e=q("joint-end").value;
-    if(!m){q("joint-bound").textContent="Enter a valid member ID.";refreshJointTemplates();return;}
+    if(!m){q("joint-bound").textContent="Enter a valid member ID.";loadedJointSignature=null;refreshJointTemplates();refreshJointDemand();return;}
     const port=e==="i"?m.ni_port:m.nj_port;
     const model=store.getModel(),ctx=bearingContext(model,port);
     const checks=model.design_opts?.joint_connection_checks;
@@ -1651,10 +1681,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("joint-type").value=spec.type||"";q("joint-plane").value=spec.plane||"";
     q("joint-offset").value=spec.offset_nuv_mm?.join(",")||"";
     q("joint-reference").value=spec.reference||"";
+    outlineKeys.forEach((k,i)=>q(k).value=spec.detail_plate_bounds_uv_mm?.[i]??"");q("joint-plate-reference").value=spec.detail_plate_reference||"";
     q("joint-geometry").value=(spec.segments_uv_mm||spec.bolts_uv_mm||[]).map(v=>v.join(",")).join("\n");
     renderJointParams(spec);
     renderJointGeometryControls();
     refreshJointTemplates();
+    loadedJointSignature=jointSignature();refreshJointDemand();
   }
   q("joint-box").addEventListener("toggle",()=>{if(q("joint-box").open){refreshJointList(store.getModel());
     // Refresh the list once the catalogue hash is available; do not reset
@@ -1663,11 +1695,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }});
   q("joint-use-selected").onclick=()=>{
     if (selectedKind !== "members" || !selectedId) { state("Select a member before opening its connection."); return; }
-    q("joint-member").value=selectedId;loadJointSelection();
+    q("joint-member").value=selectedId;if(jointContextSelection?.memberId===selectedId)q("joint-end").value=jointContextSelection.end;loadJointSelection();
   };
   q("joint-load").onclick=loadJointSelection;
   q("joint-member").onchange=loadJointSelection;q("joint-end").onchange=loadJointSelection;
-  q("joint-type").onchange=()=>{renderJointParams();renderJointGeometryControls();q("joint-template-confirm").checked=false;refreshJointTemplates();};
+  q("joint-type").onchange=()=>{clearJointStage();q("joint-geometry").value="";q("joint-reference").value="";renderJointParams();renderJointGeometryControls();markJointDraft();refreshJointTemplates();};
   q("joint-apply").onclick=async()=>{
     try {
       if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
@@ -1683,13 +1715,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         if(!q("joint-template-confirm").checked)throw Error("Review the candidate coordinates as actual effective weld/bolt geometry before applying.");
       }
       const parse=(s,n)=>{const a=s.split(",").map(v=>v.trim());if(a.length!==n||a.some(v=>v===""||!Number.isFinite(Number(v))))throw Error("Enter "+n+" finite comma-separated numbers per row.");return a.map(Number);};
-      const offset=parse(q("joint-offset").value,3);
-      const rows=q("joint-geometry").value.trim().split(/\r?\n/).map(v=>parse(v,type==="weld"?4:2));
+      if(jointDraftChanged()&&!q("joint-template-confirm").checked)throw Error("Review and confirm the actual effective geometry and face datum before applying.");
+      const offset=parse(q("joint-offset").value,3),outline=jointOutline();
+      const rows=validateEffectiveGeometry(q("joint-geometry").value.trim().split(/\r?\n/).map(v=>parse(v,type==="weld"?4:2)),type,outline);
       const axis=[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m],len=Math.hypot(...axis);
       if(!len||!Number.isFinite(len))throw Error("Invalid member axis.");
       const spec={member_id:m.id,end,port_id:port,section:m.section,axis_xyz:axis.map(v=>v/len),rotation_deg:Number(m.rotation_deg||0),
         rotated_90:Boolean(m.rotated_90),code_basis:model.code_basis,type,plane,reference,offset_nuv_mm:offset};
       spec[type==="weld"?"segments_uv_mm":"bolts_uv_mm"]=rows;
+      if(outline){spec.detail_plate_bounds_uv_mm=outline.bounds;spec.detail_plate_reference=outline.reference;}
       for(const [key] of jointParams(type,model.code_basis)) {
         const raw=host.querySelector("[data-joint-param="+key+"]").value.trim(),v=Number(raw);
         if(!raw||!Number.isFinite(v)||v<=0)throw Error("All declared resistance values must be positive.");
@@ -1815,7 +1849,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         },
         onStatus: state,
         onRelated: kind => {
-          const key = { joint_ports: "joint-box", foundations: "foundation-rebar-box", sleepers: "sleeper-box" }[kind];
+          const key = { joint_ports: "joint-context-box", supports:"joint-context-box", foundations: "foundation-rebar-box", sleepers: "sleeper-box" }[kind];
           if (!key) return;
           const target = q(key);
           showHud(key);
@@ -2217,6 +2251,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     view.setAnalysisResult(null);view.setResultOverlay({mode:"off"});if(secondaryEnabled){view2.setAnalysisResult(null);view2.setResultOverlay({mode:"off"});}
     refreshResultExplorer();
     if(activeHudKey==="joint-context-box")renderJointCurrent();
+    if(activeHudKey==="joint-box")refreshJointDemand();
   };
   const clearAnalysis = () => {
     rev++;
