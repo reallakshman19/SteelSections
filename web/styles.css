@@ -920,3 +920,23 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-action-preview-table th,.wb-action-preview-table td { border:1px solid #d0ddea; padding:3px; text-align:right; white-space:normal; overflow-wrap:anywhere; }
 .wb-action-preview-table th:first-child { text-align:left; }
 .wb-action-preview-table thead th { background:#e4eff7; color:#183d5f; }
+
+/* S03 source reaction review remains inside the existing load register. */
+.wb-pipe-import { border:1px solid #c7d8e8;border-radius:6px;padding:.45rem;margin-bottom:.5rem;min-width:0; }
+.wb-pipe-import input[type=file] { max-width:100%; }
+.wb-pipe-import label { display:flex;flex-direction:column;min-width:0;gap:.2rem; }
+.wb-pipe-import select,.wb-pipe-import input:not([type=checkbox]) { width:100%;min-width:0; }
+.wb-pipe-case-row,.wb-pipe-map { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;margin:.4rem 0;min-width:0; }
+.wb-pipe-case-row label:first-child,.wb-pipe-import .wb-pipe-confirm { display:block; }
+.wb-pipe-held { max-height:16rem;overflow:auto;font-size:.78rem; }
+.wb-pipe-import p { overflow-wrap:anywhere; }
+.wb-pipe-map button { grid-column:1/-1; }
+.wb-pipe-preview-card { border:1px solid #c7d8e8;border-radius:5px;margin:.4rem 0;padding:.4rem;min-width:0;overflow-wrap:anywhere; }
+.wb-pipe-preview-card p { margin:.3rem 0;font-size:.78rem; }
+.wb-pipe-preview-table { border-collapse:collapse;width:100%;table-layout:fixed;font-size:11px; }
+.wb-pipe-preview-table th,.wb-pipe-preview-table td { padding:.2rem;border:1px solid #d2deea;overflow-wrap:anywhere;text-align:right; }
+.wb-pipe-preview-table th:first-child { text-align:left;width:25%; }
+.wb-pipe-preview-table thead th { background:#e8f1f9; }
+.wb-pipe-preview-table tbody tr:last-child { background:#e6f0fa;font-weight:700; }
+.wb-pipe-preview-paging { display:flex;gap:.3rem;align-items:center;flex-wrap:wrap; }
+.wb-pipe-import input[type=checkbox] { width:auto;display:inline;vertical-align:middle; }

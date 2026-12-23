@@ -173,4 +173,31 @@ def validate_contract(model):
                 check(bool(name.strip()) and bool(factors) and all(k in allowed and finite(v) for k,v in factors.items()),
                       f"Invalid combination {name}")
         check(len(names)==len(set(names)),"Duplicate combination names")
+    # Reserved PCD_ names are imported absolute concurrent pipe-action states.
+    # Ordinary combinations and numerical solver defaults are untouched. A
+    # balanced solve with an omitted state or two absolute states added together
+    # is not a valid reviewed result.
+    pipe_cases={c for c in active if c.startswith("PCD_")}
+    pipe_loads=[l for l in model.interface_loads if l.id.startswith("PCD-") or any(c.startswith("PCD_") for c in l.actions_by_case)]
+    if pipe_loads:
+        check(bool(pipe_cases),"Pipe import: no dedicated PCD_ absolute cases remain")
+        for l in pipe_loads:
+            declared={c for c in l.actions_by_case if c.startswith("PCD_")}
+            check(declared==pipe_cases and set(l.actions_by_case)==declared,f"Pipe import {l.id}: complete common absolute case basis required; missing is not zero; other actions need separate loads")
+            check(all(set(l.actions_by_case[c])==set(ACTIONS) for c in declared),f"Pipe import {l.id}: all six concurrent signed components required")
+        check(bool(combos),"Pipe import: review explicit separate ULS and SLS combinations before solving")
+        if combos:
+            for group in ("ULS","SLS"):
+                covered=set()
+                for name,factors in combos.get(group,{}).items():
+                    selected={c for c in pipe_cases if finite(factors.get(c)) and factors[c]!=0}
+                    check(len(selected)<=1,f"Pipe import combination {name}: do not add two absolute pipe cases")
+                    if selected:
+                        covered.update(selected)
+                        check(all(factors[c]>0 for c in selected),f"Pipe import combination {name}: absolute source factor must be positive")
+                        if model.metadata.get("include_self_weight",True):
+                            gravity=[c for c in ("D","H") if finite(factors.get(c)) and factors[c]!=0 and (c=="D" or "H" in active)]
+                            check(len(gravity)==1 and all(factors[c]>0 for c in gravity),
+                                  f"Pipe import combination {name}: review exactly one positive steel self-weight basis D or active H")
+                check(covered==pipe_cases,f"Pipe import: {group} combinations must explicitly cover every selected absolute source case")
     return errors

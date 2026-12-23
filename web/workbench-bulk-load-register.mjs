@@ -8,7 +8,7 @@ const own = (o,k) => Object.hasOwn(o,k);
 const keyset = new Set(BULK_LOAD_COLUMNS);
 const err = (message) => { throw new Error(message); };
 
-function records(text, delimiter) {
+export function readDelimitedRecords(text, delimiter) {
   let quote=false, closed=false, cells=[], value='', rows=[], line=1, start=1;
   const cell=()=>{cells.push(value);value='';closed=false;};
   const record=()=>{cell();if(cells.some(x=>x.trim()!=='')) rows.push({line:start,cells});cells=[];};
@@ -38,7 +38,7 @@ export function parseBulkLoadRegister(text) {
   text=text.replace(/^\uFEFF/u,'');
   const attempts=[',','\t'].map(delimiter=>{
     try {
-      const data=records(text,delimiter);
+      const data=readDelimitedRecords(text,delimiter);
       const headers=data[0]?.cells.map(x=>x.trim())||[];
       return {delimiter,data,headers,valid:headers.length===BULK_LOAD_COLUMNS.length
         &&new Set(headers).size===headers.length&&headers.every(x=>keyset.has(x))};

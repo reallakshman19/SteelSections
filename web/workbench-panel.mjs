@@ -12,7 +12,8 @@ import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
 import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
 import { renderMemberLoadEditor } from "./workbench-load-editor.mjs";
 import { renderBulkLoadRegister } from "./workbench-bulk-load-register.mjs";
-import { actualActionCases, stageSeparateCaseFactors } from "./workbench-combination-register.mjs";
+import { renderPipeReactionImport } from "./workbench-pipe-reactions.mjs";
+import { actualActionCases, stageSeparateCaseFactors, stagePipeCaseFactors } from "./workbench-combination-register.mjs";
 import { renderWorkbenchHealth } from "./workbench-health.mjs";
 import { renderResultsExplorer,workbenchResultBody,utilizationFor } from "./workbench-results-explorer.mjs";
 import { renderAssemblyLibrary } from "./workbench-assembly-library.mjs";
@@ -133,7 +134,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="project-settings" class="wb-inspector"></div>
   </details>
   <details data-wb="bulk-load-box">
-    <summary>Pipe-load register · paste Excel / CSV</summary>
+    <summary>Pipe-load register · import reactions / paste Excel / CSV</summary>
+    <div data-wb="pipe-reaction-import" class="wb-inspector"></div>
     <div data-wb="bulk-load-register" class="wb-inspector"></div>
   </details>
   <details data-wb="health-box">
@@ -1285,7 +1287,22 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       for(const row of rows)addRow(row.group,row.name,row.caseName,row.factor);
       stageStatus.textContent=rows.length+" separate combinations staged; review and Apply project settings. No model changes yet.";
     }catch(e){stageStatus.textContent=e.message||String(e);}};
-    staging.append(caseList,pickAll,factorFields,stage,stageStatus);comboWrap.append(staging,table);
+    staging.append(caseList,pickAll,factorFields,stage,stageStatus);
+    if(cases.some(c=>c.startsWith("PCD_"))){
+      const pipeFields=ui("div");pipeFields.className="wb-entity-fields";
+      staging.append(ui("p","Imported absolute cases: use the two explicit pipe ULS/SLS factors above, plus a separate D factor for each group if steel self-weight is ON. D must not include duplicate pipe dead actions. No code factors are assumed."),pipeFields);
+      const du=inputField(pipeFields,"Steel D ULS factor",{type:"number",value:""}),ds=inputField(pipeFields,"Steel D SLS factor",{type:"number",value:""});
+      const pipeStage=ui("button","Stage imported absolute cases separately");pipeStage.type="button";pipeStage.className="secondary";
+      pipeStage.onclick=()=>{try{
+        if(store.getModel()!==model)throw Error("Model changed; reopen project settings.");
+        const existingRows=Array.from(body.rows,row=>{const [g,cn,lc,f]=Array.from(row.querySelectorAll("select,input"));return {group:g.value,name:cn.value.trim(),caseName:lc.value.trim(),factor:f.value};});
+        const rows=stagePipeCaseFactors({model,ulsFactor:u.value,slsFactor:v.value,steelUlsFactor:du.value,steelSlsFactor:ds.value,includeSteelWeight:weight.value==="yes",existingRows});
+        for(const row of rows)addRow(row.group,row.name,row.caseName,row.factor);
+        stageStatus.textContent=rows.length+" explicit imported-case factor rows staged; review and Apply project settings. No model changes yet.";
+      }catch(e){stageStatus.textContent=e.message||String(e);}};
+      staging.append(pipeStage);
+    }
+    comboWrap.append(staging,table);
     const add=ui("button","Add combination factor");add.type="button";add.className="secondary";add.onclick=()=>addRow();comboWrap.append(add);
     const update=()=>comboWrap.hidden=combinationMode.value!=="explicit";combinationMode.onchange=update;update();
     const apply=ui("button","Apply project settings");apply.type="button";
@@ -2736,6 +2753,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   };
 
   syncWorkplaneToViews();
+  const pipeImport=renderPipeReactionImport(q("pipe-reaction-import"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,onSelect:id=>handleSelection(id,"interface_loads"),getSelectedMember:()=>selectedKind==="members"?selectedId:null,onReviewCombinations:()=>showHud("settings-box")});
+  store.subscribe(()=>pipeImport.refresh());
   renderBulkLoadRegister(q("bulk-load-register"),{model:store.getModel(),getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,onSelect:id=>handleSelection(id,"interface_loads")});
   refreshContextEditors();
   refreshSavedWorkbenches().catch(e => { q("storage-status").textContent=`Saved-list read failed: ${e.message || e}`; q("export-storage-recovery").hidden=false; });
