@@ -1,6 +1,7 @@
 import {generateGenericSupportShape,GENERIC_SUPPORT_SHA256} from './generic-support-shapes.mjs';
 import {deriveWorkbenchGrid} from './workbench-store.mjs';
 import {validateSavedBindings} from './published-supplement.mjs';
+import {memberStation} from './workbench-load-editor.mjs';
 
 export const PARAMETRIC_RECIPE_SCHEMA='steel-sections/parametric-recipe-v1';
 export const MAX_PARAMETRIC_CANDIDATES=24;
@@ -172,8 +173,12 @@ function convertOne(catalogue,model,recipe,params,sectionSelections,sectionRows,
     const L=distance(a,b),NL=distance(na,nb),t=l.station_ratio;
     if(!Number.isFinite(t)||t<0||t>1||!isVec(l.xyz_m)||distance(l.xyz_m,point(a,b,t))>1e-6)fail('Load '+l.id+' has inconsistent station.');
     const d=(datum==='member-j'?1-t:t)*L;
-    if(datum!=='fraction'&&d>NL)fail('Load '+l.id+' is outside the candidate span; no station was clamped.');
-    const ratio=datum==='fraction'?t:datum==='member-i'?d/NL:(NL-d)/NL;
+    let ratio=datum==='fraction'?t:datum==='member-i'?d/NL:(NL-d)/NL;
+    if(datum!=='fraction'&&d>NL){
+      // Reuse the same bounded numerical endpoint policy as direct input.
+      try{ratio=memberStation(changed,datum==='member-i'?'i':'j',d*1000).station_ratio;}
+      catch{fail('Load '+l.id+' is outside the candidate span; no station was clamped.');}
+    }
     impacted.push(l.id);return {...l,station_ratio:ratio,xyz_m:point(na,nb,ratio)};
   });
   const changedRecipe={...recipe,params,sections:sectionSelections,entities:records};

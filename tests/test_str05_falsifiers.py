@@ -291,7 +291,7 @@ def test_str05_g1_bundle_and_worker_source_parity():
 
     sw_text = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
     assert re.search(r'CACHE_VERSION = "steelsections-static-v\d+-str\d+"', sw_text)
-    assert all(path in sw_text for path in ("./analysis-worker.mjs", "./workbench-store.mjs", "./workbench-panel.mjs"))
+    assert all(path in sw_text for path in ("./analysis-worker.mjs", "./workbench-store.mjs", "./workbench-panel.mjs", "./workbench-combination-register.mjs"))
     assert all(path in sw_text for path in ("./db-catalog.mjs", "./case-catalog.mjs", "./context-menu.mjs", "./workbench-entity-inspector.mjs", "./array-section-picker.mjs", "../data/bs_sections_catalog.csv", "../data/materials_catalog.json", "../data/anchors_eta_catalog.json"))
 
 
