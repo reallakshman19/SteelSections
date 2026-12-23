@@ -1938,13 +1938,18 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         if(member.section===record.name)return "Member already uses this section.";
         const owning=model.array_instances.find(i=>i.id===member.provenance?.array_instance_id&&!i.detached);
         if(owning)store.overrideInstanceMember(owning.id,member.id,{section:record.name});
-        else applyBrushToMember(record.name,member.id);
+        else {
+          applyBrushToMember(record.name,member.id);
+          // Catalogue assignment is a staging workflow; preserve the selected
+          // row and visible actions instead of jumping to the member inspector.
+          showHud("section-catalogue-box");
+        }
         state(`Updated ${member.id}; re-solve required.`);
         return `Assigned ${record.name} to ${member.id}. Material grade unchanged; re-solve required.`;
       }
       q("arr-"+target).value=record.name;
       refreshArrayCatalogue();
-      q("arrays-box").open=true;
+      showHud("arrays-box");
       return "Section staged in the array builder. Build / Update Array to apply.";
     }
   });
