@@ -1665,8 +1665,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }});
   }
   q("joint-template-discard").onclick=()=>{clearJointStage();loadJointSelection();state("Staged geometry discarded; saved connection restored.");};
-  for(const k of ["joint-plane","joint-offset"])q(k).addEventListener("change",()=>{markJointDraft();refreshJointTemplates();});
-  q("joint-offset").addEventListener("input",markJointDraft);
+  q("joint-plane").addEventListener("change",()=>{markJointDraft();refreshJointTemplates();});
+  // Update while editing, not on blur: refreshing the template panel on blur
+  // can move the geometry button between pointer-down and pointer-up.
+  q("joint-offset").addEventListener("input",()=>{markJointDraft();refreshJointTemplates();});
   for(const k of ["joint-reference","joint-bearing"])q(k).addEventListener("input",markJointDraft);
   for(const k of [...outlineKeys,"joint-plate-reference"])q(k).addEventListener("input",()=>{jointGeometryCanvas?.redraw();markJointDraft();});
   function loadJointSelection() {
