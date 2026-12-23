@@ -1,3 +1,4 @@
+import {evaluateLocalStrip,validStripForceKey} from "./support-local-strip.mjs";
 // Context and optional local geometry screens. Never supplies solver inputs or resistance.
 const missing=v=>v==null||(typeof v==="string"&&v.trim()==="");
 const finite=v=>typeof v==="number"&&Number.isFinite(v);
@@ -12,6 +13,7 @@ function minimum(value,inputs,quantity,extra={}){
 }
 const DIMENSIONS=new Set(["H_mm","L_mm","O_mm"]);
 export function evaluateSupportCriterion(kind,inputs={},context={}){
+ if(kind==="plate_strip")return evaluateLocalStrip(inputs,context);
  if(kind==="shape_dimension"){
   const key=inputs.dimension;
   if(!DIMENSIONS.has(key)||!context.shape?.parameters?.some(p=>p.id===key))return result("NOT_EVALUATED","Choose a dimension used by this shape.");
@@ -59,19 +61,20 @@ export function describeSupportApplicability(shape){
  const rows=[...new Set(shape.hosts.map(h=>h.orientation))].map(o=>HOST[o]||"Host detail not evaluated.");
  if(shape.members.some(m=>m.role==="brace"))rows.push("Brace present: verify its connection and effective restraint; geometry gives no restraint credit.");
  if(shape.members.some(m=>m.cantilever))rows.push("Cantilever or overhang present: verify its actual local connection and service clearance.");
- rows.push("Local welds, bolt/anchor resistance, plate strength, bearing and host capacity are not evaluated here.");
+ rows.push("Local welds, bolt/anchor resistance, plate contact, prying, bearing and host capacity are not evaluated here. Optional one-way strip stress is separate.");
  return rows;
 }
 const FIELDS={
  shape_dimension:[["dimension","Quick-shape dimension"],["direction","Criterion direction"],["limit_mm","Project-specific limit"],["source","Source and criterion reference"]],
  local_details:[["weld_throat_mm","Actual weld throat"],["weld_length_mm","Actual weld length"],["plate_thickness_mm","Actual plate thickness"]],
  clearance:[["available_mm","Available opening"],["occupied_mm","Occupied envelope"]],
+ plate_strip:[["thickness_role","Thickness from exact section role (optional)"],["thickness_property","Section thickness property"],["strip_thickness_mm","Manual actual strip thickness"],["force_ref","Force from actual case/load component (optional)"],["strip_force_kn","Manual signed strip-normal force"],["strip_width_mm","Effective strip width"],["strip_lever_mm","Load lever from support face"],["strip_allowable_mpa","Applicable allowable bending stress"],["source","Source and criterion reference"]],
  plate_ligament:[["plate_width_mm","Plate width along x"],["plate_length_mm","Plate length along y"],["hole_diameter_mm","Hole diameter"],["hole_x_mm","Hole centre x from plate centre"],["hole_y_mm","Hole centre y from plate centre"]],
 };
-const TITLES={shape_dimension:"Quick-shape dimensional limit",local_details:"Weld and plate details (record only)",clearance:"Clearance fit",plate_ligament:"Circular hole in rectangular plate"};
-const STATUS={ABOVE_ENTERED_MAXIMUM:"Above entered maximum",MEETS_ENTERED_LIMIT:"Meets entered limit",NOT_EVALUATED:"Not evaluated",CALCULATED:"Geometry calculated",INVALID:"Invalid inputs",MEETS_ENTERED_MINIMUM:"Meets entered minimum",BELOW_ENTERED_MINIMUM:"Below entered minimum",GEOMETRIC_CONFLICT:"Geometric conflict"};
+const TITLES={shape_dimension:"Quick-shape dimensional limit",local_details:"Weld and plate details (record only)",clearance:"Clearance fit",plate_ligament:"Circular hole in rectangular plate",plate_strip:"Local flange / plate strip bending"};
+const STATUS={ABOVE_ENTERED_MAXIMUM:"Above entered maximum",MEETS_ENTERED_LIMIT:"Meets entered limit",NOT_EVALUATED:"Not evaluated",CALCULATED:"Calculated only",INVALID:"Invalid inputs",MEETS_ENTERED_MINIMUM:"Meets entered minimum",BELOW_ENTERED_MINIMUM:"Below entered minimum",GEOMETRIC_CONFLICT:"Geometric conflict"};
 const pairs=kind=>FIELDS[kind].concat(["clearance","plate_ligament"].includes(kind)?[["minimum_mm","Project-specific minimum for this exact metric"],["source","Source and criterion reference"]]:[]);
-const choices={dimension:DIMENSIONS,direction:new Set(["minimum","maximum"])};
+const choices={dimension:DIMENSIONS,direction:new Set(["minimum","maximum"]),thickness_role:new Set(["post","beam","brace"]),thickness_property:new Set(["t","T"]),force_ref:{has:validStripForceKey}};
 export function sanitizeSupportApplicabilitySnapshot(raw){
  const out={};
  for(const kind of Object.keys(FIELDS)){
@@ -91,22 +94,22 @@ export function sanitizeSupportApplicabilitySnapshot(raw){
  }
  return out;
 }
-export function evaluateSupportApplicability(shape,params,snapshot){
+export function evaluateSupportApplicability(shape,params,snapshot,mappedContext={}){
  const input=sanitizeSupportApplicabilitySnapshot(snapshot);
  return {
   contextNotes:describeSupportApplicability(shape),
   checks:Object.fromEntries(Object.keys(FIELDS).map(kind=>[kind,{
-   basis:kind==="shape_dimension"?"quick-shape centreline input":kind==="local_details"?"entered record only":"entered local geometry",
-   ...evaluateSupportCriterion(kind,input[kind],{shape,dimensions:params}),
+   basis:kind==="shape_dimension"?"quick-shape centreline input":kind==="local_details"?"entered record only":kind==="plate_strip"?"explicit one-way elastic strip; no contact or prying":"entered local geometry",
+   ...evaluateSupportCriterion(kind,input[kind],{...mappedContext,shape,dimensions:params}),
   }])),
  };
 }
 export function mountSupportApplicability(host){
  const doc=host.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
  const box=make("details"),summary=make("summary","Applicability & local checks (optional)"),context=make("ul");
- box.append(summary,make("p","Local geometry only. No load, resistance, solver settings or project data change. Entries are optional and never required to create a support."),context);
+ box.append(summary,make("p","Optional local geometry and one-way elastic strip stress. No load, section resistance or solver settings change. Entries are never required to create a support."),context);
  const controllers=new Map();
- let shapeId,activeShape,dimensions={};
+ let shapeId,activeShape,dimensions={},mappedContext={};
  const addOptions=(input,entries)=>{
   input.replaceChildren();
   for(const [v,label] of [["","Select…"],...entries]){
@@ -118,18 +121,24 @@ export function mountSupportApplicability(host){
   out.setAttribute("role","status");
   area.append(heading);
   if(kind==="plate_ligament"||kind==="clearance")area.append(make("p",kind==="plate_ligament"?"Centre offsets are signed in plate axes. This is a clear ligament, not hole-centre edge distance or code resistance.":"Use the same direction, datum and envelope basis for both measurements."));
+  if(kind==="plate_strip")area.append(make("p","Choose actual strip thickness and signed transverse force from a section role/raw load case, or enter explicit physical values. This does not adopt FE reactions or load combinations. Effective width and lever are actual inputs, never inferred. Only one-way elastic stress is checked."));
   const values=()=>Object.fromEntries([...fields].map(([id,input])=>[id,(id==="source"||choices[id])?input.value:input.validity.badInput?NaN:input.value===""?null:input.valueAsNumber]));
   const refresh=()=>{
-   const r=evaluateSupportCriterion(kind,values(),{shape:activeShape,dimensions});
-   out.textContent=STATUS[r.status]+": "+r.message+(r.value_mm===undefined?"":" "+r.quantity+": "+Number(r.value_mm.toPrecision(8))+" mm.")+(r.controlling_edges?" Controlling edges: "+r.controlling_edges.join(", ")+".":"");
+   if(kind==="plate_strip"){
+    fields.get("strip_thickness_mm").disabled=Boolean(fields.get("thickness_role").value);
+    fields.get("thickness_property").disabled=!fields.get("thickness_role").value;
+    fields.get("strip_force_kn").disabled=Boolean(fields.get("force_ref").value);
+   }
+   const r=evaluateSupportCriterion(kind,values(),{...mappedContext,shape:activeShape,dimensions});
+   out.textContent=STATUS[r.status]+": "+r.message+(r.value_mm===undefined?"":" "+r.quantity+": "+Number(r.value_mm.toPrecision(8))+" mm.")+(r.stress_mpa===undefined?"":" Stress: "+Number(r.stress_mpa.toPrecision(7))+" MPa; thickness "+Number(r.thickness_mm.toPrecision(7))+" mm ("+r.thickness_basis+"); force "+Number(r.force_kn.toPrecision(7))+" kN ("+r.force_basis+")."+(r.ur===undefined?"":" UR "+Number(r.ur.toPrecision(7))+"."))+(r.controlling_edges?" Controlling edges: "+r.controlling_edges.join(", ")+".":"");
   };
   for(const [id,label] of pairs(kind)){
-   const fieldLabel=label+(id==="source"||choices[id]?"":" (mm)");
+   const fieldLabel=label+(id==="source"||choices[id]?"":id==="strip_force_kn"?" (kN)":id==="strip_allowable_mpa"?" (MPa)":" (mm)");
    const wrap=make("label",fieldLabel);
    const input=make(choices[id]?"select":"input");
    input.setAttribute("aria-label",fieldLabel);
    if(choices[id]){
-    addOptions(input,id==="direction"?[["minimum","Minimum"],["maximum","Maximum"]]:[]);
+    addOptions(input,id==="direction"?[["minimum","Minimum"],["maximum","Maximum"]]:id==="thickness_property"?[["T","Flange thickness T"],["t","Web / wall thickness t"]]:[]);
    }else if(id==="source"){
     input.type="text";input.maxLength=240;
    }else{
@@ -146,13 +155,25 @@ export function mountSupportApplicability(host){
  const restore=raw=>{
   const snapshot=sanitizeSupportApplicabilitySnapshot(raw);
   for(const [kind,{fields,refresh}] of controllers){
-   for(const [id,input] of fields)input.value=snapshot[kind]?.[id]??"";
+   for(const [id,input] of fields){
+    const value=snapshot[kind]?.[id]??"";
+    if(value&&["thickness_role","force_ref"].includes(id)&&!Array.from(input.options).some(x=>x.value===value))input.append(new Option("Saved mapping (unavailable)",value));
+    input.value=value;
+   }
    refresh();
   }
  };
  return {
-  setShape(shape,actualDimensions={}){
-   activeShape=shape;dimensions=actualDimensions??{};
+  setShape(shape,actualDimensions={},mapped={}){
+   activeShape=shape;dimensions=actualDimensions??{};mappedContext=mapped??{};
+   const strip=controllers.get("plate_strip"),role=strip.fields.get("thickness_role"),force=strip.fields.get("force_ref");
+   const rolePrior=role.value,forcePrior=force.value;
+   addOptions(role,(shape?.sectionRoles??[]).map(x=>[x.id,x.label+(mappedContext.sectionByRole?.[x.id]?.name?" · "+mappedContext.sectionByRole[x.id].name:" · unavailable")]));
+   addOptions(force,(mappedContext.forceOptions??[]).map(x=>[x.key,x.label]));
+   // Retain unresolved saved identities, rather than silently falling back to manual values.
+   if(rolePrior&&!Array.from(role.options).some(x=>x.value===rolePrior))role.append(new Option(rolePrior+" (unavailable)",rolePrior));
+   if(forcePrior&&!Array.from(force.options).some(x=>x.value===forcePrior))force.append(new Option("Saved component (unavailable)",forcePrior));
+   role.value=rolePrior;force.value=forcePrior;
    if(shapeId!==shape?.id){
     shapeId=shape?.id;
     const field=controllers.get("shape_dimension").fields.get("dimension");

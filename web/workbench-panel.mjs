@@ -3,6 +3,7 @@ import { readGenericSupportShapes, generateGenericSupportShape } from "./generic
 import {recordParametricRecipe} from "./workbench-parametric-study.mjs";
 import {mountStudyPanel} from "./workbench-study-panel.mjs";
 import {mountSupportApplicability} from "./support-applicability.mjs";
+import {supportStripContext} from "./support-local-strip.mjs";
 import { canvasSectionRows, resolveCanvasSection, exactCanvasTarget, axisEndpoint } from "./workbench-canvas-authoring.mjs";
 import { createSupportTemplatePanel } from "./workbench-support-templates.mjs";
 import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
@@ -1868,10 +1869,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         const p={},roles={};for(const k of shape.parameters)p[k.id]=inputField(fields,k.label+" (mm)",{type:"number"});
         const criteriaHost=ui("div"),criteria=mountSupportApplicability(criteriaHost);
         const mapped=()=>Object.fromEntries(Object.entries(p).map(([k,v])=>[k,v.value.trim()===""?null:Number(v.value)]));
-        const refreshCriteria=()=>criteria.setShape(shape,mapped());
+        const refreshCriteria=()=>criteria.setShape(shape,mapped(),supportStripContext(store.getModel(),{sections:Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.value]))},getSections()));
         Object.values(p).forEach(v=>v.addEventListener("input",refreshCriteria));refreshCriteria();
         const rows=canvasSectionRows(getSections(),store.getModel()).filter(r=>!r.conflict);
-        for(const role of shape.sectionRoles){const choice=inputField(fields,role.label,{options:[["","Select section"],...rows.map(r=>[r.name,r.name])]});if(rows.some(x=>x.name===q("draw-section").value))choice.value=q("draw-section").value;roles[role.id]=choice;}
+        for(const role of shape.sectionRoles){const choice=inputField(fields,role.label,{options:[["","Select section"],...rows.map(r=>[r.name,r.name])]});if(rows.some(x=>x.name===q("draw-section").value))choice.value=q("draw-section").value;roles[role.id]=choice;choice.addEventListener("change",refreshCriteria);}refreshCriteria();
         const direction=inputField(fields,"Direction",{options:["X+","X-","Z+","Z-"].map(x=>[x,x]),value:"X+"});
         const restraint=inputField(fields,"Host idealization",{options:[["","Choose host intent"],["fixed","Fixed analytical hosts"],["geometry-only","Geometry only"]]});
         const origin=inputField(fields,"Origin XYZ (mm)",{value:"0,0,0"});
