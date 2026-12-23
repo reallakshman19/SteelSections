@@ -118,10 +118,32 @@ def main():
             p.get_by_text("Quick-shape dimensional limit",exact=True).click()
             expect(p.get_by_label("Project-specific limit (mm)")).to_have_value("550")
             # Shortening below the actual load station is held, not clamped.
+            # Use explicit manual strip inputs to challenge the previous misleading
+            # result on an unbuilt candidate. Keep the mapped thickness; manually
+            # enter the same raw force. Both input records must survive export.
+            p.get_by_text("Local flange / plate strip bending",exact=True).click()
+            held_strip=p.get_by_text("Local flange / plate strip bending",exact=True).locator("..")
+            held_strip.get_by_label("Force from actual case/load component (optional)",exact=True).select_option("")
+            held_strip.get_by_label("Manual signed strip-normal force (kN)",exact=True).fill("-2")
+            expect(held_strip.get_by_role("status")).to_contain_text("Stress: 60 MPa")
             p.get_by_label("Length L values (mm)").fill("100,800")
             p.get_by_role("button",name="Run study",exact=True).click()
             expect(p.get_by_text("1/2 solved",exact=False)).to_be_visible(timeout=180000)
             expect(p.locator("tbody tr").first).to_contain_text("outside the candidate span")
+            held=p.locator("tbody tr").first
+            expect(held).to_contain_text("NOT EVALUATED — candidate not built")
+            assert "MEETS_ENTERED_LIMIT" not in held.inner_text()
+            assert p.get_by_role("button",name="Apply Study-1",exact=True).is_disabled()
+            expect(p.locator("tbody tr").nth(1)).to_contain_text("MEETS_ENTERED_LIMIT UR 0.666667")
+            with page.expect_download() as dl:p.get_by_role("button",name="Export study summary CSV").click()
+            dl.value.save_as(args.evidence/"held-row.csv")
+            with (args.evidence/"held-row.csv").open() as f:held_records=list(csv.DictReader(f))
+            assert held_records[0]["Status"]=="HELD"
+            assert held_records[0]["Local criteria"]=="NOT EVALUATED — candidate not built"
+            assert json.loads(held_records[0]["Local calculation receipts"])=={}
+            assert json.loads(held_records[0]["Criteria inputs / source"])["plate_strip"]["strip_force_kn"]==-2
+            assert json.loads(held_records[1]["Local calculation receipts"])["plate_strip"]["ur"]>0
+            page.screenshot(path=str(args.evidence/"03-held-row-no-receipt.png"))
             assert model()==after
             # A cold worker cancellation stops unsolved rows and never mutates the project.
             q("cancel").click()
@@ -142,7 +164,7 @@ def main():
             q("undo").click();assert model()==after
             assert p.get_by_role("button",name="Apply Study-2",exact=True).is_disabled()
             assert not errors,errors
-            receipt={"18_real_worker_solves":18,"equilibrium_combinations":72,"baseline_not_applied":True,"candidate_station_mm":250,"source_criterion_rechecked":True,"mapped_strip_recalculated_for_section_alternative":True,"undo_redo_exact":True,"restore_exact":True,"held_shortening":True,"cancelled_without_mutation":True,"stale_apply_disabled":True,"page_errors":errors}
+            receipt={"18_real_worker_solves":18,"equilibrium_combinations":72,"baseline_not_applied":True,"candidate_station_mm":250,"source_criterion_rechecked":True,"mapped_strip_recalculated_for_section_alternative":True,"undo_redo_exact":True,"restore_exact":True,"held_shortening":True,"held_manual_criteria_input_preserved_no_receipt":True,"cancelled_without_mutation":True,"stale_apply_disabled":True,"page_errors":errors}
         except Exception:
             page.screenshot(path=str(args.evidence/"failure.png"))
             print("STATUS",q("status").text_content(),"STUDY",q("study-editor").inner_text(),"ERRORS",errors,flush=True)
