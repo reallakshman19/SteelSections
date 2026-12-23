@@ -340,6 +340,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let pendingAttachPick=null;
   let pendingStubPick=null;
   let pendingExactPick=null;
+  let exactMemberEditor=null;
   let activeAxisLock=null;
   let typedLengthBuf="";
   let activeViewport=null;
@@ -718,6 +719,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }));
     if(visible.length>80){const n=document.createElement("p");n.textContent="Filter to see remaining "+(visible.length-80)+" sections.";cards.append(n);}
     q("draw-source").textContent=row?(row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned":"Repository DB"):"Select a section; no substitute.";
+    syncExactMemberSection();
   }
   function chooseDrawSnap(snap,toolMode,event=null){
     if(snap.kind!=="ambiguous")return false;
@@ -1072,8 +1074,31 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     return {section,names};
   }
   function finiteInput(input,label){if(input.value.trim()===""||!Number.isFinite(Number(input.value)))throw Error("Supply "+label+" as a finite number.");return Number(input.value);}
+  function syncExactMemberSection(){
+    const editor=exactMemberEditor;
+    if(!editor)return;
+    const rows=canvasSectionRows(getSections(),store.getModel());
+    const requested=editor.follow.checked?q("draw-section").value:editor.overrideName;
+    const row=rows.find(r=>r.name===requested);
+    const options=[new Option("Select exact section",""),...rows.map(r=>{
+      const option=new Option(r.name+(r.conflict?" · CONFLICT":r.custom?" · custom":r.published_supplement?" · published":""),r.name);
+      option.disabled=!!r.conflict;return option;
+    })];
+    if(requested&&!row){const missing=new Option(requested+" · unavailable",requested);missing.disabled=true;options.push(missing);}
+    editor.section.replaceChildren(...options);
+    editor.section.value=requested;
+    const basis=!requested?"Choose an exact section; no substitute.":!row||row.conflict?"Section identity unavailable/conflicting; choose another exact section.":row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned":"Repository DB";
+    editor.source.textContent=(editor.follow.checked?"Active drawing section: ":"Exact member override: ")+(requested?requested+" · ":"")+basis;
+  }
   function buildExactMemberEditor(model){
+    if(exactMemberEditor){
+      exactMemberEditor.model=model;
+      for(const ep of exactMemberEditor.endpoints)ep.list.replaceChildren(...model.joint_ports.slice(0,200).map(p=>new Option(p.xyz_m.map(x=>Number((x*1000).toPrecision(9))).join(",")+" mm",p.id)));
+      syncExactMemberSection();
+      return;
+    }
     const host=q("create-member-editor"),form=ui("div");form.className="wb-author-form";host.replaceChildren();
+    const endpoints=[];
     const note=ui("p","Enter exact global XYZ in mm or choose an existing port. Coincident coordinates without the same port stay independent; no automatic connection.");note.className="muted";
     const box=ui("div");box.className="wb-entity-fields";
     const endpoint=(end)=>{
@@ -1087,20 +1112,33 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const pickBtn=ui("button","Pick "+end+" from canvas");pickBtn.type="button";pickBtn.className="secondary";
       pickBtn.onclick=()=>{pendingExactPick={end,port,coords};if(q("tool").value==="select")changeTool("add-member");state("Click a port or workplane point on the canvas for exact "+end+"-end.");};
       wrap.append(pickBtn);
-      box.append(wrap);return ()=>port.value.trim()||coords.map((x,i)=>finiteInput(x,end+" "+"XYZ"[i])/1000);
+      box.append(wrap);
+      endpoints.push({port,coords,list});
+      return ()=>port.value.trim()||coords.map((x,i)=>finiteInput(x,end+" "+"XYZ"[i])/1000);
     };
     const i=endpoint("i"),j=endpoint("j");
-    const {section,names}=sectionInput(form,model,q("draw-section").value);
+    const followLabel=ui("label","Follow active drawing section"),follow=ui("input");follow.type="checkbox";follow.checked=true;
+    follow.setAttribute("aria-label","Follow active drawing section");followLabel.prepend(follow);form.append(followLabel);
+    const {section}=sectionInput(form,model,q("draw-section").value);
+    const source=ui("p");source.className="muted";source.setAttribute("role","status");source.dataset.wb="exact-section-source";form.append(source);
+    const editor={model,follow,section,source,endpoints,overrideName:""};
+    exactMemberEditor=editor;
+    follow.onchange=()=>{if(!follow.checked)editor.overrideName=section.value;syncExactMemberSection();};
+    section.onchange=()=>{editor.overrideName=section.value;follow.checked=false;syncExactMemberSection();};
+    syncExactMemberSection();
     const role=inputField(form,"Role",{options:ROLES.map(r=>[r,r]),value:q("draw-role").value||"beam"});
     const rotation=inputField(form,"Section rotation (°)",{type:"number",value:q("draw-rotation").value||0});
     const add=ui("button","Create exact member");add.type="button";
     add.onclick=()=>{try{
-      if(store.getModel()!==model)throw Error("Model changed; select or reopen the editor.");
+      if(exactMemberEditor!==editor||store.getModel()!==editor.model)throw Error("Model changed; select or reopen the editor.");
       if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
-      if(!Array.from(section.options).some(o=>o.value&&o.value===section.value))throw Error("Select an existing catalogue section.");
-      const chosen=resolveCanvasSection(getSections(),model,section.value);
+      syncExactMemberSection();
+      const chosen=resolveCanvasSection(getSections(),editor.model,section.value);
       const m=store.addMemberFromCoordsOrPorts(i(),j(),{...chosen,role:role.value,rotation_deg:finiteInput(rotation,"section rotation"),explicitPortsOnly:true,source:"exact_canvas_authoring"});
-      handleSelection(m.id,"members");state("Created "+m.id+" from exact coordinates. Add supports and independent loads before solving.");
+      // Preserve intended section/role for a repeated member, but never repeat coordinates accidentally.
+      for(const ep of endpoints){ep.port.value="";ep.coords.forEach(input=>{input.value="";input.disabled=false;});}
+      pendingExactPick=null;
+      handleSelection(m.id,"members");state("Created "+m.id+" · "+m.section+" from exact coordinates. Add supports and independent loads before solving.");
     }catch(e){state(e.message||String(e));}};
     host.append(note,box,form,add);
   }
@@ -2013,6 +2051,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("method").value = ["p_delta_second_order","p-delta"].includes(method) ? "p_delta" : method;
     resetResult();
     const fresh = reason === "load" || reason === "convert" || reason === "load_local" || reason === "support_template_load" || reason==="new_blank_model";
+    if(fresh){exactMemberEditor=null;pendingExactPick=null;}
     clearDrawChoice();
     if(fresh||reason==="undo"||reason==="redo")setDrawStart(null);
     refreshDrawBrush();
@@ -2383,6 +2422,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         for(const role of shape.sectionRoles){const choice=inputField(fields,role.label,{options:[["","Select section"],...rows.map(r=>[r.name,r.name])]});if(rows.some(x=>x.name===q("draw-section").value))choice.value=q("draw-section").value;roles[role.id]=choice;choice.addEventListener("change",refreshCriteria);}refreshCriteria();
         const direction=inputField(fields,"Direction",{options:["X+","X-","Z+","Z-"].map(x=>[x,x]),value:"X+"});
         const restraint=inputField(fields,"Host idealization",{options:[["","Choose host intent"],["fixed","Fixed analytical hosts"],["geometry-only","Geometry only"]]});
+        const braceEnds=shape.explicitBraceEnds?inputField(fields,"Brace bending-end intent",{options:[["","Choose explicit brace intent"],["rigid","Rigid analytical brace ends"],["bending-pinned","Release both bending rotations at both ends"]]}):null;
         const origin=inputField(fields,"Origin XYZ (mm)",{value:"0,0,0"});
         const loadBox=ui("div");loadBox.className="wb-quick-shape-loads";loadBox.append(ui("h5","Optional actual point loads · signed global FY"));
         const rowsWrap=ui("div");const loadRows=[];
@@ -2399,7 +2439,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");
           const model=store.getModel(),sectionRows=getSections(),selected=Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.value]));
           const customSections=Object.values(selected).filter((name,i,a)=>a.indexOf(name)===i).map(name=>resolveCanvasSection(sectionRows,model,name).customSection).filter(Boolean);
-          const opts={shapeId:shape.id,params:Object.fromEntries(Object.entries(p).map(([k,v])=>[k,finiteInput(v,k)])),sections:selected,sectionRows,customSections,baseModel:model,originMm:origin.value.split(",").map(x=>x.trim()===""?NaN:Number(x)),direction:direction.value,restraint:restraint.value};
+          const opts={shapeId:shape.id,params:Object.fromEntries(Object.entries(p).map(([k,v])=>[k,finiteInput(v,k)])),sections:selected,sectionRows,customSections,baseModel:model,originMm:origin.value.split(",").map(x=>x.trim()===""?NaN:Number(x)),direction:direction.value,restraint:restraint.value,...(braceEnds?{braceEndIntent:braceEnds.value}:{})};
           const r=generateGenericSupportShape(genericCatalogue,opts);
           let next=r.model;const used=new Set((next.interface_loads??[]).map(x=>x.id)),loadDatumById={};let serial=1;
           for(const l of loadRows){
@@ -2507,7 +2547,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       :"Repository catalogue unavailable or still loading. No substitution."));
     refreshArrayCatalogue();
     refreshDrawBrush();
-    for(const box of [q("attach-editor"),q("create-member-editor")]){
+    for(const box of [q("attach-editor")]){
       const picker=Array.from(box.querySelectorAll("select")).find(x=>x.options[0]?.text==="Select exact section");
       if(picker){const value=picker.value,names=[...new Set([...rows.map(r=>r.name),...(store.getModel().custom_sections||[]).map(r=>r.name)])].sort();picker.replaceChildren(new Option("Select exact section",""),...names.map(n=>new Option(n,n)));picker.value=value;}
     }

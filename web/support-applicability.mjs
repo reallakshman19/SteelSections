@@ -11,7 +11,7 @@ function minimum(value,inputs,quantity,extra={}){
  const basis={...known,minimum_mm:inputs.minimum_mm,source:inputs.source.trim(),margin_mm:signed(value-inputs.minimum_mm)};
  return value>=inputs.minimum_mm?result("MEETS_ENTERED_MINIMUM","Meets the entered geometric minimum only.",basis):result("BELOW_ENTERED_MINIMUM","Below the entered geometric minimum.",basis);
 }
-const DIMENSIONS=new Set(["H_mm","L_mm","O_mm"]);
+const DIMENSIONS=new Set(["H_mm","L_mm","O_mm","S_mm"]);
 export function evaluateSupportCriterion(kind,inputs={},context={}){
  if(kind==="plate_strip")return evaluateLocalStrip(inputs,context);
  if(kind==="shape_dimension"){

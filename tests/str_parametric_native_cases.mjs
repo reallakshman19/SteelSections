@@ -5,7 +5,7 @@ import {readGenericSupportShapes} from "../web/generic-support-shapes.mjs";
 import {parseSectionCatalogue} from "../web/db-catalog.mjs";
 import {generateParametricShape,planParametricStudy} from "../web/workbench-parametric-study.mjs";
 import {createMemberLoad} from "../web/workbench-load-editor.mjs";
-const catalogue=await readGenericSupportShapes(async()=>new Response(readFileSync(new URL("../data/generic_support_shapes_r01.json",import.meta.url))));
+const catalogue=await readGenericSupportShapes(async()=>new Response(readFileSync(new URL("../data/generic_support_shapes_r01.json",import.meta.url))),"R01");
 const sectionRows=parseSectionCatalogue(readFileSync(new URL("../data/bs_sections_catalog.csv",import.meta.url),"utf8"));
 const names={post:"UC 152x152x37",beam:"UB 203x133x25",brace:"EA 75x75x8"};
 const records=[];

@@ -1,0 +1,1436 @@
+{
+  "schema": "steel-sections/generic-support-shapes-v1",
+  "revision": "R02",
+  "units": "mm",
+  "references": [
+    {
+      "id": "GENERIC-R01",
+      "title": "SteelSections generic centreline shape definitions R01",
+      "basis": "Project-authored topology examples defined by the normalized coordinates in this file; no client workbook, dimensions, material, load, resistance or site credit is carried.",
+      "scope": "Analytical geometry and declared boundary intent only; no weld, anchor, foundation, support or fabrication qualification."
+    },
+    {
+      "id": "GENERIC-R02",
+      "title": "SteelSections configurable centreline shape definitions R02",
+      "basis": "Project-authored topology definitions and user-entered dimensions, exact section roles and explicit analytical host and brace end intent. No client source dimensions, loads, materials or restraint credit.",
+      "scope": "Analytical centreline draft only; no weld, anchor, foundation, local capacity or fabrication qualification."
+    }
+  ],
+  "shapes": [
+    {
+      "id": "POST",
+      "label": "Floor post",
+      "description": "Vertical post, base at origin; H is centreline height.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "base",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "tip",
+          "u_L": 0,
+          "y_H": 1
+        }
+      ],
+      "members": [
+        {
+          "id": "post",
+          "i": "base",
+          "j": "tip",
+          "sectionRole": "post",
+          "role": "post",
+          "span": "post",
+          "cantilever": true,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "base",
+          "orientation": "floor_post",
+          "label": "Floor host"
+        }
+      ],
+      "sourceRef": "GENERIC-R01"
+    },
+    {
+      "id": "WALL_CANTILEVER",
+      "label": "Wall cantilever",
+      "description": "Horizontal beam, wall end at origin; L is the centreline projection.",
+      "parameters": [
+        {
+          "id": "L_mm",
+          "label": "Length L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "wall",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "tip",
+          "u_L": 1,
+          "y_H": 0
+        }
+      ],
+      "members": [
+        {
+          "id": "arm",
+          "i": "wall",
+          "j": "tip",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "arm",
+          "cantilever": true,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "wall",
+          "orientation": "wall_bracket",
+          "label": "Wall host"
+        }
+      ],
+      "sourceRef": "GENERIC-R01"
+    },
+    {
+      "id": "FLOOR_L",
+      "label": "Floor L-frame",
+      "description": "Vertical post H and one horizontal arm L. Floor host at origin.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Length L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        },
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "base",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "knee",
+          "u_L": 0,
+          "y_H": 1
+        },
+        {
+          "id": "tip",
+          "u_L": 1,
+          "y_H": 1
+        }
+      ],
+      "members": [
+        {
+          "id": "post",
+          "i": "base",
+          "j": "knee",
+          "sectionRole": "post",
+          "role": "post",
+          "span": "post",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "arm",
+          "i": "knee",
+          "j": "tip",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "arm",
+          "cantilever": true,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "base",
+          "orientation": "floor_post",
+          "label": "Floor host"
+        }
+      ],
+      "sourceRef": "GENERIC-R01"
+    },
+    {
+      "id": "T_POST",
+      "label": "Floor T-post",
+      "description": "Post H and a centred horizontal beam of full width L; the two segments are one physical beam.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Full beam width L",
+          "unit": "mm",
+          "min": 40,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        },
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "base",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "head",
+          "u_L": 0,
+          "y_H": 1
+        },
+        {
+          "id": "left",
+          "u_L": -0.5,
+          "y_H": 1
+        },
+        {
+          "id": "right",
+          "u_L": 0.5,
+          "y_H": 1
+        }
+      ],
+      "members": [
+        {
+          "id": "post",
+          "i": "base",
+          "j": "head",
+          "sectionRole": "post",
+          "role": "post",
+          "span": "post",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "left_arm",
+          "i": "left",
+          "j": "head",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "crossarm",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "right_arm",
+          "i": "head",
+          "j": "right",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "crossarm",
+          "cantilever": true,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "base",
+          "orientation": "floor_post",
+          "label": "Floor host"
+        }
+      ],
+      "sourceRef": "GENERIC-R01"
+    },
+    {
+      "id": "GOALPOST",
+      "label": "Floor goalpost",
+      "description": "Two floor posts H with beam L between the post centrelines.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Length L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        },
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "near_base",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "near_head",
+          "u_L": 0,
+          "y_H": 1
+        },
+        {
+          "id": "far_base",
+          "u_L": 1,
+          "y_H": 0
+        },
+        {
+          "id": "far_head",
+          "u_L": 1,
+          "y_H": 1
+        }
+      ],
+      "members": [
+        {
+          "id": "near_post",
+          "i": "near_base",
+          "j": "near_head",
+          "sectionRole": "post",
+          "role": "post",
+          "span": "near_post",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "far_post",
+          "i": "far_base",
+          "j": "far_head",
+          "sectionRole": "post",
+          "role": "post",
+          "span": "far_post",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "beam",
+          "i": "near_head",
+          "j": "far_head",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "beam",
+          "cantilever": false,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "near_base",
+          "orientation": "floor_post",
+          "label": "Floor host"
+        },
+        {
+          "node": "far_base",
+          "orientation": "floor_post",
+          "label": "Floor host"
+        }
+      ],
+      "sourceRef": "GENERIC-R01"
+    },
+    {
+      "id": "OVERHEAD_U",
+      "label": "Overhead U-frame",
+      "description": "Two hangers extend H below the overhead hosts and carry a bottom beam L. Origin is the first overhead host.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Length L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        },
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "near_top",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "near_bottom",
+          "u_L": 0,
+          "y_H": -1
+        },
+        {
+          "id": "far_top",
+          "u_L": 1,
+          "y_H": 0
+        },
+        {
+          "id": "far_bottom",
+          "u_L": 1,
+          "y_H": -1
+        }
+      ],
+      "members": [
+        {
+          "id": "near_hanger",
+          "i": "near_top",
+          "j": "near_bottom",
+          "sectionRole": "post",
+          "role": "hanger",
+          "span": "near_hanger",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "far_hanger",
+          "i": "far_top",
+          "j": "far_bottom",
+          "sectionRole": "post",
+          "role": "hanger",
+          "span": "far_hanger",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "beam",
+          "i": "near_bottom",
+          "j": "far_bottom",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "beam",
+          "cantilever": false,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "near_top",
+          "orientation": "overhead_hanger",
+          "label": "Overhead host"
+        },
+        {
+          "node": "far_top",
+          "orientation": "overhead_hanger",
+          "label": "Overhead host"
+        }
+      ],
+      "sourceRef": "GENERIC-R01"
+    },
+    {
+      "id": "BRACED_L",
+      "label": "Floor braced L-frame",
+      "description": "Post H and arm L with one diagonal between their 50% stations. Post and arm each retain one physical span; diagonal is an ideal pinned member, without verified restraint or joint credit.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 40,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Length L",
+          "unit": "mm",
+          "min": 40,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        },
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        },
+        {
+          "id": "brace",
+          "label": "Brace section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "base",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "mid_post",
+          "u_L": 0,
+          "y_H": 0.5
+        },
+        {
+          "id": "knee",
+          "u_L": 0,
+          "y_H": 1
+        },
+        {
+          "id": "mid_arm",
+          "u_L": 0.5,
+          "y_H": 1
+        },
+        {
+          "id": "tip",
+          "u_L": 1,
+          "y_H": 1
+        }
+      ],
+      "members": [
+        {
+          "id": "post_a",
+          "i": "base",
+          "j": "mid_post",
+          "sectionRole": "post",
+          "role": "post",
+          "span": "post",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "post_b",
+          "i": "mid_post",
+          "j": "knee",
+          "sectionRole": "post",
+          "role": "post",
+          "span": "post",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "arm_a",
+          "i": "knee",
+          "j": "mid_arm",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "arm",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "arm_b",
+          "i": "mid_arm",
+          "j": "tip",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "arm",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "diagonal",
+          "i": "mid_post",
+          "j": "mid_arm",
+          "sectionRole": "brace",
+          "role": "brace",
+          "span": "diagonal",
+          "cantilever": false,
+          "pinnedBrace": true
+        }
+      ],
+      "hosts": [
+        {
+          "node": "base",
+          "orientation": "floor_post",
+          "label": "Floor host"
+        }
+      ],
+      "sourceRef": "GENERIC-R01"
+    },
+    {
+      "id": "OVERHUNG_GOALPOST",
+      "label": "Floor goalpost with beam overhangs",
+      "description": "Two floor posts H, centreline span L, and an independently entered equal beam extension O at each end. The three beam segments form one physical centreline span, L + 2O.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Post-centreline span L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "O_mm",
+          "label": "Each beam overhang O",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        },
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "near_base",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "near_head",
+          "u_L": 0,
+          "y_H": 1
+        },
+        {
+          "id": "far_base",
+          "u_L": 1,
+          "y_H": 0
+        },
+        {
+          "id": "far_head",
+          "u_L": 1,
+          "y_H": 1
+        },
+        {
+          "id": "near_tip",
+          "u_L": 0,
+          "u_O": -1,
+          "y_H": 1
+        },
+        {
+          "id": "far_tip",
+          "u_L": 1,
+          "u_O": 1,
+          "y_H": 1
+        }
+      ],
+      "members": [
+        {
+          "id": "near_post",
+          "i": "near_base",
+          "j": "near_head",
+          "sectionRole": "post",
+          "role": "post",
+          "span": "near_post",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "far_post",
+          "i": "far_base",
+          "j": "far_head",
+          "sectionRole": "post",
+          "role": "post",
+          "span": "far_post",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "near_overhang",
+          "i": "near_tip",
+          "j": "near_head",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "beam",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "beam",
+          "i": "near_head",
+          "j": "far_head",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "beam",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "far_overhang",
+          "i": "far_head",
+          "j": "far_tip",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "beam",
+          "cantilever": true,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "near_base",
+          "orientation": "floor_post",
+          "label": "Floor host"
+        },
+        {
+          "node": "far_base",
+          "orientation": "floor_post",
+          "label": "Floor host"
+        }
+      ],
+      "sourceRef": "GENERIC-R01"
+    },
+    {
+      "id": "OVERHEAD_L",
+      "label": "Overhead L-frame",
+      "description": "Hanger H extends downward from the overhead host at the origin; arm L extends from its lower end.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Length L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        },
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "top",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "knee",
+          "u_L": 0,
+          "y_H": -1
+        },
+        {
+          "id": "tip",
+          "u_L": 1,
+          "y_H": -1
+        }
+      ],
+      "members": [
+        {
+          "id": "hanger",
+          "i": "top",
+          "j": "knee",
+          "sectionRole": "post",
+          "role": "hanger",
+          "span": "hanger",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "arm",
+          "i": "knee",
+          "j": "tip",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "arm",
+          "cantilever": true,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "top",
+          "orientation": "overhead_hanger",
+          "label": "Overhead host"
+        }
+      ],
+      "sourceRef": "GENERIC-R01"
+    },
+    {
+      "id": "OVERHEAD_T",
+      "label": "Overhead T-frame",
+      "description": "One overhead hanger H and a centred beam of full width L below its host. Explicit shared joint; no attached pipe load or connection capacity implied.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Full beam width L",
+          "unit": "mm",
+          "min": 40,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        },
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "top",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "head",
+          "u_L": 0,
+          "y_H": -1
+        },
+        {
+          "id": "left",
+          "u_L": -0.5,
+          "y_H": -1
+        },
+        {
+          "id": "right",
+          "u_L": 0.5,
+          "y_H": -1
+        }
+      ],
+      "members": [
+        {
+          "id": "hanger",
+          "i": "top",
+          "j": "head",
+          "sectionRole": "post",
+          "role": "hanger",
+          "span": "hanger",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "left_arm",
+          "i": "left",
+          "j": "head",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "crossarm",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "right_arm",
+          "i": "head",
+          "j": "right",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "crossarm",
+          "cantilever": true,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "top",
+          "orientation": "overhead_hanger",
+          "label": "Overhead host"
+        }
+      ],
+      "sourceRef": "GENERIC-R02"
+    },
+    {
+      "id": "FLOOR_CHAIR",
+      "label": "Floor two-host L / chair",
+      "description": "Vertical H from first host and horizontal L to an independently supported distal beam end. Direction and origin are explicit; both analytical hosts use the chosen intent.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Length L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        },
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "base",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "knee",
+          "u_L": 0,
+          "y_H": 1
+        },
+        {
+          "id": "tip",
+          "u_L": 1,
+          "y_H": 1
+        }
+      ],
+      "members": [
+        {
+          "id": "vertical",
+          "i": "base",
+          "j": "knee",
+          "sectionRole": "post",
+          "role": "post",
+          "span": "vertical",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "beam",
+          "i": "knee",
+          "j": "tip",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "beam",
+          "cantilever": false,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "base",
+          "orientation": "floor_post",
+          "label": "First host"
+        },
+        {
+          "node": "tip",
+          "orientation": "wall_bracket",
+          "label": "Distal host"
+        }
+      ],
+      "sourceRef": "GENERIC-R02"
+    },
+    {
+      "id": "OVERHEAD_CHAIR",
+      "label": "Overhead two-host L / chair",
+      "description": "Vertical H from first host and horizontal L to an independently supported distal beam end. Direction and origin are explicit; both analytical hosts use the chosen intent.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Height H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Length L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "post",
+          "label": "Post / hanger section"
+        },
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "base",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "knee",
+          "u_L": 0,
+          "y_H": -1
+        },
+        {
+          "id": "tip",
+          "u_L": 1,
+          "y_H": -1
+        }
+      ],
+      "members": [
+        {
+          "id": "vertical",
+          "i": "base",
+          "j": "knee",
+          "sectionRole": "post",
+          "role": "hanger",
+          "span": "vertical",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "beam",
+          "i": "knee",
+          "j": "tip",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "beam",
+          "cantilever": false,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "base",
+          "orientation": "overhead_hanger",
+          "label": "First host"
+        },
+        {
+          "node": "tip",
+          "orientation": "wall_bracket",
+          "label": "Distal host"
+        }
+      ],
+      "sourceRef": "GENERIC-R02"
+    },
+    {
+      "id": "TWO_HOST_SPAN",
+      "label": "Two-host straight span",
+      "description": "Horizontal beam L between two independent analytical hosts. No pin, partial fixity or bearing strength is inferred; choose host idealization.",
+      "parameters": [
+        {
+          "id": "L_mm",
+          "label": "Length L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "near",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "far",
+          "u_L": 1,
+          "y_H": 0
+        }
+      ],
+      "members": [
+        {
+          "id": "beam",
+          "i": "near",
+          "j": "far",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "beam",
+          "cantilever": false,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "near",
+          "orientation": "wall_bracket",
+          "label": "Near host"
+        },
+        {
+          "node": "far",
+          "orientation": "wall_bracket",
+          "label": "Far host"
+        }
+      ],
+      "sourceRef": "GENERIC-R02"
+    },
+    {
+      "id": "BRACED_WALL_ARM",
+      "label": "Braced wall arm",
+      "description": "Wall arm to brace toe L with independently entered overhang O, brace host vertical drop H. Explicit brace bending-end intent; no automatic effective restraint or connection credit.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Brace host drop H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Wall to brace toe L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "O_mm",
+          "label": "Beam overhang beyond toe O",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        },
+        {
+          "id": "brace",
+          "label": "Brace section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "wall",
+          "u_L": 0,
+          "y_H": 0
+        },
+        {
+          "id": "toe",
+          "u_L": 1,
+          "y_H": 0
+        },
+        {
+          "id": "tip",
+          "u_L": 1,
+          "y_H": 0,
+          "u_O": 1
+        },
+        {
+          "id": "brace_host",
+          "u_L": 0,
+          "y_H": -1
+        }
+      ],
+      "members": [
+        {
+          "id": "arm",
+          "i": "wall",
+          "j": "toe",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "arm_span",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "extension",
+          "i": "toe",
+          "j": "tip",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "arm_span",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "diagonal",
+          "i": "brace_host",
+          "j": "toe",
+          "sectionRole": "brace",
+          "role": "brace",
+          "span": "diagonal",
+          "cantilever": false,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "wall",
+          "orientation": "wall_bracket",
+          "label": "Upper wall host"
+        },
+        {
+          "node": "brace_host",
+          "orientation": "wall_bracket",
+          "label": "Lower brace host"
+        }
+      ],
+      "sourceRef": "GENERIC-R02",
+      "explicitBraceEnds": true
+    },
+    {
+      "id": "DOUBLE_BRACED_WALL_ARM",
+      "label": "Double independent braced wall arms",
+      "description": "Two independent parallel wall-arm frames separated by S, with H, L and O entered explicitly. No cross-member or hidden mutual support; each frame has its own wall hosts. Explicit brace bending-end intent.",
+      "parameters": [
+        {
+          "id": "H_mm",
+          "label": "Brace host drop H",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "L_mm",
+          "label": "Wall to brace toe L",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "O_mm",
+          "label": "Beam overhang beyond toe O",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        },
+        {
+          "id": "S_mm",
+          "label": "Arm centreline separation S",
+          "unit": "mm",
+          "min": 20,
+          "max": 1000000
+        }
+      ],
+      "sectionRoles": [
+        {
+          "id": "beam",
+          "label": "Beam / arm section"
+        },
+        {
+          "id": "brace",
+          "label": "Brace section"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "a_wall",
+          "u_L": 0,
+          "y_H": 0,
+          "v_S": -0.5
+        },
+        {
+          "id": "a_toe",
+          "u_L": 1,
+          "y_H": 0,
+          "v_S": -0.5
+        },
+        {
+          "id": "a_tip",
+          "u_L": 1,
+          "y_H": 0,
+          "u_O": 1,
+          "v_S": -0.5
+        },
+        {
+          "id": "a_brace_host",
+          "u_L": 0,
+          "y_H": -1,
+          "v_S": -0.5
+        },
+        {
+          "id": "b_wall",
+          "u_L": 0,
+          "y_H": 0,
+          "v_S": 0.5
+        },
+        {
+          "id": "b_toe",
+          "u_L": 1,
+          "y_H": 0,
+          "v_S": 0.5
+        },
+        {
+          "id": "b_tip",
+          "u_L": 1,
+          "y_H": 0,
+          "u_O": 1,
+          "v_S": 0.5
+        },
+        {
+          "id": "b_brace_host",
+          "u_L": 0,
+          "y_H": -1,
+          "v_S": 0.5
+        }
+      ],
+      "members": [
+        {
+          "id": "a_arm",
+          "i": "a_wall",
+          "j": "a_toe",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "a_arm_span",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "a_extension",
+          "i": "a_toe",
+          "j": "a_tip",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "a_arm_span",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "a_diagonal",
+          "i": "a_brace_host",
+          "j": "a_toe",
+          "sectionRole": "brace",
+          "role": "brace",
+          "span": "a_diagonal",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "b_arm",
+          "i": "b_wall",
+          "j": "b_toe",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "b_arm_span",
+          "cantilever": false,
+          "pinnedBrace": false
+        },
+        {
+          "id": "b_extension",
+          "i": "b_toe",
+          "j": "b_tip",
+          "sectionRole": "beam",
+          "role": "beam",
+          "span": "b_arm_span",
+          "cantilever": true,
+          "pinnedBrace": false
+        },
+        {
+          "id": "b_diagonal",
+          "i": "b_brace_host",
+          "j": "b_toe",
+          "sectionRole": "brace",
+          "role": "brace",
+          "span": "b_diagonal",
+          "cantilever": false,
+          "pinnedBrace": false
+        }
+      ],
+      "hosts": [
+        {
+          "node": "a_wall",
+          "orientation": "wall_bracket",
+          "label": "Upper wall host"
+        },
+        {
+          "node": "a_brace_host",
+          "orientation": "wall_bracket",
+          "label": "Lower brace host"
+        },
+        {
+          "node": "b_wall",
+          "orientation": "wall_bracket",
+          "label": "Upper wall host"
+        },
+        {
+          "node": "b_brace_host",
+          "orientation": "wall_bracket",
+          "label": "Lower brace host"
+        }
+      ],
+      "sourceRef": "GENERIC-R02",
+      "explicitBraceEnds": true,
+      "componentMode": "independent_hosted"
+    }
+  ]
+}
