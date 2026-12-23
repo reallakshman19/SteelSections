@@ -737,3 +737,18 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-desktop-workspace.wb-hud-wide:not(.wb-hud-hidden) { --hud-width:clamp(550px,52vw,1000px); }
 .wb-hud-size { display:flex;gap:4px;align-items:center; }
 .wb-bulk-load-table { min-width:630px; }
+
+/* Source template details stay within the desktop HUD. */
+[data-wb="support-templates"] select {max-width:100%; width:100%; margin:.25rem 0;}
+[data-wb="support-templates"] button {margin:.25rem .25rem .25rem 0;}
+.wb-detail-table {table-layout:fixed;width:100%;border-collapse:collapse;font-size:12px;}
+.wb-detail-table th,.wb-detail-table td {white-space:normal;overflow-wrap:anywhere;border:1px solid #cfdae6;padding:5px;vertical-align:top;}
+.wb-detail-table th:first-child {width:48%;}
+.wb-detail-table td input,.wb-detail-table td select {width:100%;min-width:0;box-sizing:border-box;}
+.wb-detail-table td p {margin:.15rem 0;}
+
+.wb-support-template-choice {display:flex;gap:6px;align-items:center;}
+.wb-support-template-choice select {flex:1;min-width:0;}
+.wb-support-template-choice button {flex:0 0 auto;}
+[data-wb="support-templates"] p {margin:.3rem 0;}
+[data-wb="support-templates"] h4 {margin:.5rem 0 .25rem;}

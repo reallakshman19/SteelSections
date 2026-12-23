@@ -1,3 +1,4 @@
+import { createSupportTemplatePanel } from "./workbench-support-templates.mjs";
 import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
 import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
 import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
@@ -119,6 +120,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <summary>Physical-offset stub · equivalent first-order actions</summary>
     <div data-wb="physical-stub-editor" class="wb-inspector"></div>
   </details>
+  <details data-wb="support-templates-box">
+    <summary>Support templates and additional source criteria</summary>
+    <div data-wb="support-templates" class="wb-inspector"></div>
+  </details>
   <details data-wb="assembly-library-box">
     <summary>Reusable assemblies · copy, mirror, repeat</summary>
     <div data-wb="assembly-library" class="wb-inspector"></div>
@@ -238,7 +243,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   hud.append(hudHeader,hudBody);workspace.append(stage,hud);host.append(workspace);
   const sections=[
     ["inspector-box","Geometry / Section"],["settings-box","Settings"],["member-loads-box","Loads"],["bulk-load-box","Load register"],["health-box","Model health"],["joint-context-box","Connections"],
-    ["attach-box","Attach member"],["physical-stub-box","Physical stub"],["assembly-library-box","Assemblies"],["schedule-report-box","MTO / Report"],["create-member-box","New member"],["section-catalogue-box","Catalogue"],["arrays-box","Arrays"],
+    ["attach-box","Attach member"],["physical-stub-box","Physical stub"],["support-templates-box","Support templates"],["assembly-library-box","Assemblies"],["schedule-report-box","MTO / Report"],["create-member-box","New member"],["section-catalogue-box","Catalogue"],["arrays-box","Arrays"],
     ["results-box","Results"],["local-box","Files"],["sleeper-box","Sleepers"],["foundation-rebar-box","Foundations"],
     ["joint-box","Weld / bolt capacity"]
   ];
@@ -256,6 +261,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const box=q(key);if(!box)return;
     if(hudCollapsed)collapseHud(false);
     activeHudKey=key;
+    lookup.hidden=key==="support-templates-box";
     for(const child of Array.from(hudBody.children)){
       const visible=child===box || key==="local-box"&&child===q("json-box");
       child.classList.toggle("wb-hud-panel-hidden",!visible);
@@ -266,6 +272,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(key==="health-box")renderHealthCurrent(true);
     if(key==="results-box")refreshResultExplorer();
     if(key==="physical-stub-box")renderPhysicalStubCurrent();
+    if(key==="support-templates-box")supportTemplatePanel?.refresh();
     if(key==="assembly-library-box"&&!q("assembly-library").childElementCount)renderAssemblyCurrent();
     if(key==="schedule-report-box")renderReportCurrent();
 
@@ -570,6 +577,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     hudBody.scrollTop=0;
     return true;
   }
+  const supportTemplatePanel=createSupportTemplatePanel(q("support-templates"),{getModel:()=>store.getModel(),onStatus:state,onCommit:commitContext,onLoad:m=>{
+    if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
+    validateSavedBindings([...(m.members||[]).map(x=>x.section),...(m.sleepers||[]).map(x=>x.section)],m.metadata?.published_section_bindings);
+    store.applyCanonicalEdit(m,"support_template_load");handleSelection(null);showHud("support-templates-box");
+  }});
   const ui=(tag,label)=>{const el=document.createElement(tag);if(label!==undefined)el.textContent=label;return el;};
   function inputField(parent,label,{value="",options=null,type="text"}={}){
     const wrap=ui("label",label),input=ui(options?"select":"input");
@@ -1456,7 +1468,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const method = String(model.metadata?.analysis_method ?? "linear").toLowerCase();
     q("method").value = ["p_delta_second_order","p-delta"].includes(method) ? "p_delta" : method;
     resetResult();
-    const fresh = reason === "load" || reason === "convert" || reason === "load_local";
+    const fresh = reason === "load" || reason === "convert" || reason === "load_local" || reason === "support_template_load";
     if (memberChange && view.applyMemberChange(model, memberChange)) {
       if (secondaryEnabled && !view2.applyMemberChange(model, memberChange)) view2.setModel(model);
     } else {
@@ -1482,6 +1494,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     refreshLoadCases(model);
     renderInspector();
     refreshContextEditors();
+    if(activeHudKey==="support-templates-box")supportTemplatePanel.refresh();
   });
 
   const load = (m, msg = "Draft model loaded; solve separately.") => {
