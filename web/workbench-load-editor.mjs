@@ -163,7 +163,7 @@ const xyz = (v) => Array.isArray(v) ? v.map(fm).join(', ') : '—';
  * owns the store transaction/invalidation; onSelect(loadID) locates a load.
  */
 export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
-  onCommit=()=>{}, onStatus=()=>{}, onSelect=()=>{}}) {
+  onCommit=()=>{}, onStatus=()=>{}, onSelect=()=>{}, initialStationMm=undefined}) {
   const doc = host.ownerDocument;
   const memberID = typeof member === 'string' ? member : member?.id;
   const found = (model?.members || []).find(m => m.id === memberID);
@@ -229,8 +229,9 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
       })),btn('Cancel',() => editor.replaceChildren()));
     editor.replaceChildren(confirm);
   }
-  function buildForm(mode, originalID) {
-    const d = mode==='add' ? defaultDraft() : memberLoadDraft(model,memberID,originalID);
+  function buildForm(mode, originalID, initialDraft) {
+    const d = mode==='add' ? (initialDraft??defaultDraft()) : memberLoadDraft(model,memberID,originalID);
+    if(mode==='add'&&!initialDraft&&Number.isFinite(initialStationMm))d.station_mm=String(initialStationMm);
     if (mode==='duplicate') { d.id=suggestedId(); d.label+=' (copy)'; }
     const heading = {add:'Add member load', edit:'Edit member load '+originalID, duplicate:'Duplicate '+originalID+' as a new applied load'}[mode];
     const fields = el(doc,'div',undefined,'wb-load-fields');
@@ -326,5 +327,17 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
       el(doc,'p','Actions use global axes. Supply at least one signed component per case; use an explicit 0 when intentionally zero. Check that named cases appear in the intended combinations.','muted'),
       actionList,add,save,btn('Cancel',() => editor.replaceChildren()));
   }
+  function buildQuickForm(){
+    const d=defaultDraft(),wrap=el(doc,"div",undefined,"wb-load-fields");
+    const field=(name,value)=>{const l=el(doc,"label",name),i=el(doc,"input");i.value=value??"";l.append(i);wrap.append(l);return i;};
+    const name=field("Load name",d.label),station=field("Station (mm)",String(initialStationMm)),caseName=field("Case name","D");
+    const forces={};for(const axis of ["FX","FY","FZ"])forces[axis]=field(axis+" (kN)","");
+    const snapshot=()=>({...d,label:name.value,station_mm:station.value,actions_by_case:{[caseName.value]:Object.fromEntries(Object.entries(forces).filter(([,i])=>i.value.trim()!=="").map(([k,i])=>[k,i.value]))}});
+    const save=btn("Apply member load",safe(()=>{fresh();const draft=snapshot();commit(createMemberLoad(model,memberID,draft),"add_member_load","Saved load "+draft.id+".");}),"");
+    const adv=btn("Advanced actions / offsets",()=>buildForm("add",null,snapshot()));
+    editor.replaceChildren(el(doc,"h5","Point load at selected station"),el(doc,"p","Measure from i-end · analytical target · offsets 0,0,0 mm. Enter at least one actual signed force; blank means not supplied. Use Advanced to change datum, specify moments or additional cases.","muted"),wrap,save,adv,btn("Cancel",()=>editor.replaceChildren()));
+    forces.FY.focus({preventScroll:true});
+  }
+  if(Number.isFinite(initialStationMm))buildQuickForm();
   return true;
 }

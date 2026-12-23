@@ -1,3 +1,4 @@
+import { snapCanvasPlane, chooseProjectedPort } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
 const NS = "http://www.w3.org/2000/svg";
@@ -268,6 +269,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   const onContext = opts.onContext;
   const onHover = opts.onHover || (() => {});
   const onWorkplaneClick = opts.onWorkplaneClick || (() => {});
+  const onSectionDrop=opts.onSectionDrop;const onPortMove=opts.onPortMove;const onMemberPoint=opts.onMemberPoint;
   const W = Number(opts.width || 900);
   const H = Number(opts.height || 520);
 
@@ -328,7 +330,8 @@ export function createSpatialView(host, optsOrOnSelect) {
   const previewLine = el("line", { stroke: "#2563eb", "stroke-width": 2, "stroke-dasharray": "6 4", visibility: "hidden" });
   const glyphLayer = el("g", { "data-layer": "entity-glyphs", "aria-label": "Canonical support, joint port and load location markers" });
   const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
-  overlay.append(physicalStubLayer,glyphLayer, previewLine, startRing, snapRing);
+  const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
+  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing);
   svg.append(overlay);
   host.replaceChildren(svg);
 
@@ -475,7 +478,21 @@ export function createSpatialView(host, optsOrOnSelect) {
     }
     physicalStubLayer.replaceChildren(frag);
   }
+  function updateAuthorDimensions(){
+    authorDimensions.replaceChildren();
+    if(selectedKind!=="members")return;
+    const m=currentModel?.members?.find(x=>x.id===selectedId);
+    if(!m)return;
+    const a=[m.xi_m,m.yi_m,m.zi_m],b=[m.xj_m,m.yj_m,m.zj_m];if(!finite3(a)||!finite3(b))return;
+    if(!pointMatchesSlice(a,sliceFilter)||!pointMatchesSlice(b,sliceFilter))return;
+    const p=projectWorldPoint(a,lastCamState),q=projectWorldPoint(b,lastCamState),d=Math.hypot(q[0]-p[0],q[1]-p[1]);
+    if(d<20)return;
+    for(const point of [p,q])authorDimensions.append(el("rect",{x:point[0]-4,y:point[1]-4,width:8,height:8,fill:"#fff",stroke:"#17658e","stroke-width":1.5}));
+    const len=Math.hypot(...b.map((x,i)=>x-a[i]))*1000,text=el("text",{x:(p[0]+q[0])/2,y:(p[1]+q[1])/2-8,"font-size":12,"font-weight":600,"text-anchor":"middle",fill:"#17658e",stroke:"#fff","stroke-width":3,"paint-order":"stroke"});
+    text.textContent=Number(len.toPrecision(8))+" mm";authorDimensions.append(text);
+  }
   function updateOverlay() {
+    updateAuthorDimensions();
     if(Object.keys(currentModel?.metadata?.physical_stubs??{}).length||physicalStubLayer.childElementCount)updatePhysicalStubGeometry();
     for (const g of shownGlyphs) {
       const [x, y] = projectWorldPoint(g.xyz, lastCamState);
@@ -675,21 +692,21 @@ export function createSpatialView(host, optsOrOnSelect) {
   }
 
   function findSnapPoint(sx, sy) {
-    let bestPort = null;
-    let bestDist = 11;
+    const candidates=[];
     for (const pt of slicePorts) {
-      const [px, py] = projectWorldPoint(pt.xyz_m, lastCamState);
-      const d = Math.hypot(px - sx, py - sy);
-      if (d < bestDist) {
-        bestDist = d;
-        bestPort = { kind: "port", portId: pt.id, xyz: [...pt.xyz_m], screen: [px, py] };
-      }
+      const [px,py]=projectWorldPoint(pt.xyz_m,lastCamState);
+      const distance=Math.hypot(px-sx,py-sy);
+      if(distance<11)candidates.push({kind:"port",portId:pt.id,xyz:[...pt.xyz_m],screen:[px,py],distance});
     }
-    if (bestPort) return bestPort;
-    const wp = screenToWorkplane(sx, sy, lastCamState, W, H, workplane.plane, workplane.offsetM);
-    if (!wp) return null;
-    const step = Number(workplane.snapM || 0.1);
-    const snapped = step > 0 ? wp.map((v) => Math.round(v / step) * step) : wp;
+    const bestPort=chooseProjectedPort(candidates);
+    const wp=screenToWorkplane(sx,sy,lastCamState,W,H,workplane.plane,workplane.offsetM);
+    if(bestPort?.kind==="port")return bestPort;
+    if(bestPort?.kind==="ambiguous"){
+      if(wp){const xyz=snapCanvasPlane(wp,workplane.plane,workplane.offsetM,Number(workplane.snapM));if(pointMatchesSlice(xyz,sliceFilter))bestPort.independent={kind:"workplane",portId:null,xyz,screen:projectWorldPoint(xyz,lastCamState)};}
+      return bestPort;
+    }
+    if(!wp)return null;
+    const snapped=snapCanvasPlane(wp,workplane.plane,workplane.offsetM,Number(workplane.snapM));
     if (!pointMatchesSlice(snapped, sliceFilter)) return null;
     const [gx, gy] = projectWorldPoint(snapped, lastCamState);
     return { kind: "workplane", portId: null, xyz: snapped.map((v) => Math.round(v * 1e6) / 1e6), screen: [gx, gy] };
@@ -740,10 +757,44 @@ export function createSpatialView(host, optsOrOnSelect) {
     return bestIdx >= 0 ? {id: packed.idList[bestIdx], kind: packed.kindList[bestIdx]} : null;
   }
 
+  function memberPointAt(sx,sy){
+    const near=[];
+    for(const m of currentModel?.members??[]){
+      const a=[m.xi_m,m.yi_m,m.zi_m],b=[m.xj_m,m.yj_m,m.zj_m];
+      if(!finite3(a)||!finite3(b)||!pointMatchesSlice(a,sliceFilter)||!pointMatchesSlice(b,sliceFilter))continue;
+      const p=projectWorldPoint(a,lastCamState),q=projectWorldPoint(b,lastCamState);
+      const dx=q[0]-p[0],dy=q[1]-p[1],den=dx*dx+dy*dy;
+      if(den<64)continue;
+      const ratio=Math.max(0,Math.min(1,((sx-p[0])*dx+(sy-p[1])*dy)/den));
+      const d=Math.hypot(sx-p[0]-ratio*dx,sy-p[1]-ratio*dy);
+      if(d<9)near.push({memberId:m.id,stationMm:ratio*Math.hypot(...b.map((x,i)=>x-a[i]))*1000,distance:d});
+    }
+    near.sort((a,b)=>a.distance-b.distance||a.memberId.localeCompare(b.memberId));
+    return !near.length?null:near.length>1&&near[1].distance-near[0].distance<2?{ambiguous:true}:near[0];
+  }
+  const brushMime="application/x-steelsections-brush";
+  if(onSectionDrop){
+    svg.addEventListener("dragover",e=>{if(Array.from(e.dataTransfer?.types??[]).includes(brushMime)){e.preventDefault();e.dataTransfer.dropEffect="copy";}});
+    svg.addEventListener("drop",e=>{
+      const name=e.dataTransfer?.getData(brushMime);if(!name)return;
+      e.preventDefault();const coord=svgCoords(e);if(!coord||coord[0]<0||coord[0]>W||coord[1]<0||coord[1]>H)return;
+      if(frame||!baseCam)draw(true);
+      const picked=memberPointAt(...coord),snap=findSnapPoint(...coord);
+      onSectionDrop({name,entity:picked?.memberId?{id:picked.memberId,kind:"members"}:null,ambiguous:!!picked?.ambiguous,snap});
+    });
+  }
+  function movedPoint(e,gesture){
+    const coord=svgCoords(e);if(!coord||!gesture.port||coord[0]<0||coord[0]>W||coord[1]<0||coord[1]>H)return null;
+    const normal={XY:2,YZ:0,XZ:1}[workplane.plane],offset=gesture.port.xyz[normal];
+    const wp=screenToWorkplane(...coord,lastCamState,W,H,workplane.plane,offset);
+    return wp?snapCanvasPlane(wp,workplane.plane,offset,Number(workplane.snapM)):null;
+  }
+
   function finishDrag(pointerId) {
     if (!drag || drag.pointerId !== pointerId) return null;
     const current = drag;
     drag = null;
+    if(current.port){previewLine.setAttribute("visibility","hidden");snapRing.setAttribute("visibility","hidden");}
     if (svg.hasPointerCapture?.(pointerId)) {
       try { svg.releasePointerCapture(pointerId); } catch {}
     }
@@ -756,7 +807,9 @@ export function createSpatialView(host, optsOrOnSelect) {
     // Preserve browser right-click context behavior; only middle is consumed
     // to prevent the browser's own autoscroll over the drawing.
     if (e.button === MIDDLE_BUTTON) e.preventDefault();
-    drag = { pointerId: e.pointerId, button: e.button, mask: buttonMask, tool: toolMode,
+    let port=null;
+    if(toolMode==="move-port"&&e.button===PRIMARY_BUTTON&&!e.shiftKey){if(frame||!baseCam)draw(true);const c=svgCoords(e),snap=c?findSnapPoint(...c):null;if(snap?.kind==="port")port=snap;}
+    drag = { pointerId: e.pointerId, button: e.button, mask: buttonMask, tool: toolMode, port,
       x: e.clientX, y: e.clientY, moved: 0, pan: e.shiftKey || e.button === MIDDLE_BUTTON };
     if (svg.setPointerCapture) {
       try { svg.setPointerCapture(e.pointerId); } catch {}
@@ -785,6 +838,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       drag.y = e.clientY;
       drag.moved += Math.hypot(dx, dy);
       if (drag.moved > NAV_THRESHOLD_CSS_PX) {
+        if(drag.port){const xyz=movedPoint(e,drag);if(xyz){const a=projectWorldPoint(drag.port.xyz,lastCamState),b=projectWorldPoint(xyz,lastCamState);for(const [k,v] of Object.entries({x1:a[0],y1:a[1],x2:b[0],y2:b[1]}))previewLine.setAttribute(k,v);previewLine.setAttribute("visibility","visible");snapRing.setAttribute("cx",b[0]);snapRing.setAttribute("cy",b[1]);snapRing.setAttribute("visibility","visible");onHover({kind:"workplane",xyz});}return;}
         if (drag.pan) {
           pan[0] += dx;
           pan[1] += dy;
@@ -804,7 +858,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       if (snap) {
         snapRing.setAttribute("cx", snap.screen[0].toFixed(1));
         snapRing.setAttribute("cy", snap.screen[1].toFixed(1));
-        snapRing.setAttribute("stroke", snap.kind === "port" ? "#16a34a" : "#d97706");
+        snapRing.setAttribute("stroke", snap.kind === "port" ? "#16a34a" : snap.kind === "ambiguous" ? "#be185d" : "#d97706");
         snapRing.setAttribute("visibility", "visible");
         if (pendingStart) {
           const [ax, ay] = projectWorldPoint(pendingStart.xyz, lastCamState);
@@ -826,6 +880,7 @@ export function createSpatialView(host, optsOrOnSelect) {
 
   svg.addEventListener("pointerup", (e) => {
     const gesture = finishDrag(e.pointerId);
+    if(gesture?.port&&gesture.moved>NAV_THRESHOLD_CSS_PX&&gesture.tool===toolMode&&!e.buttons&&e.button===PRIMARY_BUTTON&&!e.shiftKey){const xyzM=movedPoint(e,gesture);if(xyzM)onPortMove?.({portId:gesture.port.portId,xyzM});return;}
     if (!gesture || gesture.button !== PRIMARY_BUTTON || e.button !== PRIMARY_BUTTON ||
         e.buttons || gesture.pan || e.shiftKey || gesture.tool !== toolMode ||
         gesture.moved + Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > NAV_THRESHOLD_CSS_PX) return;
@@ -833,6 +888,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     if (!coord || coord[0] < 0 || coord[0] > W || coord[1] < 0 || coord[1] > H) return;
     // Refresh projection if a navigation/model frame is still queued.
     if (frame || !baseCam) draw(true);
+    if(["add-load","attach-member","physical-stub"].includes(toolMode)){onMemberPoint?.({...memberPointAt(...coord),toolMode});return;}
     if (toolMode === "select") {
       const picked = pickEntityAt(...coord);
       setSelection(picked?.id ?? null, picked?.kind ?? null);

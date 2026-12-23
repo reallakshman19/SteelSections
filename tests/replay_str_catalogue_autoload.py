@@ -69,7 +69,12 @@ def main():
         page.get_by_role("button",name="Redo",exact=True).click()
         assert json.loads(modelbox.input_value())==after
         checks.append("95 Workbench rows; row selection inert; exact member-only assignment, undo/redo, other members and loads unchanged")
+        # Assignment/undo/redo must retain the catalogue operation context,
+        # not merely keep the controls in a hidden DOM subtree.
+        expect(table).to_be_visible()
+        expect(table.get_by_role("button",name="Use for array beam / arm")).to_be_enabled()
         table.get_by_role("button",name="Use for array beam / arm").click()
+        expect(page.locator('[data-wb="arr-beam"]')).to_be_visible()
         expect(page.locator('[data-wb="arr-beam"]')).to_have_value(key)
         assert json.loads(modelbox.input_value())==after
         checks.append("Array beam staged, model unchanged until Build / Update Array")

@@ -752,3 +752,37 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-support-template-choice button {flex:0 0 auto;}
 [data-wb="support-templates"] p {margin:.3rem 0;}
 [data-wb="support-templates"] h4 {margin:.5rem 0 .25rem;}
+
+.wb-desktop-workspace:not(.wb-palette-hidden){grid-template-columns:186px minmax(0,1fr) var(--hud-width);}
+.wb-desktop-workspace.wb-hud-hidden:not(.wb-palette-hidden){grid-template-columns:186px minmax(0,1fr);}
+.wb-palette-hidden .wb-brush-palette{display:none;}
+.wb-brush-palette{min-width:0;min-height:0;overflow:auto;background:#fff;border:1px solid #b7c8d8;border-radius:5px;padding:8px;display:flex;flex-direction:column;gap:5px;font-size:12px;}
+.wb-brush-palette button,.wb-brush-palette select,.wb-brush-palette input{font-size:11px;max-width:100%;}
+.wb-brush-palette [data-wb=palette-cards]{display:flex;flex-direction:column;gap:4px;max-height:38%;overflow:auto;flex:0 1 auto;}
+.wb-section-brush-card{text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:grab;padding:6px;}
+.wb-section-brush-card[aria-pressed=true]{background:#dceffb;border-color:#1b709c;color:#174d71;}
+.wb-brush-palette hr{width:100%;border:0;border-top:1px solid #d1dce5;margin:3px 0;}
+.wb-canvas-brush{border:1px solid #cedbe6;border-radius:4px;padding:3px;background:#eff6fb;flex:0 0 auto;}
+.wb-canvas-brush [hidden]{display:none!important;}
+.wb-canvas-brush label,.wb-canvas-brush button,.wb-canvas-brush select,.wb-canvas-brush input{font-size:11px;}
+.wb-canvas-brush [data-wb=draw-section]{max-width:190px;}
+.wb-generic-fields{display:flex;flex-direction:column;gap:4px;}
+.wb-generic-fields label{display:flex;flex-direction:column;gap:3px;}
+/* Hover feedback must not resize the viewport under a moving pointer. */
+.wb-stage [data-wb=hover-coord]{min-height:14px;height:14px;overflow:hidden;white-space:nowrap;}
+.wb-stage [data-wb=status]{height:42px;min-height:42px;max-height:42px;overflow:auto;flex:0 0 42px;}
+.wb-brush-palette [data-wb=palette-picker]{display:flex;flex-direction:column;gap:4px;}
+.wb-brush-palette [data-wb=palette-picker] select,.wb-brush-palette [data-wb=palette-picker] input{width:100%;box-sizing:border-box;}
+.wb-brush-palette [data-wb=palette-cards]{max-height:55%;}
+.wb-canvas-brush[hidden]{display:none!important;}
+.wb-generic-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.wb-generic-fields h4,.wb-generic-fields p,.wb-generic-fields button{grid-column:1/-1;margin:.15rem 0;}
+.wb-quick-shape-loads{grid-column:1/-1;border:1px solid #cadbe6;border-radius:5px;padding:6px;}
+.wb-quick-shape-loads h5{margin:.1rem 0;font-size:12px}
+.wb-quick-shape-load-row{display:grid;grid-template-columns:1.8fr 1fr .8fr .6fr;gap:5px;align-items:end;margin:.25rem 0;}
+.wb-quick-shape-load-row label{min-width:0;overflow-wrap:anywhere;font-size:11px}
+.wb-quick-shape-load-row input,.wb-quick-shape-load-row select{min-width:0;width:100%}
+.wb-quick-shape-load-row button{grid-column:1/-1;justify-self:start;font-size:10px;}
+.wb-quick-nav-toggle{display:none}
+.wb-quick-card .wb-quick-nav-toggle{display:inline-block}
+.wb-quick-card .wb-hud-nav button:not([aria-pressed=true]):not(.wb-quick-nav-toggle){display:none}

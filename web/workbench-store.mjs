@@ -491,6 +491,12 @@ export function createWorkbenchStore(initialModel = null) {
           pinned,
           provenance: { source: opts.source || "spatial_editor" },
         };
+        if(opts.customSection){
+          if(opts.customSection.name!==member.section)throw Error("Custom section identity mismatch.");
+          const prior=(draft.custom_sections||[]).find(r=>r.name===member.section);
+          if(prior)throw Error("Custom section already embedded; use the explicit model-bound record.");
+          draft.custom_sections=[...(draft.custom_sections||[]),structuredClone(opts.customSection)];
+        }
         draft.members.push(member);
         if(opts.sectionBinding) {
           const bindings={...(draft.metadata?.published_section_bindings||{})};
