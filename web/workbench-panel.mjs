@@ -1,10 +1,10 @@
-import { planPortMove, planSectionReassignment } from "./workbench-canvas-geometry.mjs";
+import { planPortMove, planSectionReassignment, adjacentFamilySection, planMemberSplit, planBatchMemberReleases, planBatchMemberRotation, selectSimilarMembers, planCopyJointReleases, planBayBracing } from "./workbench-canvas-geometry.mjs";
 import { readGenericSupportShapes, generateGenericSupportShape } from "./generic-support-shapes.mjs";
 import {recordParametricRecipe} from "./workbench-parametric-study.mjs";
 import {mountStudyPanel} from "./workbench-study-panel.mjs";
 import {mountSupportApplicability} from "./support-applicability.mjs";
 import {supportStripContext} from "./support-local-strip.mjs";
-import { canvasSectionRows, resolveCanvasSection, exactCanvasTarget, axisEndpoint } from "./workbench-canvas-authoring.mjs";
+import { canvasSectionRows, resolveCanvasSection, exactCanvasTarget, axisEndpoint, checkVerticalBeamHint } from "./workbench-canvas-authoring.mjs";
 import { createSupportTemplatePanel } from "./workbench-support-templates.mjs";
 import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
 import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
@@ -13,7 +13,7 @@ import { renderMemberLoadEditor } from "./workbench-load-editor.mjs";
 import { renderBulkLoadRegister } from "./workbench-bulk-load-register.mjs";
 import { actualActionCases, stageSeparateCaseFactors } from "./workbench-combination-register.mjs";
 import { renderWorkbenchHealth } from "./workbench-health.mjs";
-import { renderResultsExplorer,workbenchResultBody } from "./workbench-results-explorer.mjs";
+import { renderResultsExplorer,workbenchResultBody,utilizationFor } from "./workbench-results-explorer.mjs";
 import { renderAssemblyLibrary } from "./workbench-assembly-library.mjs";
 import { renderScheduleReport } from "./workbench-report-schedule.mjs";
 import { previewPhysicalStub,applyPhysicalStub,removePhysicalStub,PHYSICAL_STUB_BASIS } from "./workbench-physical-stub.mjs";
@@ -41,7 +41,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const store = createWorkbenchStore(createEmptyWorkbench());
 
   host.innerHTML = `<h3>3D structural workbench (XYZ)</h3>
-  <p class="wb-desktop-help">Click to select · drag to orbit · Shift+drag to pan · wheel to zoom · right-click for actions</p>
+  <p class="wb-desktop-help">Click to select · Shift+click or Alt+drag multi-select · drag to orbit · Shift+drag to pan · wheel to zoom · right-click for actions</p>
   <div class="wb-tools">
     <button type="button" data-wb="new-model" class="secondary">New blank model</button>
     <button type="button" data-wb="convert">Convert current template</button>
@@ -71,6 +71,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <label>Shared slice <select data-wb="slice-axis"><option value="all">All</option><option value="Z">Z station</option><option value="Y">Y elev</option><option value="X">X grid</option></select></label>
     <select data-wb="slice-station" aria-label="Shared slice station" disabled><option value="">—</option></select>
     <label>Load arrows <select data-wb="load-case"><option value="">Off</option></select></label>
+    <label><input type="checkbox" data-wb="show-grid"> Grid</label>
+    <label><input type="checkbox" data-wb="show-flanges" title="Nominal verified repository UB/UC section outlines only; unsupported shapes are omitted"> Flanges</label>
   </div>
   <div class="wb-tools">
     <label>Tool <select data-wb="tool"><option value="select">Select / Pick</option><option value="add-member">Add Member (Snap)</option><option value="connect-ports">Connect Ports</option><option value="add-support">Add Fixed Support</option><option value="move-port">Move port</option><option value="add-load">Add point load</option><option value="inspect-joint">Joint / restraint</option><option value="attach-member">Attach at station</option><option value="physical-stub">Physical stub datum</option></select></label>
@@ -84,6 +86,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <input data-wb="draw-filter" type="search" aria-label="Filter draw sections" placeholder="Filter sections…" style="width:125px">
       <select data-wb="draw-section" aria-label="Active draw section"><option value="">Select exact section</option></select>
       <label>Role <select data-wb="draw-role"><option>beam</option><option>column</option><option>post</option><option>hanger</option><option>girder</option><option>brace</option><option>sleeper</option><option>tie</option></select></label>
+      <span class="wb-role-pills" data-wb="draw-role-pills" role="group" aria-label="Quick member role"><button type="button" class="secondary" data-role-pill="column" aria-pressed="false">Column</button><button type="button" class="secondary" data-role-pill="beam" aria-pressed="true">Beam</button><button type="button" class="secondary" data-role-pill="brace" aria-pressed="false">Brace</button><button type="button" class="secondary" data-role-pill="tie" aria-pressed="false">Tie</button></span>
       <label>Rotation ° <input data-wb="draw-rotation" type="number" value="0" step="any" style="width:60px"></label>
       <span data-wb="draw-source" class="muted" role="status"></span>
     </div>
@@ -98,6 +101,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div class="wb-tools" data-wb="move-tools" hidden><label>Load datum <select data-wb="move-datum"><option value="">Not chosen / no loads</option><option value="member-i">Keep distance from i</option><option value="member-j">Keep distance from j</option><option value="fraction">Keep span fraction</option><option value="follow-port">Follow port load</option></select></label><label>XYZ mm <input data-wb="move-xyz" placeholder="0, 1000, 0" style="width:130px"></label><button data-wb="move-apply" type="button">Move selected port</button></div>
     <div class="wb-tools" data-wb="draw-snap-choice" hidden><label>Overlapping port <select data-wb="draw-snap" aria-label="Choose explicit snap target"></select></label><button data-wb="draw-confirm-snap" type="button">Use this point</button></div>
   </div>
+  <div data-wb="mini-toolbar" class="wb-mini-toolbar" role="toolbar" aria-label="Selection quick actions" hidden></div>
   <div class="wb-viewports">
     <div data-wb="canvas" class="wb-canvas-main"></div>
     <div data-wb="canvas2-wrap" class="wb-canvas-side is-tab-hidden">
@@ -265,7 +269,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   lookup.innerHTML="<summary>Find entity by ID</summary>"; lookup.open=true;
   lookup.append(finder);
   hudHeader.append(q("selection"), lookup);
-  stage.append(q("view-tools"),toolBar,q("draw-tools"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
+  stage.append(q("view-tools"),toolBar,q("draw-tools"),q("mini-toolbar"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
   for(const node of nodes) if(node.tagName==="DETAILS") hudBody.append(node);
   for(const node of nodes) if(node.classList.contains("wb-status-bar")) node.remove();
   const restore=document.createElement("button");
@@ -327,6 +331,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   let selectedId = null;
   let selectedKind = null;
+  let selectedIds = [];
   let jointContextSelection=null;
   let rev = 0;
   let pendingStart = null;
@@ -334,6 +339,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let pendingLoadPick=null;
   let pendingAttachPick=null;
   let pendingStubPick=null;
+  let pendingExactPick=null;
+  let activeAxisLock=null;
+  let typedLengthBuf="";
+  let activeViewport=null;
   let genericCatalogue=null;
   let studyPanel=null,workbenchSolving=false;
   let secondaryEnabled = false;
@@ -348,11 +357,265 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   function updateSelectionText() {
     catalogueTable?.updateTarget();
-    if (!selectedId) {
+    if (selectedKind === "members" && selectedIds.length > 1) {
+      const preview = selectedIds.slice(0, 5).join(", ") + (selectedIds.length > 5 ? ` (+${selectedIds.length - 5} more)` : "");
+      q("selection").textContent = `Selected ${selectedIds.length} members: ${preview}`;
+    } else if (!selectedId) {
       q("selection").textContent = "Select an analytical member or component.";
     } else {
       const scope = view.isEntityInSlice(selectedId, selectedKind) ? "" : " (outside shared slice or no drawable geometry)";
       q("selection").textContent = `Selected entity: ${selectedId} · ${ENTITY_LABELS[selectedKind] || "Entity"}${scope}`;
+    }
+    renderMiniToolbar();
+  }
+
+  function handleMultiSelect(ids) {
+    const model = store.getModel();
+    const memberSet = new Set((model.members || []).map((m) => m.id));
+    const valid = [...new Set((ids || []).filter((id) => memberSet.has(id)))];
+    if (!valid.length) { handleSelection(null); return; }
+    if (valid.length === 1) { handleSelection(valid[0], "members"); return; }
+    selectedIds = valid;
+    selectedId = valid[0];
+    selectedKind = "members";
+    jointContextSelection = null;
+    view.setSelectedIds(valid, "members");
+    if (secondaryEnabled) view2.setSelectedIds(valid, "members");
+    q("entity-id").value = valid[0];
+    q("entity-kind").value = "members";
+    updateSelectionText();
+    renderInspector();
+    refreshContextEditors();
+  }
+
+  function applySectionToMembers(name, memberIds) {
+    if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
+    const model = store.getModel(), chosen = resolveCanvasSection(getSections(), model, name);
+    let base = model;
+    if (chosen.customSection) { base = structuredClone(model); base.custom_sections = [...(base.custom_sections || []), chosen.customSection]; }
+    const spanSet = new Set();
+    for (const id of memberIds) {
+      const m = base.members.find((x) => x.id === id);
+      if (!m) throw Error("Select an actual member.");
+      spanSet.add(m.physical_span_id || m.id);
+    }
+    const expandedIds = base.members.filter((x) => spanSet.has(x.physical_span_id || x.id)).map((x) => x.id);
+    const r = planSectionReassignment(base, { memberIds: expandedIds, section: chosen.section, sections: canvasSectionRows(getSections(), base), sectionBinding: chosen.sectionBinding });
+    commitContext(r.model, "canvas_section_reassign");
+    if (expandedIds.length > 1) handleMultiSelect(expandedIds);
+    else handleSelection(expandedIds[0], "members");
+    state(`Assigned ${name} to ${expandedIds.length} segment(s); ${r.warnings.join(" ")}`);
+  }
+
+  function stepMemberSize(direction, explicitIds = null) {
+    const ids = explicitIds ?? (selectedKind === "members" ? (selectedIds.length ? selectedIds : [selectedId]) : []);
+    if (!ids.length) throw Error("Select at least one member first.");
+    const model = store.getModel();
+    const first = model.members.find((m) => m.id === ids[0]);
+    if (!first) throw Error("Selected member no longer exists.");
+    const spans = new Set(model.members.filter(m => ids.includes(m.id)).map(m => m.physical_span_id || m.id));
+    const affected = model.members.filter(m => spans.has(m.physical_span_id || m.id));
+    if (affected.some(m => m.section !== first.section || m.section_binding_sha256 !== first.section_binding_sha256))
+      throw Error("Size stepping requires identical sections across the selected physical spans. Use the section dropdown for an explicit common assignment.");
+    const rows = canvasSectionRows(getSections(), model);
+    const nextRow = adjacentFamilySection(rows, first.section, direction);
+    if (!nextRow) throw Error(`No ${direction > 0 ? "heavier" : "lighter"} section in ${first.section} family.`);
+    applySectionToMembers(nextRow.name, ids);
+  }
+
+  function applyBatchRelease(mode, explicitIds = null) {
+    if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
+    const ids = explicitIds ?? (selectedKind === "members" ? (selectedIds.length ? selectedIds : [selectedId]) : []);
+    if (!ids.length) throw Error("Select at least one member first.");
+    const r = planBatchMemberReleases(store.getModel(), { memberIds: ids, mode });
+    commitContext(r.model, "canvas_batch_release");
+    if (ids.length > 1) handleMultiSelect(ids);
+    else handleSelection(ids[0], "members");
+    state(`Applied ${mode} to ${ids.length} member(s). ${r.warnings.join(" ")}`);
+  }
+
+  function applyBatchRotate(deltaDeg = 90, explicitIds = null) {
+    if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
+    const ids = explicitIds ?? (selectedKind === "members" ? (selectedIds.length ? selectedIds : [selectedId]) : []);
+    if (!ids.length) throw Error("Select at least one member first.");
+    const r = planBatchMemberRotation(store.getModel(), { memberIds: ids, deltaDeg });
+    commitContext(r.model, "canvas_batch_rotate");
+    if (ids.length > 1) handleMultiSelect(ids);
+    else handleSelection(ids[0], "members");
+    state(`Rotated ${ids.length} member(s) by ${deltaDeg}°. ${r.warnings.join(" ")}`);
+  }
+
+  function selectSimilarFor(memberId, criterion) {
+    const model = store.getModel();
+    let uMap = null;
+    if (criterion === "failing") {
+      const body = workbenchResultBody(currentResult);
+      if (!body) { state("Run analysis first to select failing members."); return; }
+      uMap = new Map((model.members || []).map((m) => [m.id, utilizationFor(body, m.id).category]));
+    }
+    const hits = selectSimilarMembers(model, memberId, criterion, uMap);
+    if (!hits.length) { state(`No members matched '${criterion}'.`); return; }
+    handleMultiSelect(hits);
+    state(`Selected ${hits.length} member(s) matching '${criterion}'.`);
+  }
+
+  function splitMemberQuick(memberId, opts = { mode: "midspan" }) {
+    if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
+    const r = planMemberSplit(store.getModel(), { memberId, ...opts });
+    commitContext(r.model, "canvas_member_split");
+    handleMultiSelect(r.memberIds);
+    state(`Split ${memberId} into ${r.memberIds.length} segments (ports: ${r.portIds.join(", ")}). ${r.warnings.join(" ")}`);
+  }
+
+  function applyBayBracingFromSelection(pattern, memberIds) {
+    if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
+    const model = store.getModel();
+    const portSet = new Set();
+    for (const id of memberIds) {
+      const m = (model.members || []).find((x) => x.id === id);
+      if (m) { portSet.add(m.ni_port); portSet.add(m.nj_port); }
+    }
+    const portIds = [...portSet].filter(Boolean);
+    if (portIds.length !== 4) throw Error("Select bay members spanning exactly 4 corner ports (e.g. 2 columns or bay perimeter).");
+    const firstM = (model.members || []).find((x) => x.id === memberIds[0]);
+    const secName = q("draw-section").value || firstM?.section;
+    const chosen = resolveCanvasSection(getSections(), model, secName);
+    let base = model;
+    if (chosen.customSection) { base = structuredClone(model); base.custom_sections = [...(base.custom_sections || []), chosen.customSection]; }
+    const r = planBayBracing(base, { portIds, pattern, section: chosen.section, sections: canvasSectionRows(getSections(), base), sectionBinding: chosen.sectionBinding, kneeOffsetMm: 600, pinned: true });
+    commitContext(r.model, "canvas_bay_bracing");
+    handleMultiSelect(r.memberIds);
+    state(`${pattern} applied (${r.memberIds.join(", ")}). ${r.warnings.join(" ")}`);
+  }
+
+  function renderMiniToolbar() {
+    const bar = q("mini-toolbar");
+    if (!bar) return;
+    const model = store.getModel();
+    if (q("tool").value !== "select" || !selectedId || !["members", "joint_ports"].includes(selectedKind)) {
+      bar.hidden = true;
+      bar.replaceChildren();
+      return;
+    }
+    bar.hidden = false;
+    bar.replaceChildren();
+    const mkBtn = (label, fn, cls = "secondary") => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = cls;
+      b.textContent = label;
+      b.onclick = () => { try { fn(); } catch (e) { state(String(e.message || e)); } };
+      return b;
+    };
+
+    if (selectedKind === "members") {
+      const ids = selectedIds.length ? selectedIds : [selectedId];
+      const primary = (model.members || []).find((m) => m.id === ids[0]);
+      if (!primary) { bar.hidden = true; return; }
+      const badge = document.createElement("strong");
+      badge.className = "wb-mini-badge";
+      badge.textContent = ids.length > 1 ? `${ids.length} members` : `${primary.id} · ${primary.section}`;
+      bar.append(badge);
+
+      const secSel = document.createElement("select");
+      secSel.setAttribute("aria-label", "Quick assign section");
+      const rows = canvasSectionRows(getSections(), model).filter((r) => !r.conflict);
+      secSel.append(new Option(primary.section || "Section…", primary.section || ""));
+      for (const r of rows) {
+        if (r.name !== primary.section) secSel.append(new Option(r.name, r.name));
+      }
+      secSel.value = primary.section || "";
+      secSel.onchange = () => { if (secSel.value) try { applySectionToMembers(secSel.value, ids); } catch (e) { state(String(e.message || e)); } };
+      bar.append(secSel);
+
+      bar.append(
+        mkBtn("Size ↓", () => stepMemberSize(-1, ids)),
+        mkBtn("Size ↑", () => stepMemberSize(1, ids)),
+        mkBtn("Rot 90°", () => applyBatchRotate(90, ids)),
+        mkBtn("Pin i", () => applyBatchRelease("pin-i", ids)),
+        mkBtn("Pin j", () => applyBatchRelease("pin-j", ids)),
+        mkBtn("Pin both", () => applyBatchRelease("pin-both", ids)),
+        mkBtn("Fix both", () => applyBatchRelease("fix-both", ids))
+      );
+
+      if (ids.length === 1) {
+        bar.append(mkBtn("+ Load", () => { handleSelection(primary.id, "members"); showHud("member-loads-box"); }));
+        const splitWrap = document.createElement("span");
+        splitWrap.className = "wb-mini-split-wrap";
+        const splitPop = document.createElement("span");
+        splitPop.className = "wb-mini-split-pop";
+        splitPop.hidden = true;
+        const countInp = document.createElement("input");
+        countInp.type = "number"; countInp.min = "2"; countInp.max = "20"; countInp.value = "2"; countInp.style.width = "48px";
+        countInp.setAttribute("aria-label", "Equal split count");
+        const distInp = document.createElement("input");
+        distInp.type = "number"; distInp.min = "20"; distInp.placeholder = "mm from i"; distInp.style.width = "76px";
+        distInp.setAttribute("aria-label", "Split distance mm from i");
+        splitPop.append(
+          mkBtn("Midspan", () => splitMemberQuick(primary.id, { mode: "midspan" })),
+          countInp,
+          mkBtn("Equal", () => splitMemberQuick(primary.id, { mode: "equal", count: Number(countInp.value) })),
+          distInp,
+          mkBtn("At mm", () => splitMemberQuick(primary.id, { mode: "distance", distanceMm: Number(distInp.value) }))
+        );
+        const splitToggle = mkBtn("Split ▾", () => { splitPop.hidden = !splitPop.hidden; });
+        splitWrap.append(splitToggle, splitPop);
+        bar.append(splitWrap);
+      }
+
+      if (ids.length >= 2) {
+        const bayPorts = new Set();
+        for (const mid of ids) {
+          const mm = (model.members || []).find((x) => x.id === mid);
+          if (mm) { bayPorts.add(mm.ni_port); bayPorts.add(mm.nj_port); }
+        }
+        if (bayPorts.size === 4) {
+          bar.append(
+            mkBtn("X-brace", () => applyBayBracingFromSelection("x-brace", ids)),
+            mkBtn("Chevron V", () => applyBayBracingFromSelection("k-brace", ids)),
+            mkBtn("Knee 45°", () => applyBayBracingFromSelection("knee-brace", ids))
+          );
+        }
+      }
+
+      const simSel = document.createElement("select");
+      simSel.setAttribute("aria-label", "Select similar members");
+      for (const [val, lbl] of [["", "Select similar…"], ["section", "Same section"], ["role", "Same role"], ["elevation", "Same elevation Y"], ["failing", "Failing (UR > 1)"]]) {
+        simSel.append(new Option(lbl, val));
+      }
+      simSel.onchange = () => { const c = simSel.value; simSel.value = ""; if (c) selectSimilarFor(primary.id, c); };
+      bar.append(simSel);
+      return;
+    }
+
+    if (selectedKind === "joint_ports") {
+      const port = (model.joint_ports || []).find((p) => p.id === selectedId);
+      if (!port) { bar.hidden = true; return; }
+      const badge = document.createElement("strong");
+      badge.className = "wb-mini-badge";
+      badge.textContent = `Port ${port.id} · (${port.xyz_m.map((v) => Math.round(v * 1000)).join(", ")}) mm`;
+      bar.append(badge);
+      const hasSup = (model.supports || []).some((s) => s.port_id === port.id);
+      if (!hasSup) {
+        bar.append(
+          mkBtn("+ Fixed Support", () => {
+            if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
+            const sup = store.addSupportAt(port.id, { restraint_6dof: [true, true, true, true, true, true] });
+            handleSelection(sup.id, "supports");
+            state(`Fixed support ${sup.id} attached at ${port.id}.`);
+          }),
+          mkBtn("+ Pin Support", () => {
+            if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
+            const sup = store.addSupportAt(port.id, { restraint_6dof: [true, true, true, false, false, false] });
+            handleSelection(sup.id, "supports");
+            state(`Pinned support ${sup.id} attached at ${port.id}.`);
+          })
+        );
+      }
+      bar.append(
+        mkBtn("Move XYZ", () => { changeTool("move-port"); q("move-xyz")?.focus(); }),
+        mkBtn("Releases / Joint", () => { showHud("joint-context-box"); })
+      );
     }
   }
 
@@ -360,6 +623,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const actual = findSpatialEntity(store.getModel(), id, kind);
     selectedId = actual?.id ?? null;
     selectedKind = actual?.kind ?? null;
+    selectedIds = actual?.kind === "members" ? [actual.id] : [];
     jointContextSelection=null;
     if(selectedKind==="joint_ports"){const p=store.getModel().joint_ports.find(x=>x.id===selectedId);if(p)q("move-xyz").value=p.xyz_m.map(x=>Math.round(x*1000*1000)/1000).join(", ");}
     view.selectId(selectedId, selectedKind);
@@ -380,7 +644,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(entity?.kind==="members") items.push(
       {label:"Member loads",action:()=>{handleSelection(entity.id,entity.kind);showHud("member-loads-box");}},
       {label:"Attach member at station",action:()=>{handleSelection(entity.id,entity.kind);showHud("attach-box");}},
-      {label:"Connections",action:()=>{handleSelection(entity.id,entity.kind);showHud("joint-context-box");}});
+      {label:"Connections",action:()=>{handleSelection(entity.id,entity.kind);showHud("joint-context-box");}},
+      {label:"Size ↑ (next heavier)",action:()=>{try{stepMemberSize(1,[entity.id]);}catch(e){state(String(e.message||e));}}},
+      {label:"Size ↓ (next lighter)",action:()=>{try{stepMemberSize(-1,[entity.id]);}catch(e){state(String(e.message||e));}}},
+      {label:"Pin both ends (Ry, Rz)",action:()=>{try{applyBatchRelease("pin-both",[entity.id]);}catch(e){state(String(e.message||e));}}},
+      {label:"Fix both ends",action:()=>{try{applyBatchRelease("fix-both",[entity.id]);}catch(e){state(String(e.message||e));}}},
+      {label:"Split member at midspan",action:()=>{try{splitMemberQuick(entity.id,{mode:"midspan"});}catch(e){state(String(e.message||e));}}},
+      {label:"Select all with same section",action:()=>selectSimilarFor(entity.id,"section")},
+      {label:"Select all with same role",action:()=>selectSimilarFor(entity.id,"role")});
     if(entity?.kind==="joint_ports")items.push({label:"Joint connections",action:()=>{handleSelection(entity.id,entity.kind);showHud("joint-context-box");}});
     if(entity?.kind==="joint_ports"&&!store.getModel().supports.some(s=>s.port_id===entity.id))
       items.push({label:"Add fixed support at this explicit port",action:()=>{try{if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");const sup=store.addSupportAt(entity.id);handleSelection(sup.id,"supports");state("Fixed restraint attached at "+entity.id+"; edit restraint DOFs in inspector.");}catch(e){state(e.message||String(e));}}});
@@ -414,7 +685,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("draw-tools").hidden=!["add-member","connect-ports","move-port","add-support"].includes(q("tool").value);
   }
   function setDrawStart(snap){
-    pendingStart=snap;view.setPendingStart(snap);view2.setPendingStart(snap);
+    pendingStart=snap;activeAxisLock=null;typedLengthBuf="";
+    view.setPendingStart(snap);view2.setPendingStart(snap);
+    view.setAxisLock(null);view2.setAxisLock(null);view.setTypedLength("");view2.setTypedLength("");
     q("draw-exact").disabled=!snap;
   }
   function refreshDrawBrush(){
@@ -437,20 +710,56 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(visible.length>80){const n=document.createElement("p");n.textContent="Filter to see remaining "+(visible.length-80)+" sections.";cards.append(n);}
     q("draw-source").textContent=row?(row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned":"Repository DB"):"Select a section; no substitute.";
   }
-  function chooseDrawSnap(snap,toolMode){
+  function chooseDrawSnap(snap,toolMode,event=null){
     if(snap.kind!=="ambiguous")return false;
     pendingChoice={snap,toolMode,model:store.getModel()};
     const options=snap.candidates.map(x=>new Option(x.portId+" · "+x.xyz.map(n=>Math.round(n*1000)).join(", ")+" mm",x.portId));
     if(snap.independent&&toolMode==="add-member")options.push(new Option("New independent workplane point","__independent__"));
     q("draw-snap").replaceChildren(new Option("Choose exact target",""),...options);q("draw-snap-choice").hidden=false;q("draw-tools").hidden=false;
+    if(event){
+      const items=snap.candidates.map(x=>({
+        label:`Port ${x.portId} · (${x.xyz.map(n=>Math.round(n*1000)).join(", ")}) mm`,
+        action:()=>handleWorkplaneAction(x,{toolMode})
+      }));
+      if(snap.independent&&toolMode==="add-member"){
+        items.push({label:"New independent workplane point",action:()=>handleWorkplaneAction(snap.independent,{toolMode})});
+      }
+      openContextMenu({event,owner:q("canvas"),items,label:"Overlapping ports — choose exact target"});
+    }
     state("Multiple projected ports: choose explicit identity, or a new independent workplane point.");
     return true;
   }
-  function handleWorkplaneAction(snap, { toolMode }) {
+  function handleWorkplaneAction(snap, { toolMode, event = null }) {
     if (jsonEdited) { state("Apply or discard pending canonical JSON edits first."); return; }
     clearDrawChoice();
-    if(chooseDrawSnap(snap,toolMode))return;
+    if(chooseDrawSnap(snap,toolMode,event))return;
+    if(pendingExactPick){
+      const pick=pendingExactPick; pendingExactPick=null;
+      if(snap.kind==="port"){
+        pick.port.value=snap.portId;
+        pick.coords.forEach(c=>{c.value="";c.disabled=true;});
+        state(`Picked existing port ${snap.portId} for exact member ${pick.end}-end.`);
+      } else if(Array.isArray(snap.xyz)){
+        pick.port.value="";
+        pick.coords.forEach((c,idx)=>{c.disabled=false;c.value=String(Math.round(snap.xyz[idx]*1000*1000)/1000);});
+        state(`Picked XYZ (${snap.xyz.map(v=>Math.round(v*1000)).join(", ")}) mm for exact member ${pick.end}-end.`);
+      }
+      showHud("create-member-box");
+      return;
+    }
     try{
+      if(snap.kind==="midpoint"||snap.kind==="perpendicular"){
+        if(toolMode!=="add-member")throw Error("Split snap is only available while drawing a member.");
+        resolveCanvasSection(getSections(),store.getModel(),q("draw-section").value);
+        if(q("draw-rotation").value.trim()===""||!Number.isFinite(Number(q("draw-rotation").value)))throw Error("Enter a finite section rotation before splitting.");
+        const ok=window.confirm(`Split member ${snap.memberId} at ${snap.kind} (${snap.distanceMm} mm from i) to create an explicit canonical port?`);
+        if(!ok){state("Cancelled member split snap.");return;}
+        const splitRes=planMemberSplit(store.getModel(),snap.kind==="midpoint"?{memberId:snap.memberId,mode:"midspan"}:{memberId:snap.memberId,mode:"distance",distanceMm:snap.distanceMm});
+        commitContext(splitRes.model,"canvas_snap_split");
+        const newPortId=splitRes.portIds[0];
+        const newPort=store.getModel().joint_ports.find(p=>p.id===newPortId);
+        snap={kind:"port",portId:newPortId,xyz:[...newPort.xyz_m]};
+      }
       const model=store.getModel(),target=exactCanvasTarget(snap,model);
       if(toolMode==="move-port"){if(typeof target!=="string")throw Error("Choose an existing exact port to move.");handleSelection(target,"joint_ports");state("Selected port "+target+"; drag it or enter exact XYZ.");return;}
       if(toolMode==="inspect-joint"){if(typeof target!=="string")throw Error("Select an exact joint port.");handleSelection(target,"joint_ports");showHud("joint-context-box");lookup.open=false;state("Joint "+target+" selected; edit member ends and physical detail independently.");return;}
@@ -462,7 +771,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(!["add-member","connect-ports"].includes(toolMode))return;
       if(toolMode==="connect-ports"&&typeof target!=="string")throw Error("Connect Ports requires explicit existing port identities.");
       const chosen=resolveCanvasSection(getSections(),model,q("draw-section").value);
-      if(!pendingStart){setDrawStart(snap);state("Start: "+(snap.portId||snap.xyz.map(v=>Math.round(v*1000)).join(", ")+" mm")+" · pick end or enter axis length.");return;}
+      if(!pendingStart){setDrawStart(snap);state("Start: "+(snap.portId||snap.xyz.map(v=>Math.round(v*1000)).join(", ")+" mm")+" · pick end, press X/Y/Z to lock axis, or type length + Enter.");return;}
       const a=exactCanvasTarget(pendingStart,model),rotation=Number(q("draw-rotation").value);
       if(q("draw-rotation").value.trim()===""||!Number.isFinite(rotation))throw Error("Enter a finite section rotation.");
       const role=toolMode==="connect-ports"?"tie":q("draw-role").value;
@@ -472,7 +781,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const chain=toolMode==="add-member"&&q("draw-chain").checked;
       setDrawStart(chain?{kind:"port",portId:end.id,xyz:[...end.xyz_m]}:null);
       handleSelection(m.id,"members");
-      state("Created "+m.id+" · "+m.section+" · "+m.role+(chain?" · continue from "+end.id:"")+"; re-solve required.");
+      const vHint=checkVerticalBeamHint([m.xi_m,m.yi_m,m.zi_m],[m.xj_m,m.yj_m,m.zj_m],m.role);
+      state("Created "+m.id+" · "+m.section+" · "+m.role+(chain?" · continue from "+end.id:"")+"; re-solve required."+(vHint?" "+vHint:""));
     }catch(e){state(String(e.message||e));}
   }
   function drawAtOrigin(){
@@ -481,6 +791,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(!Number.isFinite(off)||q("plane-offset").value.trim()==="")throw Error("Workplane offset must be finite.");
     p[axes[q("plane").value]]=off;
     clearDrawChoice();setDrawStart(null);handleWorkplaneAction({kind:"workplane",portId:null,xyz:p},{toolMode:"add-member"});
+    if(pendingStart)q("canvas").querySelector("svg")?.focus({preventScroll:true});
   }
   function applyBrushToMember(name,id){
     if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
@@ -509,7 +820,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     state("Moved "+portId+" · "+r.memberIds.length+" incident members and "+r.loadIds.length+" loads. "+r.warnings.join(" "));
   }
   function handlePortMove({portId,xyzM}){
-    try{performPortMove(portId,xyzM);}catch(e){state(e.message||String(e));}
+    try{performPortMove(portId,xyzM);}catch(e){
+      const msg=String(e.message||e);
+      state(msg);
+      if(/datum|distance|fraction/i.test(msg)){
+        q("move-tools").hidden=false;q("draw-tools").hidden=false;
+        q("move-xyz").value=xyzM.map(x=>Math.round(x*1000*1000)/1000).join(", ");
+        q("move-datum")?.focus();
+      }
+    }
   }
   function handleMemberPoint({memberId,stationMm,ambiguous,toolMode="add-load"}){
     if(ambiguous){state("Overlapping or edge-on members: change view or select the exact member and use its load editor.");return;}
@@ -525,12 +844,26 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     pendingLoadPick={memberId,stationMm};handleSelection(memberId,"members");showHud("member-loads-box");lookup.open=false;
     state("Load station staged at "+stationMm.toFixed(1)+" mm from member i-end; enter the actual signed actions.");
   }
+  const sectionDimsFor = (name) => {
+    if (!name) return null;
+    const row = canvasSectionRows(getSections(), store.getModel()).find((r) => r.name === name);
+    if (!row || row.conflict || row.custom || row.case_custom || row.published_supplement ||
+      !["UB","UC"].includes(row.section_type) || !name.startsWith(row.section_type+" ")) return null;
+    // Repository CSV D and B are metres, never infer missing dimensions.
+    const h_mm = Number(row.D) * 1000, b_mm = Number(row.B) * 1000;
+    return Number.isFinite(h_mm) && h_mm > 0 && Number.isFinite(b_mm) && b_mm > 0
+      ? {h_mm,b_mm,family:row.section_type,sectionName:name,faceBasis:"rolled-symmetric-centreline",source:"repository-catalogue"} : null;
+  };
   const view = createSpatialView(q("canvas"), {
     onSelect: handleSelection,
+    onMultiSelect: handleMultiSelect,
     onContext: menuForView,
     onHover: (snap) => {
       q("hover-coord").textContent = snap ? `${snap.portId ? `[${snap.portId}] ` : ""}(${snap.xyz.map((v) => v.toFixed(2)).join(", ")})` : "";
     },
+    onStatus: state,
+    onViewChange: (pose) => { if (q("view")) q("view").value = pose; },
+    getSectionDims: sectionDimsFor,
     onWorkplaneClick: handleWorkplaneAction,onSectionDrop:handleSectionDrop,onPortMove:handlePortMove,onMemberPoint:handleMemberPoint,
   });
 
@@ -540,13 +873,24 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     width: 480,
     height: 360,
     onSelect: handleSelection,
+    onMultiSelect: handleMultiSelect,
     onContext: menuForView,
     onHover: (snap) => {
       q("hover-coord").textContent = snap ? `${snap.portId ? `[${snap.portId}] ` : ""}(${snap.xyz.map((v) => v.toFixed(2)).join(", ")})` : "";
     },
+    onStatus: state,
+    onViewChange: (pose) => { if (q("view2") && Array.from(q("view2").options).some((o) => o.value === pose)) q("view2").value = pose; },
+    getSectionDims: sectionDimsFor,
     onWorkplaneClick: handleWorkplaneAction,onSectionDrop:handleSectionDrop,onPortMove:handlePortMove,onMemberPoint:handleMemberPoint,
   });
 
+  for (const [canvas, viewport] of [[q("canvas"), view], [q("canvas2"), view2]]) {
+    canvas.addEventListener("pointerenter",()=>{activeViewport=viewport;});
+    canvas.addEventListener("pointermove",()=>{activeViewport=viewport;});
+    canvas.addEventListener("pointerleave",()=>{if(activeViewport===viewport)activeViewport=null;});
+    canvas.addEventListener("focusin",()=>{activeViewport=viewport;});
+  }
+  
   function syncWorkplaneToViews() {
     const plane = q("plane").value;
     const offset = Number(q("plane-offset").value || 0);
@@ -731,6 +1075,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       port.setAttribute("list",list.id);port.autocomplete="off";wrap.append(list);
       const coords=["X","Y","Z"].map(axis=>inputField(wrap,end+" "+axis+" (mm)",{type:"number"}));
       port.oninput=()=>coords.forEach(input=>input.disabled=Boolean(port.value.trim()));
+      const pickBtn=ui("button","Pick "+end+" from canvas");pickBtn.type="button";pickBtn.className="secondary";
+      pickBtn.onclick=()=>{pendingExactPick={end,port,coords};if(q("tool").value==="select")changeTool("add-member");state("Click a port or workplane point on the canvas for exact "+end+"-end.");};
+      wrap.append(pickBtn);
       box.append(wrap);return ()=>port.value.trim()||coords.map((x,i)=>finiteInput(x,end+" "+"XYZ"[i])/1000);
     };
     const i=endpoint("i"),j=endpoint("j");
@@ -954,8 +1301,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const loadMember=member||model.members.find(m=>m.id===loaded?.target_id);
     if(!loadMember||!renderMemberLoadEditor(q("member-loads"),{
       model,member:loadMember,initialStationMm:pendingLoadPick?.memberId===loadMember?.id?pendingLoadPick.stationMm:undefined,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,
-      onSelect:id=>handleSelection(id,"interface_loads")
-    }))q("member-loads").textContent="Select a steel member to add or edit its independent loads.";
+      onSelect:id=>handleSelection(id,"interface_loads"),
+      sectionDims:sectionDimsFor(loadMember?.section),
+      onPreview:spec=>{view.setGhostLoad(spec);if(secondaryEnabled)view2.setGhostLoad(spec);}
+    })){view.setGhostLoad(null);if(secondaryEnabled)view2.setGhostLoad(null);q("member-loads").textContent="Select a steel member to add or edit its independent loads.";}
     pendingLoadPick=null;
     buildAttachEditor(model,member);pendingAttachPick=null;
     buildExactMemberEditor(model);
@@ -976,6 +1325,44 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       },
       onFurtherAssessment:(memberId,end)=>{
         q("joint-member").value=memberId;q("joint-end").value=end;loadJointSelection();showHud("joint-box");
+      },
+      onCopyToSimilar:(sourceMemberId,sourceEnd)=>{
+        try{
+          if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
+          const curModel=store.getModel(), srcM=curModel.members.find(m=>m.id===sourceMemberId);
+          if(!srcM)throw Error("Source member not found.");
+          const box=q("joint-context");
+          box.querySelector("[data-copy-targets]")?.remove();
+          const chooser=ui("fieldset");chooser.dataset.copyTargets="true";
+          chooser.append(ui("legend", "Select specific comparable ends"));
+          chooser.append(ui("p", "Copy rotational releases only. Welds, bolts and resistance remain separate at each joint."));
+          const list=ui("div");list.className="wb-copy-targets";
+          const picked=[];
+          for(const m of curModel.members){
+            if(m.section!==srcM.section)continue;
+            for(const end of ["i","j"]){
+              if(m.id===sourceMemberId&&end===sourceEnd)continue;
+              const label=ui("label"), tick=ui("input");tick.type="checkbox";
+              label.append(tick,document.createTextNode(m.id+" · "+end+"-end · "+(m["n"+end+"_port"]??"port")));
+              list.append(label);picked.push({tick,memberId:m.id,end});
+            }
+          }
+          if(!picked.length){state("No other matching section member ends.");return;}
+          chooser.append(list);
+          const apply=ui("button","Apply releases to selected ends");apply.type="button";apply.disabled=true;
+          list.addEventListener("change",()=>{apply.disabled=!picked.some(p=>p.tick.checked);});
+          apply.onclick=()=>{
+            try{
+              if(jsonEdited||store.getModel()!==curModel)throw Error("Model changed; reopen this joint.");
+              const targetEnds=picked.filter(p=>p.tick.checked).map(({memberId,end})=>({memberId,end}));
+              if(!targetEnds.length)return;
+              const r=planCopyJointReleases(curModel,{sourceMemberId,sourceEnd,targetEnds,includeConnectionCheck:false});
+              commitContext(r.model,"copy_joint_releases");state(r.warnings.join(" "));
+            }catch(e){state(String(e.message||e));}
+          };
+          const close=ui("button","Cancel");close.type="button";close.className="secondary";close.onclick=()=>chooser.remove();
+          chooser.append(apply,close);box.append(chooser);chooser.scrollIntoView({block:"nearest"});
+        }catch(e){state(String(e.message||e));}
       }
     }))q("joint-context").textContent="Select a joint or a connected member to inspect its ends.";
     if(port&&!model.supports.some(s=>s.port_id===port)){
@@ -1312,6 +1699,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <div class="wb-tools" style="margin:.25rem 0">
         <strong>${escapeHtml(m.id)}</strong> (${escapeHtml(m.ni_port)} → ${escapeHtml(m.nj_port)})
         <label>Section <input data-wb="edit-sec" list="wb-sec-list" value="${escapeHtml(m.section)}"></label>
+        <button type="button" data-wb="insp-size-down" class="secondary" title="Next lighter section in family">Size ↓</button>
+        <button type="button" data-wb="insp-size-up" class="secondary" title="Next heavier section in family">Size ↑</button>
         <datalist id="wb-sec-list">${secNames.slice(0, 120).map((s) => `<option value="${escapeHtml(s)}">`).join("")}</datalist>
         <label>Role <select data-wb="edit-role">${ROLES.map((r) => `<option${r === m.role ? " selected" : ""}>${r}</option>`).join("")}</select></label>
         <label>Rot° <input data-wb="edit-rot" type="number" step="5" value="${Number(m.rotation_deg || 0)}" style="width:64px"></label>
@@ -1327,6 +1716,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         <button type="button" data-wb="delete-selected" class="secondary">Delete Member</button>
       </div>`;
 
+    q("insp-size-down").onclick = () => { try { stepMemberSize(-1, [m.id]); } catch (e) { state(String(e.message || e)); } };
+    q("insp-size-up").onclick = () => { try { stepMemberSize(1, [m.id]); } catch (e) { state(String(e.message || e)); } };
     q("apply-edit").onclick = () => {
       try {
         if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
@@ -1629,6 +2020,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if (selectedId && (fresh || !view.hasEntity(selectedId, selectedKind))) {
         selectedId = null;
         selectedKind = null;
+        selectedIds = [];
         jointContextSelection=null;
         q("entity-id").value = "";
         q("entity-kind").value = "";
@@ -1664,7 +2056,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("result").textContent = "";
     q("show-raw").hidden = q("download-result").hidden = true;
     renderCoverageSummary(null);
-    view.setResultOverlay({mode:"off"});if(secondaryEnabled)view2.setResultOverlay({mode:"off"});
+    view.setAnalysisResult(null);view.setResultOverlay({mode:"off"});if(secondaryEnabled){view2.setAnalysisResult(null);view2.setResultOverlay({mode:"off"});}
     refreshResultExplorer();
   };
   const clearAnalysis = () => {
@@ -1769,6 +2161,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (token !== rev) return;
     currentResult=result;
     currentResultModel=m;
+    const solvedBody=workbenchResultBody(result);
+    view.setAnalysisResult(solvedBody);if(secondaryEnabled)view2.setAnalysisResult(solvedBody);
     if (result.resultExport) q("result").textContent = "Full verified results are available through Download full analysis JSON.";
     else q("show-raw").hidden = false; // keep engineering summary prominent; raw data is opt-in
     q("download-result").hidden = false;
@@ -1805,9 +2199,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (secondaryEnabled) {
       view2.setModel(store.getModel(), false);
       view2.setSlice(activeSlice);
-      view2.selectId(selectedId, selectedKind);
+      if (selectedKind === "members" && selectedIds.length > 1) view2.setSelectedIds(selectedIds, "members");
+      else view2.selectId(selectedId, selectedKind);
       view2.setPendingStart(pendingStart);
       view2.setLoadCase(q("load-case").value,!!q("load-case").value);
+      view2.setGridVisible(q("show-grid").checked);
+      view2.setFlangeOutline(q("show-flanges").checked);
+      view2.setSupportPreviewKind(q("support-intent").value);
+      view2.setAnalysisResult(workbenchResultBody(currentResult));
       view2.view(q("view2").value);
       if(currentResult)refreshResultExplorer();
     }
@@ -1835,6 +2234,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     for(const row of q("draw-tools").querySelectorAll(":scope > .wb-tools"))if(![q("move-tools"),q("support-tools"),q("draw-snap-choice")].includes(row))row.hidden=!isDraw;
     view.setTool(q("tool").value);
     view2.setTool(q("tool").value);
+    renderMiniToolbar();
   };
   q("plane").onchange = syncWorkplaneToViews;
   q("plane-offset").onchange = syncWorkplaneToViews;
@@ -1865,7 +2265,87 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(!chosen)throw Error("Choose an explicit snap target.");
     handleWorkplaneAction(chosen,{toolMode});
   });
-  host.addEventListener("keydown",e=>{if(e.key==="Escape"&&q("tool").value!=="select"){q("cancel-tool").click();e.preventDefault();}});
+  q("show-grid").onchange=()=>{const on=q("show-grid").checked;view.setGridVisible(on);if(secondaryEnabled)view2.setGridVisible(on);};
+  q("show-flanges").onchange=()=>{const on=q("show-flanges").checked;view.setFlangeOutline(on);if(secondaryEnabled)view2.setFlangeOutline(on);};
+  q("support-intent").onchange=()=>{const kind=q("support-intent").value;view.setSupportPreviewKind(kind);view2.setSupportPreviewKind(kind);};
+  const syncRolePills=()=>{
+    const cur=q("draw-role").value;
+    for(const b of q("draw-role-pills").querySelectorAll("[data-role-pill]")){
+      b.setAttribute("aria-pressed",String(b.dataset.rolePill===cur));
+    }
+  };
+  q("draw-role").addEventListener("change",syncRolePills);
+  for(const b of q("draw-role-pills").querySelectorAll("[data-role-pill]")){
+    b.onclick=()=>{q("draw-role").value=b.dataset.rolePill;syncRolePills();};
+  }
+  syncRolePills();
+  host.addEventListener("keydown",e=>{
+    if(e.target?.closest?.("input,textarea,select,[contenteditable=true]"))return;
+    if(e.key!=="Escape"&&e.target?.closest?.("button,a,summary"))return;
+    if(e.key==="Escape"){
+      if(pendingExactPick){pendingExactPick=null;state("Cancelled canvas coordinate pick.");e.preventDefault();return;}
+      if(q("tool").value==="select")return;
+      e.preventDefault();
+      if(activeAxisLock||typedLengthBuf){
+        activeAxisLock=null;typedLengthBuf="";
+        view.setAxisLock(null);view2.setAxisLock(null);view.setTypedLength("");view2.setTypedLength("");
+        state("Cleared axis lock and typed length.");
+      }else if(pendingStart||pendingChoice){q("cancel-tool").click();}
+      else{changeTool("select");state("Returned to Select tool.");}
+      return;
+    }
+    if(q("tool").value==="add-member"&&pendingStart&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+      const k=e.key;
+      if(/^[xyzXYZ]$/.test(k)){
+        e.preventDefault();
+        const ax=k.toUpperCase();
+        activeAxisLock=activeAxisLock===ax?null:ax;
+        view.setAxisLock(activeAxisLock);view2.setAxisLock(activeAxisLock);
+        state(activeAxisLock?`Axis lock: ${activeAxisLock} (press ${activeAxisLock} again or Esc to clear).`:"Axis lock cleared.");
+        return;
+      }
+      if(/^[0-9.]$/.test(k)){
+        e.preventDefault();
+        if(k==="."&&typedLengthBuf.includes("."))return;
+        typedLengthBuf+=k;
+        view.setTypedLength(typedLengthBuf);view2.setTypedLength(typedLengthBuf);
+        state(`Exact length: ${typedLengthBuf} mm — press Enter to place${activeAxisLock?` along ${activeAxisLock}`:""}.`);
+        return;
+      }
+      if(k==="Backspace"&&typedLengthBuf){
+        e.preventDefault();
+        typedLengthBuf=typedLengthBuf.slice(0,-1);
+        view.setTypedLength(typedLengthBuf);view2.setTypedLength(typedLengthBuf);
+        state(typedLengthBuf?`Exact length: ${typedLengthBuf} mm — press Enter to place.`:"Cleared typed length.");
+        return;
+      }
+      if(k==="Enter"&&typedLengthBuf){
+        e.preventDefault();
+        const lenMm=Number(typedLengthBuf);
+        typedLengthBuf="";
+        view.setTypedLength("");view2.setTypedLength("");
+        if(!Number.isFinite(lenMm)||lenMm<20){state("Typed length must be at least 20 mm.");return;}
+        const hover=activeViewport && (activeViewport!==view2 || secondaryEnabled) ? activeViewport.getLastHoverSnap() : null;
+        let targetSnap=null;
+        if(activeAxisLock){
+          const idx="XYZ".indexOf(activeAxisLock);
+          const delta=hover?.xyz?.[idx]-pendingStart.xyz[idx];
+          const chosenAxis=q("draw-axis").value;
+          const sign=Number.isFinite(delta)&&Math.abs(delta)>1e-6?(delta<0?"-":"+"):(chosenAxis[0]===activeAxisLock?chosenAxis[1]:"+");
+          targetSnap=axisEndpoint(pendingStart.xyz,activeAxisLock+sign,lenMm);
+        }else if(hover&&Array.isArray(hover.xyz)){
+          const d=hover.xyz.map((v,i)=>v-pendingStart.xyz[i]);
+          const mag=Math.hypot(...d);
+          if(mag>1e-6){
+            const endXyz=pendingStart.xyz.map((v,i)=>Math.round((v+(d[i]/mag)*(lenMm/1000))*1e6)/1e6);
+            targetSnap={kind:"workplane",portId:null,xyz:endXyz};
+          }
+        }
+        if(!targetSnap)targetSnap=axisEndpoint(pendingStart.xyz,q("draw-axis").value,lenMm);
+        handleWorkplaneAction(targetSnap,{toolMode:"add-member"});
+      }
+    }
+  });
   refreshDrawBrush();
   studyPanel=mountStudyPanel(q("study-editor"),{
     getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");return store.getModel();},

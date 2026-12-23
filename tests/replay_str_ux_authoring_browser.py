@@ -75,7 +75,7 @@ def main():
                 loads.get_by_role("button",name="Add member load",exact=True).click()
                 loads.get_by_label("Load ID",exact=True).fill(id);loads.get_by_label("Load name",exact=True).fill(label)
                 loads.get_by_label("Station (mm)",exact=True).fill(str(station))
-                loads.get_by_label(component+" (kN)",exact=True).fill(str(value))
+                loads.get_by_label("D "+component+" (kN)",exact=True).fill(str(value))
                 if offset:
                     loads.get_by_label("Action reference",exact=True).select_option("interface")
                     for axis,v in zip("XYZ",offset):loads.get_by_label("Eccentricity "+axis+" (mm)",exact=True).fill(str(v))
@@ -100,7 +100,7 @@ def main():
             expect(q("status")).to_contain_text("outside")
             assert model()==before
             loads.get_by_label("Station (mm)",exact=True).fill("1560")
-            loads.get_by_label("FY (kN)",exact=True).fill("-4")
+            loads.get_by_label("D FY (kN)",exact=True).fill("-4")
             loads.get_by_role("button",name="Apply member load",exact=True).click()
             edited=model();assert edited["interface_loads"][0]==before["interface_loads"][0]
             q("undo").click();assert model()==before
