@@ -6,7 +6,7 @@ from core.workbench_schema import ProjectModel
 from core.workbench_solver import solve_workbench_v2
 
 def test_parametric_js_controls():
-    r=subprocess.run(["node","--test","tests/test_workbench_parametric_study.mjs","tests/test_support_applicability.mjs","tests/test_workbench_study_panel.mjs"],cwd=Path(__file__).resolve().parents[1],capture_output=True,text=True)
+    r=subprocess.run(["node","--test","tests/test_workbench_parametric_study.mjs","tests/test_support_applicability.mjs","tests/test_workbench_study_panel.mjs","tests/test_support_local_strip.mjs"],cwd=Path(__file__).resolve().parents[1],capture_output=True,text=True)
     assert r.returncode==0,r.stdout+r.stderr
 
 def test_parametric_native_54frames():

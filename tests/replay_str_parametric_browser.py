@@ -41,6 +41,16 @@ def main():
             quick.get_by_label("Criterion direction",exact=True).select_option("maximum")
             quick.get_by_label("Project-specific limit (mm)",exact=True).fill("550")
             quick.get_by_label("Source and criterion reference",exact=True).first.fill("Illustrative test-only project limit; not code")
+            quick.get_by_text("Local flange / plate strip bending",exact=True).click()
+            strip=quick.get_by_text("Local flange / plate strip bending",exact=True).locator("..")
+            strip.get_by_label("Thickness from exact section role (optional)",exact=True).select_option("beam")
+            strip.get_by_label("Section thickness property",exact=True).select_option("T")
+            strip.get_by_label("Manual signed strip-normal force (kN)",exact=True).fill("-2")
+            strip.get_by_label("Effective strip width (mm)",exact=True).fill("100")
+            strip.get_by_label("Load lever from support face (mm)",exact=True).fill("50")
+            strip.get_by_label("Applicable allowable bending stress (MPa)",exact=True).fill("90")
+            strip.get_by_label("Source and criterion reference",exact=True).fill("Synthetic explicit strip test limit")
+            expect(strip.get_by_role("status")).to_contain_text("Stress: 60 MPa")
             quick.get_by_role("button",name="Create & study H/L",exact=True).click()
             p=q("study-editor")
             expect(p.get_by_role("button",name="Run study")).to_be_visible()
@@ -49,6 +59,16 @@ def main():
             assert rec["params"]=={"H_mm":500,"L_mm":1000}
             assert rec["applicability"]["shape_dimension"]["limit_mm"]==550
             assert rec["loadDatumById"]=={"PL-1":"member-i"}
+            assert rec["applicability"]["plate_strip"]["thickness_role"]=="beam"
+            p.get_by_text("Applicability & local checks (optional)",exact=True).click()
+            p.get_by_text("Local flange / plate strip bending",exact=True).click()
+            local=p.get_by_text("Local flange / plate strip bending",exact=True).locator("..")
+            key=json.dumps(["PL-1","D","FY"],separators=(",",":"))
+            local.get_by_label("Force from actual case/load component (optional)",exact=True).select_option(key)
+            expect(local.get_by_role("status")).to_contain_text("Stress: 60 MPa")
+            expect(local.get_by_label("Manual signed strip-normal force (kN)")).to_be_disabled()
+            page.screenshot(path=str(args.evidence/"00-mapped-local-strip.png"))
+            p.get_by_text("Applicability & local checks (optional)",exact=True).click()
             # Three explicit H and L values x two exact beam choices.
             p.get_by_label("Height H values (mm)",exact=True).fill("400,500,600")
             p.get_by_label("Length L values (mm)",exact=True).fill("800,1000,1200")
@@ -66,6 +86,8 @@ def main():
             for i in range(18):assert "PASS (4)" in rows.nth(i).inner_text()
             assert "ABOVE_ENTERED_MAXIMUM" in rows.nth(12).inner_text()
             assert "MEETS_ENTERED_LIMIT" in rows.nth(0).inner_text()
+            assert "MEETS_ENTERED_LIMIT UR 0.666667" in rows.nth(0).inner_text()
+            assert "ABOVE_ENTERED_MAXIMUM UR 1.09577" in rows.nth(1).inner_text()
             assert p.locator(".wb-study-scroll").bounding_box()["y"]<650
             page.screenshot(path=str(args.evidence/"02-study-results.png"))
             with page.expect_download() as dl:p.get_by_role("button",name="Export study summary CSV").click()
@@ -77,6 +99,7 @@ def main():
             p.get_by_role("button",name="Apply Study-1",exact=True).click()
             after=model(); r=after["metadata"]["parametric_recipes"][0]
             assert r["params"]=={"H_mm":400,"L_mm":800}
+            assert r["applicability"]["plate_strip"]["force_ref"]==key
             load=after["interface_loads"][0]
             assert math.isclose(load["station_ratio"]*800,250,abs_tol=1e-7)
             assert load["actions_by_case"]==before["interface_loads"][0]["actions_by_case"]
@@ -119,7 +142,7 @@ def main():
             q("undo").click();assert model()==after
             assert p.get_by_role("button",name="Apply Study-2",exact=True).is_disabled()
             assert not errors,errors
-            receipt={"18_real_worker_solves":18,"equilibrium_combinations":72,"baseline_not_applied":True,"candidate_station_mm":250,"source_criterion_rechecked":True,"undo_redo_exact":True,"restore_exact":True,"held_shortening":True,"cancelled_without_mutation":True,"stale_apply_disabled":True,"page_errors":errors}
+            receipt={"18_real_worker_solves":18,"equilibrium_combinations":72,"baseline_not_applied":True,"candidate_station_mm":250,"source_criterion_rechecked":True,"mapped_strip_recalculated_for_section_alternative":True,"undo_redo_exact":True,"restore_exact":True,"held_shortening":True,"cancelled_without_mutation":True,"stale_apply_disabled":True,"page_errors":errors}
         except Exception:
             page.screenshot(path=str(args.evidence/"failure.png"))
             print("STATUS",q("status").text_content(),"STUDY",q("study-editor").inner_text(),"ERRORS",errors,flush=True)

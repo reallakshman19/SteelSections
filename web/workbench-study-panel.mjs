@@ -2,6 +2,7 @@
 // The existing engineering worker runs every candidate; no capacity interpolation.
 import {listParametricRecipes,planParametricStudy,applyParametricCandidate,MAX_PARAMETRIC_CANDIDATES} from "./workbench-parametric-study.mjs";
 import {mountSupportApplicability,evaluateSupportApplicability} from "./support-applicability.mjs";
+import {supportStripContext} from "./support-local-strip.mjs";
 
 export function enumerateStudyVariants(values,sectionRole="",names=[]){
   let rows=[{}];
@@ -116,7 +117,7 @@ export function mountStudyPanel(host,options){
       controls.append(loadBox);
     }
     const assess=el("div");assess.addEventListener("input",resetRows);criterionHost.append(assess);
-    applicability=mountSupportApplicability(assess);applicability.setShape(currentShape,r.params);
+    applicability=mountSupportApplicability(assess);applicability.setShape(currentShape,r.params,supportStripContext(getModel(),r,getSections()));
     applicability.restore?.(r.applicability??getModel().metadata?.support_applicability_by_recipe?.[r.id]??{});
     const saveNotes=btn("Save optional criteria to support",()=>{
       try{
@@ -171,7 +172,7 @@ export function mountStudyPanel(host,options){
     const wrap=el("div");wrap.className="wb-study-scroll";wrap.append(table);output.append(wrap);
     if(busy){const abort=btn("Cancel study",()=>requestCancel());abort.className="secondary";output.append(abort);}
     const save=btn("Export study summary CSV",()=>{
-      const csv=[["ID","Dimensions mm","Sections","Status","Frame","Steel","Components","UR","Deflection mm","Limit mm","Equilibrium","Support member steel kg","Project member steel kg","Local criteria","Criteria inputs / source","Error"],...rows.map(row=>[row.id,JSON.stringify(row.params),JSON.stringify(row.sections),row.status,row.summary?.frame,row.summary?.steel,row.summary?.components,row.summary?.maxUr,row.summary?.maxDefl,row.summary?.deflLimit,row.summary?.equilibrium,row.steelMassKg,row.summary?.mass,row.local,JSON.stringify(row.criteriaSnapshot??{}),row.error])].map(r=>r.map(x=>'"'+String(x??"").replaceAll('"','""')+'"').join(",")).join("\n");
+      const csv=[["ID","Dimensions mm","Sections","Status","Frame","Steel","Components","UR","Deflection mm","Limit mm","Equilibrium","Support member steel kg","Project member steel kg","Local criteria","Criteria inputs / source","Local calculation receipts","Error"],...rows.map(row=>[row.id,JSON.stringify(row.params),JSON.stringify(row.sections),row.status,row.summary?.frame,row.summary?.steel,row.summary?.components,row.summary?.maxUr,row.summary?.maxDefl,row.summary?.deflLimit,row.summary?.equilibrium,row.steelMassKg,row.summary?.mass,row.local,JSON.stringify(row.criteriaSnapshot??{}),JSON.stringify(row.localReceipt??{}),row.error])].map(r=>r.map(x=>'"'+String(x??"").replaceAll('"','""')+'"').join(",")).join("\n");
       const a=el("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=stale?"stale-parametric-study.csv":"parametric-study.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     });save.className="secondary";save.disabled=busy;output.append(save);
   }
@@ -191,13 +192,14 @@ export function mountStudyPanel(host,options){
       study=planParametricStudy(catalogue,model,{recipeId,variants,sectionRows,loadDatumById:datums,revision:rev});baseRev=rev;
       rows=study.rows.map((r,i)=>{
         const sections={...recipe.sections,...variants[i].sections};
-        const local=evaluateSupportApplicability?.(currentShape,r.params,criteriaSnapshot);
+        const candidateRecipe=r.model?.metadata?.parametric_recipes?.find(x=>x.id===recipeId);
+        const local=evaluateSupportApplicability(currentShape,r.params,criteriaSnapshot,r.model&&candidateRecipe?supportStripContext(r.model,candidateRecipe,sectionRows):{});
         const checks=Object.entries(local?.checks??{});
-        const label=checks.map(([key,value])=>key.replaceAll("_"," ")+": "+value.status+(value.value_mm===undefined?"":" ("+fmt(value.value_mm)+" mm)")).join(" · ");
+        const label=checks.map(([key,value])=>key.replaceAll("_"," ")+": "+value.status+(value.value_mm===undefined?"":" ("+fmt(value.value_mm)+" mm)")+(value.stress_mpa===undefined?"":" ("+fmt(value.stress_mpa)+" MPa"+(value.ur===undefined?"":", UR "+fmt(value.ur))+")")).join(" · ");
         const activeChecks=checks.filter(([,x])=>x.status!=="NOT_EVALUATED");
-        const localShort=[...activeChecks.map(([,x])=>x.status),checks.length-activeChecks.length?(checks.length-activeChecks.length)+" not evaluated":""].filter(Boolean).join(" · ");
+        const localShort=[...activeChecks.map(([,x])=>x.status+(x.ur===undefined?"":" UR "+fmt(x.ur))),checks.length-activeChecks.length?(checks.length-activeChecks.length)+" not evaluated":""].filter(Boolean).join(" · ");
         const sectionAlternative=Object.entries(variants[i].sections??{}).map(([role,name])=>role+": "+name).join(" · ");
-        return {...r,sections,sectionAlternative,criteriaSnapshot,datums,local:label||"Not evaluated",localShort:localShort||"Not evaluated",baseline:Object.keys(r.params).every(k=>r.params[k]===recipe.params[k])&&Object.keys(sections).every(k=>sections[k]===recipe.sections[k]),status:r.error?"HELD":"QUEUED"};
+        return {...r,sections,sectionAlternative,criteriaSnapshot,datums,local:label||"Not evaluated",localReceipt:local?.checks??{},localShort:localShort||"Not evaluated",baseline:Object.keys(r.params).every(k=>r.params[k]===recipe.params[k])&&Object.keys(sections).every(k=>sections[k]===recipe.sections[k]),status:r.error?"HELD":"QUEUED"};
       });
       busy=true;stop=false;setup.open=false;controlsDisabled();drawRows();
       for(const row of rows){
