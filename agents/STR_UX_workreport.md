@@ -66,3 +66,5 @@ This draft:
 - [ ] Explicit owner approval before any merge/deployment.
 
 No change to default deflection ratios, mechanics solution, section property catalogue, qualification or mobile layout. Dismissing unevaluated local capacity warnings is not required to calculate an analytical draft.
+
+CI exact-head correction: desktop engineering replay succeeded. Native regression (both independent workflows) reported 1 failure / 1,358 passed / 19 subtests: STR05 G1 source inventory parity omitted newly added core/workbench_serviceability.py from unbundled worker sourcePaths. Added the actual module to worker fallback inventory and retained the versioned cache naming contract. Executed the unchanged STR05 G1 test body locally; both inventory and cache checks pass. No mechanics changed. Exact amended head and all CI still required.
