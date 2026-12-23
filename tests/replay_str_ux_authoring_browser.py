@@ -181,7 +181,8 @@ def main():
             page.screenshot(path=str(a.evidence/"05-desktop-1920.png"))
             assert page.evaluate("window.scrollY")==0 and not errors,errors
             # Independent decimal-coordinate endpoint control and staged case register.
-            page.set_viewport_size({"width":1440,"height":900});q("new-model").click()
+            page.set_viewport_size({"width":1440,"height":900});page.once("dialog",lambda dialog:dialog.accept());q("new-model").click()
+            assert not model()["members"] and not model()["supports"]
             q("draw-section").select_option("UB 203x133x25");q("generic-shapes").get_by_label("Repository quick shape").select_option("WALL_CANTILEVER")
             panel=q("generic-shape-editor");panel.get_by_label("Length L (mm)",exact=True).fill("400");panel.get_by_label("Origin XYZ (mm)",exact=True).fill("175,0,0");panel.get_by_label("Host idealization",exact=True).select_option("fixed")
             panel.get_by_role("button",name="Create editable support").click();m=model()["members"][0];mid=m["id"];port=m["ni_port"]
