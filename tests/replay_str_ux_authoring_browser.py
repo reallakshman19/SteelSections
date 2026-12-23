@@ -181,12 +181,11 @@ def main():
             page.screenshot(path=str(a.evidence/"05-desktop-1920.png"))
             assert page.evaluate("window.scrollY")==0 and not errors,errors
             # Independent decimal-coordinate endpoint control and staged case register.
-            page.set_viewport_size({"width":1440,"height":900});q("new-model").click();nav("create-member-box")
-            panel=q("create-member-editor")
-            for key,v in {"i X (mm)":"175","i Y (mm)":"0","i Z (mm)":"0","j X (mm)":"575","j Y (mm)":"0","j Z (mm)":"0"}.items():panel.get_by_label(key,exact=True).fill(v)
-            panel.get_by_label("Section designation").select_option("UB 203x133x25")
-            panel.get_by_role("button",name="Create exact member").click();m=model()["members"][0];mid=m["id"];port=m["ni_port"]
-            select("joint_ports",port);nav("joint-context-box");q("joint-context").get_by_role("button",name="Add fixed support at "+port).click()
+            page.set_viewport_size({"width":1440,"height":900});q("new-model").click()
+            q("draw-section").select_option("UB 203x133x25");q("generic-shapes").get_by_label("Repository quick shape").select_option("WALL_CANTILEVER")
+            panel=q("generic-shape-editor");panel.get_by_label("Length L (mm)",exact=True).fill("400");panel.get_by_label("Origin XYZ (mm)",exact=True).fill("175,0,0");panel.get_by_label("Host idealization",exact=True).select_option("fixed")
+            panel.get_by_role("button",name="Create editable support").click();m=model()["members"][0];mid=m["id"];port=m["ni_port"]
+            assert len(model()["supports"])==1
             nav("bulk-load-box");q("hud-wide").click();box=q("bulk-load-register")
             head="member_id\tload_id\tload_name\tfrom_end\tstation_mm\tinterface_kind\taction_reference\tecc_x_mm\tecc_y_mm\tecc_z_mm\tcase\tFX\tFY\tFZ\tMX\tMY\tMZ"
             rows=[[mid,"TIP","End load","i","400","shoe","target","0","0","0","PILOT_A","","-2","","","",""],[mid,"TIP","End load","j","0","shoe","target","0","0","0","PILOT_ZERO","","0","","","",""],[mid,"TOO_LONG","Invalid station","i","400.001","shoe","target","0","0","0","PILOT_A","","-2","","","",""]]
