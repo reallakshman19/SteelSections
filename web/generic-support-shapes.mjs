@@ -1,7 +1,7 @@
 // Repository-authored centreline templates. No hidden material, load, site,
 // connection, design or construction allowances accompany the geometry.
 import {createEmptyWorkbench, deriveWorkbenchGrid} from "./workbench-store.mjs";
-import {PUBLISHED_SHA256_R01,publishedBindings,reservedPublishedName,validateSavedBindings} from "./published-supplement.mjs";
+import {publishedDigestForName,publishedBindings,reservedPublishedName,validateSavedBindings} from "./published-supplement.mjs";
 
 export const GENERIC_SUPPORT_SCHEMA="steel-sections/generic-support-shapes-v1";
 export const GENERIC_SUPPORT_R01_SHA256="ed170bcc4eaa258a5a52872ff114bdd40e0d5f86a745845c91ccc9f0be42bde7";
@@ -157,7 +157,7 @@ export function generateGenericSupportShape(catalogue,opts={}){
     const name=sections[role.id];
     if(!label(name))throw Error("Select an exact active section for "+role.label);
     const isPublished=reservedPublishedName(name), custom=embedded.get(name)??incoming.get(name), item=catalogueSections.get(name);
-    if(isPublished&&(custom||!item?.published_supplement||item.supplement_sha256!==PUBLISHED_SHA256_R01))
+    if(isPublished&&(custom||!item?.published_supplement||item.supplement_sha256!==publishedDigestForName(name)))
       throw Error("Missing, conflicting, or stale published section binding: "+name);
     if(!custom&&!item)throw Error("Section unavailable in the loaded catalogue or explicit model custom definitions: "+name);
     if(!isPublished&&item?.published_supplement)throw Error("Unexpected published section identity: "+name);

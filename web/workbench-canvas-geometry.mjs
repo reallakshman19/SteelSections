@@ -3,7 +3,7 @@ import {patchJointEndReleases,incidentJointEnds} from './workbench-joint-editor.
 import {attachmentHostOwner} from './workbench-attachment.mjs';
 import {memberLocalAxes} from './workbench-spatial.mjs';
 import {arrayStationPortIds,deriveWorkbenchGrid} from './workbench-store.mjs';
-import {PUBLISHED_SHA256_R01,publishedBindings,reservedPublishedName,validateSavedBindings} from './published-supplement.mjs';
+import {publishedDigestForName,publishedBindings,reservedPublishedName,validateSavedBindings} from './published-supplement.mjs';
 
 const MIN=0.02;
 const END=['i','j'];
@@ -103,8 +103,8 @@ export function planSectionReassignment(model,{memberIds,section,sections,sectio
   if(typeof section!=='string'||!section.trim()||matches.length!==1)err('Select an exact, unambiguous loaded catalogue section.');
   const row=matches[0];
   if(reservedPublishedName(section)){
-    if(row.published_supplement!==true||sectionBinding!==PUBLISHED_SHA256_R01||row.supplement_sha256!==sectionBinding)
-      err('Explicit verified Published R01 section binding required.');
+    if(row.published_supplement!==true||sectionBinding!==publishedDigestForName(section)||row.supplement_sha256!==sectionBinding)
+      err('Explicit verified versioned published section binding required.');
   }else if(sectionBinding!=null||row.published_supplement===true)err('Unexpected source binding for a nonpublished section.');
   for(const id of memberIds){
     const m=exact(model.members,id,'member');
@@ -465,8 +465,8 @@ export function planBayBracing(model, { portIds, pattern, section, sections, sec
   if (typeof section !== 'string' || !section.trim() || matches.length !== 1) err('Select an exact, unambiguous loaded catalogue section for bracing.');
   const row = matches[0];
   if (reservedPublishedName(section)) {
-    if (row.published_supplement !== true || sectionBinding !== PUBLISHED_SHA256_R01 || row.supplement_sha256 !== sectionBinding) {
-      err('Explicit verified Published R01 section binding required.');
+    if (row.published_supplement !== true || sectionBinding !== publishedDigestForName(section) || row.supplement_sha256 !== sectionBinding) {
+      err('Explicit verified versioned published section binding required.');
     }
   } else if (sectionBinding != null || row.published_supplement === true) {
     err('Unexpected source binding for a nonpublished section.');

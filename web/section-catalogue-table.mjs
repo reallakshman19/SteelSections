@@ -1,18 +1,18 @@
 // View the same parsed, solver-selectable section identities as the Workbench;
 // never interpret research overlays, infer dimensions, or change project grades.
 import {readCataloguePart} from "./db-catalog.mjs";
-import {readPublishedSupplement} from "./published-supplement.mjs";
+import {readPublishedSupplement,readPublishedSupplementR02,publishedRevision} from "./published-supplement.mjs";
 
 export const catalogueRows = rows => rows.filter(r => r && !r.custom && !r.case_custom)
   .sort((a,b)=>a.section_type.localeCompare(b.section_type)||a.name.localeCompare(b.name,"en",{numeric:true}));
 
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);return n};
 const fmt=(v,scale=1)=>typeof v==="number"&&Number.isFinite(v)?String(Number((v*scale).toPrecision(6))):"—";
-export const catalogueLabel=r=>r.published_supplement?r.nominal_designation+" · "+r.source+" [Published R01]":r.name;
+export const catalogueLabel=r=>r.published_supplement?r.nominal_designation+" · "+r.source+" [Published "+publishedRevision(r.name)+(r.elastic_reference_only?" · elastic only":"")+"]":r.name;
 export const catalogueCells=r=>[
   r.section_type,fmt(r.mass_kg_m),fmt(r.D,1000),fmt(r.B,1000),fmt(r.t,1000),fmt(r.T,1000),
   fmt(r.A,1e4),fmt(r.Ixx,1e8),fmt(r.Iyy,1e8),fmt(r.J,1e8),
-  r.published_supplement?"Published R01 · "+r.source:"Existing · "+r.source
+  r.published_supplement?"Published "+publishedRevision(r.name)+" · "+r.source+(r.elastic_reference_only?" · ELASTIC ONLY":""):"Existing · "+r.source
 ];
 
 export function filterCatalogue(rows,query,family){
@@ -25,7 +25,12 @@ export async function loadBuiltInCatalogue(onRows,fetcher=fetch){
   onRows(base,"Loaded "+base.length+" existing sections; checking published additions…");
   try{
     const supplemental=await readPublishedSupplement(base,fetcher);
-    onRows([...base,...supplemental],base.length+" existing + "+supplemental.length+" published sections loaded from repository.");
+    const verified=[...base,...supplemental];
+    onRows(verified,base.length+" existing + "+supplemental.length+" published sections loaded from repository.");
+    try{
+      const additions=await readPublishedSupplementR02(verified,fetcher);
+      onRows([...verified,...additions],base.length+" existing + "+(supplemental.length+additions.length)+" published sections; HEA/UPN elastic references are Workbench-only.");
+    }catch(e){onRows(verified,"R02 additions unavailable: "+e.message+". Existing and R01 retained.");}
   }catch(e){
     onRows(base,"Published additions unavailable: "+e.message+". Existing catalogue retained.");
   }

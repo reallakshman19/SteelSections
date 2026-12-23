@@ -127,6 +127,9 @@ def design_json(payload):
     if code_basis=="AISC360_ACI318_GULF":
         raise ValueError("Code basis AISC360_ACI318_GULF is scheduled for follow-up PR (NOT_YET_QUALIFIED); select BS5950_BS8110_LEGACY or EUROCODE_EN1993_EN1992.")
     sec_db, custom_warnings = _resolve_sections(obj)
+    from core.published_supplement import is_elastic_reference
+    if any(is_elastic_reference(n) for n in support_names(inp)):
+        raise ValueError("HEA/UPN elastic-reference sections are available for centreline analysis in 3D Workbench; legacy template design is not qualified.")
     published=verify_declared(bindings(support_names(inp)),obj.get("published_section_bindings"))
     if published:
         sec_db=with_selected(sec_db,support_names(inp))

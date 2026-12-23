@@ -6,6 +6,7 @@ on:
       - 'web/**'
       - 'data/bs_sections_catalog.csv'
       - 'data/published_supplement_r01.json'
+      - 'data/published_supplement_r02.json'
       - 'data/generic_support_shapes_r02.json'
       - 'tests/replay_str_catalogue_autoload.py'
       - 'tests/replay_str_ir2_examples_browser.py'
@@ -19,6 +20,7 @@ on:
       - 'tests/replay_pilot04_exact_member_section.py'
       - 'tests/replay_pilot04_shapes.py'
       - 'tests/replay_pilot06_build_calculate.py'
+      - 'tests/replay_pilot07_sections.py'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
@@ -63,6 +65,8 @@ jobs:
         run: python tests/replay_pilot04_shapes.py --site _site --evidence evidence/R02-shapes
       - name: Replay one-card creation, mapped case coverage and atomic undo
         run: python tests/replay_pilot06_build_calculate.py --site _site --evidence evidence/build-calculate
+      - name: Replay three source-bound R02 sections and D/H weight scope
+        run: python tests/replay_pilot07_sections.py --site _site --evidence evidence/R02-sections
       - uses: actions/upload-artifact@v4
         if: always()
         with:

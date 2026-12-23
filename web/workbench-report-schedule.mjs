@@ -1,6 +1,6 @@
 // Reporting only: no edits, catalogue lookup fallback, factored-load invention,
 // or solver calls. Mass excludes sleepers, connections and allowances.
-import {reservedPublishedName,PUBLISHED_SHA256_R01} from "./published-supplement.mjs";
+import {reservedPublishedName,publishedDigestForName,publishedRevision} from "./published-supplement.mjs";
 const known = n => typeof n==="number" && Number.isFinite(n);
 const pos = n => known(n) && n>0;
 const has = (o,k) => o!=null && Object.hasOwn(o,k);
@@ -21,9 +21,9 @@ function resolveSection(model, locked, custom, key) {
   const bindings=model.metadata?.published_section_bindings;
   if(reservedPublishedName(key)){
     const digest=bindings?.[key];
-    if(embedded||!row?.published_supplement||digest!==PUBLISHED_SHA256_R01||row.supplement_sha256!==digest)
-      return {record:null,identity:"Unresolved published binding",source:"Published R01 identity must match the model binding",binding:digest};
-    return {record:row,identity:"Published supplement R01",source:row.source,binding:digest};
+    if(embedded||!row?.published_supplement||digest!==publishedDigestForName(key)||row.supplement_sha256!==digest)
+      return {record:null,identity:"Unresolved published binding",source:"Published versioned identity must match the model binding",binding:digest};
+    return {record:row,identity:"Published supplement "+publishedRevision(key),source:[row.source,row.source_line,row.elastic_reference_only?row.grade_scope:null].filter(Boolean).join(" · "),binding:digest};
   }
   if(embedded) return {record:embedded,identity:"Embedded custom — unverified",source:"Model custom_sections; "+(embedded.source_line||"no source locator declared")};
   if(row&&!row.published_supplement) return {record:row,identity:"Locked catalogue",source:row.source};

@@ -54,6 +54,9 @@ def check_physical_stubs(model, method):
             h = host_by_id.get(r.get("host_id"))
             if not h or h.pinned or h.section != r["host_section"] or h.rotated_90 != r["host_rotated_90"] or h.rotation_deg != r["host_rotation_deg"]:
                 raise ValueError("host member/section/orientation changed")
+            from core.published_supplement import is_elastic_reference
+            if is_elastic_reference(h.section) or is_elastic_reference(r.get("stub_section")):
+                raise ValueError("Elastic reference local stub/host face not qualified; use centreline loads")
             if h.section in custom_names or r.get("stub_section") in custom_names:
                 raise ValueError("model-embedded custom section shadows the sourced analytical host or stub section")
             a, b = (h.xi_m, h.yi_m, h.zi_m), (h.xj_m, h.yj_m, h.zj_m)

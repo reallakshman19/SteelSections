@@ -1,5 +1,6 @@
 /** Bounded, disclosure-only section choices for the Workbench array builder. */
 export const ARRAY_SECTION_LIMIT = 120;
+import {publishedRevision} from "./published-supplement.mjs";
 const STANDARD_FAMILIES = new Set(['EA','CHS','PFC','RHS','SHS','UB','UC']);
 
 export function collectArraySections(catalogRows, modelCustomRows = []) {
@@ -28,7 +29,7 @@ export function arraySectionDetails(row) {
   const properties = pieces.join(" · ");
   if (row.scope === "MODEL_CUSTOM") return properties + " · Workbench custom · user-supplied, unverified";
   if (row.scope === "LOCAL_CUSTOM") return properties + " · Local custom · not imported into this Workbench";
-  if(row.published_supplement)return properties+" · Published R01 · "+row.source+" · "+row.grade_scope;
+  if(row.published_supplement)return properties+" · Published "+publishedRevision(row.name)+" · "+row.source+" · "+row.grade_scope;
   const source = typeof row.source === "string" && row.source.trim() ? row.source.trim().slice(0,150) : "source not supplied";
   return properties + " · Catalogue: " + source;
 }
