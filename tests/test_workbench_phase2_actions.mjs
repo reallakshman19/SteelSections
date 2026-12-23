@@ -190,3 +190,19 @@ test('nonplanar, skew, missing chord and repeated brace transactions are rejecte
  const l=sampleModel();l.joint_ports[3].xyz_m[0]=4.2;
  assert.throws(()=>planBayBracing(l,{...bay,pattern:'knee-brace'}),/right-angle/);
 });
+
+test('copy directional release compares actual global released subspace, including reversed rolled members',()=>{
+ const m={...sampleModel(),joint_ports:[],members:[],supports:[],interface_loads:[],design_opts:{joint_connection_checks:[]}};
+ const add=(id,z,reverse)=>{const a=[reverse?2:0,0,z],b=[reverse?0:2,0,z];m.joint_ports.push({id:id+'i',xyz_m:a,connection_kind:'rigid'},{id:id+'j',xyz_m:b,connection_kind:'rigid'});m.members.push({id,ni_port:id+'i',nj_port:id+'j',xi_m:a[0],yi_m:a[1],zi_m:a[2],xj_m:b[0],yj_m:b[1],zj_m:b[2],section:'UB 203x133x25',role:'beam',rotation_deg:30,releases_i:[false,false,false,false,id==='S',false],releases_j:[false,false,false,false,false,false]})};
+ add('S',0,false);add('T',3,true);add('F',6,false);
+ const before=JSON.stringify(m),options={sourceMemberId:'S',sourceEnd:'i'};
+ const positive=planCopyJointReleases(m,{...options,targetEnds:[{memberId:'F',end:'i'}]});assert.deepEqual(positive.model.members[2].releases_i,[false,false,false,false,true,false]);
+ assert.throws(()=>planCopyJointReleases(m,{...options,targetEnds:[{memberId:'T',end:'j'}]}),/different physical released rotational axis/);
+ assert.throws(()=>planCopyJointReleases(m,{...options,targetEnds:[{memberId:'F',end:'i'},{memberId:'T',end:'j'}]}),/different physical released rotational axis/);assert.equal(JSON.stringify(m),before);
+ // With zero roll, reversal has only harmless axis sign changes. With two
+ // bending releases at nonzero roll, the physical transverse subspace is identical.
+ for(const row of m.members)row.rotation_deg=0;
+ assert.equal(planCopyJointReleases(m,{...options,targetEnds:[{memberId:'T',end:'j'}]}).model.members[1].releases_j[4],true);
+ for(const row of m.members)row.rotation_deg=30;m.members[0].releases_i[5]=true;
+ assert.deepEqual(planCopyJointReleases(m,{...options,targetEnds:[{memberId:'T',end:'j'}]}).model.members[1].releases_j.slice(4),[true,true]);
+});

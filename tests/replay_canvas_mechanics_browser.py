@@ -29,6 +29,24 @@ def main():
    select_split();expect(q('status')).to_contain_text('Split ');split=model();assert len(split['members'])==2 and len(split['supports'])==1;assert not q('download-result').is_visible();new=split['interface_loads'][0];assert new['xyz_m']==l['xyz_m'] and new['actions_by_case']==l['actions_by_case'] and new['eccentricity_xyz_m']==l['eccentricity_xyz_m'];assert all(x[key]==(before['members'][0][key] if before['members'][0].get(key) is not None else 2) for x in split['members'] for key in ('Le_x_m','Le_y_m','L_ltb_m')),(before['members'][0],split['members']);page.screenshot(path=str(a.evidence/'03-split.png'))
    after=solve('04-after.json');actual=after['reactions'][port]['ULS_combos']['ULS_D'];assert all(math.isclose(actual[k],v,abs_tol=1e-7) for k,v in ref.items()),(ref,actual);q('undo').click();assert model()==before;q('redo').click();assert model()==split
    legacy=json.loads(json.dumps(before));legacy['members'][0]['pinned']=True;q('file').set_input_files({'name':'legacy-control.json','mimeType':'application/json','buffer':json.dumps(legacy).encode()});expect(q('status')).to_contain_text('Draft model loaded');assert model()==legacy;select_split();expect(q('status')).to_contain_text('Legacy axial-only pinned member cannot be split');assert model()==legacy;assert not errors,errors
-   receipt={'hand_reaction':{'Fx_kn':-10,'Mz_knm':1.016},'actual_before':ref,'actual_after':actual,'exact_load_preservation':True,'split_equilibrium':len(after['equilibrium_by_combo']),'legacy_pin_held_without_mutation':True,'undo_redo_exact':True,'page_errors':errors};(a.evidence/'canvas-mechanics-receipt.json').write_text(json.dumps(receipt,indent=2));print(json.dumps(receipt,indent=2));b.close()
+   # Actual visible bay workflow: choose exact section and bending intent;
+   # no implicit 600 mm knee value; reject repeat/blank before mutations.
+   page.once('dialog',lambda dialog:dialog.accept());q('new-model').click();assert not model()['members']
+   q('draw-section').select_option('UB 203x133x25');q('generic-shapes').get_by_label('Repository quick shape').select_option('GOALPOST');f=q('generic-shape-editor');f.get_by_label('Height H (mm)',exact=True).fill('2000');f.get_by_label('Length L (mm)',exact=True).fill('3000');f.get_by_label('Host idealization',exact=True).select_option('fixed');f.get_by_role('button',name='Create editable support').click()
+   page.locator('[data-hud="settings-box"]').click();settings=q('project-settings');settings.get_by_label('Include self-weight',exact=True).select_option('no');settings.get_by_role('button',name='Apply project settings').click();bay=model();assert len(bay['members'])==3 and len(bay['joint_ports'])==4
+   def choose_bay():
+    q('tool').select_option('select');q('entity-kind').select_option('members');q('entity-id').fill(bay['members'][0]['id']);q('find-entity').click();bar=q('mini-toolbar');bar.get_by_label('Select similar members').select_option('section');bar.get_by_label('Brace section',exact=True).select_option('EA 75x75x8');bar.get_by_label('Brace bending-end intent',exact=True).select_option('pin');return bar
+   bar=choose_bay();bar.get_by_role('button',name='Knee 45°',exact=True).click();expect(q('status')).to_contain_text('Enter actual knee offset');assert model()==bay
+   bay_checks=[]
+   for name,count,ports in [('X-brace',5,4),('Chevron V',6,5),('Knee 45°',9,8)]:
+    bar=choose_bay()
+    if name=='Knee 45°':bar.get_by_label('Knee offset from corner (mm)',exact=True).fill('400')
+    bar.get_by_role('button',name=name,exact=True).click();expect(q('status')).to_contain_text('applied');current=model();assert len(current['members'])==count and len(current['joint_ports'])==ports,(name,len(current['members']),len(current['joint_ports']));braces=[x for x in current['members'] if x['provenance'].get('source')=='canvas_bay_bracing'];assert len(braces)==2 and all(x['section']=='EA 75x75x8' and not x['pinned'] and x['releases_i'][4:] == [True,True] for x in braces)
+    if name=='X-brace':
+     bar=choose_bay();bar.get_by_role('button',name='X-brace',exact=True).click();expect(q('status')).to_contain_text('already carries');assert model()==current
+    if name=='Knee 45°':assert all(math.isclose(math.dist([x[k+'i_m'] for k in 'xyz'],[x[k+'j_m'] for k in 'xyz']),math.sqrt(2)*.4,abs_tol=1e-8) for x in braces)
+    page.screenshot(path=str(a.evidence/('05-'+name.split()[0]+'.png')));q('undo').click();assert model()==bay;bay_checks.append(name)
+   assert not errors,errors
+   receipt={'hand_reaction':{'Fx_kn':-10,'Mz_knm':1.016},'actual_before':ref,'actual_after':actual,'exact_load_preservation':True,'split_equilibrium':len(after['equilibrium_by_combo']),'legacy_pin_held_without_mutation':True,'undo_redo_exact':True,'bay_checks':bay_checks,'blank_knee_offset_held':True,'repeat_x_held':True,'explicit_knee_mm':400,'page_errors':errors};(a.evidence/'canvas-mechanics-receipt.json').write_text(json.dumps(receipt,indent=2));print(json.dumps(receipt,indent=2));b.close()
  finally:server.shutdown()
 if __name__=='__main__':main()

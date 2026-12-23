@@ -1,6 +1,7 @@
 // Pure canvas plans: callers commit one complete model through applyCanonicalEdit.
 import {patchJointEndReleases,incidentJointEnds} from './workbench-joint-editor.mjs';
 import {attachmentHostOwner} from './workbench-attachment.mjs';
+import {memberLocalAxes} from './workbench-spatial.mjs';
 import {arrayStationPortIds,deriveWorkbenchGrid} from './workbench-store.mjs';
 import {PUBLISHED_SHA256_R01,publishedBindings,reservedPublishedName,validateSavedBindings} from './published-supplement.mjs';
 
@@ -377,6 +378,16 @@ export function planCopyJointReleases(model, { sourceMemberId, sourceEnd, target
   const beamAxis=m=>{const d=sub(pos(m,'j'),pos(m,'i')), L=Math.hypot(...d);return d.map(x=>x/L);};
   const supportAt=p=>(model.supports??[]).some(s=>s.port_id===p.id);
   const dot=(a,b)=>a.reduce((sum,x,i)=>sum+x*b[i],0);
+  // Equal signed roll values and parallel/antiparallel centre lines do not
+  // guarantee that a directional release is on the same physical axis.
+  // Compare the released rotational subspace in global XYZ up to sign.
+  const projector=(m,flags)=>{
+    const axes=memberLocalAxes(pos(m,'i'),pos(m,'j'),m.rotation_deg??0);
+    if(!axes||![axes.x,axes.y,axes.z].every(fin))err('Member has no valid global release axes.');
+    const released=[axes.x,axes.y,axes.z].filter((_,i)=>flags[i]);
+    return [0,1,2].flatMap(i=>[0,1,2].map(j=>released.reduce((sum,u)=>sum+u[i]*u[j],0)));
+  };
+  const rotations=src.release.slice(3),sourceProjector=projector(srcMember,rotations);
   let draft=model;
   const applied=[], connectionCandidates=[], seen=new Set();
   const checks=model.design_opts?.joint_connection_checks??[];
@@ -394,7 +405,10 @@ export function planCopyJointReleases(model, { sourceMemberId, sourceEnd, target
        port.connection_kind!==srcPort.connection_kind||supportAt(port)!==supportAt(srcPort)||
        incidentJointEnds(model,portId).length!==incidentJointEnds(model,srcPort.id).length)
       err('Target end has different section, orientation or joint context: '+m.id+':'+item.end);
-    draft=patchJointEndReleases(draft,{memberId:m.id,portId,end:item.end,rotations:src.release.slice(3)});
+    const targetProjector=projector(m,rotations);
+    if(targetProjector.some((x,i)=>Math.abs(x-sourceProjector[i])>1e-8))
+      err('Target end has a different physical released rotational axis or subspace: '+m.id+':'+item.end+'. Edit this end explicitly.');
+    draft=patchJointEndReleases(draft,{memberId:m.id,portId,end:item.end,rotations});
     applied.push({memberId:m.id,end:item.end,portId});
     if(includeConnectionCheck&&!supportAt(port)&&
        !checks.some(c=>c.member_id===m.id&&c.end===item.end)&&
