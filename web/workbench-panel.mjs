@@ -9,7 +9,8 @@ import { canvasSectionRows, resolveCanvasSection, exactCanvasTarget, axisEndpoin
 import { createSupportTemplatePanel } from "./workbench-support-templates.mjs";
 import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
 import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
-import { renderWorkbenchEntityInspector } from "./workbench-entity-inspector.mjs";
+import { renderWorkbenchEntityInspector,patchWorkbenchEntity } from "./workbench-entity-inspector.mjs";
+import {renderFoundationDetail,renderSleeperDetail,matKeys,topKeys,starterKeys,patchFoundationRebar,sleeperFaces,sleeperFaceLayout,patchSleeperFaces} from "./workbench-site-detail.mjs";
 import { renderMemberLoadEditor } from "./workbench-load-editor.mjs";
 import { renderBulkLoadRegister } from "./workbench-bulk-load-register.mjs";
 import { renderPipeReactionImport } from "./workbench-pipe-reactions.mjs";
@@ -209,11 +210,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </details>
   <details data-wb="sleeper-box"><summary>Sleeper endpoint restraints (local axes)</summary>
     <p class="muted">Left = P1; right = P2. Axial and torsion: rigid restraint at selected ends. Transverse: both simple pins or none. Legacy unspecified is not verified. Vertical support is unchanged; no hold-down or warping resistance implied.</p>
-    <div data-wb="sleeper-restraints"></div>
+    <div data-wb="sleeper-selector"></div><div data-wb="sleeper-detail" class="wb-site-detail"></div><details><summary>Selected sleeper · dimensions and soil</summary><div data-wb="sleeper-site-inputs"></div></details><div data-wb="sleeper-restraints"></div><div data-wb="sleeper-rebar"></div>
   </details>
   <details data-wb="foundation-rebar-box"><summary>Foundation reinforcement and pedestal starter bars</summary>
     <p class="muted">Blank groups remain unspecified. All dimensions mm. Bottom mat values are used for punching; starter bars define a symmetric perimeter layout. Development, links, shear and torsion still require separate assessment.</p>
-    <div data-wb="foundation-rebar"></div>
+    <div data-wb="foundation-selector"></div><div data-wb="foundation-detail" class="wb-site-detail"></div><details><summary>Selected foundation · dimensions and soil</summary><div data-wb="foundation-site-inputs"></div></details><div data-wb="foundation-rebar"></div>
   </details>
   <details data-wb="joint-box"><summary>Non-baseplate connection groups</summary>
     <p class="muted">Select a member end at an internal joint. Normal/u/v are successive right-handed axes in the end-local system (i: x/y/z; j: -x/y/-z). Coordinates and face offsets in mm. Enter only actual effective weld lines or bolt centres and documented capacities; no assumed geometry or stiffness.</p>
@@ -371,6 +372,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const box=q(key);if(!box)return;
     if(hudCollapsed)collapseHud(false);
     const priorHudKey=activeHudKey;activeHudKey=key;
+    if(priorHudKey!==key&&["foundation-rebar-box","sleeper-box"].includes(priorHudKey))siteDraft=null;
     if(priorHudKey!==key&&(geometryPreviews.has(priorHudKey)||geometryPreviews.has(key))){
       const p=geometryPreviews.get(key),spec=p?.model===store.getModel()&&!jsonEdited?p.spec:null;
       view.setGeometryPreview(spec);view2.setGeometryPreview(spec);
@@ -405,6 +407,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(key==="results-box")refreshResultExplorer();
     if(key==="joint-context-box")renderJointCurrent();
     if(key==="joint-box")refreshJointDemand();
+    if(key==="foundation-rebar-box")renderSiteContext("foundation");
+    if(key==="sleeper-box")renderSiteContext("sleeper");
     if(key==="physical-stub-box")renderPhysicalStubCurrent();
     if(key==="support-templates-box")supportTemplatePanel?.refresh();
     if(key==="assembly-library-box"&&!q("assembly-library").childElementCount)renderAssemblyCurrent();
@@ -424,6 +428,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let selectedId = null;
   let selectedKind = null;
   let selectedIds = [];
+  let siteDraft=null;const siteChoice={foundation:null,sleeper:null};
   let jointContextSelection=null;
   let rev = 0;
   let pendingStart = null;
@@ -726,6 +731,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   function handleSelection(id, kind = null) {
     const actual = findSpatialEntity(store.getModel(), id, kind);
+    if(actual?.id!==selectedId||actual?.kind!==selectedKind)siteDraft=null;
     selectedId = actual?.id ?? null;
     selectedKind = actual?.kind ?? null;
     selectedIds = actual?.kind === "members" ? [actual.id] : [];
@@ -736,7 +742,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (actual) {
       q("entity-id").value = actual.id;
       q("entity-kind").value = actual.kind;
-      showHud(activeHudKey==="results-box"&&["members","supports","joint_ports"].includes(actual.kind)?"results-box":actual.kind==="joint_ports"?"joint-context-box":actual.kind==="members"&&["member-loads-box","attach-box","joint-context-box","physical-stub-box","assembly-library-box"].includes(activeHudKey)?activeHudKey:"inspector-box");
+      showHud(actual.kind==="foundations"?"foundation-rebar-box":actual.kind==="sleepers"?"sleeper-box":activeHudKey==="results-box"&&["members","supports","joint_ports"].includes(actual.kind)?"results-box":actual.kind==="joint_ports"?"joint-context-box":actual.kind==="members"&&["member-loads-box","attach-box","joint-context-box","physical-stub-box","assembly-library-box"].includes(activeHudKey)?activeHudKey:"inspector-box");
     }
     updateSelectionText();
     renderInspector();
@@ -1483,6 +1489,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(activeHudKey==="results-box")refreshResultExplorer();
     if(activeHudKey==="physical-stub-box")renderPhysicalStubCurrent();
     if(activeHudKey==="schedule-report-box")renderReportCurrent();
+    if(activeHudKey==="foundation-rebar-box")renderSiteContext("foundation");
+    if(activeHudKey==="sleeper-box")renderSiteContext("sleeper");
     renderJointCurrent();
   }
   function renderJointCurrent(){
@@ -1784,86 +1792,108 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     copy.design_opts.joint_connection_checks=(Array.isArray(copy.design_opts.joint_connection_checks)?copy.design_opts.joint_connection_checks:[]).filter(s=>s?.member_id!==q("joint-member").value.trim()||s?.end!==q("joint-end").value);
     store.applyCanonicalEdit(copy,"joint_connection");loadJointSelection();q("status").textContent="Connection removed; rerun analysis.";
   };
-  function renderFoundationRebar(model) {
-    const box=q("foundation-rebar"); box.replaceChildren();
-    const matKeys=["bar_x_mm","spacing_x_mm","bar_z_mm","spacing_z_mm"];
-    const startKeys=["count","diameter_mm","cover_mm","link_mm"];
-    for(const f of model.foundations||[]) {
-      const panel=document.createElement("div"); panel.className="wb-inspector";
-      const title=document.createElement("strong"); title.textContent=f.id+" · "+f.foundation_type; panel.append(title);
-      const groups=[];
-      for(const [name,keys,source,labels] of [
-        ["Bottom mat",matKeys,f.rebar_layout||{},["X bar","X spacing","Z bar","Z spacing"]],
-        ["Starter layout",startKeys,f.rebar_layout?.starter_layout||{},["Bar count (4/8/12)","Bar diameter","Cover","Link diameter"]]
-      ]) {
-        const row=document.createElement("div");row.className="wb-tools";
-        const cap=document.createElement("span");cap.textContent=name;row.append(cap);
-        const fields={};
-        for(let i=0;i<keys.length;i++) {
-          const k=keys[i],wrap=document.createElement("label");wrap.textContent=labels[i]+" ";
-          const val=document.createElement("input");val.type="number";val.step="any";val.min="0";val.style.width="80px";
-          val.value=source[k]??"";val.setAttribute("aria-label",f.id+" "+labels[i]);fields[k]=val;wrap.append(val);row.append(wrap);
-        }
-        panel.append(row);groups.push(fields);
+  function siteId(kind,model){
+    const k=kind==="foundation"?"foundations":"sleepers";
+    if(selectedKind===k&&model[k]?.some(x=>x.id===selectedId))return selectedId;
+    if(kind==="foundation"&&selectedKind==="supports"){
+      const hit=(model.foundations||[]).filter(f=>(f.support_ids||[]).includes(selectedId));
+      return hit.length===1?hit[0].id:null;
+    }
+    return model[k]?.some(x=>x.id===siteChoice[kind])?siteChoice[kind]:model[k]?.[0]?.id||null;
+  }
+  function siteDraftFor(kind,id,build){
+    const base=store.getModel();
+    try{siteDraft={kind,id,base,model:build(),label:"Draft geometry / inputs — not applied"};}
+    catch(e){siteDraft={kind,id,base,model:base,label:"Incomplete/invalid draft; saved geometry shown. "+e.message};}
+    renderSiteVisual(kind,id);
+  }
+  function renderSiteVisual(kind,id){
+    const base=store.getModel(),d=siteDraft?.kind===kind&&siteDraft.id===id&&siteDraft.base===base?siteDraft:null;
+    const current=!d&&!jsonEdited&&currentResultModel&&lastSolvedRevision===rev?workbenchResultBody(currentResult):null;
+    const stale=!d&&!current&&lastSolvedRevision!==null,draftLabel=d?.label||(jsonEdited?"Raw JSON draft pending; saved canonical geometry shown.":"");
+    const host=q(kind+"-detail");
+    if(!id){
+      host.replaceChildren();
+      if(kind==="foundation"&&selectedKind==="supports"){const s=base.supports.find(x=>x.id===selectedId);host.append(ui("p",s?s.id+" · "+s.orientation+" · no unique explicitly linked floor foundation. Do not infer a footing from geometry.":"Previous support no longer exists in the current model. Choose an exact foundation."));}
+      else host.append(ui("p","No selected "+kind+"."));
+      return;
+    }
+    const args={model:d?.model||base,id,result:current,draftLabel,stale,onChange:()=>renderSiteVisual(kind,id)};
+    if(kind==="foundation")renderFoundationDetail(host,{...args,onSupport:sid=>handleSelection(sid,"supports")});
+    else renderSleeperDetail(host,args);
+  }
+  function renderSiteContext(kind){
+    const model=store.getModel(),k=kind==="foundation"?"foundations":"sleepers",id=siteId(kind,model);siteChoice[kind]=id;
+    const picker=q(kind+"-selector");picker.replaceChildren();
+    const field=inputField(picker,"Selected "+kind,{options:[["","Choose exact "+kind],...(model[k]||[]).map(x=>[x.id,x.id])],value:id||""});
+    field.onchange=()=>{siteDraft=null;siteChoice[kind]=field.value||null;if(field.value)handleSelection(field.value,k);else{renderSiteVisual(kind,null);q(kind+"-site-inputs").replaceChildren();if(kind==="foundation")q("foundation-rebar").replaceChildren();else{q("sleeper-restraints").replaceChildren();q("sleeper-rebar").replaceChildren();}}};
+    renderSiteVisual(kind,id);
+    const inputs=q(kind+"-site-inputs");inputs.replaceChildren();
+    if(id)renderWorkbenchEntityInspector(inputs,model,id,{collection:k,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,showRelated:false,
+      onDraft:dirty=>siteDraftFor(kind,id,()=>{if(store.getModel()!==model)throw Error("Model changed; reopen selected inputs.");return patchWorkbenchEntity(model,k,id,dirty);})});
+    if(kind==="foundation"){if(id)renderFoundationRebar(model,id);else q("foundation-rebar").textContent="Choose exact foundation before editing.";}
+    else {if(id)renderSleeperRestraints(model,id);else q("sleeper-restraints").textContent="Choose exact sleeper before editing.";renderSleeperRebar(model,id);}
+  }
+  function renderFoundationRebar(model,onlyId=null) {
+    const box=q("foundation-rebar");box.replaceChildren();
+    for(const f of (model.foundations||[]).filter(x=>!onlyId||x.id===onlyId)){
+      const panel=ui("div");panel.className="wb-inspector";panel.append(ui("strong",f.id+" · explicit reinforcement"));
+      const groups={};
+      for(const [name,key,keys,source,labels] of [
+        ["Bottom mat","bottom",matKeys,f.rebar_layout||{},["X bar","X spacing","Z bar","Z spacing"]],
+        ["Top mat","top",topKeys,f.rebar_layout||{},["Top X bar","Top X spacing","Top Z bar","Top Z spacing"]],
+        ["Starter layout","starter",starterKeys,f.rebar_layout?.starter_layout||{},["Bar count (4/8/12)","Bar diameter","Cover","Link diameter"]]
+      ]){
+        const row=ui("div");row.className="wb-tools";row.append(ui("span",name));const fields={};
+        keys.forEach((k,i)=>{const wrap=ui("label",labels[i]+" "),val=ui("input");val.type="number";val.step="any";val.min="0";val.style.width="80px";val.value=source[k]??"";val.setAttribute("aria-label",f.id+" "+labels[i]);fields[k]=val;wrap.append(val);row.append(wrap);});
+        groups[key]=fields;panel.append(row);
       }
-      const btn=document.createElement("button");btn.type="button";btn.textContent="Apply reinforcement";btn.dataset.foundation=f.id;
-      btn.onclick=()=>{
-        if(jsonEdited){q("status").textContent="Apply or discard pending canonical JSON edits first.";return;}
-        const values=groups.map(g=>Object.fromEntries(Object.entries(g).map(([k,v])=>[k,v.value.trim()===""?null:Number(v.value)])));
-        if(values.some(v=>Object.values(v).some(x=>x!==null)&&Object.values(v).some(x=>x===null||!Number.isFinite(x)||x<=0))) {
-          q("status").textContent="Fill all four positive values in a group, or leave the entire group blank.";return;
-        }
-        if(values[1].count!==null&&![4,8,12].includes(values[1].count)){q("status").textContent="Starter count must be 4, 8 or 12.";return;}
-        if(values[0].bar_x_mm!==null&&(values[0].spacing_x_mm<=values[0].bar_x_mm||values[0].spacing_z_mm<=values[0].bar_z_mm||
-            f.h_m*1000<=f.cover_mm+values[0].bar_x_mm+values[0].bar_z_mm/2)){
-          q("status").textContent="Bottom bars or spacing do not fit the footing.";return;
-        }
-        if(values[1].count!==null&&(f.pedestal_m*1000-2*values[1].cover_mm-2*values[1].link_mm-values[1].diameter_mm)/(values[1].count/4)<=values[1].diameter_mm) {
-          q("status").textContent="Starter bars overlap or do not fit the pedestal.";return;
-        }
-        const copy=structuredClone(store.getModel()),target=copy.foundations.find(x=>x.id===f.id);
-        const next={...(target.rebar_layout||{})};
-        for(const k of matKeys) {if(values[0][k]===null)delete next[k];else next[k]=values[0][k];}
-        if(values[1].count===null)delete next.starter_layout;
-        else next.starter_layout={...(next.starter_layout||{}),...values[1]};
-        target.rebar_layout=Object.keys(next).length?next:null;
-        store.applyCanonicalEdit(copy,"foundation_rebar");
-        q("status").textContent="Reinforcement updated; rerun analysis and review starter development.";
-      };
+      const values=()=>Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,Object.fromEntries(Object.entries(v).map(([a,b])=>[a,b.value]))]));
+      const build=()=>{if(jsonEdited||store.getModel()!==model)throw Error("Model changed; review the selected foundation again.");if(Object.values(groups).some(g=>Object.values(g).some(v=>v.validity.badInput)))throw Error("Correct invalid numeric entry; not an explicit blank.");return patchFoundationRebar(model,f.id,values());};
+      panel.addEventListener("input",()=>{if(activeHudKey==="foundation-rebar-box"&&siteChoice.foundation===f.id)siteDraftFor("foundation",f.id,build);});
+      const btn=ui("button","Apply reinforcement");btn.type="button";btn.dataset.foundation=f.id;
+      btn.onclick=()=>{try{commitContext(build(),"foundation_rebar");state("Reinforcement updated; rerun analysis and review development.");}catch(e){state(e.message||String(e));}};
       panel.append(btn);box.append(panel);
     }
-    if(!box.childElementCount)box.textContent="No foundations in the model.";
+    if(!box.childElementCount)box.textContent="No selected foundation.";
   }
-
-  function renderSleeperRestraints(model) {
-    const box=q("sleeper-restraints");
-    box.replaceChildren();
-    for(const s of model.sleepers||[]) {
-      if(!["pedestal_rc","pedestal_steel"].includes(s.sleeper_type)) continue;
-      const row=document.createElement("div"); row.className="wb-tools";
-      const label=document.createElement("strong"); label.textContent=s.id; row.append(label);
+  function renderSleeperRestraints(model,onlyId=null) {
+    const box=q("sleeper-restraints");box.replaceChildren();
+    for(const s of (model.sleepers||[]).filter(x=>!onlyId||x.id===onlyId)){
+      if(!["pedestal_rc","pedestal_steel"].includes(s.sleeper_type))continue;
+      const row=ui("div");row.className="wb-tools";row.append(ui("strong",s.id+" · endpoint restraints"));
       const fields={};
-      for(const [key, choices] of [["axial",["none","left","right","both"]],["transverse",["none","both"]],["torsion",["none","left","right","both"]]]) {
-        const wrap=document.createElement("label"); wrap.textContent=key+" ";
-        const sel=document.createElement("select"); sel.dataset.restraint=key; sel.setAttribute("aria-label",s.id+" "+key);
-        for(const val of ["",...choices]) {const op=document.createElement("option"); op.value=val; op.textContent=val||"Unspecified"; sel.append(op);}
-        sel.value=s.pedestal_restraints?.[key]||""; fields[key]=sel; wrap.append(sel); row.append(wrap);
+      for(const [key,choices]of [["axial",["none","left","right","both"]],["transverse",["none","both"]],["torsion",["none","left","right","both"]]]){
+        const wrap=ui("label",key+" "),sel=ui("select");sel.dataset.restraint=key;sel.setAttribute("aria-label",s.id+" "+key);
+        for(const val of ["",...choices])sel.append(new Option(val||"Unspecified",val));
+        sel.value=s.pedestal_restraints?.[key]||"";fields[key]=sel;wrap.append(sel);row.append(wrap);
       }
-      const apply=document.createElement("button"); apply.type="button"; apply.textContent="Apply restraints"; apply.dataset.sleeper=s.id;
-      apply.onclick=()=>{
-        if(jsonEdited) {q("status").textContent="Apply or discard pending canonical JSON edits first."; return;}
+      const build=()=>{if(jsonEdited||store.getModel()!==model)throw Error("Model changed; review the selected sleeper again.");
         const values=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
-        if(Object.values(values).some(Boolean)&&!Object.values(values).every(Boolean)) {q("status").textContent="Choose all three directions, or leave all unspecified.";return;}
-        const copy=structuredClone(store.getModel());
-        const target=copy.sleepers.find(x=>x.id===s.id);
-        if(Object.values(values).every(Boolean)) target.pedestal_restraints=values;
-        else delete target.pedestal_restraints;
-        store.applyCanonicalEdit(copy,"sleeper_restraints");
-        q("status").textContent="Sleeper restraints updated; rerun analysis.";
-      };
-      row.append(apply); box.append(row);
+        if(Object.values(values).some(Boolean)&&!Object.values(values).every(Boolean))throw Error("Choose all three directions, or leave all unspecified.");
+        const copy=structuredClone(model),target=copy.sleepers.find(x=>x.id===s.id);
+        if(Object.values(values).every(Boolean))target.pedestal_restraints=values;else delete target.pedestal_restraints;return copy;};
+      row.addEventListener("change",()=>{if(activeHudKey==="sleeper-box"&&siteChoice.sleeper===s.id)siteDraftFor("sleeper",s.id,build);});
+      const apply=ui("button","Apply restraints");apply.type="button";apply.dataset.sleeper=s.id;
+      apply.onclick=()=>{try{commitContext(build(),"sleeper_restraints");state("Sleeper restraints updated; rerun analysis.");}catch(e){state(e.message||String(e));}};
+      row.append(apply);box.append(row);
     }
-    if(!box.childElementCount) box.textContent="No discrete pedestal sleepers.";
+    if(!box.childElementCount)box.textContent="No discrete pedestal sleeper selected.";
+  }
+  function renderSleeperRebar(model,id){
+    const box=q("sleeper-rebar");box.replaceChildren();const s=model.sleepers?.find(x=>x.id===id);
+    if(!s||s.sleeper_type==="pedestal_steel")return;
+    box.append(ui("h4","Explicit RC face reinforcement"),ui("p","Blank face = not supplied; count 0 is explicit zero steel. Blank face cover uses the declared sleeper cover. No bar arrangement or verified resistance inferred."));
+    const fields={},edits=new Set();
+    for(const face of sleeperFaces){
+      const row=ui("div");row.className="wb-tools";row.append(ui("strong",face));fields[face]={};
+      const old=sleeperFaceLayout(s,face)||{};
+      for(const [k,label]of [["bar_mm","Bar diameter (mm)"],["count","Count"],["cover_mm","Face cover (mm)"]]){
+        const v=inputField(row,s.id+" "+face+" "+label,{value:old[k]??"",type:"number"});fields[face][k]=v;v.oninput=()=>{edits.add(face);siteDraftFor("sleeper",id,build);};
+      }box.append(row);
+    }
+    const build=()=>{if(jsonEdited||store.getModel()!==model)throw Error("Selected sleeper changed; review inputs again.");if(Object.values(fields).some(g=>Object.values(g).some(v=>v.validity.badInput)))throw Error("Correct invalid numeric entry; not an explicit blank.");return patchSleeperFaces(model,id,Object.fromEntries([...edits].map(face=>[face,Object.fromEntries(Object.entries(fields[face]).map(([k,v])=>[k,v.value]))])));};
+    const apply=ui("button","Apply RC face reinforcement");apply.type="button";apply.onclick=()=>{try{if(!edits.size){state("No face changes.");return;}commitContext(build(),"sleeper_rebar");state("RC reinforcement saved; rerun analysis and review coverage.");}catch(e){state(e.message||String(e));}};box.append(apply);
   }
 
   function renderInspector() {
@@ -2206,7 +2236,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("load-case").onchange=()=>{view.setLoadCase(q("load-case").value,!!q("load-case").value);if(secondaryEnabled)view2.setLoadCase(q("load-case").value,!!q("load-case").value);};
 
   store.subscribe(({ model, reason, memberChange, canUndo, canRedo }) => {
-    clearGeometryPreviews();
+    siteDraft=null;clearGeometryPreviews();
     rev++;
     studyPanel?.markChanged();
     closeContextMenu();
@@ -2285,6 +2315,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     refreshResultExplorer();
     if(activeHudKey==="joint-context-box")renderJointCurrent();
     if(activeHudKey==="joint-box")refreshJointDemand();
+    if(activeHudKey==="foundation-rebar-box")renderSiteVisual("foundation",siteChoice.foundation);
+    if(activeHudKey==="sleeper-box")renderSiteVisual("sleeper",siteChoice.sleeper);
   };
   const clearAnalysis = () => {
     rev++;
@@ -2318,7 +2350,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     return {...m,metadata};
   };
   q("json").oninput = () => {
-    clearGeometryPreviews();
+    siteDraft=null;clearGeometryPreviews();
     jsonEdited = true;
     clearAnalysis();
     state("Model edited; update view and re-solve.");

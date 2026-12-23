@@ -1018,3 +1018,21 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-geometry-stations{max-height:8rem;overflow:auto;background:#edf4f8;border-radius:4px;padding:.3rem}
 
 .wb-generic-fields > .wb-geometry-review{grid-column:1/-1;width:100%;box-sizing:border-box}
+
+/* S08: source-bound selected foundation/sleeper details. */
+.wb-site-detail{padding:.4rem;border:1px solid #bacddd;border-radius:5px;background:#f8fbfe;color:#183e63;min-width:0;overflow-wrap:anywhere;margin:.35rem 0}
+.wb-site-detail h4{margin:.25rem 0}.wb-site-detail p{font-size:12px;margin:.3rem 0}
+.wb-site-detail select{width:100%;max-width:100%;margin:.2rem 0}
+.wb-site-detail svg{display:block;width:100%;max-width:100%;height:auto;margin:.3rem 0;border-radius:4px}
+.wb-site-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;margin:.3rem 0}
+.wb-site-table td,.wb-site-table th{border:1px solid #cbd9e6;overflow-wrap:anywhere;padding:.25rem;text-align:left}
+.wb-site-table th{background:#e8f1f9}
+.wb-site-status{padding:.4rem;border:1px solid #6b879d;border-radius:4px;font-weight:bold;background:#e8f1f9}
+.wb-site-status[data-site-freshness=STALE],.wb-site-status[data-site-freshness=DRAFT_UNEVALUATED]{background:#fff2db;color:#825400;border-color:#b97816}
+.wb-site-status[data-site-status=FAIL]{background:#fce9e9;color:#92262c;border-color:#92262c}
+.wb-site-status[data-site-status=NOT_EVALUATED]{background:#edf1f5;color:#455664}
+.wb-site-status[data-site-status=REVIEW]{background:#fff2db;color:#825400}
+.wb-site-detail button.secondary{margin:.15rem .1rem;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+[data-wb=foundation-selector] select,[data-wb=sleeper-selector] select{max-width:100%;width:100%}
+
+.wb-site-status[data-site-freshness=STALE],.wb-site-status[data-site-freshness=DRAFT_UNEVALUATED]{background:#fff2db;color:#825400;border-color:#b97816}

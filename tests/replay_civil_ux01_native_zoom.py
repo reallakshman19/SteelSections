@@ -30,7 +30,7 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
     functools.partial(Quiet, directory=site))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/web/index.html"
-errors, records, joint_records, connection_records, result_records, geometry_records = [], [], [], [], [], []
+errors, records, joint_records, connection_records, result_records, geometry_records, foundation_records, sleeper_records = [], [], [], [], [], [], [], []
 try:
     with tempfile.TemporaryDirectory(prefix="steel-native-zoom-") as tmp:
         root = pathlib.Path(tmp)
@@ -195,15 +195,48 @@ try:
                 page.screenshot(path=str(out/f"actual-chrome-array-preview-zoom-{round(100*zoom)}.png"))
                 geometry_records.append({"requested":zoom,"browser_getZoom":actual,"ghost_additions":10,"cross_members":6,"model_unchanged":True,**gd})
                 q("arr-stations").fill("0,4.5,10,14")
+                # S08: exact selected combined foundation and returned contact at the same native zoom.
+                q("entity-kind").select_option("foundations");q("entity-id").fill("F_COMB_0");q("find-entity").click()
+                f=q("foundation-detail");assert f.is_visible()
+                assert f.locator("[data-pedestal-id]").count()==2
+                assert f.locator("[data-contact-polygon]").count()==1
+                assert f.locator("[data-site-freshness]").get_attribute("data-site-freshness")=="CURRENT_RESULT"
+                f.locator('[data-site-diagram="Foundation XZ plan"]').scroll_into_view_if_needed()
+                fd=page.evaluate("""()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],plan:document.querySelector('[data-site-diagram="Foundation XZ plan"]').getBoundingClientRect().width,elevation:document.querySelector('[data-site-diagram="Foundation X-Y elevation"]').getBoundingClientRect().width})""")
+                assert fd["document"][0]<=fd["screen"][0]+1 and fd["document"][1]<=fd["screen"][1]+1 and fd["plan"]>180 and fd["elevation"]>180,fd
+                assert json.loads(q("json").input_value())==model
+                page.screenshot(path=str(out/f"actual-chrome-foundation-zoom-{round(100*zoom)}.png"))
+                foundation_records.append({"requested":zoom,"browser_getZoom":actual,"pedestals":2,"contact":True,"model_unchanged":True,**fd})
                 # Restore original load route for the next native-zoom check.
                 page.locator('[data-ux-stage="loads"]').click()
                 q("entity-kind").select_option("members")
                 q("entity-id").fill(load["target_id"])
                 q("find-entity").click()
                 page.locator('[data-hud="member-loads-box"]').click()
+            # Explicit separate T2 model solve; native zoom on actual RC and steel sleeper detail.
+            q("example").select_option("T2_Mixed_Sleeper_Corridor_EC3")
+            page.wait_for_function("document.querySelector('[data-wb=status]').textContent.includes('Loaded industrial prototype')")
+            t2=json.loads(q("json").input_value())
+            q("solve").click();page.wait_for_function("document.querySelector('[data-wb=status]').textContent.includes('Analysis returned')",timeout=180000)
+            for zoom in (1,1.25,1.5):
+                actual=worker.evaluate("""async ([url,z])=>{const tabs=await chrome.tabs.query({});const t=tabs.find(x=>x.url===url);await chrome.tabs.setZoom(t.id,z);return await chrome.tabs.getZoom(t.id);}""",[url,zoom])
+                assert abs(actual-zoom)<1e-8
+                page.wait_for_function("(expected)=>Math.abs(devicePixelRatio-expected)<0.025",arg=baseline*zoom)
+                for sid in ("SL_PED_RC","SL_PED_STL"):
+                    q("entity-kind").select_option("sleepers");q("entity-id").fill(sid);q("find-entity").click()
+                    sl=q("sleeper-detail");assert sl.is_visible()
+                    assert sl.locator("[data-sleeper-pedestal]").count()==2
+                    assert sl.locator('[data-boundary-state="?"]').count()==6
+                    assert sl.locator("[data-site-freshness]").get_attribute("data-site-freshness")=="CURRENT_RESULT"
+                    sl.locator('[data-site-diagram="Sleeper longitudinal elevation"]').scroll_into_view_if_needed()
+                    sd=page.evaluate("""()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],width:document.querySelector('[data-site-diagram="Sleeper longitudinal elevation"]').getBoundingClientRect().width})""")
+                    assert sd["document"][0]<=sd["screen"][0]+1 and sd["document"][1]<=sd["screen"][1]+1 and sd["width"]>180,sd
+                    assert json.loads(q("json").input_value())==t2
+                    page.screenshot(path=str(out/f"actual-chrome-{sid}-zoom-{round(100*zoom)}.png"))
+                    sleeper_records.append({"requested":zoom,"browser_getZoom":actual,"id":sid,"pedestals":2,"unspecified_symbols":6,"model_unchanged":True,**sd})
             assert not errors,errors
             (out/"actual-zoom-receipt.json").write_text(json.dumps({
-                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"result_checks":result_records,"geometry_checks":geometry_records,"model_unchanged":True,"page_errors":errors,
+                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"result_checks":result_records,"geometry_checks":geometry_records,"foundation_checks":foundation_records,"sleeper_checks":sleeper_records,"model_unchanged":True,"page_errors":errors,
                 "method":"chrome.tabs.setZoom/getZoom, DPR and CSS viewport verified; no CSS zoom or viewport override"
             },indent=2))
             c.close()

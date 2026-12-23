@@ -29,6 +29,9 @@ on:
       - 'tests/replay_civil_ux05_connection_detail.py'
       - 'tests/replay_civil_ux06_review.py'
       - 'tests/replay_civil_ux07_geometry.py'
+      - 'tests/replay_civil_ux08_site.py'
+      - 'tests/test_workbench_site_detail_s08.mjs'
+      - 'tests/fixtures/site-detail-reference.json'
       - 'tests/test_workbench_geometry_preview_s07.mjs'
       - 'tests/test_workbench_result_register_s06.mjs'
       - 'tests/fixtures/civil-ux06-source-reference.json'
@@ -111,6 +114,10 @@ jobs:
         run: node --test tests/test_workbench_geometry_preview_s07.mjs
       - name: Replay actual array, assembly and quick shape previews
         run: python tests/replay_civil_ux07_geometry.py --site _site --evidence evidence/civil-ux07
+      - name: Verify existing contact geometry and explicit site inputs
+        run: node --test tests/test_workbench_site_detail_s08.mjs
+      - name: Replay actual foundation and sleeper details in desktop WASM
+        run: python tests/replay_civil_ux08_site.py --site _site --evidence evidence/civil-ux08
       - name: Retain exact hosted static build manifest
         run: cp _site/build-manifest.json evidence/candidate-build-manifest.json
       - uses: actions/upload-artifact@v4
