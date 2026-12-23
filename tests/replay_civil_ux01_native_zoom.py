@@ -1,0 +1,117 @@
+"""Actual Chrome desktop page zoom, not CSS zoom or viewport emulation.
+
+Chrome for Testing's extension API applies and reads browser tab zoom. The
+temporary extension acts only on this test's localhost tab. No user data or
+external browsing is involved.
+"""
+import argparse
+import functools
+import http.server
+import json
+import os
+import pathlib
+import tempfile
+import threading
+from playwright.sync_api import sync_playwright
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--site", type=pathlib.Path, required=True)
+parser.add_argument("--evidence", type=pathlib.Path, required=True)
+args = parser.parse_args()
+out = args.evidence.resolve()
+out.mkdir(parents=True, exist_ok=True)
+site = args.site.resolve()
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
+    functools.partial(Quiet, directory=site))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{server.server_port}/web/index.html"
+errors, records = [], []
+try:
+    with tempfile.TemporaryDirectory(prefix="steel-native-zoom-") as tmp:
+        root = pathlib.Path(tmp)
+        ext = root / "extension"
+        ext.mkdir()
+        (ext / "manifest.json").write_text(json.dumps({
+            "manifest_version":3, "name":"Local desktop zoom test",
+            "version":"1.0", "permissions":["tabs"],
+            "host_permissions":["http://127.0.0.1/*"],
+            "background":{"service_worker":"zoom.js"}
+        }))
+        (ext / "zoom.js").write_text("chrome.runtime.onInstalled.addListener(()=>{});\n")
+        with sync_playwright() as pw:
+            c = pw.chromium.launch_persistent_context(
+                str(root / "profile"),
+                executable_path=os.environ.get("CHROMIUM_PATH", pw.chromium.executable_path),
+                headless=True, no_viewport=True,
+                ignore_default_args=["--disable-extensions"],
+                args=["--no-sandbox", "--disable-dev-shm-usage", "--window-size=1440,987",
+                      f"--disable-extensions-except={ext}", f"--load-extension={ext}"])
+            workers = [w for w in c.service_workers if w.url.startswith("chrome-extension://")]
+            worker = workers[0] if workers else c.wait_for_event("serviceworker",
+                predicate=lambda w:w.url.startswith("chrome-extension://"), timeout=20000)
+            page = c.pages[0] if c.pages else c.new_page()
+            page.on("pageerror", lambda e:errors.append(str(e)))
+            page.goto(url)
+            page.wait_for_function("document.querySelector('#engine').textContent.includes('PyNite ready')", timeout=120000)
+            q = lambda k:page.locator(f'[data-wb="{k}"]')
+            page.get_by_role("button",name="3D Workbench",exact=True).click()
+            q("example").select_option("T1_2Tier_Rack_BS5950")
+            page.wait_for_function("document.querySelector('[data-wb=status]').textContent.includes('Loaded industrial prototype')")
+            model = json.loads(q("json").input_value())
+            load = next(l for l in model["interface_loads"] if l["target_type"]=="member")
+            page.locator('[data-ux-stage="loads"]').click()
+            q("entity-kind").select_option("members")
+            q("entity-id").fill(load["target_id"])
+            q("find-entity").click()
+            page.locator('[data-hud="member-loads-box"]').click()
+            baseline = None
+            for zoom in (1, 1.25, 1.5):
+                actual = worker.evaluate("""async ([url,z])=>{
+                    const tabs=await chrome.tabs.query({});
+                    const tab=tabs.find(t=>t.url===url);
+                    if(!tab)throw Error('missing local test tab');
+                    await chrome.tabs.setZoom(tab.id,z);
+                    return await chrome.tabs.getZoom(tab.id);
+                }""", [url,zoom])
+                assert abs(actual-zoom)<1e-8, (actual,zoom)
+                if baseline is None:
+                    baseline=page.evaluate("devicePixelRatio")
+                page.wait_for_function("(expected)=>Math.abs(devicePixelRatio-expected)<0.025",arg=baseline*zoom)
+                page.wait_for_timeout(200)
+                if zoom>1 and q("palette-hide").is_visible():
+                    q("palette-hide").click()
+                dims=page.evaluate("""()=>({screen:[innerWidth,innerHeight],
+                    outer:[outerWidth,outerHeight],dpr:devicePixelRatio,
+                    document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],
+                    canvas:document.querySelector('[data-wb=canvas]').getBoundingClientRect().toJSON(),
+                    solve:document.querySelector('[data-wb=solve]').getBoundingClientRect().toJSON(),
+                    cells:Array.from(document.querySelectorAll('.wb-load-table td'))
+                      .map(e=>({width:e.clientWidth,scroll:e.scrollWidth}))})""")
+                # Actual browser zoom must shrink CSS viewport and scale DPR;
+                # a changed viewport alone is not sufficient.
+                if records:
+                    assert dims["screen"][0] < records[0]["screen"][0],dims
+                assert dims["document"][0] <= dims["screen"][0]+1 and dims["document"][1] <= dims["screen"][1]+1,dims
+                assert dims["canvas"]["width"]>240 and dims["canvas"]["height"]>100,dims
+                assert 0<=dims["solve"]["y"]<dims["screen"][1],dims
+                assert all(x["scroll"]<=x["width"]+2 for x in dims["cells"]),dims
+                assert json.loads(q("json").input_value())==model
+                if dims["screen"][0] <= 1155:
+                    assert page.get_by_role("button",name="More view controls",exact=True).is_visible()
+                    assert page.get_by_role("button",name="More model tools",exact=True).is_visible()
+                page.screenshot(path=str(out/f"actual-chrome-zoom-{round(100*zoom)}.png"))
+                records.append({"requested":zoom,"browser_getZoom":actual,**dims})
+                print(json.dumps(records[-1]),flush=True)
+            assert not errors,errors
+            (out/"actual-zoom-receipt.json").write_text(json.dumps({
+                "checks":records,"model_unchanged":True,"page_errors":errors,
+                "method":"chrome.tabs.setZoom/getZoom, DPR and CSS viewport verified; no CSS zoom or viewport override"
+            },indent=2))
+            c.close()
+finally:
+    server.shutdown()
