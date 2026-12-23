@@ -379,6 +379,18 @@ export function loadForceCue(load,caseId,axes) {
     point:interfaceDatum?add(load.xyz_m,load.eccentricity_xyz_m):load.xyz_m};
 }
 
+/** Case-specific visible applied-action cue; no force arrow is drawn for a
+ * moment-only case, and no signed moment is inferred from components. */
+export function loadActionCue(load,caseId,axes){
+  const a=load?.actions_by_case?.[caseId];if(!a||!axes)return null;
+  const moments=['MX','MY','MZ'].map(k=>a[k]??null);
+  if(moments.some(v=>v!==null&&!Number.isFinite(v)))return null;
+  const force=loadForceCue(load,caseId,axes);
+  if(!force&&!moments.some(v=>v!==null&&v!==0))return null;
+  const interfaceDatum=load.action_reference==="interface"&&finite3(load.eccentricity_xyz_m);
+  return {...(force??{magnitude:0,unit:null,point:interfaceDatum?add(load.xyz_m,load.eccentricity_xyz_m):load.xyz_m}),moments};
+}
+
 export function spatialGlyphs(model, slice = null) {
   const sliced = Boolean(slice?.axis && slice.axis !== "all");
   if (!sliced && GLYPH_COLLECTIONS.reduce((n, kind) => n + (model?.[kind]?.length || 0), 0) > GLYPH_LIMIT) return [];
@@ -566,7 +578,9 @@ export function createSpatialView(host, optsOrOnSelect) {
   const ghostLoadShaft = el("line", { stroke: "#ea580c", "stroke-width": 2.4, "stroke-dasharray": "5 3", "stroke-linecap": "round" });
   const ghostLoadHead = el("polygon", { fill: "#ea580c" });
   const ghostLoadLabel = el("text", { "font-size": 11.5, "font-weight": 700, fill: "#9a3412", stroke: "#ffffff", "stroke-width": 2.8, "paint-order": "stroke" });
-  ghostLoadLayer.append(ghostLoadStem, ghostLoadTarget, ghostLoadShaft, ghostLoadHead, ghostLoadLabel);
+  const ghostMomentCue=el("circle",{r:9,fill:"none",stroke:"#6d28d9","stroke-width":1.7,"stroke-dasharray":"3 2","data-draft-moment-cue":"",visibility:"hidden"});
+  const ghostMomentText=el("text",{"font-size":10.5,"font-weight":700,fill:"#5b21b6",stroke:"#fff","stroke-width":2.8,"paint-order":"stroke","data-draft-moment-label":"",visibility:"hidden"});
+  ghostLoadLayer.append(ghostLoadStem, ghostLoadTarget, ghostLoadShaft, ghostLoadHead,ghostMomentCue,ghostLoadLabel,ghostMomentText);
   const drawPreviewPill = el("g", { "data-layer": "draw-preview-pill", "pointer-events": "none", visibility: "hidden" });
   const drawPillBg = el("rect", { x: 0, y: 0, width: 10, height: 22, rx: 4, fill: "#0f172a", "fill-opacity": 0.9, stroke: "#38bdf8", "stroke-width": 1 });
   const drawPillText = el("text", { x: 7, y: 14.5, "font-size": 11, "font-weight": 600, fill: "#f8fafc" });
@@ -704,8 +718,10 @@ export function createSpatialView(host, optsOrOnSelect) {
         const head=el("polygon",{fill:"#a16207"});
         const text=el("text",{"font-size":"12","font-weight":"600",fill:"#715014",stroke:"#ffffff","stroke-width":"2.8","paint-order":"stroke","pointer-events":"none"});
         const group=el("g",{"data-force-cue":g.id,"pointer-events":"none",visibility:"hidden"});
-        group.append(link,shaft,head,text);node.prepend(group);
-        cue={load,group,link,shaft,head,text};
+        const momentRing=el("circle",{r:8,fill:"none",stroke:"#6d28d9","stroke-width":1.5,"stroke-dasharray":"3 2",visibility:"hidden","data-moment-cue":g.id});
+        const momentLabel=el("text",{"font-size":"11",fill:"#5b21b6",stroke:"#fff","stroke-width":"2.8","paint-order":"stroke","data-moment-label":g.id,visibility:"hidden"});
+        group.append(link,shaft,head,momentRing,text,momentLabel);node.prepend(group);
+        cue={load,group,link,shaft,head,text,momentRing,momentLabel};
       }
       frag.append(node);
       return { ...g, node, shape, cue, yOffset: port ? 0 : support ? 9 : -9, screen: null };
@@ -900,6 +916,14 @@ export function createSpatialView(host, optsOrOnSelect) {
       noticeText.textContent=`Workplane ${workplane.plane} is edge-on — switch workplane or orbit`;
     }
   }
+  function placeLoadLabel(node,x,y,relativeX=0,relativeY=0){
+    const label=node.textContent||"",font=Number(node.getAttribute("font-size"))||11;
+    const approx=label.length*font*.58;
+    const right=x+approx>W-5 && x>W*.45;
+    const px=Math.max(5,Math.min(W-5,x)),py=Math.max(font+3,Math.min(H-4,y));
+    node.setAttribute("text-anchor",right?"end":"start");
+    node.setAttribute("x",(px-relativeX).toFixed(1));node.setAttribute("y",(py-relativeY).toFixed(1));
+  }
   function updateGhostLoad() {
     if (!ghostLoad || !finite3(ghostLoad.xyz_m)) {
       ghostLoadLayer.setAttribute("visibility", "hidden");
@@ -940,6 +964,15 @@ export function createSpatialView(host, optsOrOnSelect) {
       ghostLoadLabel.setAttribute("x", (ax + 8).toFixed(1)); ghostLoadLabel.setAttribute("y", (ay - 8).toFixed(1));
       ghostLoadLabel.textContent = ghostLoad.label || "Draft station";
     }
+    const moments=finite3(ghostLoad.moment_knm)?ghostLoad.moment_knm:[0,0,0];
+    const hasMoment=moments.some(v=>v!==0);
+    ghostMomentCue.setAttribute("visibility",hasMoment?"visible":"hidden");ghostMomentText.setAttribute("visibility",hasMoment?"visible":"hidden");
+    if(hasMoment){ghostMomentCue.setAttribute("cx",ax.toFixed(1));ghostMomentCue.setAttribute("cy",ay.toFixed(1));
+      ghostMomentText.setAttribute("x",(ax+11).toFixed(1));ghostMomentText.setAttribute("y",(ay+15).toFixed(1));
+      const supplied=Array.isArray(ghostLoad.moment_supplied_knm)?ghostLoad.moment_supplied_knm:moments;
+      ghostMomentText.textContent="Input M ("+supplied.map(v=>v===null?"—":Number(v.toPrecision(4))).join(", ")+") kN·m";
+      placeLoadLabel(ghostMomentText,ax+11,ay+15);}
+    placeLoadLabel(ghostLoadLabel,Number(ghostLoadLabel.getAttribute("x")),Number(ghostLoadLabel.getAttribute("y")));
     ghostLoadLayer.setAttribute("visibility", "visible");
   }
   function hideDrawPreviewPill() {
@@ -986,7 +1019,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       g.shape.setAttribute("stroke", active ? "#dc2626" : g.kind === "joint_ports" ? "#64748b" : g.kind === "supports" ? "#1d4ed8" : "#a16207");
       g.shape.setAttribute("stroke-width", active ? "2.5" : "1.5");
       if(g.cue){
-        const c=g.cue,q=showForceCues?loadForceCue(c.load,loadCase,lastCamState.axes):null;
+        const c=g.cue,q=showForceCues?loadActionCue(c.load,loadCase,lastCamState.axes):null;
         c.group.setAttribute("visibility",q?"visible":"hidden");
         if(q){
           const [px,py]=projectWorldPoint(q.point,lastCamState),tx=px-x,ty=py-sy;
@@ -1001,7 +1034,16 @@ export function createSpatialView(host, optsOrOnSelect) {
           const showLabel=active||selectedKind==="members"&&c.load?.target_id===selectedId||shownGlyphs.length<40;
           c.text.setAttribute("visibility",showLabel?"visible":"hidden");
           c.text.setAttribute("x",lx+6);c.text.setAttribute("y",ly-6);
-          c.text.textContent=`${c.load?.label||g.id} · ${loadCase} ${Number(q.magnitude.toPrecision(4))} kN${q.unit?"":" (normal to view)"}`;
+          c.text.textContent=q.magnitude? `${c.load?.label||g.id} · ${loadCase} ${Number(q.magnitude.toPrecision(4))} kN${q.unit?"":" (normal to view)"}` : `${c.load?.label||g.id} · ${loadCase} moment only`;
+          const hasMoment=q.moments.some(v=>v!==null&&v!==0);
+          c.momentRing.setAttribute("visibility",hasMoment?"visible":"hidden");c.momentLabel.setAttribute("visibility",hasMoment&&showLabel?"visible":"hidden");
+          if(hasMoment){
+            c.momentRing.setAttribute("cx",tx);c.momentRing.setAttribute("cy",ty);
+            c.momentLabel.setAttribute("x",tx+10);c.momentLabel.setAttribute("y",ty+15);
+            c.momentLabel.textContent="Input M ("+q.moments.map(v=>v===null?"—":Number(v.toPrecision(4))).join(", ")+") kN·m";
+            placeLoadLabel(c.momentLabel,x+tx+10,sy+ty+15,x,sy);
+          }
+          placeLoadLabel(c.text,x+lx+6,sy+ly-6,x,sy);
         }
       }
     }

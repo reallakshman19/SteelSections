@@ -23,6 +23,7 @@ on:
       - 'tests/replay_pilot07_sections.py'
       - 'tests/replay_civil_ux01_workflow.py'
       - 'tests/replay_civil_ux01_native_zoom.py'
+      - 'tests/replay_civil_ux02_loads.py'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
@@ -73,6 +74,8 @@ jobs:
         run: CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_civil_ux01_workflow.py --site _site --evidence evidence/civil-ux01
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
         run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
+      - name: Verify graphical draft load application and exact signed six actions
+        run: python tests/replay_civil_ux02_loads.py --site _site --evidence evidence/civil-ux02
       - uses: actions/upload-artifact@v4
         if: always()
         with:

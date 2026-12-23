@@ -247,6 +247,28 @@ export function duplicateMemberLoad(model, memberID, id, draft) {
   if (own(old, 'friction_mu')) newRow.friction_mu = old.friction_mu;
   return withRows(model, [...model.interface_loads, newRow]);
 }
+/** Read-only preview of exactly one named action case. This mirrors the existing
+ * solver's offset transfer (unprovided components add no action); nulls remain
+ * distinct from explicit zero in the displayed source vector. */
+export function memberLoadActionPreview(load, caseId) {
+  const all = load?.actions_by_case;
+  if (!all || !own(all,caseId)) return null;
+  const action = all[caseId];
+  if (!obj(action) || !Object.keys(action).length) return null;
+  if (!REFERENCES.includes(load.action_reference)) fail('Select the action reference datum explicitly.');
+  const xyz_m=load.xyz_m,offset=load.eccentricity_xyz_m;
+  if(!Array.isArray(xyz_m)||xyz_m.length!==3||!xyz_m.every(Number.isFinite)||
+     !Array.isArray(offset)||offset.length!==3||!offset.every(Number.isFinite))fail('Invalid action point or offset.');
+  const supplied=MEMBER_LOAD_COMPONENTS.map(key=>own(action,key)?number(action[key],key):null);
+  const f=supplied.slice(0,3).map(x=>x??0), m=supplied.slice(3).map(x=>x??0);
+  const [x,y,z]=load.action_reference==='interface'?offset:[0,0,0], [fx,fy,fz]=f;
+  const added=[y*fz-z*fy,z*fx-x*fz,x*fy-y*fx].map(v=>v===0?0:v);
+  const resultant=m.map((v,i)=>v+added[i]).map(v=>v===0?0:v);
+  const action_xyz_m=xyz_m.map((v,i)=>v+(load.action_reference==='interface'?offset[i]:0));
+  if(![...added,...resultant,...action_xyz_m].every(Number.isFinite))fail('Preview exceeds finite numeric range.');
+  return {caseId,supplied,force_kn:f,moment_knm:m,offset_moment_knm:added,target_moment_knm:resultant,action_xyz_m};
+}
+
 export function deleteMemberLoad(model, memberID, id) {
   memberOf(model, memberID);
   const old = memberLoad(model, memberID, id);
@@ -271,7 +293,7 @@ const xyz = (v) => Array.isArray(v) ? v.map(fm).join(', ') : '—';
  */
 export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
   onCommit=()=>{}, onStatus=()=>{}, onSelect=()=>{}, initialStationMm=undefined,
-  sectionDims=null, onPreview=()=>{}}) {
+  sectionDims=null, onPreview=()=>{}, onWiden=()=>{}, initialFilterCase="", onFilterCase=()=>{}}) {
   const doc = host.ownerDocument;
   const memberID = typeof member === 'string' ? member : member?.id;
   const found = (model?.members || []).find(m => m.id === memberID);
@@ -280,6 +302,8 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
   const title = el(doc, 'h4', 'Member loads · ' + memberID);
   const help = el(doc, 'p', 'Station is measured along this member, not a global coordinate. Blank action components are not supplied. Saved changes invalidate current analysis.', 'muted');
   const editor = el(doc, 'div', undefined, 'wb-load-form');
+  // A selection/editor rebuild discards the old uncommitted ghost, never the model.
+  onPreview(null);
   const status = el(doc, 'p', undefined, 'wb-load-status');
   status.setAttribute('role', 'status');
   const say = (text) => { status.textContent = text; onStatus(text); };
@@ -310,37 +334,136 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
   }
   const body = table.createTBody();
   const loads = (model.interface_loads || []).filter(l => l.target_type==='member' && l.target_id === memberID);
-  if (!loads.length) { const empty = body.insertRow().insertCell(); empty.colSpan=4; empty.textContent='No loads on this member.'; }
-  for (const load of loads) {
-    const row = body.insertRow();
-    const nameCell=row.insertCell();
-    nameCell.append(el(doc,'span',load.label,'wb-load-row-name'),el(doc,'small',load.id,'wb-load-row-id'));
-    const stationCell=row.insertCell();stationCell.textContent=fm(load.station_ratio==null?NaN:load.station_ratio*g.length_mm);
-    stationCell.title='Target XYZ ('+xyz(load.xyz_m)+') m';
-    row.insertCell().textContent=Object.keys(load.actions_by_case||{}).join(', ')||'None';
-    const cell=row.insertCell(),buttons=el(doc,'div',undefined,'wb-load-actions');cell.append(buttons);
-    for (const [name, action] of [
-      ['Edit', safe(() => { fresh(); buildForm('edit',load.id); })],
-      ['Duplicate', safe(() => { fresh(); buildForm('duplicate',load.id); })],
-      ['Delete', safe(() => { fresh(); askDelete(load); })],
-      ['Locate', () => onSelect(load.id)]
-    ]) {
-      const b=btn(name,action); b.setAttribute('aria-label', name+' load '+load.id); buttons.append(b);
+  const filters=el(doc,'div',undefined,'wb-load-register-tools');
+  const filterLabel=el(doc,'label','Register case ');
+  const caseFilter=el(doc,'select');caseFilter.setAttribute('aria-label','Load register case');
+  const allOption=el(doc,'option','All named cases');allOption.value='';caseFilter.append(allOption);
+  for(const c of [...new Set(loads.flatMap(l=>Object.keys(l.actions_by_case||{})))].sort()){
+    const option=el(doc,'option',c);option.value=c;caseFilter.append(option);
+  }
+  filterLabel.append(caseFilter);
+  const countLabel=el(doc,'small','', 'muted');countLabel.setAttribute('role','status');
+  filters.append(filterLabel,btn('Widen load register',onWiden),countLabel);
+  function drawRows(){
+    body.replaceChildren();
+    const selectedCase=caseFilter.value;
+    const filtered=selectedCase?loads.filter(l=>own(l.actions_by_case||{},selectedCase)):loads;
+    countLabel.textContent=filtered.length+' of '+loads.length+' loads · target markers remain visible';
+    if (!filtered.length) { const empty = body.insertRow().insertCell(); empty.colSpan=4; empty.textContent=selectedCase?'No loads for this named case.':'No loads on this member.'; }
+    for (const load of filtered) {
+      const row = body.insertRow();row.dataset.loadId=load.id;
+      const nameCell=row.insertCell();
+      nameCell.append(el(doc,'span',load.label,'wb-load-row-name'),el(doc,'small',load.id,'wb-load-row-id'));
+      const stationCell=row.insertCell();stationCell.textContent=fm(load.station_ratio==null?NaN:load.station_ratio*g.length_mm);
+      stationCell.title='Target XYZ ('+xyz(load.xyz_m)+') m';
+      const caseCell=row.insertCell();
+      caseCell.textContent=Object.keys(load.actions_by_case||{}).join(', ')||'None';
+      if(selectedCase){
+        const raw=load.actions_by_case[selectedCase]||{};
+        const detail=el(doc,'small',MEMBER_LOAD_COMPONENTS.map(k=>k+' '+(own(raw,k)?fm(raw[k]):'—')).join(' · '),'wb-load-row-actions-detail');
+        detail.title='Signed global components: FX/FY/FZ kN; MX/MY/MZ kN·m. Dash = not supplied.';caseCell.append(detail);
+      }
+      const cell=row.insertCell(),buttons=el(doc,'div',undefined,'wb-load-actions');cell.append(buttons);
+      for (const [name, action] of [
+        ['Edit', safe(() => { fresh(); buildForm('edit',load.id); })],
+        ['Duplicate', safe(() => { fresh(); buildForm('duplicate',load.id); })],
+        ['Delete', safe(() => { fresh(); askDelete(load); })],
+        ['Locate', () => onSelect(load.id)]
+      ]) {
+        const b=btn(name,action); b.setAttribute('aria-label', name+' load '+load.id); buttons.append(b);
+      }
     }
   }
+  if(Array.from(caseFilter.options).some(o=>o.value===initialFilterCase))caseFilter.value=initialFilterCase;
+  caseFilter.addEventListener('change',()=>{drawRows();onFilterCase(caseFilter.value);});drawRows();
   const tableWrap=el(doc,'div',undefined,'wb-load-table-scroll');tableWrap.append(table);
   const topActions=el(doc,'div',undefined,'wb-load-actions');
   topActions.append(
     btn('Add member load',safe(() => { fresh(); buildForm('add'); })),
     btn('Repeat N equally spaced',safe(() => { fresh(); buildRepeatForm(); }))
   );
-  box.append(title,help,bounds,tableWrap,topActions,editor,status);
+  box.append(title,help,bounds,filters,tableWrap,topActions,editor,status);
+  editor.addEventListener('keydown',e=>{if(e.key==='Escape'&&editor.childElementCount){e.preventDefault();e.stopPropagation();onPreview(null);editor.replaceChildren();say('Draft cancelled; model unchanged.');topActions.querySelector('button')?.focus({preventScroll:true});}});
   host.replaceChildren(box);
   const suggestedId=()=>{const used=new Set((model.interface_loads||[]).map(l=>l.id));let i=1;while(used.has('PL-'+i))i++;return 'PL-'+i;};
   // Visible, editable drafting conveniences only. These do not alter solver
   // defaults or apply any action until the user saves a signed value.
   const defaultDraft = () => ({id:suggestedId(),label:'Point load',end:'i',station_mm:'',interface_kind:'shoe',
     action_reference:'target', eccentricity_xyz_mm:['0','0','0'],actions_by_case:{D:{}}});
+
+  // Dimensioned i/j rail: pointer and keyboard change *draft* millimetres;
+  // the exact typed field always remains authoritative, no solver-side snap.
+  function stationRail(stationInput,endInput,onChange) {
+    const ns='http://www.w3.org/2000/svg';
+    const make=(tag,attrs={},text)=>{const n=doc.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n;};
+    const wrap=el(doc,'div',undefined,'wb-load-rail');
+    const svg=make('svg',{viewBox:'0 0 320 80',tabindex:0,role:'slider','aria-label':'Draft load station along member i to j','aria-valuemin':0,'aria-valuemax':g.length_mm,'aria-orientation':'horizontal'});
+    const left=28,right=292,y=33,span=right-left;
+    svg.append(make('line',{x1:left,y1:y,x2:right,y2:y,stroke:'#1d4e79','stroke-width':5,'stroke-linecap':'round'}),
+      make('text',{x:left,y:17,'text-anchor':'middle',fill:'#183d5f','font-size':12,'font-weight':700},'i'),
+      make('text',{x:right,y:17,'text-anchor':'middle',fill:'#183d5f','font-size':12,'font-weight':700},'j'),
+      make('text',{x:left,y:69,fill:'#183d5f','font-size':10},'0'),
+      make('text',{x:right,y:69,'text-anchor':'end',fill:'#183d5f','font-size':10},fm(g.length_mm)+' mm'));
+    for(const ld of loads){
+      if(!Number.isFinite(ld.station_ratio)||ld.station_ratio<0||ld.station_ratio>1)continue;
+      const x=left+span*ld.station_ratio;
+      const tick=make('line',{x1:x,x2:x,y1:y+7,y2:y+13,stroke:'#64748b','stroke-width':1.5});
+      tick.append(make('title',{},ld.id+' · '+fm(ld.station_ratio*g.length_mm)+' mm from i'));svg.append(tick);
+    }
+    const marker=make('path',{fill:'#f59e0b',stroke:'#92400e','stroke-width':1.5,'data-load-rail-marker':''});
+    const caption=el(doc,'output','','wb-load-rail-caption');caption.setAttribute('aria-live','polite');
+    svg.append(marker);wrap.append(svg,caption,el(doc,'small','Drag this draft marker, or use the exact station field. Arrow keys: 10 mm; Shift: 1 mm; Home/End: member endpoints. Apply commits once.','muted'));
+    const update=()=>{
+      try {const p=memberStation(found,endInput.value,stationInput.value),x=left+span*p.station_ratio;
+        marker.setAttribute('d','M'+x+','+(y-12)+' L'+(x+7)+','+(y-3)+' L'+x+','+(y+6)+' L'+(x-7)+','+(y-3)+' Z');marker.setAttribute('visibility','visible');
+        svg.setAttribute('aria-valuenow',String(p.station_ratio*g.length_mm));svg.setAttribute('aria-valuetext',fm(p.station_mm)+' mm from '+endInput.value);
+        caption.textContent='i '+fm(p.station_ratio*g.length_mm)+' mm · j '+fm((1-p.station_ratio)*g.length_mm)+' mm';
+      }catch{marker.setAttribute('visibility','hidden');svg.removeAttribute('aria-valuenow');svg.setAttribute('aria-valuetext','No valid draft station');caption.textContent='Choose an in-span station.';}
+    };
+    function stageRatio(ratio){
+      const r=Math.max(0,Math.min(1,ratio));
+      stationInput.value=String((endInput.value==='j'?1-r:r)*g.length_mm);onChange();update();
+    }
+    let dragging=null,prior='';
+    const fromPointer=e=>{const ctm=svg.getScreenCTM();if(!ctm)return;const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const local=pt.matrixTransform(ctm.inverse()).x;stageRatio((local-left)/span);};
+    svg.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();prior=stationInput.value;dragging=e.pointerId;svg.focus({preventScroll:true});svg.setPointerCapture?.(e.pointerId);fromPointer(e);});
+    svg.addEventListener('pointermove',e=>{if(dragging===e.pointerId)fromPointer(e);});
+    svg.addEventListener('pointerup',e=>{if(dragging===e.pointerId){fromPointer(e);dragging=null;}});
+    svg.addEventListener('pointercancel',e=>{if(dragging===e.pointerId){dragging=null;stationInput.value=prior;onChange();update();}});
+    svg.addEventListener('keydown',e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();e.stopPropagation();
+      let ratio=0;try{ratio=memberStation(found,endInput.value,stationInput.value).station_ratio;}catch{}
+      if(e.key==='Home')ratio=0;else if(e.key==='End')ratio=1;else ratio+=(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?1:10)/g.length_mm;
+      stageRatio(ratio);
+    });
+    for(const i of [stationInput,endInput]){i.addEventListener('input',update);i.addEventListener('change',update);}
+    update();return {wrap,update};
+  }
+
+  function previewReadout(host,preview){
+    host.replaceChildren();
+    if(!preview){host.append(el(doc,'p','Select a named case and enter signed actions. A valid station still previews its target.','muted'));return;}
+    const table=el(doc,'table',undefined,'wb-action-preview-table'),head=table.createTHead().insertRow();
+    for(const cap of ['Global','FX (kN)','FY (kN)','FZ (kN)','MX (kN·m)','MY (kN·m)','MZ (kN·m)'])head.append(el(doc,'th',cap));
+    const body=table.createTBody(),row=(title,values)=>{const tr=body.insertRow();tr.append(el(doc,'th',title));for(const v of values)tr.insertCell().textContent=fm(v);};
+    row('Supplied',preview.supplied);row('r × F',[null,null,null,...preview.offset_moment_knm]);row('At target',[...preview.force_kn,...preview.target_moment_knm]);
+    host.append(el(doc,'strong','Preview: '+preview.caseId),table,el(doc,'small','— = not supplied; unsupplied components add no action. r × F is added once for interface datum only. Preview, not analysis result.','muted'));
+  }
+
+  function locationPreview(end,station,reference,offsets){
+    const p=memberStation(found,end,station);
+    const ecc=offsets.map((v,i)=>number(v,'Offset '+'XYZ'[i])/1000);
+    if(!REFERENCES.includes(reference))fail('Select the action reference datum explicitly.');
+    return {memberId:memberID,xyz_m:p.xyz_m,eccentricity_xyz_m:ecc,action_reference:reference,force_kn:[0,0,0],moment_knm:[0,0,0],label:'Draft target · no actions previewed'};
+  }
+  function sendActionPreview(row,key,readout){
+    const p=memberLoadActionPreview(row,key);
+    previewReadout(readout,p);
+    if(!p)return;
+    onPreview({memberId:memberID,xyz_m:row.xyz_m,eccentricity_xyz_m:row.eccentricity_xyz_m,
+      action_reference:row.action_reference,force_kn:p.force_kn,moment_knm:p.moment_knm,moment_supplied_knm:p.supplied.slice(3),
+      label:row.label+' · '+key});
+  }
 
   function stationPresetBar(stationInput, onChange) {
     const bar = el(doc, 'div', undefined, 'wb-load-presets');
@@ -440,6 +563,7 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
       }
       if (spec.numeric) input.inputMode='decimal';
       input.value = value == null ? '' : String(value);
+      input.setAttribute('aria-label',name);
       if (spec.readOnly) input.readOnly = true;
       wrap.append(input); target.append(wrap); return input;
     };
@@ -476,6 +600,9 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     const datumNote=el(doc,'p','Offsets are global XYZ from the analytical target; for an actual flange load choose Interface and supply the physical eccentricity. The target option assumes moments are already transported.','muted');
     if(!flangeTop)datumNote.append(' For unsupported or unverified flange geometry use the measured global XYZ inputs below.');
     const actual=el(doc,'output','','wb-load-position');
+    const readout=el(doc,'div',undefined,'wb-live-action-preview');
+    const caseLabel=el(doc,'label','Preview case '),previewCase=el(doc,'select');previewCase.setAttribute('aria-label','Draft preview case');caseLabel.append(previewCase);
+    let activePreviewCase=Object.keys(d.actions_by_case||{})[0]||'';
 
     // Compact D / T / W / H matrix (blank = unsupplied)
     const matrixWrap = el(doc, 'div', undefined, 'wb-load-matrix-wrap');
@@ -535,17 +662,23 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
       return map;
     }
     function emitPreview() {
+      // Update the case menu from the *draft*; never silently use the first
+      // nonzero force when a different case is selected.
+      const names=[...new Set([...MATRIX_CASES,...Array.from(entries.values(),v=>v.caseInput.value.trim()).filter(Boolean)])];
+      const keep=activePreviewCase&&names.includes(activePreviewCase)?activePreviewCase:'';
+      previewCase.replaceChildren();const placeholder=el(doc,'option','Choose named case');placeholder.value='';previewCase.append(placeholder);
+      for(const n of names){const o=el(doc,'option',n);o.value=n;previewCase.append(o);} previewCase.value=keep;activePreviewCase=keep;
       try{
-        const row=canonical(found,{id:id.value,label:name.value,end:end.value,station_mm:station.value,
-          interface_kind:kind.value,action_reference:reference.value,
-          eccentricity_xyz_mm:ecc.map(input=>input.value),actions_by_case:collectActions()});
-        const vectors=Object.entries(row.actions_by_case).map(([key,actions])=>[key,['FX','FY','FZ'].map(c=>actions[c]??0)]);
-        const [activeCase,force]=vectors.find(([,v])=>v.some(x=>x!==0))||vectors[0];
-        onPreview({memberId:memberID,xyz_m:row.xyz_m,
-          eccentricity_xyz_m:row.action_reference==='interface'?row.eccentricity_xyz_m:[0,0,0],
-          action_reference:row.action_reference,force_kn:force,label:row.label+' · '+activeCase});
-      }catch{onPreview(null);}
+        onPreview(locationPreview(end.value,station.value,reference.value,ecc.map(input=>input.value)));
+        try{
+          const row=canonical(found,{id:id.value,label:name.value,end:end.value,station_mm:station.value,
+            interface_kind:kind.value,action_reference:reference.value,
+            eccentricity_xyz_mm:ecc.map(input=>input.value),actions_by_case:collectActions()});
+          sendActionPreview(row,activePreviewCase,readout);
+        }catch{previewReadout(readout,null);}
+      }catch{previewReadout(readout,null);onPreview(null);}
     }
+    previewCase.addEventListener('change',()=>{activePreviewCase=previewCase.value;emitPreview();});
 
     const show = () => {
       try { preview.textContent = 'Target XYZ ('+xyz(memberStation(found,end.value,station.value).xyz_m)+') m'; }
@@ -554,7 +687,14 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     };
     let previousEnd = end.value;
     end.addEventListener('change',() => {
-      try { const old = memberStation(found,previousEnd,station.value); station.value = String(old.length_mm-old.station_mm); }
+      try {
+        const old = memberStation(found,previousEnd,station.value);
+        const saved=mode==='edit' ? memberLoadDraft(model,memberID,originalID,previousEnd) : null;
+        // If only the measurement origin changes on an existing load, use
+        // its canonical ratio for the new endpoint distance exactly.
+        station.value=String(saved&&number(station.value,'Station (mm)')===saved.station_mm
+          ?memberLoadDraft(model,memberID,originalID,end.value).station_mm:old.length_mm-old.station_mm);
+      }
       catch {}
       previousEnd=end.value;show();
     });
@@ -569,7 +709,8 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
       }
       emitPreview();
     };
-    const presetsBar = stationPresetBar(station, () => { show(); showActual(); });
+    const rail=stationRail(station,end,()=>{show();showActual();});
+    const presetsBar = stationPresetBar(station, () => { show(); showActual();rail.update(); });
     station.addEventListener('input',show);
     for(const input of [id,name,kind])input.addEventListener('input',emitPreview);
     for(const input of [station,end,reference,...ecc])input.addEventListener(input===end||input===reference?'change':'input',showActual);
@@ -603,31 +744,40 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
       commit(ops[mode](),mode+'_member_load','Saved load '+draft.id+'.'+(uncombined.length
         ? ' Not included in a nonzero combination: '+uncombined.join(', ')+'. Review load combinations.' : ''));
     }),'');
-    editor.replaceChildren(el(doc,'h5',heading),fields,presetsBar,preview,datumNote,actual,offsetBar,physicalPoint,
+    editor.replaceChildren(el(doc,'h5',heading),fields,rail.wrap,presetsBar,preview,datumNote,actual,offsetBar,physicalPoint,
       el(doc,'p','Actions use global axes. Supply at least one signed component per case; use an explicit 0 when intentionally zero. Check that named cases appear in the intended combinations.','muted'),
-      matrixWrap,actionList,add,save,btn('Cancel',() => { onPreview(null); editor.replaceChildren(); }));
+      caseLabel,readout,matrixWrap,actionList,add,save,btn('Cancel',() => { onPreview(null); editor.replaceChildren(); }));
   }
   function buildQuickForm(){
     const d=defaultDraft(),wrap=el(doc,"div",undefined,"wb-load-fields");
-    const field=(name,value)=>{const l=el(doc,"label",name),i=el(doc,"input");i.value=value??"";l.append(i);wrap.append(l);return i;};
-    const name=field("Load name",d.label),station=field("Station (mm)",String(initialStationMm)),caseName=field("Case name","D");
-    const forces={};for(const axis of ["FX","FY","FZ"])forces[axis]=field(axis+" (kN)","");
-    const snapshot=()=>({...d,label:name.value,station_mm:station.value,actions_by_case:{[caseName.value]:filledActions(forces)}});
+    const field=(name,value,options=null)=>{const l=el(doc,"label",name),i=el(doc,options?'select':'input');if(options)for(const [v,t] of options){const o=el(doc,'option',t);o.value=v;i.append(o);}i.value=value??"";i.setAttribute("aria-label",name);l.append(i);wrap.append(l);return i;};
+    const name=field("Load name",d.label),end=field("Measure from","i",[['i','i-end'],['j','j-end']]),station=field("Station (mm)",String(initialStationMm)),caseName=field("Case name","D");
+    const reference=field("Action reference","target",[['target','Analytical target (transported)'],['interface','Physical interface (raw)']]);
+    const kind=field('Interface type',d.interface_kind,KINDS.map(v=>[v,v]));
+    const offsets=['X','Y','Z'].map((k,i)=>field('Eccentricity '+k+' (mm)',d.eccentricity_xyz_mm[i]));
+    const components={};for(const axis of MEMBER_LOAD_COMPONENTS)components[axis]=field(axis+" ("+(axis.startsWith('F')?'kN':'kN·m')+")","");
+    const readout=el(doc,'div',undefined,'wb-live-action-preview');
+    const statusPoint=el(doc,'output','','wb-load-position');
+    const snapshot=()=>({...d,label:name.value,end:end.value,station_mm:station.value,interface_kind:kind.value,action_reference:reference.value,eccentricity_xyz_mm:offsets.map(i=>i.value),actions_by_case:{[caseName.value]:filledActions(components)}});
     const emitQuick=()=>{
       try{
-        const row=canonical(found,snapshot());
-        const actions=row.actions_by_case[caseName.value];
-        onPreview({memberId:memberID,xyz_m:row.xyz_m,eccentricity_xyz_m:[0,0,0],action_reference:"target",
-          force_kn:['FX','FY','FZ'].map(k=>actions[k]??0),label:row.label+' · '+caseName.value});
-      }catch{onPreview(null);}
+        const loc=locationPreview(end.value,station.value,reference.value,offsets.map(i=>i.value));onPreview(loc);
+        const pt=loc.xyz_m.map((v,i)=>v+(loc.action_reference==='interface'?loc.eccentricity_xyz_m[i]:0));
+        statusPoint.textContent='Target XYZ ('+xyz(loc.xyz_m)+') m · action XYZ ('+xyz(pt)+') m';
+        try{const row=canonical(found,snapshot());sendActionPreview(row,caseName.value,readout);}
+        catch{previewReadout(readout,null);}
+      }catch(e){statusPoint.textContent=e.message||'Enter a valid draft station and coordinates.';previewReadout(readout,null);onPreview(null);}
     };
-    const presetsBar=stationPresetBar(station,emitQuick);
-    for(const inp of [name,station,caseName,forces.FX,forces.FY,forces.FZ])inp.addEventListener("input",emitQuick);
+    let previousEnd=end.value;
+    end.addEventListener('change',()=>{try{const old=memberStation(found,previousEnd,station.value);station.value=String(old.length_mm-old.station_mm);}catch{}previousEnd=end.value;emitQuick();});
+    const rail=stationRail(station,end,emitQuick);
+    const presetsBar=stationPresetBar(station,()=>{emitQuick();rail.update();});
+    for(const inp of [name,station,caseName,kind,reference,...offsets,...Object.values(components)]){inp.addEventListener("input",emitQuick);inp.addEventListener("change",emitQuick);}
     emitQuick();
     const save=btn("Apply member load",safe(()=>{fresh();const draft=snapshot();commit(createMemberLoad(model,memberID,draft),"add_member_load","Saved load "+draft.id+".");}),"");
     const adv=btn("Advanced actions / offsets",()=>buildForm("add",null,snapshot()));
-    editor.replaceChildren(el(doc,"h5","Point load at selected station"),el(doc,"p","Measure from i-end · analytical target · offsets 0,0,0 mm. Enter at least one actual signed force; blank means not supplied. Use Advanced to change datum, specify moments or additional cases.","muted"),wrap,presetsBar,save,adv,btn("Cancel",()=>{onPreview(null);editor.replaceChildren();}));
-    forces.FY.focus({preventScroll:true});
+    editor.replaceChildren(el(doc,"h5","Point load at selected station"),el(doc,"p","Choose i/j origin, signed global actions and explicit datum. Blank components are not supplied; zero is explicit. Interface offset transports r × F once. Apply commits one load.","muted"),wrap,rail.wrap,presetsBar,statusPoint,readout,save,adv,btn("Cancel",()=>{onPreview(null);editor.replaceChildren();}));
+    components.FY.focus({preventScroll:true});
   }
   if(Number.isFinite(initialStationMm))buildQuickForm();
   return true;

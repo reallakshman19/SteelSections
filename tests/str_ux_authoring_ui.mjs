@@ -24,3 +24,11 @@ test("coordinate-only exact authoring does not join a coincident port; explicit 
   assert.ok(store.undo());assert.equal(store.getModel().members.length,2);
   assert.ok(store.redo());assert.equal(store.getModel().members.length,3);
 });
+
+test('S02 applied-action glyph displays moment-only named case without fabricating force',async()=>{
+  const {loadActionCue}=await import('../web/workbench-spatial.mjs');
+  const axes=cameraAxes(0,0),load={xyz_m:[1,2,3],eccentricity_xyz_m:[0,.1,0],action_reference:'interface',actions_by_case:{M:{MZ:-2,MX:0},F:{FY:-5},EMPTY:{FY:0}}};
+  const moment=loadActionCue(load,'M',axes);assert.deepEqual(moment.moments,[0,null,-2]);assert.equal(moment.magnitude,0);assert.equal(moment.unit,null);assert.deepEqual(moment.point,[1,2.1,3]);
+  assert.equal(loadActionCue(load,'absent',axes),null);assert.equal(loadActionCue(load,'EMPTY',axes),null);
+  assert.equal(loadActionCue(load,'F',axes).magnitude,5);
+});

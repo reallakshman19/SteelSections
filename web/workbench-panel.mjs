@@ -122,7 +122,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <label>Exact entity ID <input type="text" data-wb="entity-id" autocomplete="off"></label>
     <button type="button" data-wb="find-entity" class="secondary">Select and inspect</button>
   </div>
-  <p class="muted" data-wb="glyph-help">Circle: joint port · triangle: support · diamond: target. Arrows show selected-case force direction, not scaled magnitude. Select for full signed forces, moments and offsets.</p>
+  <p class="muted" data-wb="glyph-help">Circle: joint port · triangle: support · diamond: target. Arrows: selected-case force direction, not magnitude scaled. Purple ring: signed input moment (not rotation direction). Select for full actions and offsets.</p>
   <p data-wb="status" role="status">No workbench model loaded.</p>
   <details data-wb="inspector-box">
     <summary>Entity Inspector &amp; 6-DOF Releases</summary>
@@ -340,7 +340,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function showHud(key,{focus=false}={}){
     const box=q(key);if(!box)return;
     if(hudCollapsed)collapseHud(false);
-    activeHudKey=key;
+    const priorHudKey=activeHudKey;activeHudKey=key;
+    if(priorHudKey==="member-loads-box"||key==="member-loads-box"){
+      const spec=key==="member-loads-box"?memberLoadPreviewSpec:null;
+      view.setGhostLoad(spec);if(secondaryEnabled)view2.setGhostLoad(spec);
+    }
     lookup.hidden=key==="support-templates-box"||key==="generic-shape-box"||key==="study-box";
     hud.classList.toggle("wb-quick-card",key==="generic-shape-box"||key==="study-box");
     workspace.classList.toggle("wb-study-hud",key==="study-box");
@@ -389,6 +393,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let pendingStart = null;
   let pendingChoice = null;
   let pendingLoadPick=null;
+  let memberLoadPreviewSpec=null;
+  const loadFilterByMember=new Map();
   let pendingAttachPick=null;
   let pendingStubPick=null;
   let pendingExactPick=null;
@@ -1402,8 +1408,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       model,member:loadMember,initialStationMm:pendingLoadPick?.memberId===loadMember?.id?pendingLoadPick.stationMm:undefined,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,
       onSelect:id=>handleSelection(id,"interface_loads"),
       sectionDims:sectionDimsFor(loadMember?.section),
-      onPreview:spec=>{view.setGhostLoad(spec);if(secondaryEnabled)view2.setGhostLoad(spec);}
-    })){view.setGhostLoad(null);if(secondaryEnabled)view2.setGhostLoad(null);q("member-loads").textContent="Select a steel member to add or edit its independent loads.";}
+      onWiden:()=>{if(!hudWide)q("hud-wide").click();},
+      initialFilterCase:loadFilterByMember.get(loadMember?.id)||"",
+      onFilterCase:caseId=>{if(loadMember?.id)loadFilterByMember.set(loadMember.id,caseId);const select=q("load-case");if(caseId&&Array.from(select.options).some(o=>o.value===caseId)){select.value=caseId;select.dispatchEvent(new Event("change"));}},
+      onPreview:spec=>{memberLoadPreviewSpec=spec;const visible=activeHudKey==="member-loads-box"?spec:null;view.setGhostLoad(visible);if(secondaryEnabled)view2.setGhostLoad(visible);}
+    })){memberLoadPreviewSpec=null;view.setGhostLoad(null);if(secondaryEnabled)view2.setGhostLoad(null);q("member-loads").textContent="Select a steel member to add or edit its independent loads.";}
     pendingLoadPick=null;
     buildAttachEditor(model,member);pendingAttachPick=null;
     buildExactMemberEditor(model);
@@ -2303,6 +2312,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       else view2.selectId(selectedId, selectedKind);
       view2.setPendingStart(pendingStart);
       view2.setLoadCase(q("load-case").value,!!q("load-case").value);
+      view2.setGhostLoad(activeHudKey==="member-loads-box"?memberLoadPreviewSpec:null);
       view2.setGridVisible(q("show-grid").checked);
       view2.setFlangeOutline(q("show-flanges").checked);
       view2.setSupportPreviewKind(q("support-intent").value);
