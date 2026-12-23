@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {enumerateStudyVariants,studySummary} from "../web/workbench-study-panel.mjs";
+import {enumerateStudyVariants,studySummary,studyRowLocalReceipt} from "../web/workbench-study-panel.mjs";
 test("explicit 3 by 3 H/L with selected exact role alternative yields 18 deterministic variants",()=>{
  const rows=enumerateStudyVariants({H_mm:"400,500,600",L_mm:"800,1000,1200"},"beam",["UB 203x133x25"]);
  assert.equal(rows.length,18);
@@ -19,4 +19,18 @@ test("study summary distinguishes frame and component and missing equilibrium/ma
  assert.deepEqual(r,{frame:"FAIL",components:"REVIEW",steel:"PASS",maxUr:.8,maxDefl:12,deflLimit:10,equilibrium:"PASS",eqCount:1,mass:50});
  assert.equal(studySummary({},m,[]).mass,null);
  assert.equal(studySummary({},m,[]).equilibrium,"NOT_EVALUATED");
+});
+
+test("held rows keep manual criteria inputs but neither calculate nor export local receipts",()=>{
+ const shape={id:"TEST",parameters:[{id:"L_mm"}],sectionRoles:[],hosts:[],members:[]};
+ const snapshot={shape_dimension:{dimension:"L_mm",direction:"maximum",limit_mm:2000,source:"Illustrative limit"},plate_strip:{strip_width_mm:100,strip_lever_mm:50,strip_thickness_mm:10,strip_force_kn:1,strip_allowable_mpa:100,source:"Illustrative allowable"}};
+ const before=structuredClone(snapshot);
+ const held=studyRowLocalReceipt({model:null,error:"Load outside candidate span",params:{L_mm:1000}},shape,snapshot,"R",[]);
+ assert.deepEqual(held,{local:"NOT EVALUATED — candidate not built",localShort:"NOT EVALUATED — candidate not built",localReceipt:{}});
+ assert.deepEqual(snapshot,before);
+ const valid=studyRowLocalReceipt({model:{metadata:{parametric_recipes:[]}},error:null,params:{L_mm:2000}},shape,snapshot,"R",[]);
+ assert.equal(valid.localReceipt.plate_strip.ur,0.3);
+ assert.equal(valid.localReceipt.shape_dimension.status,"MEETS_ENTERED_LIMIT");
+ assert.match(valid.localShort,/MEETS_ENTERED_LIMIT UR 0.3/);
+ assert.deepEqual(studyRowLocalReceipt({model:null,params:{L_mm:1000}},shape,snapshot,"R",[]),held);
 });

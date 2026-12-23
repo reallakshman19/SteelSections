@@ -43,13 +43,30 @@ export function studySummary(raw,model,sectionRows){
     eqCount:eq.length,mass};
 }
 
+const fmt=v=>v===null||v===undefined?"—":typeof v==="number"?String(Number(v.toPrecision(6))):String(v);
+
+// A rejected proposal has no candidate geometry. Preserve the submitted
+// criteria separately, but never calculate or export a candidate result.
+export function studyRowLocalReceipt(row,shape,criteriaSnapshot,recipeId,sectionRows){
+  if(row.error || !row.model){
+    const reason="NOT EVALUATED — candidate not built";
+    return {local:reason,localShort:reason,localReceipt:{}};
+  }
+  const candidateRecipe=row.model.metadata?.parametric_recipes?.find(x=>x.id===recipeId);
+  const local=evaluateSupportApplicability(shape,row.params,criteriaSnapshot,candidateRecipe?supportStripContext(row.model,candidateRecipe,sectionRows):{});
+  const checks=Object.entries(local?.checks??{});
+  const label=checks.map(([key,value])=>key.replaceAll("_"," ")+": "+value.status+(value.value_mm===undefined?"":" ("+fmt(value.value_mm)+" mm)")+(value.stress_mpa===undefined?"":" ("+fmt(value.stress_mpa)+" MPa"+(value.ur===undefined?"":", UR "+fmt(value.ur))+")")).join(" · ");
+  const activeChecks=checks.filter(([,x])=>x.status!=="NOT_EVALUATED");
+  const localShort=[...activeChecks.map(([,x])=>x.status+(x.ur===undefined?"":" UR "+fmt(x.ur))),checks.length-activeChecks.length?(checks.length-activeChecks.length)+" not evaluated":""].filter(Boolean).join(" · ");
+  return {local:label||"Not evaluated",localReceipt:local?.checks??{},localShort:localShort||"Not evaluated"};
+}
+
 export function mountStudyPanel(host,options){
   const {getModel,getRevision,getCatalogue,getSections,onCommit,solveCandidate,cancel,canRun=()=>true,onStatus=()=>{}}=options;
   const doc=host.ownerDocument,el=(tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=String(text);return e;};
   const btn=(text,fn)=>{const b=el("button",text);b.type="button";b.onclick=fn;return b;};
   const field=(parent,label,input)=>{const lab=el("label",label);input.setAttribute("aria-label",label);lab.append(input);parent.append(lab);return input;};
   const option=(value,name)=>new Option(name,value);
-  const fmt=v=>v===null||v===undefined?"—":typeof v==="number"?String(Number(v.toPrecision(6))):String(v);
   let recipeId="",study=null,rows=[],busy=false,stop=false,pending=false;
   let sortBy="grid",currentShape=null,applicability=null,dimFields={},loadFields={},altNames=[],roleSelect=null,altSelect=null,recipe=null,baseRev=null,formRev=null;
   const recipeSelect=el("select"),notice=el("p"),controls=el("div"),output=el("div"),criterionHost=el("div"),setup=el("details");
@@ -192,14 +209,9 @@ export function mountStudyPanel(host,options){
       study=planParametricStudy(catalogue,model,{recipeId,variants,sectionRows,loadDatumById:datums,revision:rev});baseRev=rev;
       rows=study.rows.map((r,i)=>{
         const sections={...recipe.sections,...variants[i].sections};
-        const candidateRecipe=r.model?.metadata?.parametric_recipes?.find(x=>x.id===recipeId);
-        const local=evaluateSupportApplicability(currentShape,r.params,criteriaSnapshot,r.model&&candidateRecipe?supportStripContext(r.model,candidateRecipe,sectionRows):{});
-        const checks=Object.entries(local?.checks??{});
-        const label=checks.map(([key,value])=>key.replaceAll("_"," ")+": "+value.status+(value.value_mm===undefined?"":" ("+fmt(value.value_mm)+" mm)")+(value.stress_mpa===undefined?"":" ("+fmt(value.stress_mpa)+" MPa"+(value.ur===undefined?"":", UR "+fmt(value.ur))+")")).join(" · ");
-        const activeChecks=checks.filter(([,x])=>x.status!=="NOT_EVALUATED");
-        const localShort=[...activeChecks.map(([,x])=>x.status+(x.ur===undefined?"":" UR "+fmt(x.ur))),checks.length-activeChecks.length?(checks.length-activeChecks.length)+" not evaluated":""].filter(Boolean).join(" · ");
+        const local=studyRowLocalReceipt(r,currentShape,criteriaSnapshot,recipeId,sectionRows);
         const sectionAlternative=Object.entries(variants[i].sections??{}).map(([role,name])=>role+": "+name).join(" · ");
-        return {...r,sections,sectionAlternative,criteriaSnapshot,datums,local:label||"Not evaluated",localReceipt:local?.checks??{},localShort:localShort||"Not evaluated",baseline:Object.keys(r.params).every(k=>r.params[k]===recipe.params[k])&&Object.keys(sections).every(k=>sections[k]===recipe.sections[k]),status:r.error?"HELD":"QUEUED"};
+        return {...r,error:r.error||(!r.model?"Candidate model not built.":null),sections,sectionAlternative,criteriaSnapshot,datums,...local,baseline:Object.keys(r.params).every(k=>r.params[k]===recipe.params[k])&&Object.keys(sections).every(k=>sections[k]===recipe.sections[k]),status:r.error||!r.model?"HELD":"QUEUED"};
       });
       busy=true;stop=false;setup.open=false;controlsDisabled();drawRows();
       for(const row of rows){
