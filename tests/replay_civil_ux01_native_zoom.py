@@ -30,7 +30,7 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
     functools.partial(Quiet, directory=site))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/web/index.html"
-errors, records, joint_records, connection_records, result_records, geometry_records, foundation_records, sleeper_records = [], [], [], [], [], [], [], []
+errors, records, joint_records, connection_records, result_records, geometry_records, foundation_records, sleeper_records, report_records = [], [], [], [], [], [], [], [], []
 try:
     with tempfile.TemporaryDirectory(prefix="steel-native-zoom-") as tmp:
         root = pathlib.Path(tmp)
@@ -207,6 +207,33 @@ try:
                 assert json.loads(q("json").input_value())==model
                 page.screenshot(path=str(out/f"actual-chrome-foundation-zoom-{round(100*zoom)}.png"))
                 foundation_records.append({"requested":zoom,"browser_getZoom":actual,"pedestals":2,"contact":True,"model_unchanged":True,**fd})
+                # S09: compare explicit elastic identities, then search every canonical member.
+                page.locator('[data-ux-stage="model"]').click();page.locator('[data-hud="section-catalogue-box"]').click()
+                cat=q("section-catalogue")
+                cat.get_by_role("button",name="Clear comparison").click()
+                cat.get_by_label("Source / eligibility").select_option("elastic")
+                for key in ("HEA 160","UPN 100"):
+                    cat.locator('[data-cat=body] button').filter(has_text=key).click()
+                    cat.get_by_role("button",name="Add selected to comparison").click()
+                comparison=cat.get_by_label("Section comparison")
+                assert comparison.locator("thead th").count()==3
+                comparison.scroll_into_view_if_needed()
+                cd=page.evaluate("""()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],width:document.querySelector('[data-cat=comparison]').getBoundingClientRect().width})""")
+                assert cd["document"][0]<=cd["screen"][0]+1 and cd["document"][1]<=cd["screen"][1]+1 and cd["width"]>180,cd
+                page.locator('[data-ux-stage="review"]').click();page.locator('[data-hud="schedule-report-box"]').click()
+                report=q("schedule-report")
+                assert "36 physical spans verified" in report.inner_text()
+                assert "Compiled FE subedges: Not available" not in report.inner_text()
+                member=report.locator("details").filter(has_text="Member segments (36)")
+                member.locator("summary").click()
+                member.get_by_label("Search Member segments").fill(model["members"][-1]["id"])
+                assert member.locator("tbody tr").count()==1
+                member.locator("tbody tr").scroll_into_view_if_needed()
+                md=page.evaluate("""()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],width:document.querySelector('[data-wb=schedule-report] .table-wrap').getBoundingClientRect().width})""")
+                assert md["document"][0]<=md["screen"][0]+1 and md["document"][1]<=md["screen"][1]+1 and md["width"]>180,md
+                assert json.loads(q("json").input_value())==model
+                page.screenshot(path=str(out/f"actual-chrome-report-zoom-{round(100*zoom)}.png"))
+                report_records.append({"requested":zoom,"browser_getZoom":actual,"comparison_records":2,"searched_rows":1,"model_unchanged":True,"comparison":cd,"report":md})
                 # Restore original load route for the next native-zoom check.
                 page.locator('[data-ux-stage="loads"]').click()
                 q("entity-kind").select_option("members")
@@ -236,7 +263,7 @@ try:
                     sleeper_records.append({"requested":zoom,"browser_getZoom":actual,"id":sid,"pedestals":2,"unspecified_symbols":6,"model_unchanged":True,**sd})
             assert not errors,errors
             (out/"actual-zoom-receipt.json").write_text(json.dumps({
-                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"result_checks":result_records,"geometry_checks":geometry_records,"foundation_checks":foundation_records,"sleeper_checks":sleeper_records,"model_unchanged":True,"page_errors":errors,
+                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"result_checks":result_records,"geometry_checks":geometry_records,"foundation_checks":foundation_records,"sleeper_checks":sleeper_records,"report_checks":report_records,"model_unchanged":True,"page_errors":errors,
                 "method":"chrome.tabs.setZoom/getZoom, DPR and CSS viewport verified; no CSS zoom or viewport override"
             },indent=2))
             c.close()

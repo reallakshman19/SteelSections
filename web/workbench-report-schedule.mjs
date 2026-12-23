@@ -14,7 +14,7 @@ const units = ["kN","kN","kN","kN·m","kN·m","kN·m"];
 const rels = a=>["Dx","Dy","Dz","Rx","Ry","Rz"].filter((_,i)=>a?.[i]).join(", ");
 const fmt = x => known(x)?String(x):x??"";
 const safe = s=>String(s).replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&#39;"}[c]));
-const canonical = value=>JSON.stringify(value,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+export const canonicalWorkbenchJSON = value=>JSON.stringify(value,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 
 function resolveSection(model, locked, custom, key) {
   const embedded=custom.get(key), row=locked.get(key);
@@ -67,7 +67,7 @@ export function buildWorkbenchSchedules(model,sectionRows=[]) {
       const offset=(p,t)=>norm(p,first.a.map((x,i)=>x+t*axis[i]));
       const sections=segments.map(m=>{
         const x=project(m.a),y=project(m.b);
-        return {m,a:Math.min(x,y),b:Math.max(x,y),off:Math.max(offset(m.a,x),offset(m.b,y))};
+        return {m,start:x<y?m.ni:m.nj,end:x<y?m.nj:m.ni,a:Math.min(x,y),b:Math.max(x,y),off:Math.max(offset(m.a,x),offset(m.b,y))};
       });
       if(sections.some(s=>s.off>1e-6)) warning="Split span is not collinear; quantities withheld";
       else {
@@ -76,6 +76,7 @@ export function buildWorkbenchSchedules(model,sectionRows=[]) {
           const gap=sections[i].a-sections[i-1].b;
           if(gap<-1e-6){warning="Overlapping segments; quantities withheld";break;}
           if(gap>1e-6){warning="Disconnected split segments; quantities withheld";break;}
+          if(sections[i-1].end!==sections[i].start){warning="Coincident but independent ports; physical grouping withheld";break;}
         }
       }
     }
@@ -89,16 +90,16 @@ export function buildWorkbenchSchedules(model,sectionRows=[]) {
       let entry=sectionGroups.get(key);
       if(!entry){
         entry={section:r.section,grade:r.grade,identity:r.identity,binding:r.binding,source:r.source,sourceLine:r.sourceLine,
-          massPerM:r.massPerM,spans:new Set(),segments:0,knownLength:0,knownMass:0,unresolved:0};
+          massPerM:r.massPerM,spans:new Set(),verifiedSpans:new Set(),segments:0,knownLength:0,knownMass:0,unresolved:0};
         sectionGroups.set(key,entry);
       }
-      entry.spans.add(id);entry.segments++;
+      entry.spans.add(id);if(!warning)entry.verifiedSpans.add(id);entry.segments++;
       if(!warning&&r.length!==null)entry.knownLength+=r.length;
       if(warning||r.mass===null)entry.unresolved++;
       else entry.knownMass+=r.mass;
     }
   }
-  const takeoff=[...sectionGroups.values()].map(e=>({...e,spans:e.spans.size,
+  const takeoff=[...sectionGroups.values()].map(e=>({...e,spans:e.spans.size,verifiedSpans:e.verifiedSpans.size,
     mass:e.unresolved?null:e.knownMass}));
   const loads=arr(model.interface_loads).flatMap(l=>{
     const rows=Object.entries(l.actions_by_case||{});
@@ -116,7 +117,7 @@ export function buildWorkbenchSchedules(model,sectionRows=[]) {
     supports:(supportIds.get(p.id)||[]).map(s=>s.id),stiffness:p.stiffness_6dof??null}));
   const excluded=physicalSpans.filter(s=>s.length===null).length;
   return {members,physicalSpans,takeoff,loads,joints,totals:{
-    spans:physicalSpans.length,segments:members.length,excluded,
+    spans:physicalSpans.length,verifiedSpans:physicalSpans.length-excluded,segments:members.length,excluded,
     knownLength:physicalSpans.reduce((n,s)=>n+(s.length??0),0),
     knownMass:physicalSpans.reduce((n,s)=>n+s.knownMass,0),
     completeMass:physicalSpans.every(s=>s.mass!==null),
@@ -130,8 +131,8 @@ const memberFields=[
  ["Rotation (°)","rotation"],["Rotated 90°","rotated90"],["Pinned","pin"],["End i releases (local)","endI"],["End j releases (local)","endJ"],
  ["Section identity","identity"],["Source","source"],["Source locator","sourceLine"],["Published binding SHA-256","binding"],["Geometry status","geometry"],
 ];
-const spanFields=[["Physical span","id"],["Analytical segments","segments"],["Sections","sections"],["Span length (m)","length"],["Span mass (kg)","mass"],["Known mass subtotal (kg)","knownMass"],["Coverage","warning"]];
-const mtoFields=[["Section","section"],["Model grade","grade"],["Section identity","identity"],["Physical spans represented","spans"],["Segments","segments"],
+const spanFields=[["Physical span","id"],["Canonical member segments","segments"],["Sections","sections"],["Span length (m)","length"],["Span mass (kg)","mass"],["Known mass subtotal (kg)","knownMass"],["Coverage","warning"]];
+const mtoFields=[["Section","section"],["Model grade","grade"],["Section identity","identity"],["Declared span groups represented","spans"],["Verified physical spans","verifiedSpans"],["Canonical member segments","segments"],
  ["Known centreline length (m)","knownLength"],["Mass per metre (kg/m)","massPerM"],["Known mass subtotal (kg)","knownMass"],["Total mass (kg)","mass"],
  ["Unresolved segments","unresolved"],["Source","source"],["Source locator","sourceLine"],["Published binding SHA-256","binding"]];
 const loadFields=[["Load","id"],["Label","label"],["Interface kind","kind"],["Target kind","targetType"],["Target","target"],["Station ratio","station"],
@@ -139,7 +140,7 @@ const loadFields=[["Load","id"],["Label","label"],["Interface kind","kind"],["Ta
  ...actionKeys.map((k,i)=>[k+" ("+units[i]+")",k])];
 const jointFields=[["Port","id"],["Global XYZ (m)","position"],["Connection kind","kind"],["Specification","spec"],["Eccentricity XYZ (m)","eccentricity"],
  ["Released DOFs","releases"],["Connected member ends","members"],["Supports","supports"],["Declared stiffness (model units)","stiffness"]];
-const SCHEDULES=[
+export const SCHEDULES=[
  ["Member segments","members",memberFields],["Physical spans","physicalSpans",spanFields],["Material takeoff","takeoff",mtoFields],
  ["Entered interface actions (unfactored, signed)","loads",loadFields],["Joint-port register","joints",jointFields],
 ];
@@ -164,7 +165,7 @@ export function workbenchScheduleCSV(kind,schedule){
 
 export function matchingWorkbenchResult(model,bound){
   const {model:solved,payload}=bound||{};
-  if(!solved||!payload?.result||canonical(model)!==canonical(solved))return null;
+  if(!solved||!payload?.result||canonicalWorkbenchJSON(model)!==canonicalWorkbenchJSON(solved))return null;
   if(typeof payload.input_sha256!=="string"||!payload.input_sha256||payload.hashes?.canonical_sha256&&payload.hashes.canonical_sha256!==payload.input_sha256)return null;
   return payload;
 }
@@ -199,15 +200,26 @@ function visual(svg){
     safe(encodeURIComponent(new XMLSerializer().serializeToString(clone)))+'"><figcaption>Current Workbench view; not a fabrication drawing.</figcaption></figure>';
 }
 const facts = values=>"<dl>"+values.map(([k,v])=>"<dt>"+safe(k)+"</dt><dd>"+safe(v??blank)+"</dd>").join("")+"</dl>";
+export function compiledEdgeCount(model,bound){
+  const edges=matchingWorkbenchResult(model,bound)?.result.fe_compiled_edges;
+  const ids=arr(model.members).map(m=>m.id);
+  if(!edges||Object.keys(edges).length!==ids.length||!ids.every(id=>Array.isArray(edges[id])&&edges[id].length&&edges[id].every(e=>Array.isArray(e)&&e.length===2)))return null;
+  return ids.reduce((n,id)=>n+edges[id].length,0);
+}
+export async function workbenchSnapshotDigest(model){
+  if(!globalThis.crypto?.subtle)return null;
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonicalWorkbenchJSON(model)));
+  return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
+}
 function quantities(t){
-  return `${t.spans} physical spans · ${t.segments} analytical segments · ${displayNumber(t.knownLength)} m known centreline length · ${displayNumber(t.knownMass)} kg ${t.completeMass?"modelled member mass":"known mass subtotal only"}${t.excluded?` · ${t.excluded} span geometries withheld`:""}`;
+  return `${t.verifiedSpans} physical spans verified · ${t.spans} declared span groups · ${t.segments} canonical member segments · ${displayNumber(t.knownLength)} m known centreline length · ${displayNumber(t.knownMass)} kg ${t.completeMass?"modelled member mass":"known mass subtotal only"}${t.excluded?` · ${t.excluded} span geometries withheld`:""}`;
 }
 
 export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDigest}={}){
   const payload=matchingWorkbenchResult(model,bound);
   const result=payload?.result;
-  const sections=SCHEDULES.map(([name,key,columns])=>"<section><h2>"+safe(name)+"</h2>"+table(schedule[key],displayColumns(key,columns),300)+"</section>").join("");
-  const parts=[facts([["Project",model.project_id],["Model schema",model.schema],["Model revision",model.revision],["Declared code basis",model.code_basis],["Declared material grade",model.grade],["Units",JSON.stringify(model.units??null)],["Axes",JSON.stringify(model.axes??null)],["Analysis method",model.metadata?.analysis_method??result?.analysis_method],["Report input SHA-256 (sorted JSON)",snapshotDigest??"Not available"],["Verified solver input hash",payload?.input_sha256??"Not available for this snapshot"],...Object.entries(payload?.hashes??{}).filter(([k])=>k!=="canonical_sha256")])];
+  const sections=SCHEDULES.map(([name,key,columns])=>"<section id=\"schedule-"+key+"\"><h2>"+safe(name)+"</h2>"+table(schedule[key],displayColumns(key,columns),300)+"</section>").join("");
+  const parts=[facts([["Project",model.project_id],["Model schema",model.schema],["Model revision",model.revision],["Compiled FE subedges (matching result only)",compiledEdgeCount(model,bound)],["Declared code basis",model.code_basis],["Declared material grade",model.grade],["Units",JSON.stringify(model.units??null)],["Axes",JSON.stringify(model.axes??null)],["Analysis method",model.metadata?.analysis_method??result?.analysis_method],["Report input SHA-256 (sorted JSON)",snapshotDigest??"Not available"],["Verified solver input hash",payload?.input_sha256??"Not available for this snapshot"],...Object.entries(payload?.hashes??{}).filter(([k])=>k!=="canonical_sha256")])];
   const stubRecords=Object.entries(model.metadata?.physical_stubs??{});
   if(stubRecords.length){
     const rows=stubRecords.map(([id,r])=>({id,section:r.stub_section,host:r.host_id,station:r.host_station_mm,height:r.height_mm,
@@ -252,7 +264,7 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
     "<style>body{font:14px system-ui;margin:24px;color:#14293f}main{max-width:1400px;margin:auto}h1{margin-bottom:.4rem}h2{break-after:avoid}table{border-collapse:collapse;width:100%;font-size:11px;overflow-wrap:anywhere}td,th{border:1px solid #a7b4c5;padding:4px;text-align:left}thead{background:#e5edf4;display:table-header-group}dt{font-weight:bold}dd{margin:0 0 5px;overflow-wrap:anywhere}dl{display:grid;grid-template-columns:minmax(140px,25%) 1fr;gap:4px}figure{margin:12px 0}img{max-width:100%;max-height:440px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}tr{break-inside:avoid}.warning{border:2px solid #8b4100;padding:8px} @page{size:A4 landscape;margin:12mm}@media print{body{margin:0}table{font-size:8px}}</style>"+
     "<main><h1>SteelSections engineering screening report</h1><p class=warning>Preliminary screening only. Not construction documentation, design certification, or approval. Missing, out-of-scope, and not-evaluated items are not passes.</p>"+
     "<p>"+safe(quantities(schedule.totals))+". Centreline frame-member quantities only: excludes physical-stub equivalents, sleepers, foundations, connections, coatings, cutting waste, and fabrication allowances. Physical-span subtotals are grouped without adding segment totals again. Complete-precision values, properties, provenance, and coordinates are in the schedule CSV files.</p>"+
-    visual(svg)+parts.join("")+sections+"<details><summary>Actual model input snapshot (JSON)</summary><pre>"+safe(JSON.stringify(model,null,2))+"</pre></details></main></html>";
+    "<nav aria-label=\"Report schedules\">"+SCHEDULES.map(([name,key])=>'<a href="#schedule-'+key+'">'+safe(name)+'</a> · ').join("")+"</nav>"+visual(svg)+parts.join("")+sections+"<details><summary>Actual model input snapshot (JSON)</summary><pre>"+safe(JSON.stringify(model,null,2))+"</pre></details></main></html>";
 }
 
 function element(tag,text){
@@ -284,7 +296,7 @@ export function renderScheduleReport(host,{model,result,sections,getModel,onStat
     const report=element("button","Export printable engineering report (HTML)");report.type="button";
     report.onclick=guarded(async()=>{
       const current=structuredClone(read()), currentResult=currentlyBound(), svg=getSvg?.()?.cloneNode?.(true);
-      const bytes=new TextEncoder().encode(canonical(current));
+      const bytes=new TextEncoder().encode(canonicalWorkbenchJSON(current));
       const hash=globalThis.crypto?.subtle?await crypto.subtle.digest("SHA-256",bytes):null;
       const snapshotDigest=hash?Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join(""):null;
       const html=createWorkbenchReportHTML(current,build(current),currentResult,svg,{snapshotDigest});
@@ -292,11 +304,15 @@ export function renderScheduleReport(host,{model,result,sections,getModel,onStat
       onStatus?.("Printable report saved. Open it offline and use browser Print / Save as PDF.");
     });actions.append(report);
     host.append(actions,element("p",matchingWorkbenchResult(m,bound)?"Current solver results available in report.":"Input schedules only until this exact snapshot is solved."));
+    host.append(element("p","Compiled FE subedges: "+(compiledEdgeCount(m,bound)??"Not available for this exact model")+"; not added to physical member quantities."));
     for(const [label,key,fields] of SCHEDULES){
       const details=element("details"), overview=element("summary",label+` (${schedule[key].length})`);
       const body=element("div");body.className="table-wrap";
-      body.innerHTML=table(schedule[key],displayColumns(key,fields),24);
-      details.append(overview,body);host.append(details);
+      const controls=element("div");controls.className="actions";const search=element("input");search.type="search";search.placeholder="Find records";search.setAttribute("aria-label","Search "+label);
+      const previous=element("button","Previous"),next=element("button","Next"),count=element("span");previous.type=next.type="button";count.setAttribute("aria-live","polite");let page=0;
+      const draw=()=>{const query=search.value.trim().toLowerCase();const filtered=schedule[key].filter(r=>!query||fields.some(([,k])=>String(field(r,k)).toLowerCase().includes(query)));const pages=Math.max(1,Math.ceil(filtered.length/24));page=Math.min(page,pages-1);
+        body.innerHTML=table(filtered.slice(page*24,(page+1)*24),displayColumns(key,fields));count.textContent=filtered.length?((page*24+1)+"–"+Math.min((page+1)*24,filtered.length)+" of "+filtered.length):"No matching records";previous.disabled=page===0;next.disabled=page>=pages-1;};
+      search.oninput=()=>{page=0;draw();};previous.onclick=()=>{page--;draw();};next.onclick=()=>{page++;draw();};controls.append(search,previous,next,count);draw();details.append(overview,controls,body);host.append(details);
     }
   };
   try{refresh();}catch(e){host.replaceChildren(element("p","Schedule unavailable: "+String(e.message||e)));}

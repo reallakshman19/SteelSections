@@ -1036,3 +1036,11 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 [data-wb=foundation-selector] select,[data-wb=sleeper-selector] select{max-width:100%;width:100%}
 
 .wb-site-status[data-site-freshness=STALE],.wb-site-status[data-site-freshness=DRAFT_UNEVALUATED]{background:#fff2db;color:#825400;border-color:#b97816}
+
+/* S09: exact comparison and custody, bounded inside desktop inspector. */
+[data-cat=comparison] { margin:.5rem 0; max-height:34vh; }
+[data-cat=comparison] th,[data-cat=comparison] td { max-width:21rem; white-space:normal; overflow-wrap:anywhere; vertical-align:top; }
+.wb-saved-custody { min-width:0; overflow-wrap:anywhere; font-size:.78rem; }
+[data-wb=saved-list] .saved-row { flex-wrap:wrap; }
+[data-wb=schedule-report] .actions input[type=search] { min-width:0; max-width:100%; flex:1 1 8rem; }
+[data-wb=saved-list] .saved-row > span { min-width:0; max-width:100%; overflow-wrap:anywhere; }

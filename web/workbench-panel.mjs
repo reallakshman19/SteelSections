@@ -19,7 +19,7 @@ import { renderWorkbenchHealth } from "./workbench-health.mjs";
 import { renderResultsExplorer,workbenchResultBody,utilizationFor } from "./workbench-results-explorer.mjs";
 import {stageArrayGeometry,renderArrayReview,geometryDiff,renderGeometryDiagram} from "./workbench-geometry-preview.mjs";
 import { renderAssemblyLibrary } from "./workbench-assembly-library.mjs";
-import { renderScheduleReport } from "./workbench-report-schedule.mjs";
+import { renderScheduleReport, canonicalWorkbenchJSON, workbenchSnapshotDigest } from "./workbench-report-schedule.mjs";
 import { previewPhysicalStub,applyPhysicalStub,removePhysicalStub,PHYSICAL_STUB_BASIS } from "./workbench-physical-stub.mjs";
 import { renderJointContext, incidentJointEnds, jointMemberAxes, renderJointReleasePreview } from "./workbench-joint-editor.mjs";
 import { renderJointTemplates,jointTemplateBasis,sameJointTemplateBasis } from "./workbench-joint-templates.mjs";
@@ -258,6 +258,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <summary>Local Workbench Models (v2)</summary>
     <div class="wb-tools">
       <button type="button" data-wb="save-local" class="secondary">Save Workbench Locally</button>
+      <button type="button" data-wb="save-revision" class="secondary">Keep separate revision snapshot</button>
+      <p class="muted">Save updates the named project slot. Keep separate revision snapshot retains an independent exact model.</p>
       <button type="button" data-wb="export-storage-recovery" class="secondary" hidden>Export current model JSON</button>
     </div>
     <p data-wb="storage-status" role="status" class="muted"></p>
@@ -2140,9 +2142,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     setTimeout(() => URL.revokeObjectURL(href), 2000);
   }
 
+  let savedComparisonRows=[];
+  function updateSavedComparison(){
+    if(!savedComparisonRows.length)return;
+    const exact=canonicalWorkbenchJSON(store.getModel());
+    for(const {snapshot,label} of savedComparisonRows)label.textContent=snapshot===exact?(jsonEdited?"Exact canonical model; pending JSON edits not applied":"Exact current model"):"Different from current model";
+  }
   async function refreshSavedWorkbenches() {
     const listBox = q("saved-list");
     const rows = await listWorkbenchesLocal();
+    savedComparisonRows=[];
     const unavailable = rows.storage_scope === "temporary";
     const notice = unavailable ? "Browser storage unavailable. Any temporary drafts below disappear when this tab is closed; previously saved records may be inaccessible." : "";
     if (!rows.length) {
@@ -2158,7 +2167,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         row.className = "saved-row";
         const span = document.createElement("span");
         const temporary = r.storage_scope === "temporary";
-        span.textContent = `${r.id} (${r.member_count} members, ${r.array_count} arrays)${temporary ? " · TEMPORARY / NOT SAVED" : " · IndexedDB"}`;
+        span.textContent = `${r.meta?.revision_snapshot?r.project_id+" · separate revision":r.id} (${r.member_count} members, ${r.array_count} arrays)${temporary ? " · TEMPORARY / NOT SAVED" : " · IndexedDB"}`;
+        const custody=document.createElement("div");custody.className="muted wb-saved-custody";
+        custody.textContent="Revision "+(r.model?.revision??"not supplied")+" · "+(r.model?.code_basis??"code not supplied")+" · "+(r.model?.grade??"grade not supplied")+" · "+(r.updated_at??"time not supplied")+" · "+(r.meta?.snapshot_sha256?"SHA-256 "+r.meta.snapshot_sha256:"Legacy record / digest not recorded");
+        const comparison=document.createElement("p");custody.append(comparison);savedComparisonRows.push({snapshot:canonicalWorkbenchJSON(r.model),label:comparison});
         const btns = document.createElement("div");
         btns.className = "actions";
         const loadBtn = document.createElement("button");
@@ -2170,6 +2182,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           try {
             const rec = await loadWorkbenchLocal(r.id);
             if (!rec?.model) { storageState("Saved record not accessible; try again or open an exported JSON.", true); return; }
+            if(rec.meta?.snapshot_sha256&&await workbenchSnapshotDigest(rec.model)!==rec.meta.snapshot_sha256)throw Error("Stored model digest did not verify");
             validateSavedBindings([...(rec.model.members||[]).map(x=>x.section),...(rec.model.sleepers||[]).map(x=>x.section)],rec.model.metadata?.published_section_bindings);
             store.replaceModel(rec.model, "load_local");
             q("result").textContent = "";
@@ -2192,10 +2205,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           catch (e) { storageState(`Delete failed: ${e.message || e}`, true); }
         };
         btns.append(loadBtn, exportBtn, delBtn);
-        row.append(span, btns);
+        row.append(span, custody, btns);
         return row;
       })
     );
+    updateSavedComparison();
   }
 
   const readJsonField = () => {
@@ -2352,6 +2366,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("json").oninput = () => {
     siteDraft=null;clearGeometryPreviews();
     jsonEdited = true;
+    updateSavedComparison();
     clearAnalysis();
     state("Model edited; update view and re-solve.");
   };
@@ -2901,27 +2916,33 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(stage.blocked.length||stage.requiresReview){showArrayStage(stage);return;}
     applyArrayStage(stage);
   });
-  q("save-local").onclick = async () => {
-    const button=q("save-local");
-    button.disabled=true;
+  async function saveCurrentWorkbench(separate){
+    const buttons=[q("save-local"),q("save-revision")];
+    buttons.forEach(b=>b.disabled=true);
     let saved;
     try {
-      const m = canonicalSnapshot();
+      const m = structuredClone(canonicalSnapshot());
       const token=rev;
       storageState("Saving workbench; waiting for browser storage commit…");
-      saved = await saveWorkbenchLocal(m.project_id || "WB-01", m);
+      const digest=await workbenchSnapshotDigest(m);
+      if(separate&&!digest)throw Error("Exact revision snapshots require SHA-256; export JSON instead.");
+      const project=m.project_id||"WB-01", id=separate?project+" · revision "+(m.revision??"unknown")+" · "+digest:project;
+      saved = await saveWorkbenchLocal(id, m,{snapshot_sha256:digest,revision_snapshot:separate});
       const temporary=saved.storage_scope !== "indexeddb";
+      const savedLabel=separate?project+" · revision "+(m.revision??"unknown"):saved.id;
       const changed=token!==rev ? " Saved snapshot only; current edits are newer." : "";
       storageState(temporary
-        ? `NOT saved to IndexedDB (${saved.storage_reason}). Temporary workbench ${saved.id} for this tab only; export JSON to keep it.${changed}`
-        : `Saved workbench ${saved.id} locally to IndexedDB (transaction committed).${changed}`, temporary);
+        ? `NOT saved to IndexedDB (${saved.storage_reason}). Temporary workbench ${savedLabel} for this tab only; export JSON to keep it.${changed}`
+        : `Saved workbench ${savedLabel} locally to IndexedDB (transaction committed).${changed}`, temporary);
       try { await refreshSavedWorkbenches(); }
       catch (e) { q("storage-status").textContent += ` Saved-list refresh failed: ${e.message || e}`; }
     } catch (e) {
       storageState(`Local save failed; NOT saved to IndexedDB. Current editable model retained. Export JSON to keep it. ${e.message || e}`, true);
-    } finally { button.disabled=false; }
-  };
-
+    } finally { buttons.forEach(b=>b.disabled=false); }
+  }
+  q("save-local").onclick=()=>saveCurrentWorkbench(false);
+  q("save-revision").onclick=()=>saveCurrentWorkbench(true);
+  store.subscribe(()=>updateSavedComparison());
   syncWorkplaneToViews();
   const pipeImport=renderPipeReactionImport(q("pipe-reaction-import"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,onSelect:id=>handleSelection(id,"interface_loads"),getSelectedMember:()=>selectedKind==="members"?selectedId:null,onReviewCombinations:()=>showHud("settings-box")});
   store.subscribe(()=>pipeImport.refresh());
