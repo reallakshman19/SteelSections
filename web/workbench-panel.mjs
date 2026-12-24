@@ -86,16 +86,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <button type="button" data-wb="redo" class="secondary" disabled>Redo</button>
   </div>
   <details data-wb="shear-panel" class="wb-inspector">
-    <summary>Shear-flexible XY frame · experimental comparison</summary>
+    <summary>Shear-flexible frame · experimental comparison</summary>
     <p data-wb="shear-status" class="wb-health-summary" role="status" aria-live="polite">No comparison.</p>
-    <p>XY plane and principal axes only. No 3D stability or design checks. Releases, directional springs and coupled foundations are unsupported. The two-step reference may fail physical balance.</p>
-    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">Linear Timoshenko (shear flexible)</option><option value="two_step_reference">Two-step small/large delta reference</option><option value="corotational">Corotational equilibrium (meshed)</option></select></label>
+    <p>3D linear and two-step reference support both principal shear areas and member-end releases. Corotational equilibrium remains XY-only. No design checks, directional springs or coupled foundations. The two-step reference is not physically converged.</p>
+    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option></select></label>
     <label>Named combination <select data-wb="shear-combination"><option value="">Select explicit combination</option></select></label>
     <label>Mesh subdivisions <select data-wb="shear-subdivisions"><option>1</option><option selected>2</option><option>4</option><option>8</option><option>16</option></select> (corotational only; loads at actual stations)</label>
     <p>Supply effective areas in mm² with a source. No missing area is guessed.</p>
-    <label><input data-wb="shear-aisc" type="checkbox"> Use reviewed Bentley gross web d×tw for source-bound AISC W major-plane bending (not minor-axis)</label>
+    <label><input data-wb="shear-aisc" type="checkbox"> Use reviewed Bentley W shear areas from source geometry: d×tw (major); 2/3 × 2bf×tf (minor, 3D only)</label>
     <details data-wb="shear-manual"><summary>Manual section area overrides (reviewed source)</summary><div data-wb="shear-area-rows"></div></details>
-    <div class="wb-tools"><button type="button" data-wb="shear-refresh" class="secondary">Refresh model inputs</button><button type="button" data-wb="shear-run">Run comparison</button><button type="button" data-wb="shear-download" disabled>Download comparison JSON</button></div>
+    <div class="wb-tools"><button type="button" data-wb="shear-refresh" class="secondary">Refresh model inputs</button><button type="button" data-wb="shear-run">Run comparison</button><button type="button" data-wb="shear-download" disabled>Download comparison JSON</button><button type="button" data-wb="shear-std" disabled>Download shear-enabled STAAD .std</button><button type="button" data-wb="shear-staad-map" disabled>Download STAAD comparison map</button></div>
     <pre data-wb="shear-summary" style="white-space:pre-wrap"></pre>
     <label>Inspect joint <select data-wb="shear-node"><option value="">Select result joint</option></select></label><pre data-wb="shear-node-result" style="white-space:pre-wrap"></pre>
   </details>
@@ -3027,7 +3027,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   // Separate opt-in comparison; never replaces currentResult or canonical model.
   function invalidateShear(message="Run comparison again."){
     shearReceipt=null;shearEpoch++;
-    q("shear-download").disabled=true;q("shear-summary").textContent="";
+    q("shear-download").disabled=q("shear-std").disabled=q("shear-staad-map").disabled=true;q("shear-summary").textContent="";
     q("shear-node").replaceChildren(new Option("Select result joint",""));
     q("shear-node-result").textContent="";q("shear-status").textContent=message;
   }
@@ -3081,33 +3081,46 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         if(token===rev)q("shear-status").textContent=phase;
       });
       if(token!==rev||epoch!==shearEpoch||config!==JSON.stringify(shearOptions())||jsonEdited){invalidateShear("Model or options changed; run again.");return;}
-      if(reply.schema!=="steel-sections/shear-frame-candidate/v1"||reply.status!=="REVIEW_ONLY")throw Error("Invalid comparison response");
+      if(!["steel-sections/shear-frame-candidate/v1","steel-sections/shear-frame-candidate/v2"].includes(reply.schema)||reply.status!=="REVIEW_ONLY")throw Error("Invalid comparison response");
       shearReceipt={reply,token,config};
-      const ds=Object.entries(reply.node_displacements_m_rad);
-      ds.sort((a,b)=>Math.hypot(...b[1].slice(0,2))-Math.hypot(...a[1].slice(0,2)));
+      const ds=Object.entries(reply.node_displacements_m_rad),spatial=reply.schema.endsWith("/v2"),n=spatial?3:2;
+      ds.sort((a,b)=>Math.hypot(...b[1].slice(0,n))-Math.hypot(...a[1].slice(0,n)));
       const vmax=ds[0];
-      q("shear-status").textContent="REVIEW ONLY · physical equilibrium "+reply.equilibrium.status+" · max translation "+(Math.hypot(...vmax[1].slice(0,2))*1000).toFixed(3)+" mm · legacy analysis unchanged";
+      q("shear-status").textContent="REVIEW ONLY · physical equilibrium "+reply.equilibrium.status+" · max translation "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(3)+" mm · legacy analysis unchanged";
       q("shear-summary").textContent=[reply.scope,reply.method+" · "+reply.convergence.status,
-        "Largest translation: "+(Math.hypot(...vmax[1].slice(0,2))*1000).toFixed(5)+" mm · joint "+vmax[0],
-        "Signed equilibrium residual FX, FY, MZ: "+reply.equilibrium.residual_fx_fy_mz.map(v=>v.toExponential(4)).join(", "),
+        "Largest translation: "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(5)+" mm · joint "+vmax[0],
+        "Signed equilibrium residual "+(spatial?"FX, FY, FZ, MX, MY, MZ: ":"FX, FY, MZ: ")+(spatial?reply.equilibrium.residual_fx_fy_fz_mx_my_mz:reply.equilibrium.residual_fx_fy_mz).map(v=>v.toExponential(4)).join(", "),
         "Basis: "+reply.equilibrium.basis,
-        "Tolerances: "+reply.equilibrium.tolerance_fx_fy_mz.map(v=>v.toExponential(4)).join(", "),
+        "Tolerances: "+(spatial?reply.equilibrium.tolerance_fx_fy_fz_mx_my_mz:reply.equilibrium.tolerance_fx_fy_mz).map(v=>v.toExponential(4)).join(", "),
         ...(reply.convergence.mesh_nodes?["Mesh: "+reply.convergence.mesh_nodes+" nodes · "+reply.convergence.mesh_elements+" elements"]:[]),
+        ...(spatial?["STAAD comparison: "+(reply.staad_comparison?.mapping?.status||reply.staad_comparison?.reason||"Unavailable"),"Inactive unloaded rotation gauges: "+reply.convergence.inactive_unloaded_rotation_gauges.length]:[]),
         "Input SHA-256: "+reply.input_sha256].join("\n");
       q("shear-node").replaceChildren(...Object.keys(reply.node_displacements_m_rad).map(n=>new Option(n,n)));
       q("shear-node").value=vmax[0];q("shear-node").onchange();
       q("shear-download").disabled=false;
-    }catch(e){invalidateShear(String(e.message||e));throw e;}finally{shearBusy=false;}
+      q("shear-std").disabled=q("shear-staad-map").disabled=!reply.staad_comparison?.std_text;
+      state("Shear-flexible comparison returned. Legacy analysis unchanged.");
+    }catch(e){
+      const lines=String(e.message||e).trim().split(/\r?\n/);
+      const msg=lines.reverse().find(line=>line.includes("ValueError:"))?.split("ValueError:").at(-1)?.trim()||lines[0];
+      invalidateShear(msg);state("Shear comparison held: "+msg);
+    }finally{shearBusy=false;}
   });
   q("shear-node").onchange=()=>{
     if(!shearReceipt)return;
     const v=shearReceipt.reply.node_displacements_m_rad[q("shear-node").value];
-    q("shear-node-result").textContent=v?"UX "+(v[0]*1000).toFixed(6)+" mm · UY "+(v[1]*1000).toFixed(6)+" mm · RZ "+v[2].toExponential(7)+" rad":"";
+    q("shear-node-result").textContent=v?(v.length===6?["UX","UY","UZ"].map((s,i)=>s+" "+(v[i]*1000).toFixed(6)+" mm").join(" · ")+" · "+["RX","RY","RZ"].map((s,i)=>s+" "+v[i+3].toExponential(7)+" rad").join(" · "):"UX "+(v[0]*1000).toFixed(6)+" mm · UY "+(v[1]*1000).toFixed(6)+" mm · RZ "+v[2].toExponential(7)+" rad"):"";
   };
   q("shear-download").onclick=()=>{
     if(!shearReceipt||shearReceipt.token!==rev||jsonEdited||shearReceipt.config!==JSON.stringify(shearOptions())){invalidateShear("Stale comparison; run again.");return;}
     staadDownload(new Blob([JSON.stringify(shearReceipt.reply,null,2)],{type:"application/json"}),"SteelSections-shear-frame-comparison.json");
   };
+  function currentShearStaad(){
+    if(!shearReceipt||shearReceipt.token!==rev||jsonEdited||shearReceipt.config!==JSON.stringify(shearOptions())){invalidateShear("Stale comparison; run again.");return null;}
+    return shearReceipt.reply.staad_comparison;
+  }
+  q("shear-std").onclick=()=>{const r=currentShearStaad();if(r?.std_text)staadDownload(new Blob([r.std_text],{type:"text/plain"}),"SteelSections-shear-enabled.std");};
+  q("shear-staad-map").onclick=()=>{const r=currentShearStaad();if(r?.mapping)staadDownload(new Blob([JSON.stringify(r.mapping,null,2)],{type:"application/json"}),"SteelSections-shear-STAAD-map.json");};
   // Independent STAAD input exporter: preview never applies model edits or changes solver defaults.
   let staadPreview=null,staadBusy=false,staadReturnHud="results-box";
   function invalidateStaad(message="Preview required."){
