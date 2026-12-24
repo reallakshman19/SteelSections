@@ -30,7 +30,7 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
     functools.partial(Quiet, directory=site))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/web/index.html"
-errors, records, joint_records, connection_records, result_records, geometry_records, foundation_records, sleeper_records, report_records = [], [], [], [], [], [], [], [], []
+errors, records, joint_records, connection_records, result_records, geometry_records, foundation_records, sleeper_records, report_records, clause_records = [], [], [], [], [], [], [], [], [], []
 try:
     with tempfile.TemporaryDirectory(prefix="steel-native-zoom-") as tmp:
         root = pathlib.Path(tmp)
@@ -175,6 +175,18 @@ try:
                 assert json.loads(q("json").input_value())==model
                 page.screenshot(path=str(out/f"actual-chrome-results-zoom-{round(100*zoom)}.png"))
                 result_records.append({"requested":zoom,"browser_getZoom":actual,"steel_review_rows":36,"top_member":"RACK1_S2__BEAM_T2","governing":"U1","deflection":"FAIL",**rd})
+                # Actual clause selection keyboard route at real browser zoom.
+                clause=ex.locator('[data-clause-register="true"]')
+                shear=clause.locator('[data-clause-check="BS.SHEAR"][data-clause-case="U1"]')
+                assert shear.count()==1
+                select=shear.locator("button");select.scroll_into_view_if_needed();select.focus();select.press("Enter")
+                assert shear.get_attribute("data-clause-linked")=="true"
+                assert clause.locator('[data-clause-input][data-clause-input-field="section"]').get_attribute("aria-pressed")=="true"
+                assert json.loads(q("json").input_value())==model
+                cd=page.evaluate("()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],width:document.querySelector('[data-clause-register]').getBoundingClientRect().width})")
+                assert cd["document"][0]<=cd["screen"][0]+1 and cd["document"][1]<=cd["screen"][1]+1 and cd["width"]>180,cd
+                page.screenshot(path=str(out/f"actual-chrome-clause-zoom-{round(100*zoom)}.png"))
+                clause_records.append({"requested":zoom,"browser_getZoom":actual,"exact_clause":"BS.SHEAR","case":"U1","keyboard_reverse_link":True,"model_unchanged":True,**cd})
                 # S07: exact staged array geometry at native Chrome zoom.
                 page.locator('[data-ux-stage="model"]').click();page.locator('[data-hud="arrays-box"]').click()
                 q("arr-id").fill("RACK1");q("arr-load-settings").click()
@@ -263,7 +275,7 @@ try:
                     sleeper_records.append({"requested":zoom,"browser_getZoom":actual,"id":sid,"pedestals":2,"unspecified_symbols":6,"model_unchanged":True,**sd})
             assert not errors,errors
             (out/"actual-zoom-receipt.json").write_text(json.dumps({
-                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"result_checks":result_records,"geometry_checks":geometry_records,"foundation_checks":foundation_records,"sleeper_checks":sleeper_records,"report_checks":report_records,"model_unchanged":True,"page_errors":errors,
+                "checks":records,"joint_checks":joint_records,"connection_checks":connection_records,"result_checks":result_records,"clause_checks":clause_records,"geometry_checks":geometry_records,"foundation_checks":foundation_records,"sleeper_checks":sleeper_records,"report_checks":report_records,"model_unchanged":True,"page_errors":errors,
                 "method":"chrome.tabs.setZoom/getZoom, DPR and CSS viewport verified; no CSS zoom or viewport override"
             },indent=2))
             c.close()

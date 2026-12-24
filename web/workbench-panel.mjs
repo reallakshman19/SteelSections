@@ -336,11 +336,22 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   hudHeader.querySelector(".wb-hud-size").prepend(dockButton);
   const resize=document.createElement("div");resize.className="wb-hud-resize";resize.tabIndex=0;resize.setAttribute("role","separator");resize.setAttribute("aria-label","Resize context inspector");resize.setAttribute("aria-orientation","vertical");workspace.append(resize);
   const dockResize=dock.querySelector(".wb-dock-resize");
-  let dockedBox=null,dockedOriginalIndex=-1;
+  let dockedBox=null,dockedOriginalIndex=-1,clauseDockMode=false;
   const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box"]);
   function setDock(open){
-    if(dockedBox){const index=dockedOriginalIndex;hudBody.insertBefore(dockedBox,hudBody.children[index]??null);dockedBox=null;dockedOriginalIndex=-1;}
+    if(dockedBox){
+      const wasClause=clauseDockMode&&dockedBox===q("results-box"),index=dockedOriginalIndex;
+      hudBody.insertBefore(dockedBox,hudBody.children[index]??null);dockedBox=null;dockedOriginalIndex=-1;
+      if(wasClause){q("inspector-box").classList.toggle("wb-hud-panel-hidden",activeHudKey!=="inspector-box");if(!open)clauseDockMode=false;}
+    }
     if(open&&dockable.has(activeHudKey)){const box=q(activeHudKey);dockedOriginalIndex=Array.from(hudBody.children).indexOf(box);dockedBox=box;dockBody.append(box);dock.querySelector('[data-wb="dock-caption"]').textContent=box.querySelector("summary")?.textContent||"Engineering data";}
+    if(clauseDockMode&&dockedBox===q("results-box")){
+      // Keep the *existing* editable member inspector visible, not a second
+      // copy. Source-linked result/trace lives in the full-width data dock.
+      const inspector=q("inspector-box");inspector.classList.remove("wb-hud-panel-hidden");inspector.open=true;
+      if(!host.style.getPropertyValue("--ir-dock-height"))host.style.setProperty("--ir-dock-height","305px");
+      syncInspectorClauseHighlights();
+    }
     dock.hidden=!dockedBox;dockButton.setAttribute("aria-pressed",String(!!dockedBox));dockButton.textContent=dockedBox?"Docked":"Dock";
   }
   dockButton.onclick=()=>setDock(!dockedBox);q("dock-close").onclick=()=>setDock(false);
@@ -429,7 +440,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     hud.classList.toggle("wb-quick-card",key==="generic-shape-box"||key==="study-box");
     workspace.classList.toggle("wb-study-hud",key==="study-box");
     for(const child of Array.from(hudBody.children)){
-      const visible=child===box || key==="local-box"&&child===q("json-box");
+      const visible=child===box || key==="local-box"&&child===q("json-box") || clauseDockMode&&dockedBox===box&&key==="results-box"&&child===q("inspector-box");
       child.classList.toggle("wb-hud-panel-hidden",!visible);
       if(child===box)child.open=true;
     }
@@ -1015,7 +1026,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(d.receiptId){
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev)return;
       clauseFocus={memberId:d.id,receiptId:d.receiptId,token:++clauseFocusCounter};
-      handleSelection(d.id,"members");showHud("results-box");if(!dockedBox)setDock(true);refreshResultExplorer();
+      handleSelection(d.id,"members");showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
       return;
     }
@@ -2009,7 +2020,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     b.onclick=()=>{
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev){state("No current clause result; solve before tracing this input.");return;}
       clauseFocus={memberId:selectedId,owner,field,token:++clauseFocusCounter};
-      showHud("results-box");if(!dockedBox)setDock(true);refreshResultExplorer();
+      showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
     };
     return b;

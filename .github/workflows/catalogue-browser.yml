@@ -56,6 +56,7 @@ on:
       - 'tests/fixtures/pipe-reactions/**'
       - 'tests/replay_us01_desktop.py'
       - 'tests/replay_clause_registry_desktop.py'
+      - 'tests/replay_clause_crosscode.py'
       - 'tests/test_clause_workbench.py'
       - 'tests/fixtures/us-d2-h1-case-dispatch.json'
       - 'tests/fixtures/us01-workbench-control.json'
@@ -92,6 +93,8 @@ jobs:
         run: python tests/replay_us01_desktop.py --site _site --evidence evidence/us01
       - name: Replay actual clause input and result links across US, UK and Eurocode
         run: python tests/replay_clause_registry_desktop.py --site _site --evidence evidence/clauses
+      - name: Replay nine actual industrial models across three code profiles
+        run: python tests/replay_clause_crosscode.py --site _site --evidence evidence/clause-crosscode
       - run: python tests/replay_str_catalogue_autoload.py --site _site --evidence evidence
       - name: Replay converted arrays in desktop WASM
         shell: bash
@@ -187,6 +190,7 @@ jobs:
             !evidence/civil-ux10/**
             !evidence/us01/**
             !evidence/clauses/**
+            !evidence/clause-crosscode/**
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -211,3 +215,8 @@ jobs:
           path: |
             evidence/clauses
             evidence/candidate-build-manifest.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clause-crosscode-desktop
+          path: evidence/clause-crosscode

@@ -46,7 +46,7 @@ def test_actual_d2_h1_separate_case_specific_trace():
     assert all(k!="D2_BINDING" for k,_ in fields(reg,h))
     assert row(reg,"US.H1","ULS-T")["evaluation"]=="NOT_EVALUATED"
     assert row(reg,"US.D2.RUPTURE","ULS-C")["evaluation"]=="NOT_EVALUATED"
-    assert any(r["check_id"].startswith("US_DEVELOPMENT.GAP.") and r["applicability"]=="UNKNOWN" for r in reg["receipts"])
+    assert any(o["entity_kind"]=="members" and "MEMBER.STABILITY" in o["mechanism_ids"] and o["applicability"]=="UNKNOWN" for o in reg["scope_obligations"])
     assert all(v["status"]=="PASS" for v in a["result"]["equilibrium_by_combo"].values())
     # Existing solver result fields remain identical except measured timings.
     old=_workbench_screening_report(solve_workbench_v2(m))
@@ -101,6 +101,21 @@ def test_edition_manifest_obligations_not_inferred_from_results(profile):
     assert a["receipts"] and all(r["check_id"] in definitions for r in a["receipts"])
     assert all(r["combo_id"]=="X" and r["status"]=="NOT_EVALUATED" and r["utilization"] is None for r in a["receipts"])
     assert all(r["applicability"]=="UNKNOWN" for r in a["receipts"])
+    assert any(o["entity_kind"]=="members" and o["status"]=="NOT_EVALUATED" for o in a["scope_obligations"])
     assert a["input_sha256"]=="pinned" and not a["coverage_complete"]
     assert len(a["manifest_sha256"])==64
     assert not any(r["code"].startswith("AISC") for r in a["receipts"]) if profile!="AISC360_ASCE7_ACI318" else True
+
+def test_actual_mixed_component_obligations_are_not_code_passes():
+    p=Path(__file__).parents[1]/"data/examples/T2_Mixed_Sleeper_Corridor_EC3.json"
+    m=ProjectModel.from_dict(json.loads(p.read_text()))
+    out=run(m);reg=out["clause_registry"]
+    scope=reg["scope_obligations"]
+    for kind,group in (("supports","connections"),("foundations","foundations"),("sleepers","sleepers")):
+        for entity in getattr(m,kind):
+            checks=[o for o in scope if o["entity_kind"]==kind and o["entity_id"]==entity.id]
+            assert checks and all(o["mechanism_ids"] and o["status"]=="NOT_EVALUATED" and o["applicability"]=="UNKNOWN" for o in checks)
+            actual=out["result"]["component_design"][group].get(entity.id,{})
+            if actual: assert all(o["existing_screen"]["status"]==actual["status"] for o in checks)
+    assert not any(o["status"]=="PASS" for o in scope)
+    assert len({o["obligation_id"] for o in scope})==len(scope)

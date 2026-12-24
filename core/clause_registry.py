@@ -61,6 +61,39 @@ def _finite(value):
 def _number(value):
     return float(value) if _finite(value) else None
 
+# Coverage obligations are independent of whether the existing solver emits
+# a component result. These mechanism families are not code clause mappings
+# until the source and applicability conditions are reviewed.
+_SCOPE_FAMILIES={
+ "supports":("CONNECTION.BASEPLATE","CONNECTION.WELD","ANCHOR.STEEL","ANCHOR.CONCRETE.BREAKOUT","ANCHOR.PULLOUT","ANCHOR.PRYOUT","ANCHOR.INTERACTION","CONCRETE.BEARING"),
+ "foundations":("FOUNDATION.BENDING","FOUNDATION.ONE_WAY_SHEAR","FOUNDATION.PUNCHING","FOUNDATION.BEARING","FOUNDATION.SLIDING_OVERTURNING"),
+ "sleepers":("SLEEPER.BENDING","SLEEPER.SHEAR","SLEEPER.BEARING"),
+ "project":("LOAD.COMBINATIONS","LOAD.WIND","LOAD.SEISMIC","FRAME.STABILITY"),
+}
+def scope_obligations(model,result,profile,identity):
+    component=result.get("component_design",{})
+    out=[]
+    groups={"supports":"connections","foundations":"foundations","sleepers":"sleepers"}
+    def append(kind,id,mechanisms,existing):
+        # Group unresolved mechanism families per entity instead of duplicating
+        # the same screen/source metadata for every family on large models.
+        summary={k:existing[k] for k in ("status","code_basis","screen_tier","basis","reason") if isinstance(existing.get(k),str)}
+        out.append({"obligation_id":_key(identity,profile["id"],kind,id),"entity_kind":kind,"entity_id":id,
+                    "mechanism_ids":list(mechanisms),"applicability":"UNKNOWN","evaluation":"NOT_EVALUATED","status":"NOT_EVALUATED",
+                    "source_status":"CLAUSE_MAPPING_AND_APPLICABILITY_PENDING","existing_screen":summary,
+                    "reason":"Existing engineering screen, if reported, is separately retained. No source-qualified clause obligation has been resolved."})
+    for member in model.members:
+        existing=result.get("steel_design",{}).get("members",{}).get(member.id,{})
+        append("members",member.id,MISSING[profile["id"]],{"status":existing.get("Status","NOT_EVALUATED"),"code_basis":model.code_basis})
+    for kind,group in groups.items():
+        for entity in getattr(model,kind):
+            append(kind,entity.id,_SCOPE_FAMILIES[kind],component.get(group,{}).get(entity.id,{}))
+    for j in component.get("joint_connections",{}).get("checks",[]):
+        if j.get("member_id") and j.get("end") in ("i","j"):
+            append("member_end",_key(j["member_id"],j["end"]),("CONNECTION.JOINT_MEMBER_END",),j)
+    append("project",model.project_id,_SCOPE_FAMILIES["project"],{"status":result.get("frame_analysis_status","NOT_EVALUATED")})
+    return out
+
 def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
     profile=PROFILES.get(model.code_basis)
     if not profile:
@@ -154,8 +187,6 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     steps=(step("resistance_y","Reported y shear resistance",raw["resistance_y_kn"],"kN",grade,area_y,steel,section),step("resistance_z","Reported z shear resistance",raw["resistance_z_kn"],"kN",grade,area_z,steel,section),step("ur_y","Vy / resistance y",raw["ur_y"],"1",y,grade,area_y,steel,section),step("ur_z","Vz / resistance z",raw["ur_z"],"1",z,grade,area_z,steel,section),step("ur","Maximum reported biaxial shear ratio",raw["ur"],"1",*ids))
                     emit(mid,cname,cid,status="FAIL" if raw["ur"]>1 else "REVIEW",applicability="IN_SCOPE",ur=raw["ur"],input_ids=ids,steps=steps,source={"class":"EXISTING_SCREENING_EVALUATOR","note":"Derived areas and strength retained; upstream catalogue relationship not independently qualified."})
                 else:emit(mid,cname,cid,reason=design.get("reason") or "No exact shear trace returned")
-            for mechanism in MISSING[package]:
-                emit(mid,cname,package+".GAP."+mechanism,validation="UNVERIFIED_SCOPE",reason="Clause-level applicability and source trace not implemented; existing aggregate screening, if any, remains separate.")
     # Expose the project-specific normative/source gap independently of
     # existing code-specific aggregate status and preserve actual conflicts.
     adoption=result.get("us_code_receipt",{}).get("jurisdiction_applicability",{}) if package=="US_DEVELOPMENT" else {}
@@ -170,4 +201,4 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
 
     return {"schema":SCHEMA,"input_sha256":identity,**manifest,
             "manifest_sha256":hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest(),
-            "inputs":inputs,"receipts":receipts,"adoption_review":adoption,"analysis_method":result.get("analysis_method"),"coverage_complete":False,"reason":"Initial bounded member registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}
+            "inputs":inputs,"receipts":receipts,"scope_obligations":scope_obligations(model,result,profile,identity),"adoption_review":adoption,"analysis_method":result.get("analysis_method"),"coverage_complete":False,"reason":"Initial bounded member registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}

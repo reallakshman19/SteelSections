@@ -1,6 +1,8 @@
 // Read-only projection of actual, versioned native clause receipts.
 // No UI arithmetic or dependency inference from display labels.
+const indices=new WeakMap();
 export function clauseSelectionIndex(registry){
+ if(registry&&indices.has(registry))return indices.get(registry);
  const inputs=new Map(Object.entries(registry?.inputs??{}));
  const receipts=new Map(),consumer=new Map(),byEntity=new Map();
  for(const r of registry?.receipts??[]){
@@ -10,7 +12,7 @@ export function clauseSelectionIndex(registry){
   for(const id of r.input_ids){const list=consumer.get(id)??[];list.push(r.receipt_id);consumer.set(id,list);}
   const members=byEntity.get(r.entity_id)??[];members.push(r.receipt_id);byEntity.set(r.entity_id,members);
  }
- return {inputs,receipts,consumer,byEntity};
+ const idx={inputs,receipts,consumer,byEntity};if(registry)indices.set(registry,idx);return idx;
 }
 export function clauseSelection(index,selection){
  const inputIds=new Set(),receiptIds=new Set(),entities=new Set();
@@ -37,25 +39,25 @@ function button(label,selected,click){
 }
 function mark(el,selected){el.classList.toggle("clause-linked",!!selected);el.dataset.clauseLinked=String(!!selected);}
 function cell(label){return node("td",label);}
-export function renderClauseExplorer(host,{registry,identity,selectedId=null,state={},onSelect=()=>{},onSelection=()=>{},onInputSelect=()=>{},onBenchmark=()=>{}}={}){
+export function renderClauseExplorer(host,{registry,identity,selectedId=null,selectedKind="members",state={},onSelect=()=>{},onSelection=()=>{},onInputSelect=()=>{},onBenchmark=()=>{}}={}){
  host.replaceChildren(node("h4","Clause calculations and input links"));
  if(!registry||registry.schema!=="steel-sections/clauses/1"||registry.input_sha256!==identity){
   onSelection([],null);host.append(node("p","No current verified clause register. Solve or load the complete result; stale links withheld."));return;
  }
  if(state.identity!==identity){state.identity=identity;state.selection=null;state.relatedOnly=false;state.includeUnresolved=false;state.limit=60;}
  const index=clauseSelectionIndex(registry);
- if(state.selectedEntity!==selectedId){state.selectedEntity=selectedId;state.limit=60;if(state.selection){
+ if(state.selectedEntity!==selectedId||state.selectedKind!==selectedKind){state.selectedEntity=selectedId;state.selectedKind=selectedKind;state.limit=60;if(state.selection){
   const id=state.selection.kind==="receipt"?index.receipts.get(state.selection.id)?.entity_id:index.inputs.get(state.selection.id)?.owner_id;
-  if(selectedId&&id!==selectedId)state.selection=null;
+  if(selectedId&&(id!==selectedId||selectedKind!=="members"))state.selection=null;
  }}
- const matches=index.byEntity.get(selectedId);
+ const matches=selectedKind==="members"?index.byEntity.get(selectedId):[];
  let rows=(selectedId?(matches??[]):Array.from(index.receipts.keys())).map(id=>index.receipts.get(id));
  const linked=clauseSelection(index,state.selection);
  onSelection(Array.from(linked.inputIds,id=>index.inputs.get(id)),identity);
  // Preserve unresolved rows in coverage accounting, never present a bounded result as complete.
  const total=rows.length,missing=rows.filter(r=>r.evaluation!=="EVALUATED").length,failed=rows.filter(r=>r.status==="FAIL").length;
  host.append(node("p",registry.profile?.id+" · "+(selectedId||"all members")+" · "+failed+" failure(s), "+missing+"/"+total+" unresolved prototype obligations. "+registry.reason));
- const redraw=()=>renderClauseExplorer(host,{registry,identity,selectedId,state,onSelect,onSelection,onInputSelect,onBenchmark});
+ const redraw=()=>renderClauseExplorer(host,{registry,identity,selectedId,selectedKind,state,onSelect,onSelection,onInputSelect,onBenchmark});
  const ctl=node("div");ctl.className="wb-tools";
  const related=button("Related only",state.relatedOnly,()=>{state.relatedOnly=!state.relatedOnly;redraw();});
  const gaps=button("Show unresolved",state.includeUnresolved,()=>{state.includeUnresolved=!state.includeUnresolved;redraw();});
@@ -124,4 +126,14 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sta
   for(const g of groups){const section=node("section");section.append(node("strong",g.group_id+" · "+g.method_control_count+" source controls"),node("p",g.source+" · "+g.scope),node("small","Source dataset SHA-256 "+g.dataset_sha256),node("p",g.controls.map(c=>c.case_id+" ("+c.methods.join("/")+")").join(", ")),button("Open "+g.group_id+" benchmark workspace",false,()=>onBenchmark(g.group_id)));catalogue.append(section);}
  }
  host.append(catalogue);
+ const coverage=node("details");const obligations=(registry.scope_obligations??[]).filter(o=>!selectedId||o.entity_kind===selectedKind&&o.entity_id===selectedId||o.entity_kind==="project");
+ const scopeCount=obligations.reduce((n,o)=>n+(o.mechanism_ids?.length??0),0);
+ coverage.append(node("summary","Other code obligations ("+scopeCount+" unresolved in selection)"));
+ coverage.append(node("p","Unknown applicability and unimplemented mappings are not passes. Existing component screening is separate."));
+ const ot=node("table");const oh=ot.createTHead().insertRow();for(const h of ["Entity","Mechanism","Clause state","Existing screen"]){const x=node("th",h);x.scope="col";oh.append(x);}
+ const ob=ot.createTBody();
+ let shown=0;for(const o of obligations){for(const mechanism of o.mechanism_ids??[]){if(shown>=100)break;const tr=ob.insertRow();tr.append(cell(o.entity_id),cell(mechanism),cell(o.status),cell(o.existing_screen?.status??"NOT_REPORTED"));shown++;}if(shown>=100)break;}
+ coverage.append(ot);
+ if(scopeCount>100)coverage.append(node("p","First 100 shown; full obligations retained in analysis JSON."));
+ host.append(coverage);
 }
