@@ -37,6 +37,7 @@ _GROUPS={
  "h":("us_h_benchmarks_r01.json",("US.H1",)),
  "f3-f6-e4":("us_f3_f6_e4_benchmarks_r01.json",()),
  "aci-breakout":("us_aci_breakout_benchmarks_r01.json",()),
+ "asce-wind":("us_asce_wind_benchmarks_r01.json",()),
 }
 @lru_cache(maxsize=4)
 def benchmark_groups(package):
@@ -45,7 +46,7 @@ def benchmark_groups(package):
     for group,(name,checks) in _GROUPS.items():
         data=(Path(__file__).resolve().parents[1]/"data"/name).read_bytes()
         doc=json.loads(data)
-        controls=[{"case_id":case["id"],"source_class":case.get("case_type","PUBLISHED_WORKED_EXAMPLE"),"methods":(["STATIC_STRENGTH_DIAGNOSTIC"] if group=="aci-breakout" and "expected_factored_kn" in case else [k for k in ("LRFD","ASD") if k in case.get("expected",{})])} for case in doc["cases"]]
+        controls=[{"case_id":case["id"],"source_class":case.get("case_type","PUBLISHED_WORKED_EXAMPLE"),"methods":(["STATIC_STRENGTH_DIAGNOSTIC"] if group=="aci-breakout" and "expected_factored_kn" in case else ["PRESSURE_DIAGNOSTIC"] if group=="asce-wind" and "expected_psf" in case else [k for k in ("LRFD","ASD") if k in case.get("expected",{})])} for case in doc["cases"]]
         # Some existing source datasets spell the expectations differently:
         # no invented method coverage if the explicit expected map is absent.
         out.append({"group_id":group,"dataset":name,"dataset_sha256":hashlib.sha256(data).hexdigest(),"source":doc["source"],
@@ -57,7 +58,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 

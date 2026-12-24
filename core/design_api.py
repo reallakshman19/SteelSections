@@ -67,6 +67,11 @@ def design_json(payload):
     if command=="us_asce_basic_generate":
         from core.us_asce_combinations import generate_basic_strength
         return json.dumps(generate_basic_strength(**obj["input"]),allow_nan=False)
+    if command=="us_asce_wind_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_asce_wind_benchmarks_r01.json").read_text()
+    if command=="us_asce_wind_check":
+        from core.us_asce_wind import wind_pressure
+        return json.dumps(wind_pressure(**obj["input"]),allow_nan=False)
     if command=="us_aci_breakout_catalogue":
         return (Path(__file__).resolve().parents[1]/"data/us_aci_breakout_benchmarks_r01.json").read_text()
     if command=="us_aci_breakout_check":

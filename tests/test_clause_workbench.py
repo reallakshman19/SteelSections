@@ -82,13 +82,13 @@ def test_exact_source_benchmark_catalogue_no_cross_code_claims():
     from core.clause_registry import benchmark_groups
     import hashlib
     groups=benchmark_groups("US_DEVELOPMENT")
-    assert sum(g["method_control_count"] for g in groups)==44
-    assert sum(g["source_case_count"] for g in groups)==23
+    assert sum(g["method_control_count"] for g in groups)==51
+    assert sum(g["source_case_count"] for g in groups)==30
     for g in groups:
         f=BASE.parents[1]/"data"/g["dataset"]
         assert hashlib.sha256(f.read_bytes()).hexdigest()==g["dataset_sha256"]
         assert g["validation_status"]=="LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN"
-        assert all(c["methods"]==(["STATIC_STRENGTH_DIAGNOSTIC"] if g["group_id"]=="aci-breakout" else ["LRFD","ASD"]) for c in g["controls"])
+        assert all(c["methods"]==(["STATIC_STRENGTH_DIAGNOSTIC"] if g["group_id"]=="aci-breakout" else ["PRESSURE_DIAGNOSTIC"] if g["group_id"]=="asce-wind" else ["LRFD","ASD"]) for c in g["controls"])
     assert groups[0]["linked_check_ids"]==["US.D2.YIELD","US.D2.RUPTURE"]
     assert benchmark_groups("UK_LEGACY")==() and benchmark_groups("EUROCODE")==()
 
