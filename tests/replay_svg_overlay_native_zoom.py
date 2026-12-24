@@ -30,9 +30,10 @@ try:
    q("overlay-settings").locator("summary").click();q("overlay-scope").select_option("selected");q("overlay-settings").locator("summary").click()
    # Actual pointer orbit on blank canvas, not only preset rotation.
    pick("members","M1");page.wait_for_timeout(150)
-   shapes=svg.locator('[data-layer="result-overlay"] path');before=shapes.evaluate_all("e=>e.map(x=>x.getAttribute('d')).join('|')");box=svg.bounding_box()
+   shapes=svg.locator('[data-layer="viewport"] > path');before=shapes.evaluate_all("e=>e.map(x=>x.getAttribute('d')).join('|')");box=svg.bounding_box()
    page.mouse.move(box["x"]+30,box["y"]+30);page.mouse.down();page.mouse.move(box["x"]+110,box["y"]+65,steps=8);page.mouse.up();page.wait_for_timeout(180)
    assert shapes.evaluate_all("e=>e.map(x=>x.getAttribute('d')).join('|')")!=before
+   assert svg.locator('[data-overlay-field="result_component"][data-overlay-entity="M1"][data-component-end="j"]').count()==1
    q("view").select_option("iso")
    records=[];base=page.evaluate("devicePixelRatio")
    for z in ([] if a.renumber_only else [1,1.25,1.5]):
