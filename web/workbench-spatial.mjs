@@ -1,4 +1,4 @@
-import {modelOverlayLabels,labelIdentity,labelCaption} from "./workbench-overlay-links.mjs";
+import {modelOverlayLabels,labelIdentity,labelCaption,compactLabelCaption} from "./workbench-overlay-links.mjs";
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
@@ -523,20 +523,24 @@ export function createSpatialView(host, optsOrOnSelect) {
   const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
   const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
   overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing);
-  const labelLayer=el("g",{"data-layer":"interactive-input-labels","aria-label":"Selected member input shortcuts"});
+  const labelLayer=el("g",{"data-layer":"interactive-input-labels","aria-label":"Selected entity input shortcuts"});
   overlay.append(labelLayer);
   let labelsEnabled=false, labelNodes=[], labelSignature="", labelHighlight=null;
   const labelPreviews=new Map();
+  let cachedLabelModel=null,cachedLabelKind=null,cachedLabelId=null,cachedLabelLinks=[];
   function updateInputLabels(){
     const picked=findSpatialEntity(currentModel,selectedId,selectedKind);
     const visibleEntity=picked&&(selectedKind==="members"?selectedIds.size===1&&packed.idToIdx.has(entityKey("members",selectedId)):Array.isArray(picked.entity.xyz_m)&&pointMatchesSlice(picked.entity.xyz_m,sliceFilter));
-    const links=labelsEnabled&&(toolMode==="select"||toolMode==="move-port"&&selectedKind==="joint_ports")&&visibleEntity&&lastCamState
-      ?modelOverlayLabels(currentModel,selectedKind,selectedId):[];
-    const signature=JSON.stringify(links.map(link=>[labelIdentity(link.target),link.value]));
+    const enabled=labelsEnabled&&(toolMode==="select"||toolMode==="move-port"&&selectedKind==="joint_ports")&&visibleEntity&&lastCamState;
+    if(enabled&&(cachedLabelModel!==currentModel||cachedLabelKind!==selectedKind||cachedLabelId!==selectedId)){
+      cachedLabelModel=currentModel;cachedLabelKind=selectedKind;cachedLabelId=selectedId;cachedLabelLinks=modelOverlayLabels(currentModel,selectedKind,selectedId);
+    }
+    const links=enabled?cachedLabelLinks:[];
+    const signature=JSON.stringify(links.map(link=>[labelIdentity(link.target),link.value,link.field.caption,link.field.readOnly,link.field.unit,link.route]));
     if(signature!==labelSignature){
       labelSignature=signature;
       labelNodes=links.map(link=>{
-        const group=el("g",{"class":"wb-svg-input-label",role:"button",tabindex:"0","data-overlay-field":link.target.field,"data-overlay-entity":link.target.id,"aria-label":labelCaption(link)});
+        const group=el("g",{"class":"wb-svg-input-label",role:"button",tabindex:"0","data-overlay-field":link.target.field,"data-overlay-entity":link.target.id,"data-overlay-case":link.target.caseId??"","data-overlay-component":link.target.component??"","data-overlay-station":link.target.station??"","aria-label":labelCaption(link)});
         const rect=el("rect",{rx:4,ry:4,height:20,width:220});
         const caption=el("text",{x:7,y:14,"font-size":11});
         const title=el("title",{});group.append(rect,caption,title);
@@ -565,7 +569,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     labelNodes.forEach((n,i)=>{
       n.group.setAttribute("transform",`translate(${(bx+Math.floor(i/rows)*225).toFixed(1)},${(by+(i%rows)*23).toFixed(1)})`);
       const key=labelIdentity(n.link.target),preview=labelPreviews.get(key);
-      const full=labelCaption(n.link,preview);n.title.textContent=full;n.group.setAttribute("aria-label",full);n.caption.textContent=full.length>34?full.slice(0,33)+"…":full;
+      const full=labelCaption(n.link,preview);n.title.textContent=full;n.group.setAttribute("aria-label",full);n.caption.textContent=compactLabelCaption(n.link,preview);
       n.group.classList.toggle("wb-svg-label-active",key===labelHighlight);
       n.group.classList.toggle("wb-svg-label-draft",preview!==undefined);
     });
@@ -1705,6 +1709,7 @@ export function createSpatialView(host, optsOrOnSelect) {
 
   return {
     setModel(model, preserveCamera = true) {
+      cachedLabelModel=null;
       if (drag) finishDrag(drag.pointerId);
       if(currentModel!==model){dropResultLayer();analysisResult=null;labelPreviews.clear();labelHighlight=null;}
       currentModel = model;
