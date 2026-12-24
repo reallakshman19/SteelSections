@@ -23,6 +23,9 @@ def stack(tmp_path, monkeypatch):
         folder.mkdir(parents=True)
     (source / "core/solver.py").write_text("SENTINEL = 1\n")
     (source / "data/cases.json").write_text("[]\n")
+    # Raw preview inventory is now a required build input; generate it from the same fixture bytes.
+    (source / "web/analysis-worker.mjs").write_text("const sourcePaths = [];\n")
+    build_pages.sync_worker_source_paths(source,write=True)
     config = {"bundleURL": None, "sourceBaseURL": "../", "wheelURLs": ["../wheels/test.whl"]}
     (source / "web/runtime-config.json").write_text(json.dumps(config))
     (runtime / "pyodide-lock.json").write_text("{}")
