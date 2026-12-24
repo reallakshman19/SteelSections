@@ -27,7 +27,7 @@ test("bounded packing respects visible viewport, independent font and density, a
 test("result choices expose only real available methods and real named combinations",()=>{
  const r={steel_design:{members:{M1:{}}},reactions:{},node_displacements_all:{},combination_factors:{ULS:{U:{}},SLS:{S:{}}}};
  assert.deepEqual(resultOverlayModes(null),[["off","Off"]]);
- assert.deepEqual(resultOverlayModes(r).map(x=>x[0]),["off","utilization","reactions","deflection"]);
+ assert.deepEqual(resultOverlayModes(r).map(x=>x[0]),["off","utilization","ur","reactions","deflection"]);
  assert.deepEqual(resultOverlayCombinations(r,"deflection"),[{group:"SLS",combo:"S"}]);
  assert.deepEqual(resultOverlayCombinations(r,"reactions"),[{group:"ULS",combo:"U"},{group:"SLS",combo:"S"}]);
 });

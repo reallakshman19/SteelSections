@@ -1,3 +1,4 @@
+import {urLabel} from "./workbench-ur-heatmap.mjs";
 import {environmentalWindIssues} from "./environmental-wind.mjs";
 import {environmentalSeismicIssues} from "./environmental-seismic.mjs";
 // Typed semantic shortcuts. Display text is never an identity; labels are
@@ -107,6 +108,7 @@ export function modelOverlayLabels(model,kind,id){
   return rows.length===1?fieldsFor(model,kind,rows[0]).map(f=>linkFor(rows[0],kind,f)).filter(Boolean):[];
 }
 export function labelCaption(link,preview=undefined) {
+  if(link.resultRow)return urLabel(link.resultRow)+" · read only";
   const value=preview===undefined?link.value:preview;
   const show=preview===""&&link.target.field==="signed_action"?"Not supplied":link.field.flag==="release"?(value===true?"Released":value===false?"Retained":String(value)):link.field.flag==="restraint"?(value===true?"Fixed":value===false?"Not fixed":String(value)):String(value);
   return link.field.caption+": "+show+(link.field.unit??"")+(preview!==undefined?" · draft":"")+(link.field.readOnly?" · read only":"");
@@ -118,6 +120,7 @@ export function targetForControl(model,id,control,kind="members") {
 // Preserve the signed numeric value and unit in the visible compact caption;
 // the accessible label and title still contain the complete unrounded value.
 export function compactLabelCaption(link,preview=undefined,max=34){
+  if(link.resultRow){const r=link.resultRow,v=r.value===null?"N/R":(r.lowerBound?"≥":"")+String(Number(r.value.toPrecision(6)));const tail=" "+v+" · "+r.status,room=Math.max(5,max-tail.length);return (r.metric.length>room?r.metric.slice(0,room-1)+"…":r.metric)+tail;}
   const full=labelCaption(link,preview);
   if(full.length<=max)return full;
   const value=preview===undefined?link.value:preview;

@@ -33,3 +33,16 @@ test("critical review navigation prioritizes hard failure, fail, review, near-li
  assert.deepEqual(criticalURRows(model,result).map(r=>r.id),["c","d","b","e"]);
  assert.deepEqual(criticalURRows(model,null),[]);
 });
+import {urPaintLayers,validateURRange,urResultLink} from "../web/workbench-ur-heatmap.mjs";
+test("numeric colors and status patterns remain separate, fixed visual range never hides failure",()=>{
+ const review=reportedURMetric(result,"b","Shear UR");
+ assert.deepEqual(urPaintLayers(review),["blue","review"]);
+ assert.deepEqual(urPaintLayers(review,[.1,1]),["outside","review"]);
+ assert.deepEqual(urPaintLayers(reportedURMetric(result,"c"),[.1,1]),["fail"]);
+ assert.deepEqual(urPaintLayers(reportedURMetric(result,"f"),[.1,1]),["missing"]);
+ assert.deepEqual(validateURRange("fixed",.1,1.2),[.1,1.2]);assert.equal(validateURRange("auto",NaN,NaN),null);
+ assert.throws(()=>validateURRange("fixed",1,.5));assert.throws(()=>validateURRange("fixed",NaN,1));
+ const link=urResultLink({id:"b"},review);
+ assert.deepEqual(link.target,{kind:"members",id:"b",field:"result_ur",component:"Shear UR",caseId:"U3"});
+ assert.equal(link.field.readOnly,true);
+});

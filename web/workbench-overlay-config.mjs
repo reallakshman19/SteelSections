@@ -1,10 +1,11 @@
 // View preferences only; no canonical model or engineering settings are edited.
-export const LABEL_GROUPS=Object.freeze(["model","restraints","loads","sources","connections"]);
+export const LABEL_GROUPS=Object.freeze(["model","restraints","loads","sources","connections","results"]);
 export const LABEL_DEFAULT=Object.freeze({groups:LABEL_GROUPS,scope:"selected",font:11,density:48});
 export const OVERLAY_PRESETS=Object.freeze({
  model:{groups:["model","restraints","connections"],scope:"selected",mode:"off"},
  loads:{groups:["loads","sources"],scope:"selected",mode:"off"},
  strength:{groups:["model"],scope:"critical",mode:"utilization"},
+ "strength-ur":{groups:["results"],scope:"critical",mode:"ur",density:24},
  service:{groups:["model","restraints"],scope:"selected",mode:"deflection"},
  connections:{groups:["connections","restraints"],scope:"selected",mode:"off"},
 });
@@ -13,6 +14,7 @@ export function normalizeLabelConfig(raw={}){
 }
 export function labelGroup(link){
  const {kind,field}=link.target;
+ if(field==="result_ur")return "results";
  if(kind==="interface_loads")return field.startsWith("source")||field.startsWith("line_force_")?"sources":"loads";
  if(kind==="supports"||field.startsWith("release_"))return "restraints";
  if(kind==="joint_ports"&&field==="id")return "connections";

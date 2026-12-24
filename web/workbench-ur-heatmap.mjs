@@ -21,6 +21,7 @@ export const UR_STYLES=Object.freeze({
  review:{stroke:"#8c5400",dash:"2 3",symbol:"◆",label:"Reported REVIEW / source incomplete"},
  lower:{stroke:"#924e13",dash:"6 2 1 2",symbol:"≥",label:"Reported governing UR lower bound"},
  missing:{stroke:"#586475",dash:"8 3 2 3",symbol:"○",label:"Not evaluated / not reported"},
+ outside:{stroke:"#83909b",dash:"3 5",symbol:"↔",label:"Outside fixed visual window"},
 });
 const finiteNonnegative=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
 export function validateURBands(bands){
@@ -59,13 +60,35 @@ export function availableURMetrics(result){
  if(!ids.length)return [];
  return UR_METRICS.filter(([key])=>key==="Gov. UR"||ids.some(id=>reportedURMetric(result,id,key).value!==null));
 }
-const rank=r=>r.hardFailure?0:r.status==="FAIL"||r.value!==null&&r.value>1?1:r.overallLowerBound||r.status==="REVIEW"?2:r.value!==null&&r.value>.95?3:4;
-export function criticalURRows(model,result,metric="Gov. UR"){
+const rank=(r,near=.95)=>r.hardFailure?0:r.status==="FAIL"||r.value!==null&&r.value>1?1:r.overallLowerBound||r.status==="REVIEW"?2:r.value!==null&&r.value>near?3:4;
+export function criticalURRows(model,result,metric="Gov. UR",bands=UR_DEFAULT_BANDS){
  if(!result)return [];
- return (model?.members??[]).map(m=>reportedURMetric(result,m.id,metric))
-   .filter(r=>rank(r)<4).sort((a,b)=>rank(a)-rank(b)||(b.value??-1)-(a.value??-1)||a.id.localeCompare(b.id));
+ const near=validateURBands(bands)[2];
+ return (model?.members??[]).map(m=>reportedURMetric(result,m.id,metric,bands))
+   .filter(r=>rank(r,near)<4).sort((a,b)=>rank(a,near)-rank(b,near)||(b.value??-1)-(a.value??-1)||a.id.localeCompare(b.id));
 }
 export function urLabel(row){
  const value=row.value===null?"Not reported":(row.lowerBound?"≥ ":"")+String(row.value);
  return row.metric+": "+value+" · "+row.status+" · "+(row.source??"governing combination not reported")+(row.hardFailure?" · "+row.hardFailure:"");
+}
+
+export function validateURRange(mode,min,max){
+ if(mode==="auto")return null;
+ if(mode!=="fixed"||!finiteNonnegative(min)||!finiteNonnegative(max)||!(max>min))throw Error("Fixed display window requires 0 ≤ min < max.");
+ return [min,max];
+}
+// Numeric hue is retained underneath the conspicuous review pattern. Hard
+// failures always receive the fail pattern, even if their reported subterm
+// is small or absent. A fixed display window never hides the status pattern.
+export function urPaintLayers(row,range=null){
+ const outside=range&&row.value!==null&&(row.value<range[0]||row.value>range[1]);
+ if(row.paintKey==="fail")return ["fail"];
+ if(row.paintKey==="missing")return row.status==="REVIEW"?["missing","review"]:["missing"];
+ const band=outside?"outside":row.band;
+ if(row.paintKey==="review"||row.paintKey==="lower")return [band,row.paintKey].filter(Boolean);
+ return [band].filter(Boolean);
+}
+export function urResultLink(entity,row){
+ const target={kind:"members",id:entity.id,field:"result_ur",component:row.metric,...(row.source!==null?{caseId:row.source}:{})};
+ return {entity,target,field:{caption:row.metric,readOnly:true,control:"ur-source"},value:row.value,route:"results-box",resultRow:row};
 }
