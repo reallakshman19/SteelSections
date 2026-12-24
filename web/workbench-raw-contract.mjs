@@ -1,3 +1,4 @@
+import {environmentalSeismicIssues} from "./environmental-seismic.mjs";
 import {environmentalWindIssues} from "./environmental-wind.mjs";
 // Raw input health and explicit repair preview. No automatic guessing or
 // migration. The native parser repeats the critical checks before coercion.
@@ -46,7 +47,7 @@ export function inspectRawWorkbench(model){
   rows('sleepers',(r,p)=>{vector(r.p1_xyz_m,p+'/p1_xyz_m',3);vector(r.p2_xyz_m,p+'/p2_xyz_m',3);if(has(r,'pedestal_stations_m'))vector(r.pedestal_stations_m,p+'/pedestal_stations_m');fields(r,p,[],['width_m','depth_m','fcu_mpa','fy_mpa','cover_mm'],['soil_k_kn_m3','q_allow_kpa','mu_soil','concrete_E_mpa','unit_weight_kn_m3']);});
   const meta=object(has(m,'metadata')?m.metadata:{},'$/metadata');
   booleans(meta,'$/metadata',['include_self_weight','skip_steel_design','bypass_stiffness_cache']);fields(meta,'$/metadata',[],['large_translation_warning_ratio','defl_ref_m','p_delta_max_iter']);
-  if(!issues.length)issues.push(...environmentalWindIssues(m));
+  if(!issues.length)issues.push(...environmentalWindIssues(m),...environmentalSeismicIssues(m));
   return issues;
 }
 export function assertRawWorkbench(model){

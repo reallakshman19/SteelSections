@@ -31,6 +31,9 @@ on:
       - 'tests/replay_civil_ir04_desktop.py'
       - 'tests/replay_environmental_ws01.py'
       - 'tests/replay_environmental_ws02.py'
+      - 'tests/replay_environmental_ws03.py'
+      - 'tests/test_environmental_seismic_ws03.mjs'
+      - 'tests/fixtures/seismic_ws03_fixtures.mjs'
       - 'tests/test_environmental_wind_ws02.mjs'
       - 'tests/fixtures/wind_ws02_fixtures.mjs'
       - 'tests/test_environmental_code_profile.mjs'
@@ -152,6 +155,10 @@ jobs:
         run: node --test tests/test_environmental_wind_ws02.mjs
       - name: Replay actual generated wind, explicit combinations and analytical cantilever
         run: python tests/replay_environmental_ws02.py --site _site --evidence evidence/environmental-ws02
+      - name: Verify physical mass inventory, source allocation and static inertia custody
+        run: node --test tests/test_environmental_seismic_ws03.mjs
+      - name: Replay actual static seismic mass register, eccentric action and analytical cantilever
+        run: python tests/replay_environmental_ws03.py --site _site --evidence evidence/environmental-ws03
       - name: Replay actual catalogue, revision restore and source-matched reports
         run: python tests/replay_civil_ux09_catalogue_report.py --site _site --evidence evidence/civil-ux09
       - name: Check out exact audited baseline for matched journeys
@@ -177,6 +184,8 @@ jobs:
             evidence
             !evidence/civil-ux09/**
             !evidence/civil-ux10/**
+            !evidence/environmental-ws02/**
+            !evidence/environmental-ws03/**
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -187,3 +196,11 @@ jobs:
         with:
           name: civil-ux10-exact-matched
           path: evidence/civil-ux10
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: environmental-ws02-ws03-exact
+          path: |
+            evidence/environmental-ws02
+            evidence/environmental-ws03
+            evidence/candidate-build-manifest.json

@@ -1,3 +1,4 @@
+import {assertEnvironmentalSeismicEdit} from "./environmental-seismic.mjs";
 import {assertEnvironmentalWindEdit} from "./environmental-wind.mjs";
 import {assertPipeCustodyEdit} from "./workbench-pipe-custody.mjs";
 // Canonical workbench-v2 atomic store: undo/redo, explicit XYZ graph mutations, 2D section arrays, overrides & detach.
@@ -369,6 +370,7 @@ export function createWorkbenchStore(initialModel = null) {
     }
     assertPipeCustodyEdit(before,draft,reason);
     assertEnvironmentalWindEdit(before,draft,reason);
+    assertEnvironmentalSeismicEdit(before,draft,reason);
     pushUndo({ kind: "full", before, after: draft });
     redoStack = [];
     model = draft;
@@ -567,6 +569,7 @@ export function createWorkbenchStore(initialModel = null) {
       const previewMembers=model.members.slice();previewMembers[index]=after;
       assertPipeCustodyEdit(model,{...model,members:previewMembers},"update_member");
       assertEnvironmentalWindEdit(model,{...model,members:previewMembers},"update_member");
+      assertEnvironmentalSeismicEdit(model,{...model,members:previewMembers},"update_member");
       const change = applyHistory(entry, true);
       pushUndo(entry);
       redoStack = [];

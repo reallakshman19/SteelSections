@@ -140,7 +140,7 @@ def validate_contract(model):
         elif l.target_type=="sleeper": target=sleepers.get(l.target_id)
         else: target=None
         check(target is not None,f"Load {l.id}: invalid target type or reference")
-        check(l.interface_kind in {"shoe","guide","stop","anchor","environmental"},f"Load {l.id}: unsupported interface kind")
+        check(l.interface_kind in {"shoe","guide","stop","anchor","environmental","environmental_seismic"},f"Load {l.id}: unsupported interface kind")
         check(vector(l.xyz_m,3) and vector(l.eccentricity_xyz_m,3),f"Load {l.id}: invalid coordinate")
         check(l.action_reference in (None,"target","interface"),f"Load {l.id}: invalid action-reference datum")
         check(not any(l.eccentricity_xyz_m) or l.action_reference is not None,
@@ -208,4 +208,8 @@ def validate_contract(model):
         from dataclasses import asdict
         from core.environmental_wind_contract import environmental_wind_errors
         errors.extend(environmental_wind_errors(asdict(model)))
+    if model.metadata.get("environmental_seismic_receipts") or any(l.interface_kind=="environmental_seismic" or l.id.startswith("ENVS_") or any(c.startswith("ENVS_") for c in l.actions_by_case) for l in model.interface_loads):
+        from dataclasses import asdict
+        from core.environmental_seismic_contract import environmental_seismic_errors
+        errors.extend(environmental_seismic_errors(asdict(model)))
     return errors

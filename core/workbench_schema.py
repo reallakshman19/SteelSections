@@ -19,7 +19,7 @@ VALID_PLANES = {"XY", "YZ", "XZ"}
 VALID_MEMBER_ROLES = {"column", "post", "hanger", "beam", "girder", "brace", "sleeper", "tie"}
 VALID_FOUNDATION_TYPES = {"isolated", "eccentric", "n_column_combined", "continuous_strip"}
 VALID_SLEEPER_TYPES = {"ground_winkler_rc", "pedestal_rc", "pedestal_steel"}
-VALID_INTERFACE_KINDS = {"shoe", "guide", "stop", "anchor", "environmental"}
+VALID_INTERFACE_KINDS = {"shoe", "guide", "stop", "anchor", "environmental", "environmental_seismic"}
 
 
 def _f3(vals: Any, label: str) -> tuple[float, float, float]:
