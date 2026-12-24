@@ -155,6 +155,26 @@ function plotSamples(rows,component) {
   return f;
 }
 function comboOptions(result){return ["ULS","SLS"].flatMap(group=>Object.keys(result?.combination_factors?.[group]||{}).map(combo=>({group,combo})));}
+export function resultOverlayModes(result){
+ const modes=[["off","Off"]];
+ if(result?.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"]);
+ if(result?.reactions&&comboOptions(result).length)modes.push(["reactions","Signed global reaction force arrows"]);
+ if(result?.node_displacements_all&&comboOptions(result).some(x=>x.group==="SLS"))modes.push(["deflection","SLS deflected nodal chords"]);
+ return modes;
+}
+export function resultOverlayCombinations(result,mode){return comboOptions(result).filter(x=>mode!=="deflection"||x.group==="SLS");}
+// Both inspector and canvas toolbar use this same authoritative state.
+export function setResultExplorerOverlay(host,{mode,group,combo,scale}={}){
+ const s=states.get(host);if(!s||!resultOverlayModes(s.result).some(([k])=>k===mode))return false;
+ const options=resultOverlayCombinations(s.result,mode);
+ const requested=group!=null||combo!=null;
+ const index=requested?options.findIndex(o=>o.group===group&&o.combo===combo):0;
+ if(requested&&index<0)return false;
+ if(s.mode!==mode){s.mode=mode;s.overlayIndex=0;}
+ if(requested)s.overlayIndex=index;
+ if([1,10,50,100].includes(scale))s.scale=scale;
+ return true;
+}
 export function renderResultsExplorer(host,{
   model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},
 }={}) {
@@ -248,10 +268,7 @@ export function renderResultsExplorer(host,{
   renderRows();pieces.push(register);
   pieces.push(text("p",`Frame displacement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm limit${typeof result.defl_ok==="boolean"?(result.defl_ok?" · within limit":" · exceeds limit"):""}${result.deflection_peak?.combo?" · "+result.deflection_peak.combo:""}. No design approval inferred.`));
   if(finite(result.weight_kg))pieces.push(text("p","Reported steel weight basis: "+format(result.weight_kg)+" kg."));
-  const modes=[["off","Off"]];
-  if(result.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"]);
-  if(result.reactions&&comboList.length)modes.push(["reactions","Signed global reaction force arrows"]);
-  if(result.node_displacements_all&&slsOptions.length)modes.push(["deflection","SLS deflected nodal chords"]);
+  const modes=resultOverlayModes(result);
   pieces.push(selectOf("Result overlay",modes,s.mode,v=>{s.mode=v;s.overlayIndex=0;repeat();}));
   if(s.mode==="utilization"){
     const legend=text("ul","");legend.setAttribute("aria-label","Utilization line legend");

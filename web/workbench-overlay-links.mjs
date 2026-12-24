@@ -130,3 +130,16 @@ export function compactLabelCaption(link,preview=undefined,max=34){
   }
   return full.slice(0,max-1)+"…";
 }
+
+// Overview is deliberately lightweight: one identity per group, no recompute
+// of generated receipt details until the user selects that exact entity.
+export function overviewOverlayLabels(model,kind,row){
+ if(kind==="interface_loads"){
+  const station=Number.isFinite(row.station_ratio)?row.station_ratio:null;
+  const fields=[{...readOnly("id","Load ID","overlay-load-id",row.id),station}];
+  if(generatedLoad(row))fields.push({...readOnly("source","Generated source","overlay-load-source",row.interface_kind==="environmental"?"Wind · equivalent point action":row.interface_kind==="environmental_seismic"?"Seismic · equivalent static action":row.interface_kind==="environmental_external"?"Reviewed external action":"Reserved generated action"),station});
+  return fields.map(f=>linkFor(row,kind,f)).filter(Boolean);
+ }
+ const f=fieldsFor(model,kind,row);
+ return f.map(field=>linkFor(row,kind,field)).filter(Boolean);
+}
