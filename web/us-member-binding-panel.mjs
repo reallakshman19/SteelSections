@@ -3,7 +3,7 @@ export function mountUSMemberBindingPanel(host,{model,call,getModel,commit,state
  const el=(tag,t)=>{const n=document.createElement(tag);if(t)n.textContent=t;return n;};
  const panel=el("details");panel.dataset.usBenchmark="member-binding";panel.append(el("summary","Bind source-declared AISC E3 / F2 yielding / G6 to a 3D member"));
  panel.append(el("p","Independent scoped checks: E3 flexural compression only; F2 compact yielding only when reviewed Lb ≤ Lp; G6 minor shear only with negligible torsion; F2 LTB only actual linear unbraced intervals with each end explicitly braced, support twist restraint confirmed; no brace resistance check. Exact project custom W product, grade and source required. No whole-member approval."));
- const grid=el("div");grid.className="wb-entity-fields";const branch=el("div");branch.className="wb-entity-fields";let fields={};
+ const grid=el("div");grid.className="wb-entity-fields";const branch=el("div");branch.className="wb-entity-fields";let fields={},braceCoverage=[];
  const make=(parent,k,label,type="text",value="")=>{const w=el("label",label),i=el("input");i.type=type;if(type==="number")i.step="any";i.value=value;i.setAttribute("aria-label",label);w.append(i);parent.append(w);return i;};
  const member=make(grid,"member","Scoped member ID","text",selectedId&&model.members.some(m=>m.id===selectedId)?selectedId:"");
  const cs=el("select");cs.setAttribute("aria-label","Scoped member ULS combination");cs.append(new Option("Select exact ULS",""));for(const k of Object.keys(model.load_combinations?.ULS??{}))cs.append(new Option(k,k));grid.append(cs);
@@ -12,14 +12,24 @@ export function mountUSMemberBindingPanel(host,{model,call,getModel,commit,state
  const labels={bf_mm:"Source flange width (mm)",tf_mm:"Source flange thickness (mm)",d_mm:"Source section depth (mm)",tw_mm:"Source web thickness (mm)",ag_mm2:"Source gross area (mm²)",rx_mm:"Source major radius (mm)",ry_mm:"Source minor radius (mm)",zx_mm3:"Source major plastic modulus (mm³)",sx_mm3:"Source major elastic modulus (mm³)",j_mm4:"Source torsional constant J (mm⁴)"};
  const conf=el("input");conf.type="checkbox";conf.setAttribute("aria-label","Scoped member source confirmed");const confLabel=el("label","Confirm reviewed rolled W product, exact source geometry/material, selected limit state, and its applicable restraint/force assumptions.");confLabel.prepend(conf);
  const copy=el("button","Copy actual custom geometry and E");copy.type="button";const apply=el("button","Bind selected member clause");apply.type="button";const remove=el("button","Remove selected member clause");remove.type="button";const note=el("p");note.setAttribute("role","status");
- const redraw=()=>{fields={};branch.replaceChildren();conf.checked=false;if(!kind.value)return;
+ const redraw=()=>{fields={};braceCoverage=[];branch.replaceChildren();conf.checked=false;if(!kind.value)return;
   const add=(k,l,t)=>fields[k]=make(branch,k,l,t);
   add("fy_mpa","Source yield strength (MPa)","number");add("e_mpa","Source elastic modulus (MPa)","number");for(const k of geoKeys[kind.value])add(k,labels[k],"number");
   add("section_reference","Actual rolled member product reference");add("material_reference","Material grade / properties reference");
   if(kind.value!=="G6"){add("clear_web_ratio","Clear h/tw (optional conservative gross bound)","number");add("clear_web_reference","Clear web source (if entered)");add("restraint_reference","Reviewed effective length / bracing reference");}
   if(kind.value==="E3"){add("lx_eff_mm","E3 major effective length (mm)","number");add("ly_eff_mm","E3 minor effective length (mm)","number");}
   if(kind.value==="F2Y")add("lb_mm","F2 maximum unbraced length (mm)","number");
-  if(kind.value==="F2LTB"){add("brace_stations_m","Reviewed brace stations (m, comma-separated)");add("rts_mm","F2 source rts (mm)","number");add("ho_mm","F2 source ho (mm)","number");}
+  if(kind.value==="F2LTB"){add("brace_stations_m","Reviewed brace stations (m, comma-separated)");add("rts_mm","F2 source rts (mm)","number");add("ho_mm","F2 source ho (mm)","number");
+   const cover=el("div");cover.className="wb-entity-fields";branch.append(cover);
+   const rebuild=()=>{braceCoverage=[];cover.replaceChildren();const stations=fields.brace_stations_m.value.split(",").map(t=>t.trim());
+    if(stations.length<2||stations.length>101||stations.some(t=>!t||!Number.isFinite(Number(t))))return;
+    cover.append(el("p","Optional signed brace-side scope · section-local y, not global top/bottom; leave all unspecified for legacy source-declared screening only. F1 end supports require reviewed twist restraint."));
+    for(const [j,x] of stations.entries()){const name="Brace coverage at "+x+" m",w=el("label",name),i=el("select");i.setAttribute("aria-label",name);i.append(new Option("Not evaluated",""),new Option("Reviewed twist restraint","TWIST_RESTRAINT"));
+     if(j>0&&j<stations.length-1)i.append(new Option("Section +y flange","SECTION_PLUS_Y"),new Option("Section −y flange","SECTION_MINUS_Y"),new Option("Both section flanges","BOTH_FLANGES"));
+     i.onchange=()=>{conf.checked=false;};w.append(i);cover.append(w);braceCoverage.push(i);
+    }
+   };fields.brace_stations_m.addEventListener("input",rebuild);
+  }
   branch.addEventListener("input",()=>{conf.checked=false;},{once:true});for(const f of Object.values(fields))f.oninput=()=>{conf.checked=false;};
  };
  kind.onchange=redraw;member.oninput=()=>{conf.checked=false;};cs.onchange=()=>{conf.checked=false;};
@@ -31,6 +41,7 @@ export function mountUSMemberBindingPanel(host,{model,call,getModel,commit,state
    let v=raw?(f.type==="number"?Number(raw):raw):null;if(k==="brace_stations_m"){const items=raw.split(",").map(t=>t.trim());if(items.some(t=>!t||!Number.isFinite(Number(t))))throw Error("Brace stations must be explicit finite comma-separated metres");v=items.map(Number);}if(typeof v==="number"&&!Number.isFinite(v))throw Error("Invalid "+k);
    if(geoKeys[kind.value].includes(k))input.geometry[k]=v;else input[k]=v;
   }
+  if(kind.value==="F2LTB"&&braceCoverage.some(i=>i.value)){if(braceCoverage.some(i=>!i.value))throw Error("Select coverage at every brace station or leave all unspecified");input.brace_station_coverage=braceCoverage.map(i=>i.value);}
   apply.disabled=true;const b=await call("design",{payload:{command:"us_member_prepare_binding",model,member_id:member.value.trim(),case_id:cs.value,input}});
   if(getModel()!==model)throw Error("Model changed during binding; no record stored.");const next=structuredClone(model);next.design_opts??={};next.design_opts.us_member_bindings??={};next.design_opts.us_member_bindings[b.member_id]??={};next.design_opts.us_member_bindings[b.member_id][b.case_id]??={};next.design_opts.us_member_bindings[b.member_id][b.case_id][b.kind]=b;
   commit(next,"us_member_clause_bind");state("Stored source-declared "+b.kind+" binding; solve for actual result.");

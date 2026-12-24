@@ -20,7 +20,7 @@ def actual_geometry(sec):
 
 def _reference(s):return isinstance(s,str) and bool(s.strip())
 
-def prepare_member_binding(model,member_id,case_id,*,kind,fy_mpa,e_mpa,geometry,section_reference,material_reference,clear_web_ratio=None,clear_web_reference=None,lx_eff_mm=None,ly_eff_mm=None,lb_mm=None,restraint_reference=None,brace_stations_m=None,rts_mm=None,ho_mm=None,confirmed,sections=None,basis=None):
+def prepare_member_binding(model,member_id,case_id,*,kind,fy_mpa,e_mpa,geometry,section_reference,material_reference,clear_web_ratio=None,clear_web_reference=None,lx_eff_mm=None,ly_eff_mm=None,lb_mm=None,restraint_reference=None,brace_stations_m=None,rts_mm=None,ho_mm=None,brace_station_coverage=None,confirmed,sections=None,basis=None):
     from core.us_code_basis import jurisdiction_applicability
     if model.code_basis!="AISC360_ASCE7_ACI318" or model.grade not in ("ASTM A36","ASTM A992","ASTM A572 Gr.50"):
         raise ValueError("Explicit US rolled-W project grade and profile required")
@@ -58,9 +58,16 @@ def prepare_member_binding(model,member_id,case_id,*,kind,fy_mpa,e_mpa,geometry,
         if not positive(rts_mm,ho_mm) or ho_mm>g["d_mm"] or lx_eff_mm is not None or ly_eff_mm is not None or lb_mm is not None:
             raise ValueError("Explicit source rts/ho and brace intervals; do not mix yielding-only Lb or E3 lengths")
         r.update(brace_stations_m=brace_stations_m,rts_mm=rts_mm,ho_mm=ho_mm)
+        if brace_station_coverage is not None:
+            allowed={"SECTION_PLUS_Y","SECTION_MINUS_Y","BOTH_FLANGES","TWIST_RESTRAINT"}
+            if not isinstance(brace_station_coverage,list) or len(brace_station_coverage)!=len(brace_stations_m) or any(not isinstance(v,str) or v not in allowed for v in brace_station_coverage):
+                raise ValueError("Select explicit local-section flange or twist coverage for every brace station")
+            if brace_station_coverage[0]!="TWIST_RESTRAINT" or brace_station_coverage[-1]!="TWIST_RESTRAINT":
+                raise ValueError("F1 support longitudinal twist restraint must be explicitly confirmed at both member ends")
+            r["brace_station_coverage"]=brace_station_coverage
         _evaluate(r,g,0.0,0.0,segment={"start_m":0,"end_m":brace_stations_m[1],"peak":{"moment_knm":0},"quarters":[{"moment_knm":0}]*3})
     else:
-        if any(x is not None for x in (brace_stations_m,rts_mm,ho_mm)):raise ValueError("Explicit LTB segment inputs only belong to F2LTB")
+        if any(x is not None for x in (brace_stations_m,rts_mm,ho_mm,brace_station_coverage)):raise ValueError("Explicit LTB segment inputs only belong to F2LTB")
         _evaluate(r,g,0.0,0.0)
     return r
 
@@ -118,7 +125,7 @@ def review_additional_members(model,member_id,actual,sections,convergence,basis)
             b=declared.get(kind);hold={"Status":"NOT_EVALUATED","Gov. UR":None,"Gov. Combo":cname}
             if not isinstance(b,dict):out[cname][kind]={**hold,"reason":"No explicit source-declared "+kind+" case binding"};continue
             try:
-                extra={k:b.get(k) for k in ("brace_stations_m","rts_mm","ho_mm")} if kind=="F2LTB" else {}
+                extra={k:b.get(k) for k in ("brace_stations_m","rts_mm","ho_mm","brace_station_coverage")} if kind=="F2LTB" else {}
                 derived=prepare_member_binding(model,member_id,cname,**{k:b.get(k) for k in KEYS},**extra,sections=sections,basis=basis)
                 if b!=derived or b.get("kind")!=kind or b["section"]!=actual.get("section"):raise ValueError("Member source binding stale or invalid")
                 if str(model.metadata.get("analysis_method","linear")).lower() in ("p_delta","p_delta_second_order","p-delta") and convergence.get(cname,{}).get("status")!="CONVERGED":raise ValueError("Second-order case has no converged native result")
@@ -132,9 +139,20 @@ def review_additional_members(model,member_id,actual,sections,convergence,basis)
                     intervals=[]
                     for j,seg in enumerate(raw):
                         if not math.isclose(seg["start_m"],b["brace_stations_m"][j],abs_tol=1e-8) or not math.isclose(seg["end_m"],b["brace_stations_m"][j+1],abs_tol=1e-8):raise ValueError("Recovered unbraced interval mismatch")
-                        intervals.append({"segment":seg,"check":_evaluate(b,g,0,torsion,segment=seg)})
+                        coverage=b.get("brace_station_coverage")
+                        sides=seg["compression_flange_sides"]
+                        if coverage is not None:
+                            for k in (j,j+1):
+                                if coverage[k] not in ("TWIST_RESTRAINT","BOTH_FLANGES") and any(side!=coverage[k] for side in sides):
+                                    raise ValueError("F2 brace station "+str(b["brace_stations_m"][k])+" m: declared "+coverage[k]+" does not cover actual interval compression "+", ".join(sides)+"; no compatible unbraced length established")
+                        verdict="SOURCE_DECLARED_SIDE_COMPATIBLE" if coverage is not None else "BRACE_SIDE_NOT_EVALUATED"
+                        # Scope-only coverage, not physical stiffness/strength qualification.
+                        intervals.append({"segment":seg,"check":_evaluate(b,g,0,torsion,segment=seg),"brace_side_status":verdict,
+                                          "brace_start_coverage":coverage[j] if coverage is not None else None,
+                                          "brace_end_coverage":coverage[j+1] if coverage is not None else None})
                     if not math.isclose(max(x["check"]["demand_knm"] for x in intervals),demand,rel_tol=1e-8,abs_tol=1e-6):raise ValueError("Recovered segment maxima disagree with native member moment envelope")
                     gov=max(intervals,key=lambda x:x["check"]["ur"]);check=gov["check"];demand=check["demand_knm"]
+                    check["scope"]+=" "+("Actual signed moment sides compatible with declared per-station coverage; not physical brace resistance verification." if b.get("brace_station_coverage") is not None else "BRACE_SIDE_NOT_EVALUATED: no typed per-station flange coverage.")
                 else:check=_evaluate(b,g,demand,torsion)
                 out[cname][kind]={"Status":check["status"],"Gov. UR":check["ur"],"Gov. Combo":cname,METRIC[kind]:check["ur"],"check":check,"source_binding":b,
                     "actual_geometry":{k:g[k] for k in FIELDS[kind]},"native_action_field":DEMAND[kind],"native_action_value":demand,"native_torsion_knm":torsion,"scope":check["scope"],"source_class":b["source_class"]}

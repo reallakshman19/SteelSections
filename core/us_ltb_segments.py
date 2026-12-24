@@ -54,5 +54,17 @@ def collect_ltb_segments(member,combo,rotated,stations):
             # For a discontinuity choose the larger magnitude for conservative Cb.
             val=max(vals,key=abs)
             quarters.append({"x_m":x,"moment_knm":val,"one_sided_moments_knm":vals})
-        results.append({"start_m":start,"end_m":end,"peak":gov,"quarters":quarters,"method":"NATIVE_LINEAR_POLYNOMIAL_EXTREMA_AND_ONE_SIDED_BOUNDARIES"})
+        # Native cut signs are axis-dependent: Mz<0 compresses local +y;
+        # My<0 compresses local +z. Property-swapped section y'=-local z,
+        # so the same raw negative My compresses section -y', not +y'.
+        # Retain raw engine signs rather than silently changing legacy M_major.
+        mn=min(candidates,key=lambda c:c["moment_knm"]);mx=max(candidates,key=lambda c:c["moment_knm"])
+        tol=1e-8  # numerical zero only, kN m; never used to reduce demand
+        signs=[]
+        if mn["moment_knm"] < -tol:signs.append("SECTION_MINUS_Y" if rotated else "SECTION_PLUS_Y")
+        if mx["moment_knm"] > tol:signs.append("SECTION_PLUS_Y" if rotated else "SECTION_MINUS_Y")
+        results.append({"start_m":start,"end_m":end,"peak":gov,"quarters":quarters,
+                        "signed_min":mn,"signed_max":mx,"compression_flange_sides":signs,
+                        "native_major_axis":"My" if rotated else "Mz",
+                        "method":"NATIVE_LINEAR_POLYNOMIAL_EXTREMA_AND_ONE_SIDED_BOUNDARIES"})
     return results

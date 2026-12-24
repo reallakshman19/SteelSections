@@ -262,7 +262,13 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     station=None
                     if kind=="F2LTB":
                         station={"kind":"NATIVE_EXACT_EXTREMUM","x_m":p["x_m"],"side":"native interval "+str(p["native_interval_m"])}
-                        source["unbraced_intervals"]=[{"start_m":v["segment"]["start_m"],"end_m":v["segment"]["end_m"],"peak_x_m":v["segment"]["peak"]["x_m"],"demand_knm":v["check"]["demand_knm"],"capacity_knm":v["check"]["available_knm"],"cb":v["check"]["cb"],"ur":v["check"]["ur"],"status":v["check"]["status"],"regime":v["check"]["regime"],"governing":v["segment"]==a["governing_interval"]} for v in a["interval_checks"]]
+                        source["unbraced_intervals"]=[{"start_m":v["segment"]["start_m"],"end_m":v["segment"]["end_m"],"peak_x_m":v["segment"]["peak"]["x_m"],"demand_knm":v["check"]["demand_knm"],"capacity_knm":v["check"]["available_knm"],"cb":v["check"]["cb"],"ur":v["check"]["ur"],"status":v["check"]["status"],"regime":v["check"]["regime"], "governing":v["segment"]==a["governing_interval"],
+                            "native_major_axis":v["segment"]["native_major_axis"],
+                            "signed_min_knm":v["segment"]["signed_min"]["moment_knm"],
+                            "signed_max_knm":v["segment"]["signed_max"]["moment_knm"],
+                            "compression_flange_sides":v["segment"]["compression_flange_sides"],
+                            "brace_side_status":v["brace_side_status"],"brace_start_coverage":v["brace_start_coverage"],
+                            "brace_end_coverage":v["brace_end_coverage"]} for v in a["interval_checks"]]
                     emit(mid,cname,cid,status=a["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":a["native_action_value"],"unit":unit},resistance={"value":available,"unit":unit},input_ids=ids,steps=steps,clause=clause,station=station,reason=a["scope"],source=source)
 
             else:

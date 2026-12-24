@@ -105,3 +105,50 @@ def test_untrusted_stored_excessive_braces_withhold_not_crash():
     row=a["steel_design"]["members"]["M"]["additional_member_case_checks"]["LTB-ULS"]["F2LTB"]
     assert row["Status"]=="NOT_EVALUATED" and "exact member" in row["reason"]
     assert all(x["status"]=="PASS" for x in a["equilibrium_by_combo"].values())
+
+@pytest.mark.parametrize("rotated,sign,compression",[(False,-1,"SECTION_PLUS_Y"),(False,1,"SECTION_MINUS_Y"),(True,-1,"SECTION_MINUS_Y"),(True,1,"SECTION_PLUS_Y")])
+def test_typed_brace_matches_physical_axis_and_reversal(rotated,sign,compression):
+    # Horizontal +X beam, local y=global Y and local z=global Z.
+    # Property swap places section y'=-local z; opposite vertical plane
+    # therefore has opposite compression side for the same native sign.
+    raw=point_model(rotated=rotated);raw["interface_loads"][0]["actions_by_case"]["L"]={"FZ" if rotated else "FY":sign*800}
+    bind(raw,2,brace_stations_m=[0,2,4],brace_station_coverage=["TWIST_RESTRAINT",compression,"TWIST_RESTRAINT"])
+    r=run(raw);a=r["result"];v=a["steel_design"]["members"]["M"]["additional_member_case_checks"]["LTB-ULS"]["F2LTB"]
+    assert v["Gov. UR"] is not None
+    assert all(q["segment"]["compression_flange_sides"]==[compression] for q in v["interval_checks"])
+    assert all(q["brace_side_status"]=="SOURCE_DECLARED_SIDE_COMPATIBLE" for q in v["interval_checks"])
+    assert max(q["check"]["demand_knm"] for q in v["interval_checks"])==pytest.approx(512)
+    assert all(q["status"]=="PASS" for q in a["equilibrium_by_combo"].values())
+    receipt=next(x for x in r["clause_registry"]["receipts"] if x["check_id"]=="US.F2LTB")
+    assert receipt["source"]["unbraced_intervals"][0]["compression_flange_sides"]==[compression]
+    other="SECTION_MINUS_Y" if compression=="SECTION_PLUS_Y" else "SECTION_PLUS_Y"
+    bind(raw,2,brace_stations_m=[0,2,4],brace_station_coverage=["TWIST_RESTRAINT",other,"TWIST_RESTRAINT"])
+    r=run(raw);receipt=next(x for x in r["clause_registry"]["receipts"] if x["check_id"]=="US.F2LTB")
+    assert receipt["evaluation"]=="NOT_EVALUATED" and "does not cover actual interval compression" in receipt["reason"]
+    assert all(q["status"]=="PASS" for q in r["result"]["equilibrium_by_combo"].values())
+    bind(raw,2,brace_stations_m=[0,2,4],brace_station_coverage=["TWIST_RESTRAINT","BOTH_FLANGES","TWIST_RESTRAINT"])
+    w=run(raw)["result"]["steel_design"]["members"]["M"]["additional_member_case_checks"]["LTB-ULS"]["F2LTB"]
+    assert w["Gov. UR"]==pytest.approx(v["Gov. UR"])
+
+def test_actual_sign_changing_moment_requires_both_flange_or_twist_coverage():
+    raw=point_model(moment=True)
+    bind(raw,2,brace_stations_m=[0,2,4],brace_station_coverage=["TWIST_RESTRAINT","BOTH_FLANGES","TWIST_RESTRAINT"])
+    a=run(raw)["result"];v=a["steel_design"]["members"]["M"]["additional_member_case_checks"]["LTB-ULS"]["F2LTB"]
+    seg=v["interval_checks"][0]["segment"]
+    assert seg["signed_min"]["moment_knm"]<0<seg["signed_max"]["moment_knm"]
+    assert set(seg["compression_flange_sides"])=={"SECTION_PLUS_Y","SECTION_MINUS_Y"}
+    assert v["interval_checks"][0]["brace_side_status"]=="SOURCE_DECLARED_SIDE_COMPATIBLE"
+    for side in ("SECTION_PLUS_Y","SECTION_MINUS_Y"):
+        bind(raw,2,brace_stations_m=[0,2,4],brace_station_coverage=["TWIST_RESTRAINT",side,"TWIST_RESTRAINT"])
+        v=run(raw)["result"]["steel_design"]["members"]["M"]["additional_member_case_checks"]["LTB-ULS"]["F2LTB"]
+        assert v["Status"]=="NOT_EVALUATED"
+
+@pytest.mark.parametrize("coverage",[["TWIST_RESTRAINT","TWIST_RESTRAINT"],["SECTION_PLUS_Y","BOTH_FLANGES","TWIST_RESTRAINT"],["TWIST_RESTRAINT","unknown","TWIST_RESTRAINT"]])
+def test_typed_brace_requires_exact_stations_and_end_twist(coverage):
+    raw=model(2)
+    with pytest.raises(ValueError):bind(raw,2,brace_station_coverage=coverage)
+
+def test_legacy_brace_declaration_explicitly_not_side_qualified():
+    raw=model(2);bind(raw,2);a=run(raw)["result"]
+    v=a["steel_design"]["members"]["M"]["additional_member_case_checks"]["LTB-ULS"]["F2LTB"]
+    assert "BRACE_SIDE_NOT_EVALUATED" in v["scope"] and all(q["brace_side_status"]=="BRACE_SIDE_NOT_EVALUATED" for q in v["interval_checks"])

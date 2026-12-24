@@ -253,6 +253,43 @@ def main():
    expect(table.locator('tbody tr')).to_have_count(segments);expect(table.locator('[data-ltb-governing="true"]')).to_have_count(1)
    page.screenshot(path=str(a.evidence/("F2LTB-"+str(segments)+"-interval-trace.png")))
    check("F2LTB_"+str(segments)+"_heat_and_interval_trace")
+  # Physical sign is independent of absolute Cb. Same source beam geometry,
+  # mirrored test-only loads; typed flange declarations are test witnesses.
+  before=json.loads((FIX/"us-member-f2ltb-control.json").read_text())
+  mirror=json.loads(json.dumps(before));mirror["load_combinations"]["ULS"]["LTB-ULS"]["D"]*=-1
+  mirror_path=a.evidence/"F2LTB-mirrored-test-input.json";mirror_path.write_text(json.dumps(mirror,indent=2))
+  witness=[]
+  for name,path,coverage,accepted in [
+      ("downward-plus",FIX/"us-member-f2ltb-control.json","SECTION_PLUS_Y",True),
+      ("upward-plus-refused",mirror_path,"SECTION_PLUS_Y",False),
+      ("upward-both",mirror_path,"BOTH_FLANGES",True)]:
+   q("file").set_input_files(path);expect(q("status")).to_contain_text("Draft model loaded")
+   if q("method").input_value()!="linear":q("method").select_option("linear")
+   hud("settings-box");sb=settings.locator('[data-us-benchmark="member-binding"]')
+   if not sb.get_by_label("Scoped member ID").is_visible():settings.get_by_text("Bind source-declared AISC E3 / F2 yielding / G6 to a 3D member",exact=True).click()
+   sb.get_by_label("Scoped member ID").fill("M");sb.get_by_label("Scoped member ULS combination").select_option("LTB-ULS")
+   sb.get_by_label("Scoped member check").select_option("F2LTB");sb.get_by_role("button",name="Copy actual custom geometry and E").click()
+   sb.get_by_label("Source yield strength (MPa)").fill(str(50*6.894757293168361));sb.get_by_label("Actual rolled member product reference").fill("Nucor W18x50 TEST source geometry");sb.get_by_label("Material grade / properties reference").fill("AISC F.1-3B TEST")
+   sb.get_by_label("Reviewed effective length / bracing reference").fill("TEST signed local brace coverage, not installed restraint verification")
+   length=35*.3048;sb.get_by_label("Reviewed brace stations (m, comma-separated)").fill(",".join(map(str,[0,length/2,length])))
+   covers=sb.locator('select[aria-label^="Brace coverage at "]');expect(covers).to_have_count(3)
+   covers.nth(0).select_option("TWIST_RESTRAINT");covers.nth(1).select_option(coverage);covers.nth(2).select_option("TWIST_RESTRAINT")
+   sb.get_by_label("F2 source rts (mm)").fill(str(1.98*25.4));sb.get_by_label("F2 source ho (mm)").fill(str(17.4*25.4))
+   sb.get_by_label("Scoped member source confirmed").check();sb.get_by_role("button",name="Bind selected member clause").click()
+   expect(q("status")).to_contain_text("Stored source-declared F2LTB binding",timeout=120000)
+   result=solve("F2LTB-"+name);rr=next(x for x in result["clause_registry"]["receipts"] if x["check_id"]=="US.F2LTB")
+   if accepted:
+    assert rr["evaluation"]=="EVALUATED" and all(x["brace_side_status"]=="SOURCE_DECLARED_SIDE_COMPATIBLE" for x in rr["source"]["unbraced_intervals"])
+    witness.append((rr["utilization"],rr["resistance"]["value"],rr["demand"]["value"]))
+    q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")
+    q("heat-legend").get_by_label("Heat map case",exact=True).select_option("LTB-ULS");q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.F2LTB")
+    ll=q("canvas").locator('[data-ur-label-member="M"]');expect(ll).to_have_attribute("data-ur-receipt",rr["receipt_id"]);ll.click()
+    table=q("results-explorer").locator('[data-ltb-intervals="true"]');expect(table).to_contain_text("SECTION_PLUS_Y" if name=="downward-plus" else "SECTION_MINUS_Y")
+    page.screenshot(path=str(a.evidence/("F2LTB-"+name+"-signed-brace-trace.png")))
+   else:
+    assert rr["evaluation"]=="NOT_EVALUATED" and rr["utilization"] is None and "does not cover actual interval compression" in rr["reason"]
+   check("F2LTB_signed_brace_"+name)
+  assert all(math.isclose(a,b,rel_tol=1e-10) for a,b in zip(*witness))
   # Actual support component clauses: source-declared two-anchor independent host, exact signed support ULS.
   def bind_aci(mode,product_limits=False,offset=0,expect_refusal=False):
    hud("settings-box");ac=settings.locator('[data-us-benchmark="aci-group-binding"]')
