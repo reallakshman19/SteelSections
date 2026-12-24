@@ -120,12 +120,28 @@ try:
    q("canvas-result-overlay").select_option("utilization");expect(layer).to_have_attribute("data-overlay-mode","utilization")
    expect(layer.locator('[data-result-kind="pass"]')).to_have_count(1);expect(labels).to_have_count(0)
    q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all");expect(labels.first).to_be_visible()
+   # Both views share the exact same receipt, selection and station slice.
+   assert legend.evaluate("(el)=>el.scrollWidth<=el.clientWidth+1"),"Legend controls are clipped"
+   q("dual-toggle").click();side=q("canvas2");side_layer=side.locator('[data-layer="result-overlay"]')
+   expect(side_layer).to_have_attribute("data-result-identity",envelope["input_sha256"])
+   expect(side.locator("[data-ur-label-member]").first).to_be_visible(timeout=10000)
+   side_id=side.locator("[data-ur-label-member]").first.get_attribute("data-ur-label-member")
+   side.locator("[data-ur-label-member]").first.click();expect(q("selection")).to_contain_text(side_id)
+   q("slice-axis").select_option("Z");page.wait_for_timeout(100)
+   for v in [layer,side_layer]:expect(v).to_have_attribute("data-result-identity",envelope["input_sha256"])
+   q("slice-axis").select_option("all");q("dual-toggle").click()
+   # A real section edit and Undo must not resurrect obsolete results.
+   first_id=labels.first.get_attribute("data-ur-label-member");labels.first.click()
+   sect=q("mini-toolbar").get_by_label("Quick assign section");old=sect.input_value()
+   different=next(v for v in sect.locator("option").evaluate_all("ns=>ns.map(n=>n.value)") if v and v!=old)
+   sect.select_option(different);expect(layer).to_have_count(0);expect(q("heat-svg")).to_be_disabled()
+   q("undo").click();expect(layer).to_have_count(0);expect(q("heat-png")).to_be_disabled()
    # Reopening an identical geometry still invalidates prior analysis; every
    # label and color is removed before another solver run.
    q("file").set_input_files(path);expect(q("status")).to_contain_text("Draft model loaded");expect(labels).to_have_count(0);expect(layer).to_have_count(0)
    expect(q("canvas-result-overlay")).to_be_disabled();expect(q("heat-svg")).to_be_disabled();expect(q("heat-png")).to_be_disabled()
    assert model()==before;assert all(v["status"]=="PASS" for v in r["equilibrium_by_combo"].values())
-   receipt["models"].append({"file":path.name,"initial_labels":initial,"scoped_labels":scoped_checks,"component_labels":component_checks,"front_labels":front,"zoomed_labels":zoomed,"equilibrium":r["equilibrium_by_combo"],"current_result_sha256":envelope["input_sha256"],"stale_cleared":True})
+   receipt["models"].append({"file":path.name,"initial_labels":initial,"scoped_labels":scoped_checks,"component_labels":component_checks,"front_labels":front,"zoomed_labels":zoomed,"equilibrium":r["equilibrium_by_combo"],"current_result_sha256":envelope["input_sha256"],"stale_cleared":True,"dual_view_slice_identity":True,"section_edit_and_undo_stale_cleared":True,"legend_no_horizontal_clip":True})
    (a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2))
   assert len(receipt["models"])==3 and not errors,errors
   receipt["page_errors"]=errors;(a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2))
