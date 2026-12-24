@@ -1,0 +1,271 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "US-MEMBER-ADAPTER-F6-W12x58",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "ASTM A992",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 199947.96150188247,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 2,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "TEST DECLARED W12x58",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M",
+      "Le_x_m": 2,
+      "Le_y_m": 2,
+      "L_ltb_m": 2,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": true,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S",
+      "port_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "L",
+      "label": "L",
+      "target_type": "port",
+      "target_id": "B",
+      "xyz_m": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "L": {
+          "MY": 153.20742816144823
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "G2-ULS": {
+        "L": 1
+      }
+    },
+    "SLS": {
+      "G2-SERVICE": {
+        "L": 1
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "section_type": "UB",
+      "mass_kg_m": 86.31350872703412,
+      "D": 0.30988,
+      "B": 0.254,
+      "t": 0.009144,
+      "T": 0.016256,
+      "A": 0.01096772,
+      "Ixx": 0.00019770992715999997,
+      "Iyy": 4.453676253919999e-05,
+      "Zxx": 0.001278190992,
+      "Zyy": 0.00035068316959999997,
+      "Sxx": 0.0014158423296000001,
+      "Syy": 0.00053257958,
+      "rxx": 0.134112,
+      "ryy": 0.06375399999999999,
+      "J": 8.740859937599998e-07,
+      "name": "TEST DECLARED W12x58",
+      "source_line": "Nucor source geometry TEST transport only",
+      "u": 0.85,
+      "x": 15
+    }
+  ],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "TEST ONLY",
+      "combination_reference": "AISC source demand witness; test force transport only"
+    },
+    "us_member_bindings": {
+      "M": {
+        "G2-ULS": {
+          "F6": {
+            "schema": "steel-sections/us-member-binding/1",
+            "model_basis_sha256": "be7bdb69c3ea7ff335b1afe1d69cab01f37734ddc571433111df96a0011d7344",
+            "member_id": "M",
+            "case_id": "G2-ULS",
+            "section": "TEST DECLARED W12x58",
+            "grade": "ASTM A992",
+            "method": "LRFD",
+            "kind": "F6",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "geometry": {
+              "bf_mm": 254.0,
+              "tf_mm": 16.256,
+              "sy_mm3": 350683.16959999996,
+              "zy_mm3": 532579.58
+            },
+            "section_reference": "Nucor W12x58 TEST source geometry",
+            "material_reference": "AISC example 50 ksi / 29000 ksi TEST transport",
+            "clear_web_ratio": null,
+            "clear_web_reference": null,
+            "lx_eff_mm": null,
+            "ly_eff_mm": null,
+            "lb_mm": null,
+            "restraint_reference": null,
+            "confirmed": true,
+            "source_class": "PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED"
+          }
+        }
+      }
+    }
+  },
+  "metadata": {
+    "include_self_weight": false
+  },
+  "revision": 1
+}

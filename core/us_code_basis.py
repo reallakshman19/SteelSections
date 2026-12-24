@@ -174,7 +174,7 @@ def evaluate_us_steel(model,member_results,sections,convergence=None,*,clause_tr
         urs=[v["Gov. UR"] for v in checks.values() if v.get("Gov. UR") is not None]
     return {"status":"FAIL" if any(v["Status"]=="FAIL" for v in checks.values()) else "NOT_EVALUATED",
             "code_basis":US_CODE,"grade":model.grade,"members":checks,"max_ur":max(urs,default=None),
-            "reason":"Bounded case-specific D2, project-declared H1, G2/G6 shear, E3 flexural compression and F2 yielding screens; no overall AISC compliance."}
+            "reason":"Bounded case-specific D2, project-declared H1, G2/G6 shear, E3 flexural compression, F2/F3/F6 flexure and scoped E4 WT compression screens; no overall AISC compliance."}
 
 
 def _combine_d2_h1(d,h,m):

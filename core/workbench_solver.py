@@ -548,6 +548,7 @@ def solve_workbench_v2(
             }
             gov_metric = -1.0
             sec = sec_db[meta["section"]]
+            if sec.section_type=="WT":env["section_axis_basis"]="SOURCE_CENTROIDAL_X_X_Y_Y_NOT_MAJOR_MINOR_ORDER";env["section_scope"]="WT native centroidal frame mechanics; warping resistance only by scoped E4 formula, no installed restraint qualification"
             twist_den = 8.0 * G * sec.J
             stability_axial[m_name] = {}
             for cname in uls_combos:

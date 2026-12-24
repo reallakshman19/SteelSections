@@ -108,12 +108,12 @@ def washer_diameter_m(bolt_dia: str, override_mm: float | None = None) -> tuple[
     raise ValueError(f"Unknown bolt diameter: {bolt_dia}")
 
 
-def validate_custom_section(raw: dict) -> BSSection:
+def validate_custom_section(raw: dict, *, allow_us_wt: bool = False) -> BSSection:
     """Parse and validate a user-supplied custom section against geometric invariants."""
     name = str(raw.get("name", "")).strip()
     st = str(raw.get("section_type", "")).strip().upper()
-    if not name or st not in {"UC", "UB", "PFC", "SHS", "RHS", "CHS", "EA"}:
-        raise ValueError("Custom section requires valid name and family (UC/UB/PFC/SHS/RHS/CHS/EA)")
+    if not name or st not in ({"UC", "UB", "PFC", "SHS", "RHS", "CHS", "EA"}|({"WT"} if allow_us_wt else set())):
+        raise ValueError("Custom section requires valid name and family (UC/UB/PFC/SHS/RHS/CHS/EA"+("/WT source-declared US workbench" if allow_us_wt else "")+")")
     from core.published_supplement import is_reserved
     if is_reserved(name): raise ValueError("Published section keys are immutable; not custom sections")
     reject_unmodelled_process(raw.get("forming_process"))
@@ -135,8 +135,8 @@ def validate_custom_section(raw: dict) -> BSSection:
         rxx=float(raw["rxx"]),
         ryy=float(raw["ryy"]),
         J=float(raw["J"]),
-        u=parse_section_number(raw.get("u", 0.85), "u", st),
-        x=parse_section_number(raw.get("x", 15.0), "x", st),
+        u=parse_section_number(raw.get("u", None if st=="WT" else 0.85), "u", st),
+        x=parse_section_number(raw.get("x", None if st=="WT" else 15.0), "x", st),
         source="USER_SUPPLIED_UNVERIFIED",
         source_line=str(raw.get("source_line", "local-custom")),
     )
@@ -146,4 +146,12 @@ def validate_custom_section(raw: dict) -> BSSection:
         raise ValueError(f"Custom section radius/inertia inconsistency (>2%): {name}")
     if not math.isclose(sec.mass_kg_m, 7850.0 * sec.A, rel_tol=0.02):
         raise ValueError(f"Custom section mass/area inconsistency (>2%): {name}")
+    if st=="WT":
+        cw=raw.get("cw_m6"); y0=raw.get("shear_center_y0_m"); ref=raw.get("tee_property_reference")
+        if (not (sec.D>sec.T and sec.B>sec.t) or
+            not isinstance(ref,str) or not ref.strip() or
+            type(cw) not in (int,float) or not math.isfinite(cw) or cw<=0 or
+            type(y0) not in (int,float) or not math.isfinite(y0) or abs(y0)>=sec.D or
+            raw.get("tee_axis_basis")!="SOURCE_X_X_Y_Y_CENTROIDAL"):
+            raise ValueError("WT requires explicit source centroidal x/y axes, warping constant, shear-center offset/reference and valid tee dimensions")
     return sec

@@ -1,8 +1,8 @@
 """Additional independent source-declared AISC member checks; no overall design.
 
-G6 minor shear (Cv2=1, torsion absent), E3 flexural compression (E4/Chapter C
-not qualified), F2 yielding (compact, reviewed Lb<=Lp; no LTB branch inferred).
-All are source-bound to exact actual FE section and case.
+G6 minor shear, E3 flexural compression, F2,F3,F6 scoped flexure, and
+E4 axial WT compression. No general Chapter C or combined-design qualification.
+All bind exact actual FE section and case.
 """
 import math
 from core.workbench_schema import validate_solve_ready
@@ -10,31 +10,31 @@ from core.us_binding_basis import member_basis_sha
 from core.published_supplement import is_elastic_reference
 from core.us_member_eg import positive,g21_g6_yielding_shear,e3_flexural_compression
 
-KINDS=("G6","E3","F2Y","F2LTB","F3","F6")
-FIELDS={"G6":("bf_mm","tf_mm"),"E3":("bf_mm","tf_mm","d_mm","tw_mm","ag_mm2","rx_mm","ry_mm"),"F2Y":("bf_mm","tf_mm","d_mm","tw_mm","ry_mm","zx_mm3"),"F2LTB":("bf_mm","tf_mm","d_mm","tw_mm","ry_mm","zx_mm3","sx_mm3","j_mm4"),"F3":("bf_mm","tf_mm","d_mm","tw_mm","zx_mm3","sx_mm3"),"F6":("bf_mm","tf_mm","sy_mm3","zy_mm3")}
+KINDS=("G6","E3","F2Y","F2LTB","F3","F6","E4")
+FIELDS={"G6":("bf_mm","tf_mm"),"E3":("bf_mm","tf_mm","d_mm","tw_mm","ag_mm2","rx_mm","ry_mm"),"F2Y":("bf_mm","tf_mm","d_mm","tw_mm","ry_mm","zx_mm3"),"F2LTB":("bf_mm","tf_mm","d_mm","tw_mm","ry_mm","zx_mm3","sx_mm3","j_mm4"),"F3":("bf_mm","tf_mm","d_mm","tw_mm","zx_mm3","sx_mm3"),"F6":("bf_mm","tf_mm","sy_mm3","zy_mm3"),"E4":("bf_mm","tf_mm","d_mm","tw_mm","ag_mm2","rx_mm","ry_mm","ix_mm4","iy_mm4","j_mm4")}
 SCHEMA="steel-sections/us-member-binding/1"
 
 def actual_geometry(sec):
     return {"bf_mm":sec.B*1000,"tf_mm":sec.T*1000,"d_mm":sec.D*1000,"tw_mm":sec.t*1000,"ag_mm2":sec.A*1e6,
-            "rx_mm":sec.rxx*1000,"ry_mm":sec.ryy*1000,"zx_mm3":sec.Sxx*1e9 if sec.Sxx is not None else None,"sx_mm3":sec.Zxx*1e9,"j_mm4":sec.J*1e12,"sy_mm3":sec.Zyy*1e9,"zy_mm3":sec.Syy*1e9 if sec.Syy is not None else None}
+            "rx_mm":sec.rxx*1000,"ry_mm":sec.ryy*1000,"zx_mm3":sec.Sxx*1e9 if sec.Sxx is not None else None,"sx_mm3":sec.Zxx*1e9,"j_mm4":sec.J*1e12,"ix_mm4":sec.Ixx*1e12,"iy_mm4":sec.Iyy*1e12,"sy_mm3":sec.Zyy*1e9,"zy_mm3":sec.Syy*1e9 if sec.Syy is not None else None}
 
 def _reference(s):return isinstance(s,str) and bool(s.strip())
 
-def prepare_member_binding(model,member_id,case_id,*,kind,fy_mpa,e_mpa,geometry,section_reference,material_reference,clear_web_ratio=None,clear_web_reference=None,lx_eff_mm=None,ly_eff_mm=None,lb_mm=None,restraint_reference=None,brace_stations_m=None,rts_mm=None,ho_mm=None,brace_station_coverage=None,continuous_brace_coverage=None,confirmed,sections=None,basis=None):
+def prepare_member_binding(model,member_id,case_id,*,kind,fy_mpa,e_mpa,geometry,section_reference,material_reference,clear_web_ratio=None,clear_web_reference=None,lx_eff_mm=None,ly_eff_mm=None,lb_mm=None,restraint_reference=None,brace_stations_m=None,rts_mm=None,ho_mm=None,brace_station_coverage=None,continuous_brace_coverage=None,g_mpa=None,cw_mm6=None,y0_mm=None,lz_eff_mm=None,tee_property_reference=None,confirmed,sections=None,basis=None):
     from core.us_code_basis import jurisdiction_applicability
     if model.code_basis!="AISC360_ASCE7_ACI318" or model.grade not in ("ASTM A36","ASTM A992","ASTM A572 Gr.50"):
-        raise ValueError("Explicit US rolled-W project grade and profile required")
+        raise ValueError("Explicit US rolled W/WT project grade and profile required")
     if jurisdiction_applicability(model)["status"]=="EDITION_MISMATCH":
         raise ValueError("Declared adoption editions do not match this development profile")
     if confirmed is not True or not all(_reference(x) for x in (section_reference,material_reference)) or kind not in KINDS:
-        raise ValueError("Explicit source and scoped rolled-W applicability confirmation required")
+        raise ValueError("Explicit source and scoped rolled W/WT applicability confirmation required")
     if case_id not in model.load_combinations.get("ULS",{}):raise ValueError("Select an exact current ULS")
     mem=next((m for m in model.members if m.id==member_id),None)
     if mem is None:raise ValueError("Select exact current member")
     if is_elastic_reference(mem.section) or not any(c.get("name")==mem.section for c in model.custom_sections):
-        raise ValueError("Use explicitly source-declared project custom W section; no elastic-reference or catalogue aliases")
+        raise ValueError("Use explicitly source-declared project custom W/WT section; no elastic-reference or catalogue aliases")
     sec=(sections if sections is not None else validate_solve_ready(model)["sections"])[mem.section]
-    if sec.section_type not in ("UB","UC") or not positive(fy_mpa,e_mpa) or e_mpa<=fy_mpa:raise ValueError("Explicit rolled-I material and geometry required")
+    if sec.section_type not in (("WT",) if kind=="E4" else ("UB","UC")) or not positive(fy_mpa,e_mpa) or e_mpa<=fy_mpa:raise ValueError("Explicit matching rolled W or WT material and family required")
     if not math.isclose(e_mpa,model.analysis.elastic_modulus_mpa,rel_tol=1e-9):raise ValueError("Source E differs from solved analysis E")
     g=actual_geometry(sec)
     if not isinstance(geometry,dict) or set(geometry)!=set(FIELDS[kind]):raise ValueError("Exact required source section properties missing or ambiguous")
@@ -43,6 +43,18 @@ def prepare_member_binding(model,member_id,case_id,*,kind,fy_mpa,e_mpa,geometry,
     r={"schema":SCHEMA,"model_basis_sha256":basis or member_basis_sha(model),"member_id":member_id,"case_id":case_id,"section":mem.section,"grade":model.grade,"method":"LRFD","kind":kind,"fy_mpa":fy_mpa,"e_mpa":e_mpa,"geometry":geometry,
        "section_reference":section_reference,"material_reference":material_reference,"clear_web_ratio":clear_web_ratio,"clear_web_reference":clear_web_reference,"lx_eff_mm":lx_eff_mm,"ly_eff_mm":ly_eff_mm,"lb_mm":lb_mm,
        "restraint_reference":restraint_reference,"confirmed":True,"source_class":"PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED"}
+    if kind=="E4":
+        custom=next(c for c in model.custom_sections if c.get("name")==mem.section)
+        g_model=model.analysis.elastic_modulus_mpa/(2*(1+model.analysis.poisson_ratio))
+        if (not positive(g_mpa,cw_mm6,lz_eff_mm) or type(y0_mm) not in (float,int) or not math.isfinite(y0_mm)
+            or not math.isclose(g_model,g_mpa,rel_tol=1e-9)
+            or not math.isclose(cw_mm6,custom["cw_m6"]*1e18,rel_tol=.001)
+            or not math.isclose(y0_mm,custom["shear_center_y0_m"]*1000,abs_tol=1e-6,rel_tol=.001)
+            or not _reference(tee_property_reference) or tee_property_reference!=custom["tee_property_reference"]):
+            raise ValueError("Exact source WT shear center, warping constant/reference and solved G required")
+        r.update(g_mpa=g_mpa,cw_mm6=cw_mm6,y0_mm=y0_mm,lz_eff_mm=lz_eff_mm,tee_property_reference=tee_property_reference)
+    elif any(x is not None for x in (g_mpa,cw_mm6,y0_mm,lz_eff_mm,tee_property_reference)):
+        raise ValueError("Tee warping and torsional effective length inputs only belong to E4")
     if kind in ("F2Y","F2LTB","F3"):
         others={"F2Y","F2LTB","F3"}-{kind}
         group=model.design_opts.get("us_member_bindings",{})
@@ -84,6 +96,14 @@ def _evaluate(b,g,demand,torsion,segment=None):
         if any(x is not None for x in (ratio,ref,lx,ly,lb,b["restraint_reference"])):raise ValueError("G6 excludes web slenderness and bracing inputs")
         if abs(torsion)>1e-6:raise ValueError("G6 minor-axis shear excludes torsion; combined forces outside scope")
         return g21_g6_yielding_shear(fy_mpa=fy,e_mpa=e,depth_or_flange_width_mm=g["bf_mm"],thickness_mm=g["tf_mm"],mode="W_MINOR_G6",demand_kn=demand,method="LRFD",confirmed=True)
+    if kind=="E4":
+        if any(x is not None for x in (ratio,ref,lb)) or not positive(lx,ly) or not _reference(b["restraint_reference"]):
+            raise ValueError("E4 requires three explicit source effective lengths; use actual WT depth/stem thickness")
+        if abs(torsion)>1e-6:raise ValueError("E4 axial-only scope excludes applied torsion")
+        from core.us_flexure_torsion import e4_nonslender_tee
+        flange=g["bf_mm"]/(2*g["tf_mm"]);stem=g["d_mm"]/g["tw_mm"];root=math.sqrt(e/fy)
+        result=e4_nonslender_tee(fy_mpa=fy,e_mpa=e,g_mpa=b["g_mpa"],ag_mm2=g["ag_mm2"],ix_mm4=g["ix_mm4"],iy_mm4=g["iy_mm4"],rx_mm=g["rx_mm"],ry_mm=g["ry_mm"],j_mm4=g["j_mm4"],cw_mm6=b["cw_mm6"],y0_mm=b["y0_mm"],lx_mm=lx,ly_mm=ly,lz_mm=b["lz_eff_mm"],flange_ratio=flange,stem_ratio=stem,demand_kn=demand,method="LRFD",confirmed=True)
+        return {**result,"phi":.9,"flange_ratio":flange,"stem_ratio":stem,"flange_limit":.56*root,"stem_limit":.75*root,"scope":result["scope"]+" Centroidal axial demand only; actual frame stiffness uses source centroidal Ix/Iy, not a W alias. Warping and torsional buckling are code-formula, not 3D warping FEA."}
     if kind=="F6":
         if any(x is not None for x in (ratio,ref,lx,ly,lb,b["restraint_reference"])):raise ValueError("F6 compact minor yielding does not accept unrelated geometry or restraint inputs")
         if abs(torsion)>1e-6:raise ValueError("F6 compact minor-axis yielding excludes torsion; combined limit states outside scope")
@@ -131,8 +151,8 @@ def _evaluate(b,g,demand,torsion,segment=None):
     else:raise ValueError("Unsupported scoped check")
     return {**result,"flange_ratio":flange,"web_ratio":ratio,"web_ratio_basis":ratio_basis}
 
-METRIC={"G6":"G6 Minor Shear UR","E3":"E3 Flexural Compression UR","F2Y":"F2 Major Yielding UR","F2LTB":"F2 Segment Flexure UR","F3":"F3 Major Flange Local Buckling UR","F6":"F6 Minor Yielding UR"}
-DEMAND={"G6":"Vz_kn","E3":"F_comp_kn","F2Y":"Mx_knm","F2LTB":"Mx_knm","F3":"Mx_knm","F6":"My_knm"}
+METRIC={"G6":"G6 Minor Shear UR","E3":"E3 Flexural Compression UR","F2Y":"F2 Major Yielding UR","F2LTB":"F2 Segment Flexure UR","F3":"F3 Major Flange Local Buckling UR","F6":"F6 Minor Yielding UR","E4":"E4 Tee Compression UR"}
+DEMAND={"G6":"Vz_kn","E3":"F_comp_kn","F2Y":"Mx_knm","F2LTB":"Mx_knm","F3":"Mx_knm","F6":"My_knm","E4":"F_comp_kn"}
 KEYS=("kind","fy_mpa","e_mpa","geometry","section_reference","material_reference","clear_web_ratio","clear_web_reference","lx_eff_mm","ly_eff_mm","lb_mm","restraint_reference","confirmed")
 
 def review_additional_members(model,member_id,actual,sections,convergence,basis):
@@ -147,12 +167,14 @@ def review_additional_members(model,member_id,actual,sections,convergence,basis)
             b=declared.get(kind);hold={"Status":"NOT_EVALUATED","Gov. UR":None,"Gov. Combo":cname}
             if not isinstance(b,dict):out[cname][kind]={**hold,"reason":"No explicit source-declared "+kind+" case binding"};continue
             try:
-                extra={k:b.get(k) for k in ("brace_stations_m","rts_mm","ho_mm","brace_station_coverage")} if kind=="F2LTB" else {"continuous_brace_coverage":b.get("continuous_brace_coverage")} if kind=="F3" else {}
+                extra={k:b.get(k) for k in ("brace_stations_m","rts_mm","ho_mm","brace_station_coverage")} if kind=="F2LTB" else {"continuous_brace_coverage":b.get("continuous_brace_coverage")} if kind=="F3" else {k:b.get(k) for k in ("g_mpa","cw_mm6","y0_mm","lz_eff_mm","tee_property_reference")} if kind=="E4" else {}
                 derived=prepare_member_binding(model,member_id,cname,**{k:b.get(k) for k in KEYS},**extra,sections=sections,basis=basis)
                 if b!=derived or b.get("kind")!=kind or b["section"]!=actual.get("section"):raise ValueError("Member source binding stale or invalid")
                 if str(model.metadata.get("analysis_method","linear")).lower() in ("p_delta","p_delta_second_order","p-delta") and convergence.get(cname,{}).get("status")!="CONVERGED":raise ValueError("Second-order case has no converged native result")
                 demand=c[DEMAND[kind]];torsion=c["T_knm"]
                 if any(type(x) not in (int,float) or not math.isfinite(x) or x<0 for x in (demand,torsion)):raise ValueError("Invalid native action envelope")
+                if kind=="E4" and any(abs(c[k])>1e-6 for k in ("F_tens_kn","Mx_knm","My_knm","Vy_kn","Vz_kn","T_knm")):
+                    raise ValueError("E4 bound WT scope requires centroidal axial compression only; bending, shear, tension and torsion not included")
                 g=actual_geometry(sections[b["section"]])
                 intervals=None
                 if kind=="F2LTB":

@@ -201,7 +201,7 @@ def main():
     ("f6","F6","US.F6",113*4.4482216152605*.3048,122*4.4482216152605*.3048,None,None,None,None)):
    q("file").set_input_files(FIX/("us-member-"+name+"-control.json"));expect(q("status")).to_contain_text("Draft model loaded")
    if q("method").input_value()!="linear":q("method").select_option("linear")
-   hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
+   hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
    sb=settings.locator('[data-us-benchmark="member-binding"]');sb.get_by_label("Scoped member ID").fill("M");sb.get_by_label("Scoped member ULS combination").select_option("G2-ULS")
    sb.get_by_label("Scoped member check").select_option(kind)
    sb.get_by_role("button",name="Copy actual custom geometry and E").click();expect(sb.get_by_role("status")).to_contain_text("Actual geometry and E copied")
@@ -230,11 +230,40 @@ def main():
    expect(input_label).to_have_attribute("aria-pressed","true");input_label.click();expect(row).to_have_attribute("data-clause-linked","true")
    page.screenshot(path=str(a.evidence/(kind+"-source-bound-clause-heat.png")))
    check(kind+"_exact_heat_receipt_link")
+  # E.7 actual 20-ft source WT, not a W family alias.
+  q("file").set_input_files(FIX/"us-member-e4-tee-control.json");expect(q("status")).to_contain_text("Draft model loaded")
+  if q("method").input_value()!="linear":q("method").select_option("linear")
+  hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
+  sb=settings.locator('[data-us-benchmark="member-binding"]');sb.get_by_label("Scoped member ID").fill("M");sb.get_by_label("Scoped member ULS combination").select_option("G2-ULS")
+  sb.get_by_label("Scoped member check").select_option("E4");sb.get_by_role("button",name="Copy actual custom geometry and E").click();expect(sb.get_by_role("status")).to_contain_text("Actual geometry and E copied")
+  sb.get_by_label("Source yield strength (MPa)").fill(str(50*6.894757293168361));sb.get_by_label("Actual rolled member product reference").fill("AISC E.7 WT7x34 test source geometry");sb.get_by_label("Material grade / properties reference").fill("AISC E.7 TEST ASTM A992 E and G")
+  sb.get_by_label("Reviewed effective length / bracing reference").fill("E.7 declared 20-ft x-x/y-y/torsional effective lengths")
+  for label in ("E4 effective x-x length (mm)","E4 effective y-y length (mm)","E4 effective torsional length (mm)"):sb.get_by_label(label).fill("6096")
+  sb.get_by_label("Scoped member source confirmed").check();sb.get_by_role("button",name="Bind selected member clause").click()
+  expect(q("status")).to_contain_text("Stored source-declared E4 binding",timeout=120000)
+  dd=solve("US-E4-WT-actual");rr=next(c for c in dd["clause_registry"]["receipts"] if c["check_id"]=="US.E4")
+  assert rr["status"]=="REVIEW" and math.isclose(rr["demand"]["value"],120*4.4482216152605,abs_tol=1e-6) and abs(rr["resistance"]["value"]/(128*4.4482216152605)-1)<.01
+  assert rr["source"]["governing_mode"]=="FLEXURAL_X"
+  check("E4_actual_source_bound_WT_axial")
+  q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")
+  q("heat-legend").get_by_label("Heat map case",exact=True).select_option("G2-ULS");q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.E4")
+  ll=q("canvas").locator('[data-ur-label-member="M"]');expect(ll).to_have_attribute("data-ur-receipt",rr["receipt_id"])
+  ll.click();row=q("results-explorer").locator('[data-clause-check="US.E4"][data-clause-case="G2-ULS"]');expect(row).to_have_attribute("data-clause-linked","true")
+  term=q("results-explorer").locator('button[data-clause-input-field="E4.cw_mm6"][data-clause-input]');expect(term).to_have_attribute("aria-pressed","true");term.click();expect(row).to_have_attribute("data-clause-linked","true")
+  page.screenshot(path=str(a.evidence/"E4-WT-source-bound-clause-heat.png"));check("E4_WT_exact_heat_warping_term")
+  # Loadable native benchmarks from the actual served example selector.
+  for name,cid,expected in (("US_F3_W21x48_F3B","US.F3",.9950974039931446),("US_F6_W12x58_F5","US.F6",.9271794871794866),("US_E4_WT7x34_E7","US.E4",None)):
+   q("example").select_option(name);expect(q("status")).to_contain_text("Loaded US source benchmark")
+   loadable=solve(name+"-loadable-check");row=next(x for x in loadable["clause_registry"]["receipts"] if x["check_id"]==cid)
+   assert row["status"]=="REVIEW" and row["utilization"] is not None
+   if expected is not None:assert math.isclose(row["utilization"],expected,abs_tol=1e-10)
+   else:assert math.isclose(row["utilization"],rr["utilization"],abs_tol=1e-10)
+   check(name+"_loadable_native_benchmark")
   # Published 35-ft beam: exact actual uniform-load segment moments, not full-member quarters reused.
   for segments,cap_kipft,expected_cb in [(3,304,1.01),(2,288,1.30)]:
    q("file").set_input_files(FIX/"us-member-f2ltb-control.json");expect(q("status")).to_contain_text("Draft model loaded")
    if q("method").input_value()!="linear":q("method").select_option("linear")
-   hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
+   hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
    sb=settings.locator('[data-us-benchmark="member-binding"]');sb.get_by_label("Scoped member ID").fill("M");sb.get_by_label("Scoped member ULS combination").select_option("LTB-ULS")
    sb.get_by_label("Scoped member check").select_option("F2LTB");sb.get_by_role("button",name="Copy actual custom geometry and E").click()
    expect(sb.get_by_role("status")).to_contain_text("Actual geometry and E copied")
@@ -269,7 +298,7 @@ def main():
    q("file").set_input_files(path);expect(q("status")).to_contain_text("Draft model loaded")
    if q("method").input_value()!="linear":q("method").select_option("linear")
    hud("settings-box");sb=settings.locator('[data-us-benchmark="member-binding"]')
-   if not sb.get_by_label("Scoped member ID").is_visible():settings.get_by_text("Bind source-declared AISC E3 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
+   if not sb.get_by_label("Scoped member ID").is_visible():settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
    sb.get_by_label("Scoped member ID").fill("M");sb.get_by_label("Scoped member ULS combination").select_option("LTB-ULS")
    sb.get_by_label("Scoped member check").select_option("F2LTB");sb.get_by_role("button",name="Copy actual custom geometry and E").click()
    sb.get_by_label("Source yield strength (MPa)").fill(str(50*6.894757293168361));sb.get_by_label("Actual rolled member product reference").fill("Nucor W18x50 TEST source geometry");sb.get_by_label("Material grade / properties reference").fill("AISC F.1-3B TEST")

@@ -22,7 +22,7 @@ PROFILES={
 DEFINITIONS={
  "UK_LEGACY":(("BS.SHEAR","MEMBER.SHEAR","4.2.3","BS 5950-1:2000"),),
  "EUROCODE":(("EC.SHEAR","MEMBER.SHEAR","6.2.6","EN 1993-1-1"),),
- "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22"),("US.G6.MINOR","MEMBER.SHEAR.MINOR_FLANGE","G6-1","AISC 360-22"),("US.E3","MEMBER.COMPRESSION.FLEXURAL_BUCKLING","E3","AISC 360-22"),("US.F2Y","MEMBER.FLEXURE.MAJOR_YIELDING","F2-1","AISC 360-22"),("US.F2LTB","MEMBER.FLEXURE.MAJOR_LTB_SEGMENTS","F2","AISC 360-22"),("US.F3","MEMBER.FLEXURE.MAJOR_LOCAL_BUCKLING","F3-1","AISC 360-22"),("US.F6","MEMBER.FLEXURE.MINOR_YIELDING","F6-1","AISC 360-22"),("US.ACI.TENSION","ANCHOR.CONCRETE.TENSION_BREAKOUT","17.6.2","ACI 318M-19"),("US.ACI.SHEAR","ANCHOR.CONCRETE.SHEAR_BREAKOUT","17.7.2","ACI 318M-19"),("US.ACI.STEEL.TENSION","ANCHOR.STEEL.TENSION","17.6.1.2","ACI 318M-19"),("US.ACI.STEEL.SHEAR","ANCHOR.STEEL.SHEAR","17.7.1.2","ACI 318M-19"),("US.ACI.PRYOUT","ANCHOR.CONCRETE.PRYOUT","17.7.3.1b","ACI 318M-19"),("US.ACI.PULLOUT","ANCHOR.PULLOUT","17.6.3","ACI 318M-19")),
+ "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22"),("US.G6.MINOR","MEMBER.SHEAR.MINOR_FLANGE","G6-1","AISC 360-22"),("US.E3","MEMBER.COMPRESSION.FLEXURAL_BUCKLING","E3","AISC 360-22"),("US.F2Y","MEMBER.FLEXURE.MAJOR_YIELDING","F2-1","AISC 360-22"),("US.F2LTB","MEMBER.FLEXURE.MAJOR_LTB_SEGMENTS","F2","AISC 360-22"),("US.F3","MEMBER.FLEXURE.MAJOR_LOCAL_BUCKLING","F3-1","AISC 360-22"),("US.F6","MEMBER.FLEXURE.MINOR_YIELDING","F6-1","AISC 360-22"),("US.E4","MEMBER.COMPRESSION.TEE_TORSIONAL_FLEXURAL","E4-3","AISC 360-22"),("US.ACI.TENSION","ANCHOR.CONCRETE.TENSION_BREAKOUT","17.6.2","ACI 318M-19"),("US.ACI.SHEAR","ANCHOR.CONCRETE.SHEAR_BREAKOUT","17.7.2","ACI 318M-19"),("US.ACI.STEEL.TENSION","ANCHOR.STEEL.TENSION","17.6.1.2","ACI 318M-19"),("US.ACI.STEEL.SHEAR","ANCHOR.STEEL.SHEAR","17.7.1.2","ACI 318M-19"),("US.ACI.PRYOUT","ANCHOR.CONCRETE.PRYOUT","17.7.3.1b","ACI 318M-19"),("US.ACI.PULLOUT","ANCHOR.PULLOUT","17.6.3","ACI 318M-19")),
 }
 # These are broad outstanding mechanism families, not assertions of applicability.
 MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
@@ -35,7 +35,7 @@ _GROUPS={
  "flexure":("us_flexure_benchmarks_r01.json",("US.F2Y","US.F2LTB")),
  "eg":("us_eg_benchmarks_r01.json",("US.G2.MAJOR","US.G6.MINOR","US.E3")),
  "h":("us_h_benchmarks_r01.json",("US.H1",)),
- "f3-f6-e4":("us_f3_f6_e4_benchmarks_r01.json",("US.F3","US.F6")),
+ "f3-f6-e4":("us_f3_f6_e4_benchmarks_r01.json",("US.F3","US.F6","US.E4")),
  "aci-breakout":("us_aci_breakout_benchmarks_r01.json",("US.ACI.TENSION","US.ACI.SHEAR")),
  "aci-product":("us_aci_product_limits_benchmarks_r01.json",("US.ACI.STEEL.TENSION","US.ACI.STEEL.SHEAR","US.ACI.PRYOUT")),
  "asce-wind":("us_asce_wind_benchmarks_r01.json",()),
@@ -50,7 +50,7 @@ def benchmark_groups(package):
         controls=[{"case_id":case["id"],"source_class":case.get("case_type","PUBLISHED_WORKED_EXAMPLE"),"methods":(["STATIC_STRENGTH_DIAGNOSTIC"] if group=="aci-breakout" and "expected_factored_kn" in case else ["SOURCE_PRODUCT_LIMIT_DIAGNOSTIC"] if group=="aci-product" and "expected_factored_kn" in case else ["PRESSURE_DIAGNOSTIC"] if group=="asce-wind" and "expected_psf" in case else [k for k in ("LRFD","ASD") if k in case.get("expected",{})])} for case in doc["cases"]]
         if group=="f3-f6-e4":
             for control,case in zip(controls,doc["cases"]):
-                control["linked_check_ids"]={"F3":["US.F3"],"F6":["US.F6"]}.get(case["kind"],[])
+                control["linked_check_ids"]={"F3":["US.F3"],"F6":["US.F6"],"E4":["US.E4"]}.get(case["kind"],[])
         # Some existing source datasets spell the expectations differently:
         # no invented method coverage if the explicit expected map is absent.
         out.append({"group_id":group,"dataset":name,"dataset_sha256":hashlib.sha256(data).hexdigest(),"source":doc["source"],
@@ -211,7 +211,7 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     emit(mid,cname,"US.G2.MAJOR",status=g["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":c["demand_kn"],"unit":"kN"},resistance={"value":c["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=c["clauses"][0],reason=g["scope"],source={"class":g["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"web_ratio_reference":b["clear_web_reference"]})
                 else:emit(mid,cname,"US.G2.MAJOR",reason=g.get("reason") or "No current source-declared G2 major-web binding")
                 added=design.get("additional_member_case_checks",{}).get(cname,{})
-                for kind,cid in (("G6","US.G6.MINOR"),("E3","US.E3"),("F2Y","US.F2Y"),("F2LTB","US.F2LTB"),("F3","US.F3"),("F6","US.F6")):
+                for kind,cid in (("G6","US.G6.MINOR"),("E3","US.E3"),("F2Y","US.F2Y"),("F2LTB","US.F2LTB"),("F3","US.F3"),("F6","US.F6"),("E4","US.E4")):
                     a=added.get(kind,{})
                     if a.get("Gov. UR") is None:
                         emit(mid,cname,cid,reason=a.get("reason") or "No current source-declared "+kind+" binding");continue
@@ -222,7 +222,7 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     e=make_input(mid,"MEMBER_SOURCE",kind+".e","Analysis E",b["e_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"]);ids.append(e)
                     geo={}
                     for field,value in a["actual_geometry"].items():
-                        u="mm³" if field in ("zx_mm3","sx_mm3","zy_mm3","sy_mm3") else "mm²" if field=="ag_mm2" else "mm⁴" if field=="j_mm4" else "mm"
+                        u="mm³" if field in ("zx_mm3","sx_mm3","zy_mm3","sy_mm3") else "mm²" if field=="ag_mm2" else "mm⁴" if field in ("j_mm4","ix_mm4","iy_mm4") else "mm"
                         geo[field]=make_input(mid,"DERIVED_SECTION",kind+"."+field,"Actual solved "+field,value,u,"NATIVE_SECTION_GEOMETRY",cname,b["section_reference"]);ids.append(geo[field])
                     phi=make_input(mid,"CODE_FACTOR",kind+".phi","LRFD resistance factor",c["phi"],"1","EXISTING_CODE_FORMULA");ids.append(phi)
                     extras=[]
@@ -230,6 +230,18 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                         tor=make_input(mid,"FEA_ACTION","G6.T_knm","Exact native torsion envelope",a["native_torsion_knm"],"kN·m","NATIVE_MEMBER_ENVELOPE",cname);ids.append(tor)
                         extras.extend((step("torsion_scope","Torsion scope check",a["native_torsion_knm"],"kN·m",tor),step("flange_ratio","Flange width / two thicknesses",c["flange_ratio"],"1",geo["bf_mm"],geo["tf_mm"]),step("cv2_limit","Cv2=1 slenderness limit",c["cv2_limit"],"1",e,fy),step("shear_area","Two flange shear areas",c["shear_area_mm2"],"mm²",geo["bf_mm"],geo["tf_mm"])))
                         nominal=c["nominal_kn"];available=c["available_kn"];clause="G6-1";nomids=(fy,geo["bf_mm"],geo["tf_mm"])
+                    elif kind=="E4":
+                        lengths={}
+                        for f in ("lx_eff_mm","ly_eff_mm","lz_eff_mm"):
+                            lengths[f]=make_input(mid,"MEMBER_SOURCE",kind+"."+f,f,b[f],"mm","PROJECT_DECLARED",cname,b["restraint_reference"]);ids.append(lengths[f])
+                        gg=make_input(mid,"MEMBER_SOURCE","E4.g_mpa","Actual analysis shear modulus",b["g_mpa"],"MPa","PROJECT_DECLARED_MATCHED_ANALYSIS",cname,b["material_reference"])
+                        cw=make_input(mid,"MEMBER_SOURCE","E4.cw_mm6","Source warping constant",b["cw_mm6"],"mm⁶","PROJECT_DECLARED",cname,b["tee_property_reference"])
+                        yo=make_input(mid,"MEMBER_SOURCE","E4.y0_mm","Source shear-center offset from centroid",b["y0_mm"],"mm","PROJECT_DECLARED",cname,b["tee_property_reference"])
+                        ids.extend((gg,cw,yo));le_x,le_y,le_z=(lengths[f] for f in ("lx_eff_mm","ly_eff_mm","lz_eff_mm"))
+                        extras.extend((step("flange_ratio","Flange width / two thicknesses",c["flange_ratio"],"1",geo["bf_mm"],geo["tf_mm"]),step("flange_limit","Nonslender flange limit",c["flange_limit"],"1",e,fy),step("stem_ratio","Tee depth / stem thickness",c["stem_ratio"],"1",geo["d_mm"],geo["tw_mm"]),step("stem_limit","Nonslender stem limit",c["stem_limit"],"1",e,fy),step("polar_radius_sq","Polar radius squared",c["polar_radius_sq_mm2"],"mm²",geo["ix_mm4"],geo["iy_mm4"],geo["ag_mm2"],yo),step("H","Shear-center factor H",c["H"],"1",geo["ix_mm4"],geo["iy_mm4"],geo["ag_mm2"],yo),step("Fex","Elastic flexural buckling, source x-x",c["elastic_modes_mpa"]["FLEXURAL_X"],"MPa",e,le_x,geo["rx_mm"]),step("Fey","Elastic flexural buckling, source y-y",c["elastic_modes_mpa"]["FLEXURAL_Y"],"MPa",e,le_y,geo["ry_mm"]),step("Fez","Uncoupled elastic torsional stress",c["torsional_uncoupled_mpa"],"MPa",e,gg,cw,le_z,geo["j_mm4"],geo["ag_mm2"],geo["ix_mm4"],geo["iy_mm4"],yo),step("Fe_coupled","Flexural-torsional low root",c["elastic_modes_mpa"]["FLEXURAL_TORSIONAL_YZ"],"MPa",e,gg,cw,le_z,le_y,geo["ry_mm"],geo["j_mm4"],geo["ag_mm2"],geo["ix_mm4"],geo["iy_mm4"],yo)))
+                        nomids=(fy,e,gg,cw,yo,le_x,le_y,le_z,geo["rx_mm"],geo["ry_mm"],geo["ag_mm2"],geo["ix_mm4"],geo["iy_mm4"],geo["j_mm4"])
+                        extras.append(step("Fn","Governing nominal compression stress",c["fn_mpa"],"MPa",*nomids))
+                        nominal=c["nominal_kn"];available=c["available_kn"];clause=c["clause"]
                     elif kind=="F6":
                         tor=make_input(mid,"FEA_ACTION","F6.T_knm","Exact native torsion envelope",a["native_torsion_knm"],"kN·m","NATIVE_MEMBER_ENVELOPE",cname);ids.append(tor)
                         extras.extend((step("torsion_scope","Torsion scope check",a["native_torsion_knm"],"kN·m",tor),step("flange_ratio","Flange width / two thicknesses",c["flange_ratio"],"1",geo["bf_mm"],geo["tf_mm"]),step("flange_limit","Compact flange limit",c["flange_limit"],"1",e,fy),step("plastic","Minor plastic moment",c["plastic_knm"],"kN·m",fy,geo["zy_mm3"]),step("elastic_cap","1.6 times minor elastic yield moment",c["elastic_cap_knm"],"kN·m",fy,geo["sy_mm3"])))
@@ -272,6 +284,7 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     steps=tuple(extras)+(step("nominal","Nominal resistance",nominal,unit,*nomids),step("available","LRFD available resistance",available,unit,*nomids,phi),step("ur","Demand / available resistance",c["ur"],"1",*dict.fromkeys((d,*nomids,phi))))
                     source={"class":a["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"restraint_reference":b["restraint_reference"]}
                     station=None
+                    if kind=="E4":source["tee_property_reference"]=b["tee_property_reference"];source["source_axis_basis"]="CENTROIDAL_X_X_Y_Y";source["governing_mode"]=c["governing_mode"]
                     if kind=="F2LTB":
                         station={"kind":"NATIVE_EXACT_EXTREMUM","x_m":p["x_m"],"side":"native interval "+str(p["native_interval_m"])}
                         source["unbraced_intervals"]=[{"start_m":v["segment"]["start_m"],"end_m":v["segment"]["end_m"],"peak_x_m":v["segment"]["peak"]["x_m"],"demand_knm":v["check"]["demand_knm"],"capacity_knm":v["check"]["available_knm"],"cb":v["check"]["cb"],"ur":v["check"]["ur"],"status":v["check"]["status"],"regime":v["check"]["regime"], "governing":v["segment"]==a["governing_interval"],

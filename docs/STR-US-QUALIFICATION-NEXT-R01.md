@@ -30,3 +30,24 @@ remain separate. Exact major-axis F2/F3 declarations cannot conflict.
 
 E.7 remains a loadable formula diagnostic, not supported actual tee geometry.
 The linked benchmark group explicitly tags cases by F3/F6 check ID.
+
+## CR08B — WT member adapter
+
+WT7x34 E.7 source example: 20 ft pinned ends; 20 kip dead and 60 kip live,
+120 kip factored axial compression. Source x-x and y-y centroidal axes
+retain the published order (Ix is smaller than Iy for this WT;
+do not sort or label them as qualified major/minor buckling). The native
+frame receives A, Ix, Iy, J and actual E/G; formula E4 explicitly uses
+source Cw and signed shear-center y0 plus all three declared effective
+lengths. The frame does not provide warping restraint or warping FEA.
+A separate WT family is permitted in US workbench custom sections only,
+with explicit source axis basis, warping and shear-center reference; legacy
+template and UK/EC validation remains unchanged. No W alias. Actual
+nonaxial or tensile action withholds E4; overload and signed/rotated
+compression tested. Source-declared lengths and material are not an
+installed structure or Chapter C approval.
+
+The actual F.3B, F.5 and E.7 source model examples are now internet-independent
+static assets in the 3D workbench Examples selector. Each is marked test
+only and carries exact current model/source bindings. The user can edit
+and solve; stale bindings visibly withhold their old ratio.
