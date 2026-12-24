@@ -1,3 +1,4 @@
+import {signedSampleCaption} from "./workbench-signed-heatmap.mjs";
 import {urLabel} from "./workbench-ur-heatmap.mjs";
 import {environmentalWindIssues} from "./environmental-wind.mjs";
 import {environmentalSeismicIssues} from "./environmental-seismic.mjs";
@@ -86,7 +87,7 @@ function fieldsFor(model,kind,row){
   }
   return [];
 }
-export function labelIdentity(target) {return JSON.stringify([target.kind,target.id,target.field,target.caseId??null,target.station??null,target.component??null]);}
+export function labelIdentity(target) {return JSON.stringify([target.kind,target.id,target.field,target.caseId??null,target.station??null,target.component??null,target.sampleKey??null]);}
 export function resolveOverlayTarget(model,target) {
   if(!target||!["members","joint_ports","supports","interface_loads"].includes(target.kind)||typeof target.id!=="string"||typeof target.field!=="string")return null;
   const matches=(model?.[target.kind]??[]).filter(m=>m.id===target.id);
@@ -109,6 +110,7 @@ export function modelOverlayLabels(model,kind,id){
 }
 export function labelCaption(link,preview=undefined) {
   if(link.resultRow)return urLabel(link.resultRow)+" · read only";
+  if(link.signedRow)return signedSampleCaption(link.signedRow)+" · read only";
   const value=preview===undefined?link.value:preview;
   const show=preview===""&&link.target.field==="signed_action"?"Not supplied":link.field.flag==="release"?(value===true?"Released":value===false?"Retained":String(value)):link.field.flag==="restraint"?(value===true?"Fixed":value===false?"Not fixed":String(value)):String(value);
   return link.field.caption+": "+show+(link.field.unit??"")+(preview!==undefined?" · draft":"")+(link.field.readOnly?" · read only":"");
@@ -120,6 +122,7 @@ export function targetForControl(model,id,control,kind="members") {
 // Preserve the signed numeric value and unit in the visible compact caption;
 // the accessible label and title still contain the complete unrounded value.
 export function compactLabelCaption(link,preview=undefined,max=34){
+  if(link.signedRow){const r=link.signedRow,v=r.value===null?"N/R":String(Number(r.value.toPrecision(6)));const tail=" "+v+" "+r.unit+" · "+r.caseId+(r.station!==undefined?" x"+Number(r.station.toPrecision(5)):"");const room=Math.max(4,max-tail.length);return (r.metric.length>room?r.metric.slice(0,room-1)+"…":r.metric)+tail;}
   if(link.resultRow){const r=link.resultRow,v=r.value===null?"N/R":(r.lowerBound?"≥":"")+String(Number(r.value.toPrecision(6)));const tail=" "+v+" · "+r.status,room=Math.max(5,max-tail.length);return (r.metric.length>room?r.metric.slice(0,room-1)+"…":r.metric)+tail;}
   const full=labelCaption(link,preview);
   if(full.length<=max)return full;

@@ -6,6 +6,9 @@ export const OVERLAY_PRESETS=Object.freeze({
  loads:{groups:["loads","sources"],scope:"selected",mode:"off"},
  strength:{groups:["model"],scope:"critical",mode:"utilization"},
  "strength-ur":{groups:["results"],scope:"critical",mode:"ur",density:24},
+ "actions":{groups:["results"],scope:"selected",mode:"station"},
+ "service-values":{groups:["results"],scope:"selected",mode:"displacement"},
+ "support-values":{groups:["results"],scope:"selected",mode:"reaction-values"},
  service:{groups:["model","restraints"],scope:"selected",mode:"deflection"},
  connections:{groups:["connections","restraints"],scope:"selected",mode:"off"},
 });
@@ -14,7 +17,7 @@ export function normalizeLabelConfig(raw={}){
 }
 export function labelGroup(link){
  const {kind,field}=link.target;
- if(field==="result_ur")return "results";
+ if(field==="result_ur"||field==="result_signed")return "results";
  if(kind==="interface_loads")return field.startsWith("source")||field.startsWith("line_force_")?"sources":"loads";
  if(kind==="supports"||field.startsWith("release_"))return "restraints";
  if(kind==="joint_ports"&&field==="id")return "connections";

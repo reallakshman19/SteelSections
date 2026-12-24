@@ -1,10 +1,8 @@
 import {jointMemberAxes} from "./workbench-joint-editor.mjs";
 const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
 const finite=Number.isFinite;
-export const ACTION_STATIONS = [
-  ["N_compression_kn","N (+ compression)","kN"],["Fy_kn","Vy","kN"],["Fz_kn","Vz","kN"],
-  ["Mx_torsion_knm","T (about local x)","kN·m"],["My_knm","My","kN·m"],["Mz_knm","Mz","kN·m"],
-];
+import {ACTION_STATIONS} from "./workbench-result-metrics.mjs";
+export {ACTION_STATIONS};
 const REACTIONS = ["Fx_kn","Fy_kn","Fz_kn","Mx_knm","My_knm","Mz_knm"];
 export const UTILIZATION_KEYS = {
   fail:{label:"Fail / UR > 1",stroke:"#a5232a",dash:"10 3",symbol:"▲"},
@@ -159,10 +157,12 @@ export function resultOverlayModes(result){
  const modes=[["off","Off"]];
  if(result?.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"],["ur","Numeric reported steel UR"]);
  if(result?.reactions&&comboOptions(result).length)modes.push(["reactions","Signed global reaction force arrows"]);
- if(result?.node_displacements_all&&comboOptions(result).some(x=>x.group==="SLS"))modes.push(["deflection","SLS deflected nodal chords"]);
+ if(result?.node_displacements_all&&comboOptions(result).some(x=>x.group==="SLS"))modes.push(["deflection","SLS deflected nodal chords"],["displacement","SLS signed nodal values"]);
+ if(result?.members&&comboOptions(result).some(x=>x.group==="ULS"))modes.push(["station","ULS signed cut samples"],["station-envelope","ULS sampled scalar envelope"]);
+ if(result?.reactions&&comboOptions(result).length)modes.push(["reaction-values","Signed support port values"]);
  return modes;
 }
-export function resultOverlayCombinations(result,mode){return comboOptions(result).filter(x=>mode!=="deflection"||x.group==="SLS");}
+export function resultOverlayCombinations(result,mode){return comboOptions(result).filter(x=>["deflection","displacement"].includes(mode)?x.group==="SLS":["station","station-envelope"].includes(mode)?x.group==="ULS":true);}
 // Both inspector and canvas toolbar use this same authoritative state.
 export function setResultExplorerOverlay(host,{mode,group,combo,scale}={}){
  const s=states.get(host);if(!s||!resultOverlayModes(s.result).some(([k])=>k===mode))return false;
@@ -190,7 +190,7 @@ export function renderResultsExplorer(host,{
   states.set(host,s);
   const comboList=comboOptions(result);
   const slsOptions=comboList.filter(x=>x.group==="SLS");
-  const overlayCombos=s.mode==="deflection"?slsOptions:comboList;
+  const overlayCombos=resultOverlayCombinations(result,s.mode);
   const chosenOverlay=overlayCombos[s.overlayIndex]||overlayCombos[0];
   function emit(){
     onOverlay(s.mode==="off"?{mode:"off"}:{mode:s.mode,combo:chosenOverlay?.combo,group:chosenOverlay?.group,result,model,scale:s.scale});
@@ -276,13 +276,15 @@ export function renderResultsExplorer(host,{
     for(const [key,item]of Object.entries(UTILIZATION_KEYS)){const row=text("li",item.symbol+" "+item.label+" · "+({fail:"long dash",review:"short dash",pass:"solid line",missing:"dash-dot"})[key]);legend.append(row);}
     pieces.push(legend,text("p","Blue selection halo is independent of the coloured/dashed utilization line."));
   }
-  if(s.mode==="reactions"||s.mode==="deflection"){
+  if(["reactions","deflection","station","displacement","reaction-values"].includes(s.mode)){
     pieces.push(selectOf("Overlay combination",overlayCombos.map((v,i)=>[String(i),v.group+" · "+v.combo]),String(overlayCombos.indexOf(chosenOverlay)),v=>{s.overlayIndex=Number(v);repeat();}));
     if(s.mode==="deflection"){
       pieces.push(selectOf("Displacement display scale",[[1,"1× actual"],[10,"10×"],[50,"50×"],[100,"100×"]],String(s.scale),v=>{s.scale=Number(v);repeat();}));
       pieces.push(text("p","Dashed displaced end-to-end chords; this is not the recovered interior bending shape. Selected node translations are available below in mm."));
-    }else pieces.push(text("p","Arrow directions follow forces on the structure (kN); lengths scaled to the largest returned support force in this combination. Moments are listed, not drawn."));
+    }else if(s.mode==="reactions")pieces.push(text("p","Arrow directions follow forces on the structure (kN); lengths scaled to the largest returned support force in this combination. Moments are listed, not drawn."));
+    else pieces.push(text("p","Use the canvas Overlays controls for exact metric, signed/absolute display scale and source labels. Cut samples and node/port values are discrete returned quantities."));
   }
+  if(s.mode==="station-envelope")pieces.push(text("p","Scalar envelope across explicitly selected named ULS cases in the canvas toolbar. Returned sample extrema are not a concurrent vector or continuous extrema."));
   const member = selectedKind==="members"&&(model?.members||[]).find(m=>m.id===selectedId);
   const body=own(result.members,selectedId);
   if(member){
