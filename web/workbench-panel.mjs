@@ -1,3 +1,4 @@
+import {resolveOverlayTarget,targetForControl} from "./workbench-overlay-links.mjs";
 import {renderEnvironmentalFactorStaging,renderEnvironmentalResultReview} from "./workbench-environmental-review.mjs";
 import {appendCombinationReview} from "./environmental-combination-review.mjs";
 import {mountEnvironmentalExternal} from "./workbench-environmental-external.mjs";
@@ -107,6 +108,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <select data-wb="slice-station" aria-label="Shared slice station" disabled><option value="">—</option></select>
     <label>Load arrows <select data-wb="load-case"><option value="">Off</option></select></label>
     <label><input type="checkbox" data-wb="show-grid"> Grid</label>
+    <label><input type="checkbox" data-wb="input-labels"> Input labels</label>
     <label><input type="checkbox" data-wb="show-flanges" title="Nominal verified repository UB/UC section outlines only; unsupported shapes are omitted"> Flanges</label>
   </div>
   <div class="wb-tools">
@@ -799,9 +801,32 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
   }
 
+  function highlightLabelControl(target,{focus=false}={}){
+    for(const node of q("inspector").querySelectorAll(".wb-linked-input"))node.classList.remove("wb-linked-input");
+    const link=resolveOverlayTarget(store.getModel(),target);
+    if(!link||selectedId!==link.target.id||selectedKind!==link.target.kind||activeHudKey!==link.route)return false;
+    const control=q(link.field.control);
+    if(!control||!q("inspector").contains(control))return false;
+    control.classList.add("wb-linked-input");
+    if(focus){control.focus({preventScroll:true});control.scrollIntoView({block:"nearest",inline:"nearest"});}
+    return true;
+  }
+  function activateInputLabel(target){
+    const link=resolveOverlayTarget(store.getModel(),target);
+    if(!link)return state("Label target no longer available.");
+    if(q("tool").value!=="select")return;
+    if(selectedId!==link.target.id||selectedKind!==link.target.kind)handleSelection(link.target.id,link.target.kind);
+    showHud(link.route);
+    if(highlightLabelControl(link.target,{focus:true})){
+      view.setLabelHighlight(link.target);view2.setLabelHighlight(link.target);
+    }
+  }
+  function hoverInputLabel(target){
+    if(q("input-labels").checked){highlightLabelControl(target);view.setLabelHighlight(target);view2.setLabelHighlight(target);}
+  }
   function handleSelection(id, kind = null) {
     const actual = findSpatialEntity(store.getModel(), id, kind);
-    if(actual?.id!==selectedId||actual?.kind!==selectedKind)siteDraft=null;
+    if(actual?.id!==selectedId||actual?.kind!==selectedKind){siteDraft=null;view.clearLabelPreview();view2.clearLabelPreview();}
     selectedId = actual?.id ?? null;
     selectedKind = actual?.kind ?? null;
     selectedIds = actual?.kind === "members" ? [actual.id] : [];
@@ -1038,6 +1063,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   };
   const view = createSpatialView(q("canvas"), {
     onSelect: handleSelection,
+    onLabelActivate:activateInputLabel,onLabelHover:hoverInputLabel,
     onMultiSelect: handleMultiSelect,
     onContext: menuForView,
     onHover: (snap) => {
@@ -1055,6 +1081,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     width: 480,
     height: 360,
     onSelect: handleSelection,
+    onLabelActivate:activateInputLabel,onLabelHover:hoverInputLabel,
     onMultiSelect: handleMultiSelect,
     onContext: menuForView,
     onHover: (snap) => {
@@ -1975,6 +2002,27 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const apply=ui("button","Apply RC face reinforcement");apply.type="button";apply.onclick=()=>{try{if(!edits.size){state("No face changes.");return;}commitContext(build(),"sleeper_rebar");state("RC reinforcement saved; rerun analysis and review coverage.");}catch(e){state(e.message||String(e));}};box.append(apply);
   }
 
+  q("input-labels").addEventListener("change",()=>{
+    view.setInputLabels(q("input-labels").checked);view2.setInputLabels(q("input-labels").checked);
+    if(!q("input-labels").checked)highlightLabelControl(null);
+  });
+  const inputTarget=e=>selectedKind==="members"&&q("inspector").contains(e.target)
+    ?targetForControl(store.getModel(),selectedId,e.target.dataset.wb):null;
+  q("inspector").addEventListener("focusin",e=>{const target=inputTarget(e);if(target&&q("input-labels").checked)hoverInputLabel(target);});
+  q("inspector").addEventListener("focusout",e=>{if(inputTarget(e))hoverInputLabel(null);});
+  q("inspector").addEventListener("pointerover",e=>{const target=inputTarget(e);if(target&&q("input-labels").checked)hoverInputLabel(target);});
+  q("inspector").addEventListener("pointerout",e=>{if(inputTarget(e)&&document.activeElement!==e.target)hoverInputLabel(null);});
+  for(const event of ["input","change"])q("inspector").addEventListener(event,e=>{
+    const target=inputTarget(e);if(!target||!q("input-labels").checked)return;
+    const value=e.target.value;
+    view.setLabelPreview(target,value);view2.setLabelPreview(target,value);
+  });
+  q("inspector").addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&inputTarget(e)&&q("input-labels").checked){
+      const link=resolveOverlayTarget(store.getModel(),inputTarget(e));
+      if(link){e.target.value=String(link.value);view.setLabelPreview(link.target,undefined);view2.setLabelPreview(link.target,undefined);hoverInputLabel(null);e.preventDefault();e.stopPropagation();}
+    }
+  });
   function renderInspector() {
     const box = q("inspector");
     const model = store.getModel();

@@ -1128,3 +1128,11 @@ body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px}
 [data-wb="environmental-loads-box"] [hidden] { display:none !important; }
 .wb-env-tabs { margin:.35rem 0 .45rem;gap:.3rem }
 .wb-env-tabs button[aria-pressed="true"] { background:#164d83;color:white;border-color:#164d83; }
+
+/* OV-01: read-only navigation shortcuts, distinct from model selection. */
+.wb-svg-input-label { cursor:pointer; }
+.wb-svg-input-label rect { fill: #f8fafc; stroke: #64748b; stroke-width:1; }
+.wb-svg-input-label text { fill:#193e62; pointer-events:none; }
+.wb-svg-input-label:hover rect,.wb-svg-input-label:focus rect,.wb-svg-label-active rect { fill:#dbeafe;stroke:#2563eb;stroke-width:2; }
+.wb-svg-input-label.wb-svg-label-draft rect { stroke:#a16207;stroke-dasharray:4 2; }
+.wb-linked-input { outline:2px solid #2563eb!important;outline-offset:2px; }
