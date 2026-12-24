@@ -49,6 +49,7 @@ const sourcePaths = [
   "core/weld_geometry.py",
   "core/weld_path.py",
   "core/workbench_schema.py",
+  "core/workbench_check_receipt.py",
   "core/workbench_serviceability.py",
   "core/workbench_solver.py",
   "core/workbench_p_delta.py",

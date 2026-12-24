@@ -46,6 +46,35 @@ try:
    initial=label_values()
    first=initial[0]["id"];labels.first.click();expect(q("selection")).to_contain_text(first)
    page.screenshot(path=str(a.evidence/(path.stem+"-heat-iso.png")))
+   # Actual per-case checks are preserved through the same already evaluated
+   # member loop. Verify every displayed selected case, not force envelopes.
+   scoped_checks=[]
+   member_map=r["steel_design"]["members"]
+   case_names=list(r["combination_factors"]["ULS"])
+   legend=q("heat-legend")
+   if case_names and any(v.get("case_checks") for v in member_map.values()):
+    for name in case_names:
+     legend.get_by_label("Heat map case",exact=True).select_option(name)
+     expect(labels.first).to_be_visible(timeout=10000)
+     for v in labels.evaluate_all("(ns)=>ns.map(n=>({id:n.getAttribute('data-ur-label-member'),value:n.getAttribute('data-ur-value'),status:n.getAttribute('data-ur-status')}))"):
+      c=member_map.get(v["id"],{}).get("case_checks",{}).get(name,{})
+      u=c.get("Gov. UR")
+      if c.get("Status") in ("PASS","REVIEW","FAIL") and isinstance(u,(int,float)) and math.isfinite(u) and u>=0 and not c.get("resistance_limit"):
+       assert math.isclose(float(v["value"]),u,rel_tol=1e-12,abs_tol=1e-12),(name,v,c)
+      else:assert v["value"]=="",(name,v,c)
+      scoped_checks.append(v)
+    legend.get_by_label("Heat map case",exact=True).select_option("")
+    assert legend.get_by_label("Heat map measure",exact=True).locator('option[value="shear"]').count()==1
+    legend.get_by_label("Heat map measure",exact=True).select_option("shear")
+    expect(labels.first).to_be_visible(timeout=10000)
+    for v in labels.evaluate_all("(ns)=>ns.map(n=>({id:n.getAttribute('data-ur-label-member'),value:n.getAttribute('data-ur-value')}))"):
+     vals=[c["Shear UR"] for c in member_map.get(v["id"],{}).get("case_checks",{}).values() if isinstance(c.get("Shear UR"),(int,float)) and c["Shear UR"]>=0]
+     if vals:assert math.isclose(float(v["value"]),max(vals),rel_tol=1e-12,abs_tol=1e-12)
+     else:assert v["value"]==""
+     scoped_checks.append(v)
+    page.screenshot(path=str(a.evidence/(path.stem+"-shear-heat.png")))
+    legend.get_by_label("Heat map filter",exact=True).select_option("fail");legend.get_by_label("Heat map filter",exact=True).select_option("all")
+    legend.get_by_label("Heat map measure",exact=True).select_option("governing")
    q("view").select_option("front");expect(labels.first).to_be_visible(timeout=10000);front=label_values()
    q("view").select_option("iso");q("plus").click();expect(labels.first).to_be_visible(timeout=10000);zoomed=label_values()
    q("fit").click();q("canvas-ur-labels").select_option("off");expect(labels).to_have_count(0)
@@ -58,7 +87,7 @@ try:
    q("file").set_input_files(path);expect(q("status")).to_contain_text("Draft model loaded");expect(labels).to_have_count(0);expect(layer).to_have_count(0)
    expect(q("canvas-result-overlay")).to_be_disabled()
    assert model()==before;assert all(v["status"]=="PASS" for v in r["equilibrium_by_combo"].values())
-   receipt["models"].append({"file":path.name,"initial_labels":initial,"front_labels":front,"zoomed_labels":zoomed,"equilibrium":r["equilibrium_by_combo"],"current_result_sha256":envelope["input_sha256"],"stale_cleared":True})
+   receipt["models"].append({"file":path.name,"initial_labels":initial,"scoped_labels":scoped_checks,"front_labels":front,"zoomed_labels":zoomed,"equilibrium":r["equilibrium_by_combo"],"current_result_sha256":envelope["input_sha256"],"stale_cleared":True})
    (a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2))
   assert len(receipt["models"])==3 and not errors,errors
   receipt["page_errors"]=errors;(a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2))
