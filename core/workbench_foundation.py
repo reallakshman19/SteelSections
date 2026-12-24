@@ -402,6 +402,9 @@ def foundation_screen(
     sls: dict[str, Any],
     code_basis: str,
 ) -> dict[str, Any]:
+    from core.us_code_basis import US_CODE
+    if code_basis==US_CODE:
+        return {"status":"NOT_EVALUATED","code_basis":code_basis,"reason":"ACI 318 foundation strength, geotechnical checks and detailing not qualified; frame reactions retained."}
     f = foundation
     if not supports or any(s.port_id not in reactions for s in supports):
         return {"status": "NOT_EVALUATED", "reason": "No corresponding structural reaction"}
@@ -720,8 +723,9 @@ def assess_support_components(
     from core.published_supplement import is_elastic_reference
     def hold_elastic():
         return {"status":"NOT_EVALUATED","reason":"Published elastic-reference carrier; local resistance not qualified"}
+    from core.us_code_basis import US_CODE
     sleepers = {
-        s.id: hold_elastic() if is_elastic_reference(s.section) else sleeper_screen(
+        s.id: {"status":"NOT_EVALUATED","code_basis":US_CODE,"reason":"US-code sleeper design not qualified"} if model.code_basis==US_CODE else hold_elastic() if is_elastic_reference(s.section) else sleeper_screen(
             s,
             [l for l in model.interface_loads if l.target_type == "sleeper" and l.target_id == s.id],
             uls,

@@ -37,6 +37,11 @@ def _resolve_sections(obj: dict) -> tuple[dict, list[str]]:
 def design_json(payload):
     obj=json.loads(payload)
     command=obj.get("command","design")
+    if command=="us_tension_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_tension_benchmarks_r01.json").read_text()
+    if command=="us_tension_check":
+        from core.us_code_basis import tension_strength
+        return json.dumps(tension_strength(**obj["input"]),allow_nan=False)
     if command=="legacy_reference":
         from core.empirical_reference import from_dict,evaluate_legacy_reference
         return json.dumps(evaluate_legacy_reference(from_dict(obj["legacy_input"])),allow_nan=False)
@@ -81,7 +86,9 @@ def design_json(payload):
         from core.analysis_settings import load_combinations
         from core.workbench_schema import compute_model_hashes
         pm=ProjectModel.from_dict(obj["workbench"])
-        if pm.code_basis not in {"BS5950_BS8110_LEGACY","EUROCODE_EN1993_EN1992"}:
+        from core.us_code_basis import US_CODE, us_basis_gaps
+        if pm.code_basis==US_CODE and us_basis_gaps(pm):raise ValueError("; ".join(us_basis_gaps(pm)))
+        if pm.code_basis not in {"BS5950_BS8110_LEGACY","EUROCODE_EN1993_EN1992",US_CODE}:
             raise ValueError(f"Unsupported component design code basis: {pm.code_basis}")
         if pm.members:
             raise ValueError("Use workbench_solve for models with steel members")
