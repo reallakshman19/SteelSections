@@ -86,11 +86,13 @@ def design_json(payload):
         from core.us_member_binding import prepare_member_binding
         from core.workbench_schema import ProjectModel
         model=ProjectModel.from_dict(obj["model"])
+        if any(k in obj["input"] for k in ("sections","basis")):raise ValueError("Internal source-binding fields are not public inputs")
         return json.dumps(prepare_member_binding(model,obj["member_id"],obj["case_id"],**obj["input"]),allow_nan=False)
     if command=="us_g2_prepare_binding":
         from core.us_g2_binding import prepare_g2_binding
         from core.workbench_schema import ProjectModel
         model=ProjectModel.from_dict(obj["model"])
+        if any(k in obj["input"] for k in ("sections","basis")):raise ValueError("Internal source-binding fields are not public inputs")
         return json.dumps(prepare_g2_binding(model,obj["member_id"],obj["case_id"],**obj["input"]),allow_nan=False)
     if command=="us_h_prepare_binding":
         from core.us_h_binding import prepare_h_binding

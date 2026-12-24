@@ -150,7 +150,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
  const trace=node("section");trace.className="clause-trace";trace.append(node("h5","Selected calculation"));
  if(chosen){
   trace.dataset.clauseTrace=chosen.receipt_id;trace.append(node("p",chosen.entity_id+" · "+chosen.combo_id+" · "+(chosen.clause??chosen.mechanism_id)+" · "+chosen.status+" · "+chosen.validation));
-  if(chosen.station)trace.append(node("p","Actual sampled station "+chosen.station.x_m+" m ("+chosen.station.side+")"));
+  if(chosen.station)trace.append(node("p",(chosen.station.kind==="NATIVE_EXACT_EXTREMUM"?"Actual exact native extremum ":"Actual sampled station ")+chosen.station.x_m+" m ("+chosen.station.side+")"));
   if(chosen.reason)trace.append(node("p",chosen.reason));
   for(const s of chosen.steps??[]){
    const div=node("div");div.className="clause-trace-step";div.dataset.clauseStep=s.id;mark(div,s.input_ids.some(id=>linked.inputIds.has(id)));
@@ -163,6 +163,11 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   else trace.append(node("p","No source-linked published benchmark registered for this check yet."));
   const normative=registry.source_intake?.reviewed_formulae?.[chosen.check_id];
   if(normative){const n=node("p","Normative formula: "+normative.clause+" · "+normative.locator+" · "+normative.status+" (not full qualification)");n.dataset.normativeFormula=chosen.check_id;trace.append(n);}
+  if(chosen.source?.unbraced_intervals?.length){
+   const detail=node("details");detail.open=true;detail.dataset.ltbIntervals="true";detail.append(node("summary","Actual unbraced intervals · "+chosen.source.unbraced_intervals.length));
+   const t=node("table");t.className="wb-data-table";const h=t.createTHead().insertRow();for(const label of ["Start–end (m)","Peak x (m)","Cb","Demand (kN·m)","Available (kN·m)","UR","Status"]){const th=node("th",label);th.scope="col";h.append(th);}
+   const b=t.createTBody();for(const r of chosen.source.unbraced_intervals){const row=b.insertRow();row.dataset.ltbGoverning=String(r.governing);row.append(cell(fmt(r.start_m)+"–"+fmt(r.end_m)),cell(fmt(r.peak_x_m)),cell(fmt(r.cb)),cell(fmt(r.demand_knm)),cell(fmt(r.capacity_knm)),cell(fmt(r.ur)),cell(r.status+(r.governing?" · governing":"")));}detail.append(t);trace.append(detail);
+  }
   if(chosen.source){const src=node("p",chosen.source.class??"Source");if(chosen.source.url){const a=node("a","Open reference");a.href=chosen.source.url;a.target="_blank";a.rel="noopener noreferrer";src.append(" ",a);}if(chosen.source.reference)src.append(" · "+chosen.source.reference);trace.append(src);}
  }else trace.append(node("p","No assessed result in selected scope."));
  grid.append(trace);

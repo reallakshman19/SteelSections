@@ -90,6 +90,7 @@ REVIEWED={
  "US.G6.MINOR":("G6-1, Cv2=1 without torsion","16.1-81"),
  "US.E3":("B4.1a / E3-1 to E3-4","16.1-19–21,40–41"),
  "US.F2Y":("B4.1b / F2-1 / F2-5, Lb<=Lp","16.1-23–26,53–55"),
+ "US.F2LTB":("F1-1 / F2-1–F2-8a, exact linear unbraced intervals","16.1-51–55"),
 }
 def source_register(package):
     if package!="US_DEVELOPMENT": return {"sources":[],"obligation_requirements":{},"reviewed_formulae":{}}

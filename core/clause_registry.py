@@ -22,7 +22,7 @@ PROFILES={
 DEFINITIONS={
  "UK_LEGACY":(("BS.SHEAR","MEMBER.SHEAR","4.2.3","BS 5950-1:2000"),),
  "EUROCODE":(("EC.SHEAR","MEMBER.SHEAR","6.2.6","EN 1993-1-1"),),
- "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22"),("US.G6.MINOR","MEMBER.SHEAR.MINOR_FLANGE","G6-1","AISC 360-22"),("US.E3","MEMBER.COMPRESSION.FLEXURAL_BUCKLING","E3","AISC 360-22"),("US.F2Y","MEMBER.FLEXURE.MAJOR_YIELDING","F2-1","AISC 360-22")),
+ "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22"),("US.G6.MINOR","MEMBER.SHEAR.MINOR_FLANGE","G6-1","AISC 360-22"),("US.E3","MEMBER.COMPRESSION.FLEXURAL_BUCKLING","E3","AISC 360-22"),("US.F2Y","MEMBER.FLEXURE.MAJOR_YIELDING","F2-1","AISC 360-22"),("US.F2LTB","MEMBER.FLEXURE.MAJOR_LTB_SEGMENTS","F2","AISC 360-22")),
 }
 # These are broad outstanding mechanism families, not assertions of applicability.
 MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
@@ -32,7 +32,7 @@ MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION"
 # Other code packages add their own registered groups; never borrow US evidence.
 _GROUPS={
  "tension":("us_tension_benchmarks_r01.json",("US.D2.YIELD","US.D2.RUPTURE")),
- "flexure":("us_flexure_benchmarks_r01.json",("US.F2Y",)),
+ "flexure":("us_flexure_benchmarks_r01.json",("US.F2Y","US.F2LTB")),
  "eg":("us_eg_benchmarks_r01.json",("US.G2.MAJOR","US.G6.MINOR","US.E3")),
  "h":("us_h_benchmarks_r01.json",("US.H1",)),
  "f3-f6-e4":("us_f3_f6_e4_benchmarks_r01.json",()),
@@ -58,7 +58,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py","us_member_binding.py","us_binding_basis.py","us_flexure.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py","us_member_binding.py","us_binding_basis.py","us_flexure.py","us_ltb_segments.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 
@@ -207,18 +207,18 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     emit(mid,cname,"US.G2.MAJOR",status=g["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":c["demand_kn"],"unit":"kN"},resistance={"value":c["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=c["clauses"][0],reason=g["scope"],source={"class":g["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"web_ratio_reference":b["clear_web_reference"]})
                 else:emit(mid,cname,"US.G2.MAJOR",reason=g.get("reason") or "No current source-declared G2 major-web binding")
                 added=design.get("additional_member_case_checks",{}).get(cname,{})
-                for kind,cid in (("G6","US.G6.MINOR"),("E3","US.E3"),("F2Y","US.F2Y")):
+                for kind,cid in (("G6","US.G6.MINOR"),("E3","US.E3"),("F2Y","US.F2Y"),("F2LTB","US.F2LTB")):
                     a=added.get(kind,{})
                     if a.get("Gov. UR") is None:
                         emit(mid,cname,cid,reason=a.get("reason") or "No current source-declared "+kind+" binding");continue
-                    c=a["check"];b=a["source_binding"];unit="kN·m" if kind=="F2Y" else "kN"
+                    c=a["check"];b=a["source_binding"];unit="kN·m" if kind in ("F2Y","F2LTB") else "kN"
                     ids=[]
-                    d=make_input(mid,"FEA_ACTION",kind+"."+a["native_action_field"],"Exact native section demand envelope",a["native_action_value"],unit,"NATIVE_MEMBER_ENVELOPE",cname);ids.append(d)
+                    d=make_input(mid,"FEA_ACTION",kind+"."+a["native_action_field"],"Exact native governing interval maximum moment" if kind=="F2LTB" else "Exact native section demand envelope",a["native_action_value"],unit,"NATIVE_MEMBER_ENVELOPE",cname);ids.append(d)
                     fy=make_input(mid,"MEMBER_SOURCE",kind+".fy","Yield strength",b["fy_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"]);ids.append(fy)
                     e=make_input(mid,"MEMBER_SOURCE",kind+".e","Analysis E",b["e_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"]);ids.append(e)
                     geo={}
                     for field,value in a["actual_geometry"].items():
-                        u="mm³" if field=="zx_mm3" else "mm²" if field=="ag_mm2" else "mm"
+                        u="mm³" if field in ("zx_mm3","sx_mm3") else "mm²" if field=="ag_mm2" else "mm⁴" if field=="j_mm4" else "mm"
                         geo[field]=make_input(mid,"DERIVED_SECTION",kind+"."+field,"Actual solved "+field,value,u,"NATIVE_SECTION_GEOMETRY",cname,b["section_reference"]);ids.append(geo[field])
                     phi=make_input(mid,"CODE_FACTOR",kind+".phi","LRFD resistance factor",c["phi"],"1","EXISTING_CODE_FORMULA");ids.append(phi)
                     extras=[]
@@ -229,7 +229,7 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     else:
                         htw=make_input(mid,"MEMBER_SOURCE",kind+".h_tw","Web ratio used",c["web_ratio"],"1",c["web_ratio_basis"],cname,b["clear_web_reference"]);ids.append(htw)
                         lengths={}
-                        for field in ("lx_eff_mm","ly_eff_mm") if kind=="E3" else ("lb_mm",):
+                        for field in ("lx_eff_mm","ly_eff_mm") if kind=="E3" else ("lb_mm",) if kind=="F2Y" else ():
                             lengths[field]=make_input(mid,"MEMBER_SOURCE",kind+"."+field,field,b[field],"mm","PROJECT_DECLARED",cname,b["restraint_reference"]);ids.append(lengths[field])
                         extras.extend((step("flange_ratio","Flange width/thickness",c["flange_ratio"],"1",geo["bf_mm"],geo["tf_mm"]),step("flange_limit","Applicable flange limit",c["flange_limit"],"1",e,fy),step("web_ratio","Web width/thickness and gross bound",c["web_ratio"],"1",htw,geo["d_mm"],geo["tw_mm"]),step("web_limit","Applicable web limit",c["web_limit"],"1",e,fy)))
                         if kind=="E3":
@@ -237,12 +237,32 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                                 rad=geo["r"+axis+"_mm"];length=lengths["l"+axis+"_eff_mm"]
                                 extras.extend((step("slenderness_"+axis,"Effective length/r "+axis,ax["slenderness"],"1",length,rad),step("Fe_"+axis,"Elastic buckling stress "+axis,ax["fe_mpa"],"MPa",e,length,rad),step("Fn_"+axis,"Nominal buckling stress "+axis,ax["fn_mpa"],"MPa",fy,e,length,rad),step("Pn_"+axis,"Nominal compression "+axis,ax["nominal_kn"],"kN",fy,e,length,rad,geo["ag_mm2"])))
                             nominal=c["nominal_kn"];available=c["available_kn"];clause="E3-1 / E3-2 / E3-3 / E3-4";nomids=(fy,e,geo["ag_mm2"],geo["rx_mm"],geo["ry_mm"],lengths["lx_eff_mm"],lengths["ly_eff_mm"])
+                        elif kind=="F2LTB":
+                            seg=a["governing_interval"];p=seg["peak"]
+                            start=make_input(mid,"MEMBER_SOURCE","F2LTB.brace_start_m","Reviewed interval start",seg["start_m"],"m","PROJECT_DECLARED",cname,b["restraint_reference"])
+                            end=make_input(mid,"MEMBER_SOURCE","F2LTB.brace_end_m","Reviewed interval end",seg["end_m"],"m","PROJECT_DECLARED",cname,b["restraint_reference"])
+                            rts=make_input(mid,"MEMBER_SOURCE","F2LTB.rts_mm","Source rts",b["rts_mm"],"mm","PROJECT_DECLARED",cname,b["section_reference"])
+                            ho=make_input(mid,"MEMBER_SOURCE","F2LTB.ho_mm","Source ho",b["ho_mm"],"mm","PROJECT_DECLARED",cname,b["section_reference"])
+                            ids.extend((start,end,rts,ho));quarterids=[]
+                            for j,q in enumerate(seg["quarters"]):
+                                qi=make_input(mid,"FEA_STATION","F2LTB.M"+str(j+1),"Exact interval quarter moment at "+str(round(q["x_m"],5))+" m",q["moment_knm"],"kN·m","NATIVE_SIGNED_STATION",cname)
+                                ids.append(qi);quarterids.append(qi)
+                                extras.append(step("quarter_ratio_"+str(j+1),"Absolute quarter / exact segment maximum",c["quarter_ratios"][j],"1",d,qi))
+                            extras.extend((step("lb","Unbraced interval length",c["lb_mm"],"mm",start,end),step("cb","Actual unbraced interval Cb",c["cb"],"1",d,*quarterids),step("lp","Yielding-only limit Lp",c["lp_mm"],"mm",e,fy,geo["ry_mm"]),step("lr","Inelastic LTB limit Lr",c["lr_mm"],"mm",e,fy,rts,ho,geo["sx_mm3"],geo["j_mm4"])))
+                            if c["fcr_mpa"] is not None:extras.append(step("fcr","Elastic LTB critical stress",c["fcr_mpa"],"MPa",d,*quarterids,e,rts,start,end,ho,geo["sx_mm3"],geo["j_mm4"]))
+                            nominal=c["nominal_knm"];available=c["available_knm"];clause=c["clauses"][1]
+                            nomids=(fy,e,geo["zx_mm3"],geo["sx_mm3"],geo["ry_mm"],geo["j_mm4"],rts,ho,start,end,d,*quarterids)
                         else:
                             extras.append(step("lp","Maximum yielding-only unbraced length Lp",c["lp_mm"],"mm",e,fy,geo["ry_mm"]))
                             extras.append(step("lb_scope","Reviewed maximum unbraced length Lb",c["lb_mm"],"mm",lengths["lb_mm"]))
                             nominal=c["nominal_knm"];available=c["available_knm"];clause="F2-1 / F2-5";nomids=(fy,geo["zx_mm3"])
-                    steps=tuple(extras)+(step("nominal","Nominal resistance",nominal,unit,*nomids),step("available","LRFD available resistance",available,unit,*nomids,phi),step("ur","Demand / available resistance",c["ur"],"1",d,*nomids,phi))
-                    emit(mid,cname,cid,status=a["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":a["native_action_value"],"unit":unit},resistance={"value":available,"unit":unit},input_ids=ids,steps=steps,clause=clause,reason=a["scope"],source={"class":a["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"restraint_reference":b["restraint_reference"]})
+                    steps=tuple(extras)+(step("nominal","Nominal resistance",nominal,unit,*nomids),step("available","LRFD available resistance",available,unit,*nomids,phi),step("ur","Demand / available resistance",c["ur"],"1",*dict.fromkeys((d,*nomids,phi))))
+                    source={"class":a["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"restraint_reference":b["restraint_reference"]}
+                    station=None
+                    if kind=="F2LTB":
+                        station={"kind":"NATIVE_EXACT_EXTREMUM","x_m":p["x_m"],"side":"native interval "+str(p["native_interval_m"])}
+                        source["unbraced_intervals"]=[{"start_m":v["segment"]["start_m"],"end_m":v["segment"]["end_m"],"peak_x_m":v["segment"]["peak"]["x_m"],"demand_knm":v["check"]["demand_knm"],"capacity_knm":v["check"]["available_knm"],"cb":v["check"]["cb"],"ur":v["check"]["ur"],"status":v["check"]["status"],"regime":v["check"]["regime"],"governing":v["segment"]==a["governing_interval"]} for v in a["interval_checks"]]
+                    emit(mid,cname,cid,status=a["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":a["native_action_value"],"unit":unit},resistance={"value":available,"unit":unit},input_ids=ids,steps=steps,clause=clause,station=station,reason=a["scope"],source=source)
 
             else:
                 raw=legacy_trace.get(mid,{}).get(cname)

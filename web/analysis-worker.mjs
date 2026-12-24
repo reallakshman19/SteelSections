@@ -58,6 +58,7 @@ const sourcePaths = [
   "core/us_h_binding.py",
   "core/us_g2_binding.py",
   "core/us_member_binding.py",
+  "core/us_ltb_segments.py",
   "core/us_binding_basis.py",
   "core/us_flexure_torsion.py",
   "core/weld_geometry.py",

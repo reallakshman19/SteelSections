@@ -109,7 +109,8 @@ export const UR_METRICS=Object.freeze([
  ["g2","AISC G2 major-web shear (scoped)","G2 Major Shear UR"],
  ["g6","AISC G6 minor shear (scoped)","G6 Minor Shear UR"],
  ["e3","AISC E3 flexural compression (scoped)","E3 Flexural Compression UR"],
- ["f2y","AISC F2 major yielding (scoped)","F2 Major Yielding UR"]
+ ["f2y","AISC F2 major yielding (scoped)","F2 Major Yielding UR"],
+ ["f2ltb","AISC F2 unbraced segment flexure","F2 Segment Flexure UR"]
 ]);
 const clauseIndexCache=new WeakMap();
 function clauseHeatIndex(registry){

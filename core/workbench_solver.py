@@ -562,6 +562,14 @@ def solve_workbench_v2(
                     axis = "Fz" if rot90 else "Fy"
                     lo, hi = float(m.min_shear(axis, cname)), float(m.max_shear(axis, cname))
                     c_rec["section_major_shear_extrema"] = {"min_kn": -hi if rot90 else lo, "max_kn": -lo if rot90 else hi}
+                scoped = model.design_opts.get("us_member_bindings", {})
+                scoped_member = scoped.get(m_name, {}) if isinstance(scoped, dict) else {}
+                scoped_case = scoped_member.get(cname, {}) if isinstance(scoped_member, dict) else {}
+                ltb = scoped_case.get("F2LTB") if isinstance(scoped_case, dict) else None
+                if model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(ltb, dict):
+                    from core.us_ltb_segments import collect_ltb_segments
+                    try:c_rec["ltb_unbraced_segments"] = collect_ltb_segments(m,cname,rot90,ltb.get("brace_stations_m"))
+                    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["ltb_unbraced_error"] = str(exc)
                 # Only H1-bound US cases need the supplementary sampled cuts;
                 # do not expand legacy diagram/stability/force result contracts.
                 h1 = model.design_opts.get("us_h_bindings", {})

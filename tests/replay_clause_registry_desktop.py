@@ -227,6 +227,32 @@ def main():
    expect(input_label).to_have_attribute("aria-pressed","true");input_label.click();expect(row).to_have_attribute("data-clause-linked","true")
    page.screenshot(path=str(a.evidence/(kind+"-source-bound-clause-heat.png")))
    check(kind+"_exact_heat_receipt_link")
+  # Published 35-ft beam: exact actual uniform-load segment moments, not full-member quarters reused.
+  for segments,cap_kipft,expected_cb in [(3,304,1.01),(2,288,1.30)]:
+   q("file").set_input_files(FIX/"us-member-f2ltb-control.json");expect(q("status")).to_contain_text("Draft model loaded")
+   if q("method").input_value()!="linear":q("method").select_option("linear")
+   hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / F2 yielding / G6 to a 3D member",exact=True).click()
+   sb=settings.locator('[data-us-benchmark="member-binding"]');sb.get_by_label("Scoped member ID").fill("M");sb.get_by_label("Scoped member ULS combination").select_option("LTB-ULS")
+   sb.get_by_label("Scoped member check").select_option("F2LTB");sb.get_by_role("button",name="Copy actual custom geometry and E").click()
+   expect(sb.get_by_role("status")).to_contain_text("Actual geometry and E copied")
+   sb.get_by_label("Source yield strength (MPa)").fill(str(50*6.894757293168361));sb.get_by_label("Actual rolled member product reference").fill("Nucor W18x50 TEST source geometry");sb.get_by_label("Material grade / properties reference").fill("AISC F.1-2B/F.1-3B TEST")
+   sb.get_by_label("Reviewed effective length / bracing reference").fill("Source beam braced at ends and intermediate points, TEST reviewed layout")
+   length=35*.3048;sb.get_by_label("Reviewed brace stations (m, comma-separated)").fill(",".join(str(i*length/segments) for i in range(segments))+","+str(length))
+   sb.get_by_label("F2 source rts (mm)").fill(str(1.98*25.4));sb.get_by_label("F2 source ho (mm)").fill(str(17.4*25.4))
+   sb.get_by_label("Scoped member source confirmed").check();sb.get_by_role("button",name="Bind selected member clause").click()
+   expect(q("status")).to_contain_text("Stored source-declared F2LTB binding",timeout=120000)
+   ltb=solve("F2LTB-"+str(segments)+"-actual");lc=next(x for x in ltb["clause_registry"]["receipts"] if x["check_id"]=="US.F2LTB")
+   assert lc["station"]["kind"]=="NATIVE_EXACT_EXTREMUM" and len(lc["source"]["unbraced_intervals"])==segments
+   gov=next(x for x in lc["source"]["unbraced_intervals"] if x["governing"]);assert abs(gov["cb"]-expected_cb)<.01 and abs(lc["resistance"]["value"]/(cap_kipft*4.4482216152605*.3048)-1)<.01
+   check("F2LTB_"+str(segments)+"_actual_native_intervals")
+   q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all");q("heat-legend").get_by_label("Heat map case",exact=True).select_option("LTB-ULS")
+   q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.F2LTB")
+   label=q("canvas").locator('[data-ur-label-member="M"]');expect(label).to_have_attribute("data-ur-receipt",lc["receipt_id"])
+   label.click();row=q("results-explorer").locator('[data-clause-check="US.F2LTB"][data-clause-case="LTB-ULS"]');expect(row).to_have_attribute("data-clause-linked","true")
+   table=q("results-explorer").locator('[data-ltb-intervals="true"]')
+   expect(table.locator('tbody tr')).to_have_count(segments);expect(table.locator('[data-ltb-governing="true"]')).to_have_count(1)
+   page.screenshot(path=str(a.evidence/("F2LTB-"+str(segments)+"-interval-trace.png")))
+   check("F2LTB_"+str(segments)+"_heat_and_interval_trace")
   # Existing physical gravity model for independent legacy shear witnesses.
   q("file").set_input_files(FIX/"us01-workbench-control.json");expect(q("status")).to_contain_text("Draft model loaded")
   if q("method").input_value()!="linear":q("method").select_option("linear")
