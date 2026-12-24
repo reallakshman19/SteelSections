@@ -138,7 +138,7 @@ def test_str02b_c4_array_solves_end_to_end_with_equilibrium_and_design_api():
     # Apply vertical pipe action on bay 2 beam
     pm_loaded = replace(pm, interface_loads=({
         "id": "LP1", "label": "Pipe", "target_type": "member", "target_id": "BAY_S2__BEAM_T1",
-        "xyz_m": [1.2, 3.0, 4.5], "station_ratio": 0.5, "action_reference": "target",
+        "xyz_m": [1.2, 3.0, 4.5], "station_ratio": 0.5, "action_reference": "target", "eccentricity_xyz_m": [0.,0.,0.],
         "actions_by_case": {"D": {"FY": -30.0}, "L": {"FX": 6.0}},
     },))
     pm_loaded = ProjectModel.from_dict(pm_loaded.to_dict())

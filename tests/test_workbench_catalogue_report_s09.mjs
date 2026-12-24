@@ -13,9 +13,9 @@ const r01=validatePublishedSupplement(JSON.parse(read("published_supplement_r01.
 const rows=[...locked,...r01,...validatePublishedSupplementR02(JSON.parse(read("published_supplement_r02.json")),[...locked,...r01])];
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 const actual=n=>JSON.parse(read("examples/"+n+".json"));
-const split=()=>({members:[
- {id:"M1",physical_span_id:"span",section:"UC 203x203x46",ni_port:"A",nj_port:"B",xi_m:0,yi_m:0,zi_m:0,xj_m:1,yj_m:0,zj_m:0},
- {id:"M2",physical_span_id:"span",section:"UC 203x203x46",ni_port:"C",nj_port:"B",xi_m:3,yi_m:0,zi_m:0,xj_m:1,yj_m:0,zj_m:0}
+const split=()=>({schema:"steel-sections/workbench-v2",units:"kN-m-deg",axes:{X:"transverse",Y:"vertical",Z:"longitudinal"},grade:"S275",code_basis:"BS5950_BS8110_LEGACY",load_combinations:null,members:[
+ {id:"M1",physical_span_id:"span",role:"beam",section:"UC 203x203x46",ni_port:"A",nj_port:"B",xi_m:0,yi_m:0,zi_m:0,xj_m:1,yj_m:0,zj_m:0},
+ {id:"M2",physical_span_id:"span",role:"beam",section:"UC 203x203x46",ni_port:"C",nj_port:"B",xi_m:3,yi_m:0,zi_m:0,xj_m:1,yj_m:0,zj_m:0}
 ],joint_ports:[{id:"A",xyz_m:[0,0,0]},{id:"B",xyz_m:[1,0,0]},{id:"C",xyz_m:[3,0,0]}]});
 test("actual 98 immutable catalogue records: source eligibility separate from carrier family",()=>{
  const before=JSON.stringify(rows);assert.equal(filterCatalogue(rows,"","","locked").length,89);

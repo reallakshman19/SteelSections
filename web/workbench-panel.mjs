@@ -1,3 +1,4 @@
+import {inspectRawWorkbench,assertRawWorkbench,previewRawRepair,applyRawRepair} from "./workbench-raw-contract.mjs";
 import { planPortMove, planSectionReassignment, adjacentFamilySection, planMemberSplit, planBatchMemberReleases, planBatchMemberRotation, selectSimilarMembers, planCopyJointReleases, planBayBracing } from "./workbench-canvas-geometry.mjs";
 import { readGenericSupportShapes, generateGenericSupportShape } from "./generic-support-shapes.mjs";
 import {recordParametricRecipe} from "./workbench-parametric-study.mjs";
@@ -265,7 +266,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <p data-wb="storage-status" role="status" class="muted"></p>
     <div data-wb="saved-list" class="saved-list"></div>
   </details>
-  <details data-wb="json-box"><summary>Editable canonical model JSON</summary><p class="muted">Optional Eurocode column-base compression inputs: edit each support's <code>baseplate.ec3_compression</code>. Supply fck_mpa, plate_fy_mpa, grout_fck_mpa, grout_thickness_mm, alpha_cc, gamma_c, gamma_m0, sqrt_ac1_ac0 and basis_reference. This does not assess anchors, shear transfer or welds.</p><textarea data-wb="json" rows="14" aria-label="Workbench model JSON"></textarea></details>
+  <details data-wb="json-box"><summary>Editable canonical model JSON</summary><p class="muted">Optional Eurocode column-base compression inputs: edit each support's <code>baseplate.ec3_compression</code>. Supply fck_mpa, plate_fy_mpa, grout_fck_mpa, grout_thickness_mm, alpha_cc, gamma_c, gamma_m0, sqrt_ac1_ac0 and basis_reference. This does not assess anchors, shear transfer or welds.</p><textarea data-wb="json" rows="14" aria-label="Workbench model JSON"></textarea><div data-wb="raw-repair-review"></div></details>
   <details open data-wb="results-box"><summary>Analysis results and domain coverage</summary><p data-wb="result-headline" class="wb-health-summary">No current analysis.</p><div data-wb="results-explorer" class="wb-results-explorer"></div><details><summary>Full engineering coverage (Equilibrium · Steel · Connections · Foundations · Sleepers)</summary><div data-wb="coverage-summary" class="wb-inspector" style="margin:.4rem 0">No analysis run yet.</div></details><div class="actions"><button type="button" data-wb="show-raw" hidden>Show raw analysis JSON</button><button type="button" data-wb="download-result" hidden>Download full analysis JSON</button></div><pre data-wb="result"></pre></details>`;
 
   // Reparent the single existing controls into a bounded desktop workspace,
@@ -2220,10 +2221,29 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   };
 
   const jsonDetails = q("json").closest("details");
+  let rawRepairPreview=null;
+  function renderRawRepair(){
+    const host=q("raw-repair-review");host.replaceChildren();rawRepairPreview=null;
+    const original=store.getModel(),findings=inspectRawWorkbench(original);
+    if(!findings.length)return;
+    const heading=document.createElement("strong");heading.textContent="Raw input HOLD — explicitly resolve missing or invalid fields";host.append(heading);
+    const list=document.createElement("ul");
+    for(const item of findings.slice(0,30)){const row=document.createElement("li");row.textContent=item.path+": "+item.detail;list.append(row);}host.append(list);
+    const note=document.createElement("p");note.textContent="Edit the JSON above using reviewed engineering values. No missing restraint, grade, code, unit, axis, action or factor is inferred.";host.append(note);
+    const preview=document.createElement("button");preview.type="button";preview.textContent="Preview explicit raw input repair";const stage=document.createElement("div");host.append(preview,stage);
+    preview.onclick=run(()=>{const proposed=readJsonField(),changes=previewRawRepair(original,proposed);rawRepairPreview={original,proposed};const tab=document.createElement("pre");tab.textContent=JSON.stringify(changes,null,2);
+      const reason=document.createElement("input");reason.setAttribute("aria-label","Raw repair engineering reason");reason.placeholder="Engineering basis for corrected values";
+      const confirm=document.createElement("input");confirm.type="checkbox";confirm.setAttribute("aria-label","Confirm reviewed raw input correction");const label=document.createElement("label");label.append(confirm," Confirm explicitly reviewed values");
+      const apply=document.createElement("button");apply.type="button";apply.textContent="Apply reviewed input repair";
+      apply.onclick=run(()=>{if(!rawRepairPreview||store.getModel()!==original||JSON.stringify(readJsonField())!==JSON.stringify(proposed))throw Error("Inputs changed; preview the correction again.");const next=applyRawRepair(original,proposed,{confirmed:confirm.checked,reason:reason.value});store.applyCanonicalEdit(next,"raw_input_repair");state("Reviewed raw input repair applied; solve separately.");});
+      stage.replaceChildren(tab,reason,label,apply);
+    });
+  }
   let jsonDirty = false;
   let jsonEdited = false;
   const syncJsonBox = (model) => {
     jsonEdited = false;
+    renderRawRepair();
     const n = model.members?.length || 0;
     if (n > 2000 && !jsonDetails?.open) {
       jsonDirty = true;
@@ -2352,7 +2372,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     setTimeout(()=>URL.revokeObjectURL(href),2000);
   };
   const canonicalSnapshot = () => {
-    if (jsonEdited) store.applyCanonicalEdit(readJsonField());
+    if (jsonEdited) {if(inspectRawWorkbench(store.getModel()).length)throw Error("Raw workbench input HOLD: preview and apply the reviewed raw input repair in Editable canonical model JSON.");store.applyCanonicalEdit(readJsonField());}
     const m=store.getModel();
     const names=[...(m.members||[]).map(x=>x.section),...(m.sleepers||[]).map(x=>x.section)];
     const old=m.metadata?.published_section_bindings;
@@ -2424,6 +2444,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     workbenchSolving=true;
     try{
     const m = canonicalSnapshot();
+    assertRawWorkbench(m);
     clearAnalysis();
     const token = rev;
     state("Analysing…");

@@ -1,3 +1,4 @@
+import {inspectRawWorkbench} from "./workbench-raw-contract.mjs";
 import {pipeCustodyIssues} from "./workbench-pipe-custody.mjs";
 // Non-blocking visual preflight over canonical workbench-v2. Graph identity is
 // exact port membership, never geometric coincidence. Solver still owns rank,
@@ -17,6 +18,7 @@ export function inspectWorkbenchHealth(model,{result=null,toleranceM=1e-6}={}){
   }
   for(const issue of pipeCustodyIssues(model))add("error","PIPE_SOURCE_CUSTODY","interface_loads",issue.id,issue.detail);
   if(model?.metadata?.pipe_hypothetical_scenario)add("warning","HYPOTHETICAL_SOURCE_STUDY",null,null,"Hypothetical study; NOT original verified source actions. "+model.metadata.pipe_hypothetical_scenario.reason);
+  for(const finding of inspectRawWorkbench(model)){const m=finding.path.match(/^\$\/(members|supports|interface_loads|joint_ports|sleepers|foundations)\/(\d+)\//),collection=m?.[1],id=collection?model[collection]?.[Number(m[2])]?.id:null;add("error","RAW_INPUT_HOLD",collection??null,id,finding.path+": "+finding.detail);}
   const maps={};
   for(const k of Object.keys(label)){
     const rows=Array.isArray(model?.[k])?model[k]:[],m=maps[k]=new Map();
