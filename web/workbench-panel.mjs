@@ -306,6 +306,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     node.tabIndex=0;node.setAttribute("aria-label",label+" (scroll for more)");
     wrap.append(left,node,right);return wrap;
   }
+  const projectStrip=toolStrip(projectBar,"project controls");projectStrip.classList.add("wb-project-strip");
+  const projectContext=document.createElement("div");projectContext.className="wb-project-context";
+  const projectStatus=document.createElement("span");projectStatus.dataset.wb="workspace-state";projectStatus.setAttribute("role","status");
+  projectContext.append(q("project-basis"),projectStatus);projectStrip.prepend(projectContext);host.append(projectStrip);
   stage.append(toolStrip(q("view-tools"),"view controls"),toolStrip(toolBar,"model tools"),q("draw-tools"),q("mini-toolbar"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
   for(const node of nodes) if(node.tagName==="DETAILS") hudBody.append(node);
   for(const node of nodes) if(node.classList.contains("wb-status-bar")) node.remove();
@@ -313,6 +317,30 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   restore.className="secondary wb-hud-reopen";restore.type="button";restore.textContent="Show inspector ▶";
   restore.hidden=true;stage.prepend(restore);
   hud.append(hudHeader,hudBody);workspace.append(palette,stage,hud);host.append(workspace);
+  // Dock moves the original pane, never a second editable copy.
+  const dock=document.createElement("section");dock.className="wb-data-dock";dock.hidden=true;dock.setAttribute("aria-label","Engineering data dock");
+  dock.innerHTML='<div class="wb-dock-resize" role="separator" aria-label="Resize data dock" aria-orientation="horizontal" tabindex="0"></div><div class="wb-dock-head"><strong data-wb="dock-caption">Data dock</strong><button type="button" class="secondary" data-wb="dock-close">Return to inspector</button></div><div class="wb-dock-body"></div>';
+  host.append(dock);const dockBody=dock.querySelector(".wb-dock-body"),dockButton=document.createElement("button");
+  dockButton.type="button";dockButton.className="secondary";dockButton.dataset.wb="dock-toggle";dockButton.textContent="Dock";dockButton.setAttribute("aria-label","Dock active data tool");dockButton.setAttribute("aria-pressed","false");
+  hudHeader.querySelector(".wb-hud-size").prepend(dockButton);
+  const resize=document.createElement("div");resize.className="wb-hud-resize";resize.tabIndex=0;resize.setAttribute("role","separator");resize.setAttribute("aria-label","Resize context inspector");resize.setAttribute("aria-orientation","vertical");workspace.append(resize);
+  const dockResize=dock.querySelector(".wb-dock-resize");
+  let dockedBox=null,dockedOriginalIndex=-1;
+  const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box"]);
+  function setDock(open){
+    if(dockedBox){const index=dockedOriginalIndex;hudBody.insertBefore(dockedBox,hudBody.children[index]??null);dockedBox=null;dockedOriginalIndex=-1;}
+    if(open&&dockable.has(activeHudKey)){const box=q(activeHudKey);dockedOriginalIndex=Array.from(hudBody.children).indexOf(box);dockedBox=box;dockBody.append(box);dock.querySelector('[data-wb="dock-caption"]').textContent=box.querySelector("summary")?.textContent||"Engineering data";}
+    dock.hidden=!dockedBox;dockButton.setAttribute("aria-pressed",String(!!dockedBox));dockButton.textContent=dockedBox?"Docked":"Dock";
+  }
+  dockButton.onclick=()=>setDock(!dockedBox);q("dock-close").onclick=()=>setDock(false);
+  const sizeHud=px=>workspace.style.setProperty("--ir-hud-manual",Math.max(280,Math.min(Math.floor(workspace.clientWidth*.48),Math.round(px)))+"px");
+  resize.addEventListener("pointerdown",e=>{resize.setPointerCapture(e.pointerId);e.preventDefault();});
+  resize.addEventListener("pointermove",e=>{if(resize.hasPointerCapture(e.pointerId))sizeHud(workspace.getBoundingClientRect().right-e.clientX);});
+  resize.addEventListener("keydown",e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();sizeHud(hud.getBoundingClientRect().width+(e.key==="ArrowLeft"?20:-20));}});
+  const sizeDock=px=>host.style.setProperty("--ir-dock-height",Math.max(120,Math.min(Math.floor(host.clientHeight*.5),Math.round(px)))+"px");
+  dockResize.addEventListener("pointerdown",e=>{dockResize.setPointerCapture(e.pointerId);e.preventDefault();});
+  dockResize.addEventListener("pointermove",e=>{if(dockResize.hasPointerCapture(e.pointerId))sizeDock(host.getBoundingClientRect().bottom-e.clientY);});
+  dockResize.addEventListener("keydown",e=>{if(["ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();sizeDock(dock.getBoundingClientRect().height+(e.key==="ArrowUp"?20:-20));}});
   const palettePicker=q("palette-picker");palettePicker.append(q("draw-filter"),q("draw-section"),q("draw-source"));
   const family=document.createElement("select");family.setAttribute("aria-label","Section family");family.dataset.wb="draw-family";palettePicker.prepend(family);
   const openPalette=document.createElement("button");openPalette.type="button";openPalette.className="secondary wb-palette-reopen";openPalette.textContent="Sections ▶";openPalette.hidden=true;stage.prepend(openPalette);
@@ -374,7 +402,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function showHud(key,{focus=false}={}){
     const box=q(key);if(!box)return;
     if(hudCollapsed)collapseHud(false);
-    const priorHudKey=activeHudKey;activeHudKey=key;
+    const priorHudKey=activeHudKey;
+    if(priorHudKey!==key&&dockedBox)setDock(false);
+    activeHudKey=key;dockButton.disabled=!dockable.has(key);
     if(priorHudKey!==key&&["foundation-rebar-box","sleeper-box"].includes(priorHudKey))siteDraft=null;
     if(priorHudKey!==key&&(geometryPreviews.has(priorHudKey)||geometryPreviews.has(key))){
       const p=geometryPreviews.get(key),spec=p?.model===store.getModel()&&!jsonEdited?p.spec:null;
@@ -1301,6 +1331,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const properties=Object.fromEntries(propertyDefs.map(([key,label])=>[key,inputField(fields,label,{type:"number",value:model.analysis?.[key]??""})]));
     const weight=inputField(fields,"Include self-weight",{options:[["yes","Yes"],["no","No"]],value:model.metadata?.include_self_weight===false?"no":"yes"});
     const combinationMode=inputField(fields,"Load combination basis",{options:[["default","Existing generated policy"],["explicit","Explicit combination register"]],value:model.load_combinations?.ULS&&model.load_combinations?.SLS?"explicit":"default"});
+    combinationMode.dataset.wb="combination-mode";
     const table=ui("table");table.className="wb-joint-geometry-grid";
     const header=table.createTHead().insertRow();for(const name of ["Group","Combination","Case","Factor","Remove"]){header.append(ui("th",name));}
     const body=table.createTBody();
@@ -1314,7 +1345,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };
     for(const [g,entries] of Object.entries(model.load_combinations||{}))for(const [combo,factors] of Object.entries(entries))for(const [k,f] of Object.entries(factors))addRow(g,combo,k,f);
     const comboWrap=ui("div");comboWrap.append(ui("p","Enter one factor per case in each named combination. Both ULS and SLS are required in explicit mode."));
-    const staging=ui("details");staging.append(ui("summary","Stage separate checks from actual load cases"));
+    const staging=ui("details");staging.dataset.wb="combination-staging";staging.append(ui("summary","Stage separate checks from actual load cases"));
     const cases=actualActionCases(model), picks=[];
     staging.append(ui("p","Only cases present in actual loads. Each selected case gets its own combination, not a sum. Enter factors explicitly (blank group is not staged); these are not code-prescribed factors. Review the editable register and Apply project settings."));
     const caseList=ui("div");
@@ -1470,6 +1501,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   function refreshContextEditors(){
     const snapshot=store.getModel();q("project-basis").textContent=(snapshot.project_id||"Workbench")+" · "+(snapshot.code_basis==="EUROCODE_EN1993_EN1992"?"EN 1993 / EN 1992":snapshot.code_basis==="BS5950_BS8110_LEGACY"?"BS 5950 / BS 8110":snapshot.code_basis)+" · "+snapshot.grade;
+    projectContext.title=q("project-basis").textContent+" · "+projectStatus.textContent;
     const model=snapshot, member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
     // Members own named station loads; for a selected load its existing
     // inspector still shows the record, and the member load list is accessible.
@@ -2241,9 +2273,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   let jsonDirty = false;
   let jsonEdited = false;
+  function refreshWorkspaceState(){
+    const model=store.getModel(),status=jsonEdited?"RAW DRAFT":inspectRawWorkbench(model).length?"INPUT HOLD":currentResult&&currentResultModel&&lastSolvedRevision===rev?"SOLVED":lastSolvedRevision!==null?"STALE":"UNSOLVED";
+    const outcome=status==="SOLVED"?(workbenchResultBody(currentResult)?.analysis_status??"REVIEW"):null;
+    projectStatus.textContent=status+(outcome?" · "+outcome:"")+" · r"+(model.revision??"?");
+    projectStatus.dataset.state=status;projectStatus.dataset.outcome=outcome??"";
+    projectContext.title=q("project-basis").textContent+" · "+projectStatus.textContent;
+  }
   const syncJsonBox = (model) => {
     jsonEdited = false;
-    renderRawRepair();
+    renderRawRepair();refreshWorkspaceState();
     const n = model.members?.length || 0;
     if (n > 2000 && !jsonDetails?.open) {
       jsonDirty = true;
@@ -2355,7 +2394,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const clearAnalysis = () => {
     rev++;
     studyPanel?.markChanged();
-    resetResult();
+    resetResult();refreshWorkspaceState();
   };
   q("show-raw").onclick = () => {
     if (currentResult) q("result").textContent = JSON.stringify(currentResult,null,2);
@@ -2386,7 +2425,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("json").oninput = () => {
     siteDraft=null;clearGeometryPreviews();
     jsonEdited = true;
-    updateSavedComparison();
+    refreshWorkspaceState();updateSavedComparison();
     clearAnalysis();
     state("Model edited; update view and re-solve.");
   };
@@ -2457,7 +2496,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (token !== rev) return;
     currentResult=result;
     currentResultModel=m;
-    lastSolvedRevision=token;
+    lastSolvedRevision=token;refreshWorkspaceState();
     const solvedBody=workbenchResultBody(result);
     view.setAnalysisResult(solvedBody);if(secondaryEnabled)view2.setAnalysisResult(solvedBody);
     if (result.resultExport) q("result").textContent = "Full verified results are available through Download full analysis JSON.";
@@ -2580,6 +2619,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   host.addEventListener("keydown",e=>{
     if(e.target?.closest?.("input,textarea,select,[contenteditable=true]"))return;
     if(e.key!=="Escape"&&e.target?.closest?.("button,a,summary"))return;
+    if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&q("tool").value==="select"){
+      if(e.key.toLowerCase()==="f"){e.preventDefault();lookup.open=true;q("entity-id").focus();return;}
+      if(e.key.toLowerCase()==="l"&&selectedKind==="members"){e.preventDefault();changeTool("add-load");state("Pick the exact selected member station to place a point load.");return;}
+      if(e.key.toLowerCase()==="d"&&dockable.has(activeHudKey)){e.preventDefault();setDock(!dockedBox);return;}
+    }
     if(e.key==="Escape"){
       if(pendingExactPick){pendingExactPick=null;state("Cancelled canvas coordinate pick.");e.preventDefault();return;}
       if(q("tool").value==="select")return;
@@ -2965,7 +3009,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("save-revision").onclick=()=>saveCurrentWorkbench(true);
   store.subscribe(()=>updateSavedComparison());
   syncWorkplaneToViews();
-  const pipeImport=renderPipeReactionImport(q("pipe-reaction-import"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,onSelect:id=>handleSelection(id,"interface_loads"),getSelectedMember:()=>selectedKind==="members"?selectedId:null,onReviewCombinations:()=>showHud("settings-box")});
+  const pipeImport=renderPipeReactionImport(q("pipe-reaction-import"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,onSelect:id=>handleSelection(id,"interface_loads"),getSelectedMember:()=>selectedKind==="members"?selectedId:null,onReviewCombinations:choice=>{
+    showHud("settings-box");
+    if(choice?.direct){const mode=q("combination-mode"),staging=q("combination-staging");
+      if(mode&&staging){mode.value="explicit";mode.dispatchEvent(new Event("change"));staging.open=true;state("Imported source actions: explicit combination review opened. Enter reviewed factors and Apply settings; no factors assumed.");}
+    }
+  }});
   store.subscribe(()=>pipeImport.refresh());
   renderBulkLoadRegister(q("bulk-load-register"),{model:store.getModel(),getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,onSelect:id=>handleSelection(id,"interface_loads")});
   refreshContextEditors();

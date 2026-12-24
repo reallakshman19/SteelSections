@@ -1,7 +1,7 @@
 import {pipeCustodyIssues,createPipeHypotheticalScenario} from "./workbench-pipe-custody.mjs";
 // Read-only PipeComponentData result adapter. No source mutation; no design defaults.
 import {readDelimitedRecords,validateBulkLoadRegister,applyBulkLoadRegister} from './workbench-bulk-load-register.mjs';
-import {MEMBER_LOAD_COMPONENTS as AXES} from './workbench-load-editor.mjs';
+import {MEMBER_LOAD_COMPONENTS as AXES,parseSignedLoadTuple} from './workbench-load-editor.mjs';
 
 const ABSOLUTE=new Set(['SUS','SUS2','OPE1','OPE2','HYD']);
 const SOURCE_COLS=['supportOnPipe_Fx_N','supportOnPipe_Fy_N','supportOnPipe_Fz_N','supportOnPipe_Mx_Nmm','supportOnPipe_My_Nmm','supportOnPipe_Mz_Nmm'];
@@ -293,14 +293,18 @@ export function renderPipeReactionImport(host,{getModel,onCommit=()=>{},onStatus
     function add(){
       invalidate();
       const block=n('fieldset',undefined,'wb-pipe-map'),legend=n('legend','Source node mapping');block.append(legend);
-      const node=field(block,'Source node',{choices:[['','Select exact node/tag'],...options]});
-      const member=field(block,'Target steel member',{choices:[['','Select exact member'],...(getModel().members||[]).map(m=>[m.id,m.id])]});
+      const node=field(block,'Source node',{choices:[['','Select exact node/tag'],...options],value:options.length===1?options[0][0]:''});
+      const selected=getSelectedMember();const exact=(getModel().members||[]).filter(m=>m.id===selected);
+      const member=field(block,'Target steel member',{choices:[['','Select exact member'],...(getModel().members||[]).map(m=>[m.id,m.id])],value:exact.length===1?selected:''});
+      if(options.length===1||exact.length===1)block.append(n('p','Visible draft preselection: sole eligible source node / exact currently selected member where available. Review the actual mapping; nothing applied.','muted'));
       const end=field(block,'Measure station from',{choices:[['i','i-end'],['j','j-end']],value:'i'});
       const station=field(block,'Station (mm)',{type:'number'});
       block.append(button('Use selected canvas member',guard(()=>{const id=getSelectedMember();if(!id||!Array.from(member.options).some(o=>o.value===id))fail('Select an exact steel member on the canvas first.');member.value=id;invalidate();})));
       const kind=field(block,'Physical interface type',{choices:[['','Choose physical interface'],...['shoe','guide','stop','anchor'].map(v=>[v,v])]});
       const reference=field(block,'Reaction datum',{choices:[['','Confirm original node datum'],['interface','Original node → target; r × F once'],['target','Coincident node and target; no transport']]});
       const offset='XYZ'.split('').map(a=>field(block,'Offset '+a+' (mm)',{type:'number'}));
+      const tuple=field(block,'Paste three signed offsets (mm)',{value:''});
+      block.append(button('Populate reviewed offsets',guard(()=>{const tokens=parseSignedLoadTuple(tuple.value,3,'offset');offset.forEach((x,i)=>x.value=tokens[i]);invalidate();say('Explicit offsets populated in draft; review signed preview.');})));
       block.append(button('Set offsets to explicit zero',()=>{offset.forEach(x=>x.value='0');invalidate();}));
       const row={block,node,member,end,station,kind,reference,offset};
       block.append(button('Remove mapping',()=>{mappings.splice(mappings.indexOf(row),1);block.remove();invalidate();}));
@@ -340,15 +344,18 @@ export function renderPipeReactionImport(host,{getModel,onCommit=()=>{},onStatus
         }
       };
       renderPage();
-      const apply=button('Apply reviewed pipe reactions',guard(()=>{
+      const applyReviewed=(review)=>guard(()=>{
         if(!receipt||getModel()!==base||JSON.stringify(gather())!==JSON.stringify(opts))fail('Model or mapping changed since preview; review again.');
         const next=applyPipeReactionImport(base,source,opts);
         const count=receipt.rows.length;
         if(onCommit(next,'import_pipe_reactions')===false)fail('Model did not accept source import.');
         receipt=null;opts=null;preview.replaceChildren();form.replaceChildren();file.value='';source=null;renderHistory();
         say('Imported '+count+' complete case vector(s) atomically. Review explicit separate ULS/SLS combinations before solve.');
-      }));
-      preview.append(summary,paging,cards,apply);summary.scrollIntoView({block:'start'});say('Signed preview ready; review before applying.');
+        if(review)onReviewCombinations({direct:true});
+      });
+      const apply=button('Apply reviewed pipe reactions',applyReviewed(false));
+      const applyAndReview=button('Apply and review explicit combinations',applyReviewed(true));
+      preview.append(summary,paging,cards,apply,applyAndReview);summary.scrollIntoView({block:'start'});say('Signed preview ready; review before applying.');
     })));
     say('Source read; select cases and exact target mapping.');
   }

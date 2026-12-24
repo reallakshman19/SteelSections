@@ -375,6 +375,14 @@ export function renderJointContext(host, {
       tr.insertCell().append(pick);releaseCells(tr,r.release);
     }
     topology.replaceChildren(dom("p","All connected member ends · Ret = retained · Rel = released · ? = unknown"),grid.table);
+    if(!support&&rows.length>=2){
+      const quick=dom("div","");quick.className="wb-joint-quick-assess";
+      for(const [index,r] of rows.entries()){
+        const assess=actionButton(r.member.id+" · "+r.end+" assessment",()=>{if(getModel()!==model){onStatus("The model changed; reopen this joint before assessment.");return;}activate(index);onFurtherAssessment(r.member.id,r.end);});
+        assess.setAttribute("aria-label","Assess weld or bolt "+r.member.id+" "+r.end+"-end");quick.append(assess);
+      }
+      topology.append(dom("p","Open exact physical member-end assessment"),quick);
+    }
     detail.append(axisDisplay(row.member));
     const ownership=jointEndOwnership(model,row.member);const ownerText=dom("p","Edit ownership: "+ownership.note);ownerText.className=ownership.editable?"muted":"wb-health-warning";detail.append(ownerText);
     if(!ownership.editable&&ownership.note.includes("array"))detail.append(actionButton("Open owning array controls",onReviewOwnership));

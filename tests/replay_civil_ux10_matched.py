@@ -192,9 +192,17 @@ class Run:
   self.begin("connection-group")
   self.load(fixture/"joint-s04-controlled.json");original=self.model()
   if self.candidate:
-   self.select("joint_ports","B");self.nav("joint-context-box");ctx=self.q("joint-context")
-   self.click(ctx.get_by_role("button",name="Inspect M1 j-end",exact=True),"Inspect exact member end")
-   self.click(ctx.get_by_role("button",name="Open weld / bolt assessment",exact=True),"Open its connection assessment")
+   glyph=self.q("canvas").locator('[data-entity-kind="joint_ports"][data-entity-id="B"]')
+   if glyph.count() and glyph.is_visible():
+    self.click(glyph,"Pick exact joint B on canvas")
+   if self.q("entity-id").input_value()!="B" or self.q("entity-kind").input_value()!="joint_ports":self.select("joint_ports","B")
+   if self.p.locator('[data-hud="joint-context-box"]').get_attribute("aria-pressed")!="true":self.nav("joint-context-box")
+   ctx=self.q("joint-context")
+   direct=ctx.get_by_role("button",name="Assess weld or bolt M1 j-end",exact=True)
+   if direct.count():self.click(direct,"Open assessment directly at exact M1 j-end")
+   else:
+    self.click(ctx.get_by_role("button",name="Inspect M1 j-end",exact=True),"Inspect exact member end")
+    self.click(ctx.get_by_role("button",name="Open weld / bolt assessment",exact=True),"Open its connection assessment")
    self.fill(self.q("joint-geometry-table").locator("tbody tr").first.locator("input").first,"-119.75","Edit exact weld row u1 in graphical editor")
    self.check(self.q("joint-template-confirm"),"Confirm actual effective geometry and datum")
   else:
@@ -289,12 +297,16 @@ class Run:
   self.fill(loads.get_by_label("Station (mm)",exact=True),"1250.125","Exact station from i (mm)")
   self.fill(loads.get_by_label("Load name",exact=True),"S10 signed point","Identical named load")
   self.choose(loads.get_by_label("Action reference",exact=False),"interface","Interface reference; transport once")
-  for ax,v in zip("XYZ",[100,200,300]):self.fill(loads.get_by_label("Eccentricity "+ax+" (mm)",exact=True),v,"Exact offset "+ax)
   values={"FX":10,"FY":-20,"FZ":30,"MX":-1,"MY":2,"MZ":0}
-  for k,v in values.items():
-   label=k+(" (kN)" if k.startswith("F") else " (kN·m)")
-   if not self.candidate:label="D "+label
-   self.fill(loads.get_by_label(label,exact=True),v,"Signed "+k)
+  if self.candidate and loads.get_by_label("Paste nine signed point load values").count():
+   self.fill(loads.get_by_label("Paste nine signed point load values"),"100,200,300,10,-20,30,-1,2,0","Paste explicit signed offset/action tuple")
+   self.click(loads.get_by_role("button",name="Populate reviewed load draft"),"Populate and review exact signed draft")
+  else:
+   for ax,v in zip("XYZ",[100,200,300]):self.fill(loads.get_by_label("Eccentricity "+ax+" (mm)",exact=True),v,"Exact offset "+ax)
+   for k,v in values.items():
+    label=k+(" (kN)" if k.startswith("F") else " (kN·m)")
+    if not self.candidate:label="D "+label
+    self.fill(loads.get_by_label(label,exact=True),v,"Signed "+k)
   assert self.model()==original
   self.click(loads.get_by_role("button",name="Apply member load",exact=True),"Apply actual point load")
   expect(self.q("status")).to_contain_text("Saved load")
@@ -323,19 +335,27 @@ class Run:
    self.choose(imp.get_by_label("Source axes rotation"),"zup-x","Explicit proper axis rotation")
    self.click(imp.get_by_role("button",name="Select all listed absolute cases"),"Explicitly select all three listed absolute cases")
    assert all(imp.get_by_label("Import source case "+c,exact=True).is_checked() for c in cases)
-   self.choose(imp.get_by_label("Source node",exact=True),"N1","Map exact source node")
-   self.click(imp.get_by_role("button",name="Use selected canvas member"),"Map to selected exact steel member")
+   if imp.get_by_label("Source node",exact=True).input_value()!="N1":self.choose(imp.get_by_label("Source node",exact=True),"N1","Map exact source node")
+   if imp.get_by_label("Target steel member",exact=True).input_value()!=m["id"]:self.click(imp.get_by_role("button",name="Use selected canvas member"),"Map to selected exact steel member")
    self.choose(imp.get_by_label("Measure station from",exact=True),"j","Station datum j")
    self.fill(imp.get_by_label("Station (mm)",exact=True),"500.125","Exact station")
    self.choose(imp.get_by_label("Physical interface type",exact=True),"anchor","Physical anchor")
    self.choose(imp.get_by_label("Reaction datum",exact=True),"interface","Raw force/moment at interface")
-   for ax,v in zip("XYZ",[100,200,300]):self.fill(imp.get_by_label("Offset "+ax+" (mm)",exact=True),v,"Explicit offset "+ax)
+   if imp.get_by_label("Paste three signed offsets (mm)").count():
+    self.fill(imp.get_by_label("Paste three signed offsets (mm)"),"100,200,300","Paste explicit signed XYZ offsets")
+    self.click(imp.get_by_role("button",name="Populate reviewed offsets"),"Populate reviewed offset draft")
+   else:
+    for ax,v in zip("XYZ",[100,200,300]):self.fill(imp.get_by_label("Offset "+ax+" (mm)",exact=True),v,"Explicit offset "+ax)
    self.check(imp.get_by_label("Confirm engineering review of source basis"),"Confirm source basis")
    self.click(imp.get_by_role("button",name="Preview signed reactions"),"Review signed preview")
    expect(imp.get_by_role("status")).to_contain_text("Signed preview ready")
    assert self.model()==original
-   self.click(imp.get_by_role("button",name="Apply reviewed pipe reactions"),"Apply complete reviewed source")
-   expect(imp.get_by_role("status")).to_contain_text("Imported 3 complete case vector")
+   if imp.get_by_role("button",name="Apply and review explicit combinations").count():
+    self.click(imp.get_by_role("button",name="Apply and review explicit combinations"),"Apply complete reviewed source and open combinations")
+    expect(self.q("status")).to_contain_text("explicit combination review opened")
+   else:
+    self.click(imp.get_by_role("button",name="Apply reviewed pipe reactions"),"Apply complete reviewed source")
+    expect(imp.get_by_role("status")).to_contain_text("Imported 3 complete case vector")
   else:
    tsv,prep=source_preparation(m["id"]);self.prep=prep["stages"]
    (self.root/"source-preparation.json").write_text(json.dumps(prep,indent=2));(self.root/"reviewed-source-register.tsv").write_text(tsv)
@@ -344,10 +364,12 @@ class Run:
    self.click(box.get_by_role("button",name="Select all valid rows"),"Select complete named load")
    self.click(box.get_by_role("button",name="Apply selected valid rows"),"Apply complete reviewed register")
   assert len(self.model()["interface_loads"])==1
-  self.nav("settings-box");s=self.q("project-settings")
+  if self.p.locator('[data-hud="settings-box"]').get_attribute("aria-pressed")!="true":self.nav("settings-box")
+  s=self.q("project-settings")
   self.choose(s.get_by_label("Include self-weight",exact=True),"no","Explicit synthetic no steel self-weight")
-  self.choose(s.get_by_label("Load combination basis",exact=True),"explicit","Require explicit named factors")
-  self.click(s.get_by_text("Stage separate checks from actual load cases",exact=True),"Open separate action-case staging")
+  if s.get_by_label("Load combination basis",exact=True).input_value()!="explicit":self.choose(s.get_by_label("Load combination basis",exact=True),"explicit","Require explicit named factors")
+  summary=s.get_by_text("Stage separate checks from actual load cases",exact=True)
+  if summary.locator("xpath=..").get_attribute("open") is None:self.click(summary,"Open separate action-case staging")
   if not self.candidate:self.click(s.get_by_role("button",name="Select all actual cases"),"Choose all actual cases")
   for group in ["ULS","SLS"]:self.fill(s.get_by_label("Separate "+group+" factor",exact=True),"1","Enter test-only separate "+group+" factor 1")
   self.click(s.get_by_role("button",name="Stage imported absolute cases separately" if self.candidate else "Stage selected separate combinations"),"Stage six separate named combinations")

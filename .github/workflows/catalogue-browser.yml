@@ -28,6 +28,8 @@ on:
       - 'tests/replay_civil_ir02_raw_gate.py'
       - 'tests/replay_civil_ir03_reporting.py'
       - 'tests/replay_civil_ir03_streamed.py'
+      - 'tests/replay_civil_ir04_desktop.py'
+      - 'tests/test_workbench_ir04_draft_tuple.mjs'
       - 'tests/ir03_reporting_fixture.py'
       - 'tests/test_workbench_ir03_reporting.mjs'
       - 'tests/test_workbench_raw_contract.mjs'
@@ -135,6 +137,8 @@ jobs:
         run: python tests/replay_civil_ir03_reporting.py --site _site --evidence evidence/civil-ir03
       - name: Replay actual streamed 1000-member full report
         run: python tests/replay_civil_ir03_streamed.py --site _site --evidence evidence/civil-ir03-streamed
+      - name: Replay desktop canvas size, resizable dock and keyboard controls
+        run: python tests/replay_civil_ir04_desktop.py --site _site --evidence evidence/civil-ir04
       - name: Replay actual catalogue, revision restore and source-matched reports
         run: python tests/replay_civil_ux09_catalogue_report.py --site _site --evidence evidence/civil-ux09
       - name: Check out exact audited baseline for matched journeys

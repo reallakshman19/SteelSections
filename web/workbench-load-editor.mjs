@@ -26,6 +26,12 @@ function number(v, what) {
   if (typeof v !== 'number' || !Number.isFinite(v)) fail(what + ' must be an explicit finite number.');
   return v === 0 ? 0 : v;
 }
+export function parseSignedLoadTuple(text,count,label){
+    if(typeof text!=="string"||!text.trim())fail("Paste explicit "+label+" values.");
+    const values=(/[,\t]/.test(text)?text.split(/[,\t]/):text.trim().split(/\s+/)).map(x=>x.trim());
+    if(values.length!==count||values.some(x=>!x))fail("Expected exactly "+count+" signed values (blank is not zero).");
+    return values.map((x,i)=>String(number(x,label+" component "+(i+1))));
+  }
 const memberOf = (model, id) => (model.members || []).find(row => row.id === id) || fail('Member no longer exists: ' + id);
 const memberLoad = (model, memberID, id) => (model.interface_loads || []).find(
   row => row.target_type === 'member' && row.target_id === memberID && row.id === id
@@ -773,10 +779,16 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     const rail=stationRail(station,end,emitQuick);
     const presetsBar=stationPresetBar(station,()=>{emitQuick();rail.update();});
     for(const inp of [name,station,caseName,kind,reference,...offsets,...Object.values(components)]){inp.addEventListener("input",emitQuick);inp.addEventListener("change",emitQuick);}
+    const tupleBox=el(doc,"div",undefined,"wb-action-tuple"),tupleLabel=el(doc,"label","Paste XYZ offset mm; FX FY FZ kN; MX MY MZ kN·m");
+    const tuple=el(doc,"input");tuple.type="text";tuple.setAttribute("aria-label","Paste nine signed point load values");tuple.placeholder="X Y Z FX FY FZ MX MY MZ";tupleLabel.append(tuple);
+    tupleBox.append(tupleLabel,btn("Populate reviewed load draft",safe(()=>{
+      const v=parseSignedLoadTuple(tuple.value,9,"offset and action");
+      offsets.forEach((input,i)=>input.value=v[i]);MEMBER_LOAD_COMPONENTS.forEach((axis,i)=>components[axis].value=v[i+3]);emitQuick();say("Nine explicit values populated in draft. Review signed preview and Apply member load.");
+    })));
     emitQuick();
     const save=btn("Apply member load",safe(()=>{fresh();const draft=snapshot();commit(createMemberLoad(model,memberID,draft),"add_member_load","Saved load "+draft.id+".");}),"");
     const adv=btn("Advanced actions / offsets",()=>buildForm("add",null,snapshot()));
-    editor.replaceChildren(el(doc,"h5","Point load at selected station"),el(doc,"p","Choose i/j origin, signed global actions and explicit datum. Blank components are not supplied; zero is explicit. Interface offset transports r × F once. Apply commits one load.","muted"),wrap,rail.wrap,presetsBar,statusPoint,readout,save,adv,btn("Cancel",()=>{onPreview(null);editor.replaceChildren();}));
+    editor.replaceChildren(el(doc,"h5","Point load at selected station"),el(doc,"p","Choose i/j origin, signed global actions and explicit datum. Blank components are not supplied; zero is explicit. Interface offset transports r × F once. Apply commits one load.","muted"),tupleBox,wrap,rail.wrap,presetsBar,statusPoint,readout,save,adv,btn("Cancel",()=>{onPreview(null);editor.replaceChildren();}));
     components.FY.focus({preventScroll:true});
   }
   if(Number.isFinite(initialStationMm))buildQuickForm();
