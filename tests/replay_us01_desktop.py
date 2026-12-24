@@ -362,7 +362,7 @@ def main():
   witness=json.loads(sx.locator("pre").inner_text());assert all(x["exact_match"] for x in witness["coefficient_controls"]) and witness["vertical_match"] and witness["horizontal_match"]
   expect(sx.get_by_role("button",name="Apply ordinary seismic ULS only")).to_be_disabled()
   assert json.loads(q("json").input_value())==before_seismic
-  for case,typ in (("D","D"),("L","L"),("Q+","HORIZ"),("Q-","HORIZ")):sx.get_by_label("Seismic action type "+case,exact=True).select_option(typ)
+  for action_case_id,typ in (("D","D"),("L","L"),("Q+","HORIZ"),("Q-","HORIZ")):sx.get_by_label("Seismic action type "+action_case_id,exact=True).select_option(typ)
   sx.get_by_label("Seismic horizontal input basis").select_option("RAW_QE_ORDINARY")
   sx.get_by_label("Seismic vertical input basis").select_option("DERIVED_SDS_D")
   sx.get_by_label("Seismic design category").select_option("D")
