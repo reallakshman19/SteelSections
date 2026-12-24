@@ -42,6 +42,11 @@ def design_json(payload):
     if command=="us_tension_check":
         from core.us_code_basis import tension_strength
         return json.dumps(tension_strength(**obj["input"]),allow_nan=False)
+    if command=="us_flexure_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_flexure_benchmarks_r01.json").read_text()
+    if command=="us_flexure_check":
+        from core.us_flexure import compact_i_major_flexure
+        return json.dumps(compact_i_major_flexure(**obj["input"]),allow_nan=False)
     if command=="legacy_reference":
         from core.empirical_reference import from_dict,evaluate_legacy_reference
         return json.dumps(evaluate_legacy_reference(from_dict(obj["legacy_input"])),allow_nan=False)

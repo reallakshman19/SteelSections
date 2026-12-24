@@ -1,3 +1,4 @@
+import { mountUSFlexurePanel } from "./us-flexure-panel.mjs";
 import { mountUSTensionPanel } from "./us-tension-panel.mjs";
 import {inspectRawWorkbench,assertRawWorkbench,previewRawRepair,applyRawRepair} from "./workbench-raw-contract.mjs";
 import { planPortMove, planSectionReassignment, adjacentFamilySection, planMemberSplit, planBatchMemberReleases, planBatchMemberRotation, selectSimilarMembers, planCopyJointReleases, planBayBracing } from "./workbench-canvas-geometry.mjs";
@@ -1333,7 +1334,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const grade=inputField(fields,"Steel grade",{options:[["","Select grade"],...(model.code_basis===US?usGrades:oldGrades)],value:model.grade});
     const usPanel=ui("div");usPanel.className="wb-entity-fields";
     const prevUS=model.design_opts?.us_code_basis??{};
-    usPanel.append(ui("p","US code development only: 360-22 / 7-22 / 318-19 coordinated reference basis; current LRFD workbench. Confirm jurisdiction and combination source. Full ASCE and ACI and AISC beyond bounded tension are NOT_EVALUATED. Existing geometry is not automatically an ASTM/AISC product."));
+    usPanel.append(ui("p","US code development only: 360-22 / 7-22 / 318-19 coordinated reference basis; current LRFD workbench. Confirm jurisdiction and combination source. Full ASCE and ACI and general AISC resistance beyond explicitly qualified scope is NOT_EVALUATED. Existing geometry is not automatically an ASTM/AISC product."));
     const jurisdiction=inputField(usPanel,"US jurisdiction / project design basis",{value:prevUS.jurisdiction??""});
     const comboReference=inputField(usPanel,"US load combination reference",{value:prevUS.combination_reference??""});
     fields.append(usPanel);
@@ -1423,7 +1424,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
-    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);}
+    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);}
   }
   function refreshResultExplorer(){
     const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;
