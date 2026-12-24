@@ -54,6 +54,11 @@ def design_json(payload):
         fn={"E3":e3_flexural_compression,"G":g21_g6_yielding_shear}.get(obj.get("kind"))
         if fn is None:raise ValueError("Unsupported E/G check scope")
         return json.dumps(fn(**obj["input"]),allow_nan=False)
+    if command=="us_h_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_h_benchmarks_r01.json").read_text()
+    if command=="us_h_check":
+        from core.us_interaction import h1_interaction
+        return json.dumps(h1_interaction(**obj["input"]),allow_nan=False)
     if command=="legacy_reference":
         from core.empirical_reference import from_dict,evaluate_legacy_reference
         return json.dumps(evaluate_legacy_reference(from_dict(obj["legacy_input"])),allow_nan=False)
