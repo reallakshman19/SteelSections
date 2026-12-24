@@ -169,7 +169,7 @@ export function renderResultsExplorer(host,{
     onOverlay({mode:"off"});return false;
   }
   let s=states.get(host);
-  if(!s||s.result!==result||s.model!==model)s={result,model,mode:"off",labelMode:"priority",heatScope:"steel",heatCombo:"",heatMetric:"governing",heatFilter:"all",comboByMember:new Map(),force:0,overlayIndex:0,reactionIndex:0,reactionDirection:"structure",scale:1,reviewSeverity:"all",reviewScope:"all",reviewSearch:"",reviewLimit:50,reviewSort:"severity"};
+  if(!s||s.result!==result||s.model!==model)s={result,model,mode:"off",labelMode:"priority",heatScope:"steel",heatCombo:"",heatMetric:"governing",heatFilter:"all",heatThreshold:.9,comboByMember:new Map(),force:0,overlayIndex:0,reactionIndex:0,reactionDirection:"structure",scale:1,reviewSeverity:"all",reviewScope:"all",reviewSearch:"",reviewLimit:50,reviewSort:"severity"};
   states.set(host,s);
   const comboList=comboOptions(result);
   if(!HEAT_SCOPES.some(v=>v[0]===s.heatScope))s.heatScope="steel";
@@ -186,7 +186,7 @@ export function renderResultsExplorer(host,{
     // Heat mode is governing assessed member result only. Do not accidentally
     // label it with the first reaction/displacement combination.
     const isHeat=s.mode==="utilization_heat"||s.mode==="utilization";
-    onOverlay(s.mode==="off"?{mode:"off"}:{mode:s.mode,combo:isHeat?null:chosenOverlay?.combo,group:isHeat?null:chosenOverlay?.group,result,model,scale:s.scale,labelMode:s.labelMode,sourceIdentity:identity,heatCombo:s.heatCombo,heatMetric:s.heatMetric,heatFilter:s.heatFilter,heatScope:s.heatScope});
+    onOverlay(s.mode==="off"?{mode:"off"}:{mode:s.mode,combo:isHeat?null:chosenOverlay?.combo,group:isHeat?null:chosenOverlay?.group,result,model,scale:s.scale,labelMode:s.labelMode,sourceIdentity:identity,heatCombo:s.heatCombo,heatMetric:s.heatMetric,heatFilter:s.heatFilter,heatThreshold:s.heatThreshold,heatScope:s.heatScope});
   }
   const repeat=()=>{
     const active=document.activeElement;
@@ -271,16 +271,18 @@ export function renderResultsExplorer(host,{
   const labelChoices=[["priority","Selected + top 10 / failures"],["all","All visible (bounded)"],["off","Off"]];
   const metricName=scopes.metrics.find(v=>v[0]===s.heatMetric)?.[1]??"Governing member UR";
   const heatData=s.mode==="utilization_heat"?(s.heatScope==="steel"?(model.members??[]).map(m=>scopedMemberHeatDatum(result,m.id,{combo:s.heatCombo,metric:s.heatMetric})):componentHeatData(model,result,s.heatScope,{combo:s.heatCombo,metric:s.heatMetric})):[];
-  const filteredHeat=heatData.filter(d=>heatFilterMatches(d,s.heatFilter));
+  const filteredHeat=heatData.filter(d=>heatFilterMatches(d,s.heatFilter,s.heatThreshold));
   const heatSettings=()=>{const div=text("div","");div.className="wb-heat-selectors";
     div.append(selectOf("Heat map scope",HEAT_SCOPES,s.heatScope,v=>{s.heatScope=v;s.heatMetric="governing";s.heatCombo="";s.comboByMember.clear();repeat();}),
       selectOf("Heat map case",[["","Governing envelope"],...scopes.combos.map(n=>[n,n])],s.heatCombo,v=>{s.heatCombo=v;s.comboByMember.clear();repeat();}),
       selectOf("Heat map measure",scopes.metrics.map(([k,l])=>[k,l]),s.heatMetric,v=>{s.heatMetric=v;s.comboByMember.clear();repeat();}),
-      selectOf("Heat map filter",UR_FILTERS,s.heatFilter,v=>{s.heatFilter=v;repeat();}));return div;};
+      selectOf("Heat map filter",UR_FILTERS,s.heatFilter,v=>{s.heatFilter=v;repeat();}));
+    if(s.heatFilter==="high"){const threshold=text("input","");threshold.type="number";threshold.min="0";threshold.step=".01";threshold.value=String(s.heatThreshold);threshold.setAttribute("aria-label","Heat map utilization threshold");threshold.title="Highlight this ratio or higher, always retain known failure";threshold.onchange=()=>{const v=Number(threshold.value);if(threshold.value!==""&&Number.isFinite(v)&&v>=0)s.heatThreshold=v;repeat();};div.append(threshold);}
+    return div;};
   const createHeatLegend=()=>{const legend=text("div","");legend.className="wb-heat-legend-items";
     for(const item of UR_BINS){const row=text("span",item.label);row.className="wb-heat-swatch";row.style.setProperty("--ur-colour",item.stroke);legend.append(row);}
     const scope=text("span","* / dashed = review · ≥ lower bound · red FAIL / ! = known member failure · gray N/E");scope.className="wb-heat-scope";legend.append(scope);
-    const note=text("span",(HEAT_SCOPES.find(v=>v[0]===s.heatScope)?.[1]??"") +" · "+(s.heatCombo||"Envelope")+" · "+metricName+" · "+filteredHeat.length+"/"+heatData.length+" members highlighted · not design approval");note.className="wb-heat-scope";legend.append(note);return legend;};
+    const note=text("span",(HEAT_SCOPES.find(v=>v[0]===s.heatScope)?.[1]??"") +" · "+(s.heatCombo||"Envelope")+" · "+metricName+" · "+filteredHeat.length+"/"+heatData.length+" entities highlighted"+(s.heatFilter==="high"?" · threshold "+s.heatThreshold:"")+" · not design approval");note.className="wb-heat-scope";legend.append(note);return legend;};
   if(canvasControls){const {mode,labels,legend}=canvasControls;
     mode.replaceChildren(...modes.map(([v,l])=>new Option(v==="off"?"Model":v==="utilization_heat"?"UR heat map":v==="utilization"?"UR status":v==="deflection"?"Displacement":"Reactions",v)));
     mode.value=s.mode;mode.disabled=modes.length<=1;
@@ -296,7 +298,7 @@ export function renderResultsExplorer(host,{
     const scoped=text("details","");scoped.append(text("summary","Ranked scoped heat-map results"));
     const ordered=filteredHeat.slice().sort((a,b)=>Number(b.fail)-Number(a.fail)||(b.ratio??-1)-(a.ratio??-1)||a.id.localeCompare(b.id));
     const makePage=(count)=>{const old=scoped.querySelector("table");if(old)old.remove();const next=scoped.querySelector("button[data-more-heat]");next?.remove();
-      const table=text("table",""),hdr=table.createTHead().insertRow();for(const title of ["Member","Reported UR","Status","Actual case"])hdr.append(text("th",title));const tb=table.createTBody();
+      const table=text("table",""),hdr=table.createTHead().insertRow();for(const title of ["Entity","Reported UR","Status","Actual case"])hdr.append(text("th",title));const tb=table.createTBody();
       for(const d of ordered.slice(0,count)){const row=tb.insertRow(),button=text("button",d.id);button.type="button";button.className="secondary";button.onclick=()=>{if(d.combo)s.comboByMember.set(d.selectId??d.id,d.combo);if(d.kind==="joint_end")onSelectJoint(d.selectId,d.end);else onSelect(d.selectId??d.id,d.kind??"members");};
         row.insertCell().append(button);row.insertCell().textContent=d.label;row.insertCell().textContent=d.status;row.insertCell().textContent=d.combo??"Not reported";}
       scoped.append(table);if(ordered.length>count){const more=text("button","Show next 50");more.type="button";more.dataset.moreHeat="1";more.onclick=()=>makePage(count+50);scoped.append(more);}};
