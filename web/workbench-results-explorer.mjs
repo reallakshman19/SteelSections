@@ -157,7 +157,7 @@ function plotSamples(rows,component) {
 function comboOptions(result){return ["ULS","SLS"].flatMap(group=>Object.keys(result?.combination_factors?.[group]||{}).map(combo=>({group,combo})));}
 export function resultOverlayModes(result){
  const modes=[["off","Off"]];
- if(result?.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"]);
+ if(result?.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"],["ur","Numeric reported steel UR"]);
  if(result?.reactions&&comboOptions(result).length)modes.push(["reactions","Signed global reaction force arrows"]);
  if(result?.node_displacements_all&&comboOptions(result).some(x=>x.group==="SLS"))modes.push(["deflection","SLS deflected nodal chords"]);
  return modes;
@@ -270,6 +270,7 @@ export function renderResultsExplorer(host,{
   if(finite(result.weight_kg))pieces.push(text("p","Reported steel weight basis: "+format(result.weight_kg)+" kg."));
   const modes=resultOverlayModes(result);
   pieces.push(selectOf("Result overlay",modes,s.mode,v=>{s.mode=v;s.overlayIndex=0;repeat();}));
+  if(s.mode==="ur")pieces.push(text("p","Numeric reported steel UR: use the canvas Overlays controls to choose the governing metric, visual thresholds, result labels and critical navigation. Values are read-only reported checks, not independent maxima."));
   if(s.mode==="utilization"){
     const legend=text("ul","");legend.setAttribute("aria-label","Utilization line legend");
     for(const [key,item]of Object.entries(UTILIZATION_KEYS)){const row=text("li",item.symbol+" "+item.label+" · "+({fail:"long dash",review:"short dash",pass:"solid line",missing:"dash-dot"})[key]);legend.append(row);}

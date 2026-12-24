@@ -1166,3 +1166,17 @@ body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px}
 
 /* Preserve normal modeling viewport; the optional overlay toolbar is collapsible. */
 .wb-overlay-bar[hidden] { display:none!important; }
+
+/* OV05 source-bound numeric UR labels and result-only controls. */
+.wb-svg-result-label rect { stroke:var(--wb-result-stroke,#586475);stroke-width:1.8;fill:#f8fafc; }
+.wb-svg-result-label[data-result-status="FAIL"] rect { stroke-width:2;stroke-dasharray:5 2; }
+.wb-svg-result-label[data-result-status="REVIEW"] rect { stroke-dasharray:2 2; }
+.wb-svg-result-label.wb-svg-label-active rect { stroke:#2563eb;stroke-width:3; }
+.wb-ur-nav { display:flex;align-items:center;gap:3px; }
+.wb-ur-nav[hidden],.wb-ur-source[hidden],[data-wb=ur-options][hidden] { display:none!important; }
+.wb-ur-nav button { padding:2px 4px;font-size:10px; }
+.wb-ur-source { border:1px solid #829ab1;border-radius:4px;background:#f0f6fc;padding:.45rem;margin:.3rem 0;overflow-wrap:anywhere; }
+.wb-ur-source p { font-size:12px;margin:.2rem 0; }
+.wb-ur-legend-note { font-size:10px;flex:1 1 170px; }
+.wb-overlay-settings-panel [data-wb^=ur-band],.wb-overlay-settings-panel [data-wb=ur-min],.wb-overlay-settings-panel [data-wb=ur-max] { max-width:95px; }
+.wb-overlay-settings-panel { max-height:min(68vh,550px);overflow-y:auto; }
