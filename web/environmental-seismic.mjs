@@ -1,5 +1,6 @@
 // WS03 bounded equivalent-static inertia. A physical mass register is not a
 // modal mass matrix, response spectrum, seismic hazard map or code calculation.
+import {externalPairPermits} from "./environmental-external-actions.mjs";
 import {environmentalBasisState,ENVIRONMENTAL_META_KEY} from "./environmental-code-profile.mjs";
 import {uniformLineActionStations,windMemberSnapshot} from "./environmental-wind.mjs";
 export const SEISMIC_RECEIPT_KEY="environmental_seismic_receipts";
@@ -129,6 +130,7 @@ export function environmentalSeismicIssues(model,{requireCombinations=false}={})
      const c=selected[0],level=cases.get(c);
      if(factors[c]<=0)fail("Inertia direction already signed; use positive reviewed factor.");
      if(Object.entries(factors).some(([k,v])=>/^(PCD_|ENVW_)/.test(k)&&finite(v)&&v!==0))fail("Pipe transfer or wind-plus-seismic requires a separate reviewed combination gate.");
+     if(Object.entries(factors).some(([k,v])=>k.startsWith("ENVR_")&&finite(v)&&v!==0&&!externalPairPermits(model,k,c,factors)))fail("External support actions plus direct steel inertia require reviewed exact pairing.");
      if(level==="SERVICE"&&group!=="SLS")fail("Service input cannot be applied as ULS without approved conversion.");
      if(level==="STRENGTH"&&(group!=="ULS"||factors[c]!==1))fail("Strength input requires unity ULS factor; no SLS.");
      coverage.get(c).add(group);

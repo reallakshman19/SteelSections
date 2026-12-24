@@ -101,6 +101,8 @@ def _workbench_result(obj, sections=None):
         raise ValueError("Environmental wind HOLD: P2 wind witness is linear only")
     if model.metadata.get("environmental_seismic_receipts") and obj.get("analysis_method") not in (None,"linear"):
         raise ValueError("Environmental seismic HOLD: static inertia witness is linear only")
+    if model.metadata.get("environmental_external_receipts") and obj.get("analysis_method") not in (None,"linear"):
+        raise ValueError("External environmental HOLD: static input transfer is linear only")
     solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"))
     result = _workbench_screening_report(solved)
     if model.metadata.get("environmental_wind_receipts"):
@@ -115,6 +117,12 @@ def _workbench_result(obj, sections=None):
         if prior:
             seismic = {"status":"PROJECT_INPUT_WIND_AND_STATIC_SEISMIC_SCREENING_ONLY","original_screening_status":original,"wind":prior,"seismic":seismic,"cases":prior["cases"]+seismic["cases"]}
         result = {**result,"environmental_assessment":seismic,**({"analysis_status":"REVIEW"} if original=="PASS" else {})}
+    if model.metadata.get("environmental_external_receipts"):
+        prior=result.get("environmental_assessment")
+        original=prior["original_screening_status"] if prior else result.get("analysis_status","NOT_REPORTED")
+        ext={"status":"PROJECT_REVIEWED_EXTERNAL_ENVIRONMENTAL_INPUT_ONLY","basis":"Original source-neutral named absolute support actions, reviewed single datum transport and ownership pairing; upstream analysis not independently certified, no code qualification.","original_screening_status":original,"cases":[c["name"] for r in model.metadata["environmental_external_receipts"] for c in r["cases"]],"pairs":[{"external_case":p["external_case"],"direct_case":p["direct_case"]} for p in model.metadata.get("environmental_external_pairings",[])]}
+        if prior:ext={**ext,"status":"PROJECT_INPUT_DIRECT_AND_EXTERNAL_ENVIRONMENTAL_SCREENING_ONLY","direct":prior,"cases":prior["cases"]+ext["cases"]}
+        result={**result,"environmental_assessment":ext,**({"analysis_status":"REVIEW"} if original=="PASS" else {})}
     hashes = compute_model_hashes(model)
     from core.published_supplement import bindings,workbench_names
     published=bindings(workbench_names(model))

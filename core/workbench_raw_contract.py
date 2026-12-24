@@ -158,4 +158,6 @@ def raw_contract_errors(raw):
         errors.extend(("$/metadata/environmental_wind_receipts",msg) for msg in environmental_wind_errors(raw,require_combinations=False))
         from core.environmental_seismic_contract import environmental_seismic_errors
         errors.extend(("$/metadata/environmental_seismic_receipts",msg) for msg in environmental_seismic_errors(raw,require_combinations=False))
+        from core.environmental_external_contract import external_action_errors
+        errors.extend(("$/metadata/environmental_external_receipts",msg) for msg in external_action_errors(raw,require_combinations=False))
     return errors

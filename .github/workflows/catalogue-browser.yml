@@ -32,6 +32,10 @@ on:
       - 'tests/replay_environmental_ws01.py'
       - 'tests/replay_environmental_ws02.py'
       - 'tests/replay_environmental_ws03.py'
+      - 'tests/replay_environmental_external_ws04.py'
+      - 'tests/test_environmental_external_ws04.mjs'
+      - 'tests/fixtures/external-environmental-ws04.mjs'
+      - 'tests/fixtures/external-environmental-ws04.json'
       - 'tests/test_environmental_seismic_ws03.mjs'
       - 'tests/fixtures/seismic_ws03_fixtures.mjs'
       - 'tests/test_environmental_wind_ws02.mjs'
@@ -159,6 +163,10 @@ jobs:
         run: node --test tests/test_environmental_seismic_ws03.mjs
       - name: Replay actual static seismic mass register, eccentric action and analytical cantilever
         run: python tests/replay_environmental_ws03.py --site _site --evidence evidence/environmental-ws03
+      - name: Verify original standalone external source and ownership custody
+        run: node --test tests/test_environmental_external_ws04.mjs
+      - name: Replay actual standalone external source mapping and paired resultants
+        run: python tests/replay_environmental_external_ws04.py --site _site --evidence evidence/environmental-ws04
       - name: Replay actual catalogue, revision restore and source-matched reports
         run: python tests/replay_civil_ux09_catalogue_report.py --site _site --evidence evidence/civil-ux09
       - name: Check out exact audited baseline for matched journeys
@@ -186,6 +194,7 @@ jobs:
             !evidence/civil-ux10/**
             !evidence/environmental-ws02/**
             !evidence/environmental-ws03/**
+            !evidence/environmental-ws04/**
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -199,8 +208,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: environmental-ws02-ws03-exact
+          name: environmental-ws02-ws04-exact
           path: |
             evidence/environmental-ws02
             evidence/environmental-ws03
+            evidence/environmental-ws04
             evidence/candidate-build-manifest.json

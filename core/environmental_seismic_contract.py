@@ -4,6 +4,7 @@ No hazard, dynamic/modal, code combination or solver method implemented here.
 from __future__ import annotations
 import re,math
 from core.bs_sections import BS_SECTIONS
+from core.environmental_external_contract import external_pair_permits
 from core.environmental_wind_contract import num,text,vector,sub,add,mul,cross,norm,close,closev,equal,member_snapshot,ACTIONS,BASIS
 
 META="environmental_seismic_receipts"
@@ -115,6 +116,7 @@ def environmental_seismic_errors(raw,*,require_combinations=True):
                     if selected:
                         c=selected[0];factor=factors[c];check(factor>0,"direction already signed; use positive reviewed factor")
                         check(not any(str(k).startswith(("PCD_","ENVW_")) and num(v) and v!=0 for k,v in factors.items()),"pipe transfer or wind-plus-seismic requires separate reviewed combination gate")
+                        check(not any(str(k).startswith("ENVR_") and num(v) and v!=0 and not external_pair_permits(raw,k,c,factors) for k,v in factors.items()),"external support actions plus steel inertia require reviewed exact pairing")
                         check(cases[c]!="SERVICE" or group=="SLS","service input cannot be ULS")
                         check(cases[c]!="STRENGTH" or group=="ULS" and factor==1,"strength input requires unity ULS, no SLS")
                         coverage[c].add(group)
