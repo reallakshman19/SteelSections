@@ -1,3 +1,4 @@
+import {assertEnvironmentalFactorReviewEdit} from "./environmental-combination-review.mjs";
 import {assertExternalTransferEdit} from "./environmental-external-actions.mjs";
 import {assertEnvironmentalSeismicEdit} from "./environmental-seismic.mjs";
 import {assertEnvironmentalWindEdit} from "./environmental-wind.mjs";
@@ -373,6 +374,7 @@ export function createWorkbenchStore(initialModel = null) {
     assertEnvironmentalWindEdit(before,draft,reason);
     assertEnvironmentalSeismicEdit(before,draft,reason);
     assertExternalTransferEdit(before,draft,reason);
+    assertEnvironmentalFactorReviewEdit(before,draft,reason);
     pushUndo({ kind: "full", before, after: draft });
     redoStack = [];
     model = draft;
