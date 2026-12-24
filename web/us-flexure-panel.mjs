@@ -1,7 +1,7 @@
 // Source-specific F2 diagnostic; no geometry mutation or project-code approval.
 export function mountUSFlexurePanel(host,call){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
- const div=el("details");div.append(el("summary","AISC 360-22 compact I-shape flexure benchmarks (F2)"));
+ const div=el("details");div.dataset.usBenchmark="flexure";div.append(el("summary","AISC 360-22 compact I-shape flexure benchmarks (F2)"));
  div.append(el("p","Compare source-defined continuous, third-point and midpoint bracing. Major-axis flexure only. No inferred brace, shear, interaction, connection, or section catalogue approval."));
  const status=el("p");status.setAttribute("role","status");div.append(status);
  const picker=el("select");picker.setAttribute("aria-label","AISC published flexure benchmark");

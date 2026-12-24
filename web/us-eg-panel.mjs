@@ -1,7 +1,7 @@
 // Bounded E3/G2/G6 numerical references. Explicit input and scope custody.
 export function mountUSEGPanel(host,call){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
- const panel=el("details");panel.append(el("summary","AISC 360-22 compression and shear benchmarks (E3/G2/G6)"));
+ const panel=el("details");panel.dataset.usBenchmark="eg";panel.append(el("summary","AISC 360-22 compression and shear benchmarks (E3/G2/G6)"));
  panel.append(el("p","Flexural buckling only or identified yielding shear branch. No torsional buckling, slender section, connection or interaction design approval."));
  const status=el("p");status.setAttribute("role","status");panel.append(status);
  const picker=el("select");picker.setAttribute("aria-label","AISC published compression or shear benchmark");

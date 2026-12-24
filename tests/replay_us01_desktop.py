@@ -29,7 +29,7 @@ def main():
   model=json.loads(q('json').input_value());assert model['code_basis']=='AISC360_ASCE7_ACI318' and model['load_combinations']==before['load_combinations'];assert model['members']==before['members']
   page.locator('[data-hud="settings-box"]').click() if not settings.is_visible() else None
   settings.get_by_text('AISC 360-22 tension benchmarks (D2/D3)',exact=True).click()
-  tension=settings.locator('details').filter(has=settings.get_by_text('AISC 360-22 tension benchmarks (D2/D3)',exact=True));picker=tension.get_by_label('AISC published tension benchmark');expect(picker.locator('option')).to_have_count(4,timeout=120000)
+  tension=settings.locator('[data-us-benchmark="tension"]');picker=tension.get_by_label('AISC published tension benchmark');expect(picker.locator('option')).to_have_count(4,timeout=120000)
   checks=[]
   for cid in ('D.1','D.2','D.3','D.6'):
    for m in ('LRFD','ASD'):
@@ -45,7 +45,7 @@ def main():
   settings.get_by_role('button',name='Check AISC tension').click();expect(tension.locator('pre')).to_contain_text('"status": "FAIL"',timeout=120000)
   assert json.loads(tension.locator('pre').inner_text())['reference'] is None
   settings.get_by_text('AISC 360-22 compact I-shape flexure benchmarks (F2)',exact=True).click()
-  flex=settings.locator('details').filter(has=settings.get_by_text('AISC 360-22 compact I-shape flexure benchmarks (F2)',exact=True))
+  flex=settings.locator('[data-us-benchmark="flexure"]')
   pick=flex.get_by_label('AISC published flexure benchmark');expect(pick.locator('option')).to_have_count(3,timeout=120000)
   flex_checks=[]
   for cid,regime in [('F.1-1B','YIELDING'),('F.1-2B','INELASTIC_LTB'),('F.1-3B','ELASTIC_LTB')]:
@@ -61,7 +61,7 @@ def main():
   flex.get_by_label('Compact doubly symmetric I-shape and brace basis confirmed').uncheck();flex.get_by_role('button',name='Check AISC flexure').click()
   expect(flex.get_by_role('status')).to_contain_text('Explicitly verify compact');expect(flex.locator('pre')).to_be_empty()
   settings.get_by_text('AISC 360-22 compression and shear benchmarks (E3/G2/G6)',exact=True).click()
-  eg=settings.locator('details').filter(has=settings.get_by_text('AISC 360-22 compression and shear benchmarks (E3/G2/G6)',exact=True))
+  eg=settings.locator('[data-us-benchmark="eg"]')
   pick=eg.get_by_label('AISC published compression or shear benchmark');expect(pick.locator('option')).to_have_count(5,timeout=120000)
   eg_checks=[]
   for cid in ('E.1C','E.1D','G.1B','G.2B','G.6'):
