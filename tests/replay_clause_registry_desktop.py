@@ -201,7 +201,7 @@ def main():
     ("f6","F6","US.F6",113*4.4482216152605*.3048,122*4.4482216152605*.3048,None,None,None,None)):
    q("file").set_input_files(FIX/("us-member-"+name+"-control.json"));expect(q("status")).to_contain_text("Draft model loaded")
    if q("method").input_value()!="linear":q("method").select_option("linear")
-   hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
+   hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 / H3 to a 3D member",exact=True).click()
    sb=settings.locator('[data-us-benchmark="member-binding"]');sb.get_by_label("Scoped member ID").fill("M");sb.get_by_label("Scoped member ULS combination").select_option("G2-ULS")
    sb.get_by_label("Scoped member check").select_option(kind)
    sb.get_by_role("button",name="Copy actual custom geometry and E").click();expect(sb.get_by_role("status")).to_contain_text("Actual geometry and E copied")
@@ -233,7 +233,7 @@ def main():
   # E.7 actual 20-ft source WT, not a W family alias.
   q("file").set_input_files(FIX/"us-member-e4-tee-control.json");expect(q("status")).to_contain_text("Draft model loaded")
   if q("method").input_value()!="linear":q("method").select_option("linear")
-  hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
+  hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 / H3 to a 3D member",exact=True).click()
   sb=settings.locator('[data-us-benchmark="member-binding"]');sb.get_by_label("Scoped member ID").fill("M");sb.get_by_label("Scoped member ULS combination").select_option("G2-ULS")
   sb.get_by_label("Scoped member check").select_option("E4");sb.get_by_role("button",name="Copy actual custom geometry and E").click();expect(sb.get_by_role("status")).to_contain_text("Actual geometry and E copied")
   sb.get_by_label("Source yield strength (MPa)").fill(str(50*6.894757293168361));sb.get_by_label("Actual rolled member product reference").fill("AISC E.7 WT7x34 test source geometry");sb.get_by_label("Material grade / properties reference").fill("AISC E.7 TEST ASTM A992 E and G")
@@ -259,11 +259,60 @@ def main():
    if expected is not None:assert math.isclose(row["utilization"],expected,abs_tol=1e-10)
    else:assert math.isclose(row["utilization"],rr["utilization"],abs_tol=1e-10)
    check(name+"_loadable_native_benchmark")
+  # Chapter C source diagnostic: reference agreement must never erase strict equilibrium failure.
+  for mode,expected,eq in (("first","NOT_EVALUATED","PASS"),("second","FAIL","FAIL")):
+   q("example").select_option("US_C1A_DAM_"+mode+"_order");expect(q("status")).to_contain_text("Loaded US source benchmark")
+   assert q("method").input_value()==("linear" if mode=="first" else "p_delta")
+   if mode=="first":data_c=solve("C1A-first-reference")
+   else:
+    q("solve").click();expect(q("download-result")).to_be_visible(timeout=180000)
+    with page.expect_download() as dd:q("download-result").click()
+    fp=a.evidence/"C1A-second-retained-equilibrium-failure.json";dd.value.save_as(fp);data_c=json.loads(fp.read_text())
+    assert data_c["clause_registry"]["input_sha256"]==data_c["input_sha256"] and all(v["status"]=="FAIL" for v in data_c["result"]["equilibrium_by_combo"].values())
+   receipt_c=data_c["clause_registry"]["chapter_c_review"]
+   assert receipt_c["status"]==expected and receipt_c["equilibrium"]["status"]==eq and receipt_c["notional_check"]==receipt_c["stiffness_check"]=="MATCH" and receipt_c["reference_comparison"]["error_pct"]<2 and not receipt_c["engineering_qualified"]
+   hud("results-box");diag=q("results-explorer").locator('[data-chapter-c-scope="true"]');expect(diag).to_contain_text("AISC Chapter C source diagnostic · "+expected)
+   expect(diag).to_contain_text("Published drift comparison (not qualification)")
+   if mode=="second":expect(diag).to_contain_text("Native physical equilibrium · FAIL")
+   page.screenshot(path=str(a.evidence/("C1A-"+mode+"-source-diagnostic.png")));check("C1A_"+mode+"_actual_scope_and_equilibrium")
+  # A hand-derived continuous H1 falsifier: previous native quarter/boundary cuts below unity, interior actual failure.
+  q("example").select_option("US_H1_interior_maximum");expect(q("status")).to_contain_text("Loaded US source benchmark")
+  hh=solve("H1-interior-maximum");rrh=next(x for x in hh["clause_registry"]["receipts"] if x["check_id"]=="US.H1")
+  assert rrh["status"]=="FAIL" and rrh["utilization"]>1 and rrh["source"]["continuous_enclosure"]["upper_bound_ur"]>=.245/.2444
+  q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all");q("heat-legend").get_by_label("Heat map case",exact=True).select_option("LTB-ULS");q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.H1")
+  ll=q("canvas").locator('[data-ur-label-member="M"]');expect(ll).to_have_attribute("data-ur-receipt",rrh["receipt_id"]);ll.click()
+  pane=q("results-explorer").locator('[data-h1-continuous="true"]');expect(pane).to_contain_text("DEMONSTRATED_FAILURE");expect(pane).to_contain_text("conservative upper bound")
+  page.screenshot(path=str(a.evidence/"H1-interior-failure-enclosure.png"));check("H1_interior_actual_failure_and_enclosure_trace")
+  # Loadable H3.1 isolated round HSS analytical witness using source design wall.
+  q("example").select_option("US_H3_round_HSS_handcheck");expect(q("status")).to_contain_text("Loaded US source benchmark")
+  h3=solve("H3-round-HSS-handcheck");rh=next(x for x in h3["clause_registry"]["receipts"] if x["check_id"]=="US.H3T")
+  assert rh["status"]=="REVIEW" and math.isclose(rh["demand"]["value"],40,abs_tol=1e-6) and math.isclose(rh["resistance"]["value"],50.55405383543693,rel_tol=.002)
+  q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all");q("heat-legend").get_by_label("Heat map case",exact=True).select_option("G2-ULS");q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.H3T")
+  label=q("canvas").locator('[data-ur-label-member="M"]');expect(label).to_have_attribute("data-ur-receipt",rh["receipt_id"]);label.click()
+  row=q("results-explorer").locator('[data-clause-check="US.H3T"][data-clause-case="G2-ULS"]');expect(row).to_have_attribute("data-clause-linked","true")
+  term=q("results-explorer").locator('button[data-clause-input-field="H3T.nominal_wall_mm"][data-clause-input]');term.click();expect(row).to_have_attribute("data-clause-linked","true")
+  page.screenshot(path=str(a.evidence/"H3-round-HSS-wall-source-trace.png"));check("H3_round_HSS_actual_handcheck_and_trace")
+  # Algebraic PDelta convergence is insufficient: one actual physically unbalanced ULS, one balanced neighbor.
+  q("example").select_option("US_H1_paired_demand_integrity");expect(q("status")).to_contain_text("Loaded US source benchmark")
+  q("solve").click();expect(q("download-result")).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q("download-result").click()
+  fp=a.evidence/"H1-named-physical-integrity-pair.json";d.value.save_as(fp);pair=json.loads(fp.read_text())
+  assert pair["result"]["equilibrium_by_combo"]["UNBALANCED"]["status"]=="FAIL" and pair["result"]["equilibrium_by_combo"]["BALANCED"]["status"]=="PASS"
+  recs={x["combo_id"]:x for x in pair["clause_registry"]["receipts"] if x["check_id"]=="US.H1"};bad=recs["UNBALANCED"];good=recs["BALANCED"]
+  assert bad["utilization"] is None and bad["diagnostic_utilization"]>0 and bad["status"]=="NOT_EVALUATED";assert good["evaluation"]=="EVALUATED" and math.isclose(good["utilization"],.0025,abs_tol=1e-10)
+  q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all");q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.H1")
+  for name,rr in (("BALANCED",good),("UNBALANCED",bad)):
+   q("heat-legend").get_by_label("Heat map case",exact=True).select_option(name)
+   l=q("canvas").locator('[data-ur-label-member="M"]');expect(l).to_have_attribute("data-ur-receipt",rr["receipt_id"])
+   if name=="UNBALANCED":expect(l).to_contain_text("N/E diag")
+   l.click();row=q("results-explorer").locator(f'[data-clause-check="US.H1"][data-clause-case="{name}"]');expect(row).to_have_attribute("data-clause-linked","true")
+   if name=="UNBALANCED":expect(q("results-explorer")).to_contain_text("UNBALANCED NATIVE DEMAND")
+  page.screenshot(path=str(a.evidence/"H1-physical-equilibrium-guard.png"));check("H1_physical_equilibrium_guard_balanced_neighbor")
   # Published 35-ft beam: exact actual uniform-load segment moments, not full-member quarters reused.
   for segments,cap_kipft,expected_cb in [(3,304,1.01),(2,288,1.30)]:
    q("file").set_input_files(FIX/"us-member-f2ltb-control.json");expect(q("status")).to_contain_text("Draft model loaded")
    if q("method").input_value()!="linear":q("method").select_option("linear")
-   hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
+   hud("settings-box");settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 / H3 to a 3D member",exact=True).click()
    sb=settings.locator('[data-us-benchmark="member-binding"]');sb.get_by_label("Scoped member ID").fill("M");sb.get_by_label("Scoped member ULS combination").select_option("LTB-ULS")
    sb.get_by_label("Scoped member check").select_option("F2LTB");sb.get_by_role("button",name="Copy actual custom geometry and E").click()
    expect(sb.get_by_role("status")).to_contain_text("Actual geometry and E copied")
@@ -298,7 +347,7 @@ def main():
    q("file").set_input_files(path);expect(q("status")).to_contain_text("Draft model loaded")
    if q("method").input_value()!="linear":q("method").select_option("linear")
    hud("settings-box");sb=settings.locator('[data-us-benchmark="member-binding"]')
-   if not sb.get_by_label("Scoped member ID").is_visible():settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 to a 3D member",exact=True).click()
+   if not sb.get_by_label("Scoped member ID").is_visible():settings.get_by_text("Bind source-declared AISC E3 / E4 / F2 / F3 / F6 / G6 / H3 to a 3D member",exact=True).click()
    sb.get_by_label("Scoped member ID").fill("M");sb.get_by_label("Scoped member ULS combination").select_option("LTB-ULS")
    sb.get_by_label("Scoped member check").select_option("F2LTB");sb.get_by_role("button",name="Copy actual custom geometry and E").click()
    sb.get_by_label("Source yield strength (MPa)").fill(str(50*6.894757293168361));sb.get_by_label("Actual rolled member product reference").fill("Nucor W18x50 TEST source geometry");sb.get_by_label("Material grade / properties reference").fill("AISC F.1-3B TEST")

@@ -108,7 +108,7 @@ def washer_diameter_m(bolt_dia: str, override_mm: float | None = None) -> tuple[
     raise ValueError(f"Unknown bolt diameter: {bolt_dia}")
 
 
-def validate_custom_section(raw: dict, *, allow_us_wt: bool = False) -> BSSection:
+def validate_custom_section(raw: dict, *, allow_us_wt: bool = False, allow_us_hss: bool = False) -> BSSection:
     """Parse and validate a user-supplied custom section against geometric invariants."""
     name = str(raw.get("name", "")).strip()
     st = str(raw.get("section_type", "")).strip().upper()
@@ -116,7 +116,8 @@ def validate_custom_section(raw: dict, *, allow_us_wt: bool = False) -> BSSectio
         raise ValueError("Custom section requires valid name and family (UC/UB/PFC/SHS/RHS/CHS/EA"+("/WT source-declared US workbench" if allow_us_wt else "")+")")
     from core.published_supplement import is_reserved
     if is_reserved(name): raise ValueError("Published section keys are immutable; not custom sections")
-    reject_unmodelled_process(raw.get("forming_process"))
+    if not (allow_us_hss and st=="CHS" and raw.get("us_hss_wall_basis")=="ASTM_A500_B4_2_DESIGN_WALL"):
+        reject_unmodelled_process(raw.get("forming_process"))
     sec = BSSection(
         name=name,
         section_type=st,
@@ -144,7 +145,21 @@ def validate_custom_section(raw: dict, *, allow_us_wt: bool = False) -> BSSectio
         raise ValueError(f"Custom section properties must be finite and positive: {name}")
     if any(not math.isclose(r, math.sqrt(i / sec.A), rel_tol=0.02) for r, i in ((sec.rxx, sec.Ixx), (sec.ryy, sec.Iyy))):
         raise ValueError(f"Custom section radius/inertia inconsistency (>2%): {name}")
-    if not math.isclose(sec.mass_kg_m, 7850.0 * sec.A, rel_tol=0.02):
+    if raw.get("us_hss_wall_basis") is not None:
+        tn=raw.get("nominal_wall_m");ref=raw.get("wall_thickness_reference")
+        if (not allow_us_hss or st!="CHS" or raw["us_hss_wall_basis"]!="ASTM_A500_B4_2_DESIGN_WALL"
+            or type(tn) not in (float,int) or not math.isfinite(tn) or not 0<2*tn<sec.D
+            or not isinstance(ref,str) or not ref.strip() or not math.isclose(sec.t,.93*tn,rel_tol=.005)
+            or not math.isclose(sec.B,sec.D,rel_tol=.001) or not math.isclose(sec.T,sec.t,rel_tol=.001)):
+            raise ValueError("Explicit A500 nominal and B4.2 design wall source required for US round HSS")
+        # Source weight is based on nominal thickness; design A/I/J use tdes.
+        # Do not silently discard the source nominal mass or confuse it with A.
+        area=math.pi*(sec.D**2-(sec.D-2*sec.t)**2)/4
+        inertia=math.pi*(sec.D**4-(sec.D-2*sec.t)**4)/64
+        nominal_area=math.pi*(sec.D**2-(sec.D-2*tn)**2)/4
+        if not all(math.isclose(a,b,rel_tol=.02) for a,b in ((sec.A,area),(sec.Ixx,inertia),(sec.Iyy,inertia),(sec.J,2*inertia),(sec.mass_kg_m,7850*nominal_area))):
+            raise ValueError("Source round HSS design section properties or nominal-wall mass mismatch (>2%)")
+    elif not math.isclose(sec.mass_kg_m, 7850.0 * sec.A, rel_tol=0.02):
         raise ValueError(f"Custom section mass/area inconsistency (>2%): {name}")
     if st=="WT":
         cw=raw.get("cw_m6"); y0=raw.get("shear_center_y0_m"); ref=raw.get("tee_property_reference")

@@ -28,7 +28,8 @@ export function memberHeatDatum(result,id){
   const rows=result?.steel_design?.members;
   const r=rows&&Object.hasOwn(rows,id)?rows[id]:null;
   const status=typeof r?.Status==="string"?r.Status:(result?.steel_design?.status==="NOT_EVALUATED"?"NOT_EVALUATED":"NOT_REPORTED");
-  const raw=finite(r?.["Gov. UR"])&&r["Gov. UR"]>=0?r["Gov. UR"]:null;
+  const raw=finite(r?.["Gov. UR"])&&r["Gov. UR"]>=0?r["Gov. UR"]:finite(r?.["Diagnostic Gov. UR"])?r["Diagnostic Gov. UR"]:null;
+  if(r?.demand_integrity_status==="PHYSICAL_EQUILIBRIUM_FAIL"){const fail=status==="FAIL"||raw>1;return {id,status:fail?"FAIL":"NOT_EVALUATED",ratio:null,rawRatio:raw,lowerBound:false,hardFailure:fail,fail,review:false,style:fail?"hard":"missing",label:fail?"DIAG FAIL":"N/E diag",combo:r["Gov. Combo"]??null,code:result?.steel_design?.code_basis??null,sourcePath:"result.steel_design.members."+id,scope:"Unbalanced named ULS · diagnostic only",warning:r["Review warnings"]};}
   const lower=r?.["Gov. UR is lower bound"]===true;
   const hardFailure=Boolean(r?.resistance_limit)||status==="FAIL"&&(raw===null||raw<=1);
   const assessed=["PASS","REVIEW","FAIL"].includes(status)&&raw!==null&&!r?.resistance_limit;
@@ -123,7 +124,7 @@ function clauseHeatIndex(registry){
   const rows=perMember.get(r.check_id)??new Map();perMember.set(r.check_id,rows);
   if(rows.has(r.combo_id))throw Error("Duplicate clause heat receipt");
   rows.set(r.combo_id,r);
-  if(r.evaluation==="EVALUATED"&&finite(r.utilization)&&r.utilization>=0){
+  if((r.evaluation==="EVALUATED"&&finite(r.utilization)&&r.utilization>=0)||finite(r.diagnostic_utilization)){
    const d=defs.get(r.check_id);
    // Stable registered family wording; the branch H1-1a/-1b belongs to the
    // exact case receipt, never the last examined receipt's menu caption.
@@ -154,6 +155,8 @@ function clauseHeatDatum(result,id,{combo,metric,registry}){
  const otherFailureReceiptId=otherFailureReceipt?.receipt_id??null;
  const otherFailureLabel=otherFailureReceipt?otherFailureReceipt.clause+" · "+otherFailureReceipt.combo_id:"A separate reported member check";
  const otherWarning=knownAny&&!ownFail?otherFailureLabel+" failed; selected clause status is unchanged. ":"";
+ const diag=names.map(k=>rows.get(k)).filter(r=>finite(r?.diagnostic_utilization)).reduce((a,b)=>!a||b.diagnostic_utilization>a.diagnostic_utilization?b:a,null);
+ if(!actual.length&&diag)return {...base,combo:diag.combo_id,receiptId:diag.receipt_id,rawRatio:diag.diagnostic_utilization,fail:ownFail,hardFailure:ownFail,status:ownFail?"FAIL":"NOT_EVALUATED",style:ownFail?"hard":"missing",label:ownFail?"DIAG FAIL":"N/E diag",warning:diag.reason,scope:"Physical equilibrium FAIL; numeric diagnostic only"};
  if(!actual.length)return {...base,fail:ownFail,overallFailure:knownAny&&!ownFail,otherFailureReceiptId,otherFailureLabel,hardFailure:ownFail,status:ownFail?"FAIL":"NOT_EVALUATED",style:ownFail?"hard":"missing",label:ownFail?"FAIL / N/E":"N/E",warning:otherWarning+"Selected clause has no assessed ratio."};
  const g=actual.reduce((a,b)=>b.utilization>a.utilization?b:a);
  const ratio=g.utilization,lower=actual.length!==names.length||actual.some(r=>r.ratio_kind==="SAMPLED_LOWER_BOUND"),fail=ownFail||ratio>1;
@@ -162,7 +165,7 @@ function clauseHeatDatum(result,id,{combo,metric,registry}){
    overallFailure:knownAny&&!fail,otherFailureReceiptId,otherFailureLabel,
    style:fail?(ratio>1?"u5":"hard"):urBin(ratio)+"-review",
    label:(lower?"≥":"")+shortRatio(ratio)+(fail?"":"*"),
-   sourcePath:"clause_registry.receipts["+g.receipt_id+"]",scope:"Exact "+g.clause+" · "+g.mechanism_id+" · "+g.validation,warning:otherWarning+(lower?"Lower bound or incomplete selected case coverage. ":"")+(g.reason??"")};
+   sourcePath:"clause_registry.receipts["+g.receipt_id+"]",scope:"Exact "+g.clause+" · "+g.mechanism_id+" · "+g.validation,warning:otherWarning+(diag?"Unbalanced selected ULS has retained diagnostic ratio "+String(diag.diagnostic_utilization)+". ":"")+(lower?"Lower bound or incomplete selected case coverage. ":"")+(g.reason??"")};
 }
 export function scopedMemberHeatDatum(result,id,{combo="",metric="governing",registry=null}={}){
  if(metric.startsWith("clause:"))return clauseHeatDatum(result,id,{combo,metric,registry});
@@ -183,8 +186,9 @@ export function scopedMemberHeatDatum(result,id,{combo="",metric="governing",reg
  const def=UR_METRICS.find(([key])=>key===metric);
  if(!def||!def[2])return base;
  const [,title,field]=def;
- const assessed=names.flatMap(n=>Object.hasOwn(map,n)&&finite(map[n][field])&&map[n][field]>=0?[{name:n,ratio:map[n][field],check:map[n]}]:[]);
+ const assessed=names.flatMap(n=>Object.hasOwn(map,n)&&map[n].demand_integrity_status!=="PHYSICAL_EQUILIBRIUM_FAIL"&&finite(map[n][field])&&map[n][field]>=0?[{name:n,ratio:map[n][field],check:map[n]}]:[]);
  const knownFailures=names.filter(n=>map[n]?.Status==="FAIL");
+ if(names.length===1&&map[names[0]]?.demand_integrity_status==="PHYSICAL_EQUILIBRIUM_FAIL"){const c=map[names[0]],p=memberHeatDatum({steel_design:{code_basis:code,members:{[id]:c}}},id);return {...p,combo:names[0],rawRatio:finite(c[field])?c[field]:p.rawRatio};}
  if(!assessed.length)return {...base,fail:knownFailures.length>0,hardFailure:knownFailures.length>0,status:knownFailures.length?"FAIL":"NOT_EVALUATED",style:knownFailures.length?"hard":"missing",label:knownFailures.length?"FAIL / N/E":"N/E",warning:"Selected family has no meaningful reported ratio; any known member check failure is retained."};
  const governing=assessed.reduce((a,b)=>b.ratio>a.ratio?b:a);
  const ratio=governing.ratio,incomplete=assessed.length<names.length,lower=incomplete||assessed.some(v=>(v.check.metric_lower_bounds?.[field]??v.check["Gov. UR is lower bound"])===true),knownFail=knownFailures.length>0,fail=knownFail||ratio>1;

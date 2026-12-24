@@ -142,7 +142,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
    state.selection={kind:"receipt",id:r.receipt_id};state.pendingFocus=["clauseReceiptSelect",r.receipt_id];
    onSelection(r.input_ids.map(id=>index.inputs.get(id)),identity);
    if(r.entity_id!==selectedId||r.entity_kind!==selectedKind)onSelect(r.entity_id,r.entity_kind);else redraw();
-  });b.dataset.clauseReceiptSelect=r.receipt_id;b.setAttribute("aria-label",r.entity_id+" "+r.combo_id+" "+(r.clause??r.mechanism_id));td.append(b);tr.append(td,cell(r.clause??"Unmapped"),cell((r.ratio_kind==="SAMPLED_LOWER_BOUND"?"≥ ":"")+fmt(r.utilization)),cell(r.status));body.append(tr);
+  });b.dataset.clauseReceiptSelect=r.receipt_id;b.setAttribute("aria-label",r.entity_id+" "+r.combo_id+" "+(r.clause??r.mechanism_id));td.append(b);tr.append(td,cell(r.clause??"Unmapped"),cell(r.diagnostic_utilization!=null?"DIAG "+fmt(r.diagnostic_utilization):(r.ratio_kind==="SAMPLED_LOWER_BOUND"?"≥ ":"")+fmt(r.utilization)),cell(r.status));body.append(tr);
  }
  rp.append(table);
  if(rows.length>state.limit)rp.append(button("Show more ("+(rows.length-state.limit)+")",false,()=>{state.limit+=60;redraw();}));
@@ -152,6 +152,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   trace.dataset.clauseTrace=chosen.receipt_id;trace.append(node("p",chosen.entity_id+" · "+chosen.combo_id+" · "+(chosen.clause??chosen.mechanism_id)+" · "+chosen.status+" · "+chosen.validation));
   if(chosen.station)trace.append(node("p",(chosen.station.kind==="NATIVE_EXACT_EXTREMUM"?"Actual exact native extremum ":"Actual sampled station ")+chosen.station.x_m+" m ("+chosen.station.side+")"));
   if(chosen.reason)trace.append(node("p",chosen.reason));
+  if(chosen.diagnostic_utilization!=null)trace.append(node("p","UNBALANCED NATIVE DEMAND — diagnostic UR "+fmt(chosen.diagnostic_utilization)+"; assessed ratio unavailable."));
   for(const s of chosen.steps??[]){
    const div=node("div");div.className="clause-trace-step";div.dataset.clauseStep=s.id;mark(div,s.input_ids.some(id=>linked.inputIds.has(id)));
    div.append(node("strong",s.label+" = "+fmt(s.value)+" "+s.unit));
@@ -163,6 +164,11 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   else trace.append(node("p","No source-linked published benchmark registered for this check yet."));
   const normative=registry.source_intake?.reviewed_formulae?.[chosen.check_id];
   if(normative){const n=node("p","Normative formula: "+normative.clause+" · "+normative.locator+" · "+normative.status+" (not full qualification)");n.dataset.normativeFormula=chosen.check_id;trace.append(n);}
+  if(chosen.source?.continuous_enclosure){
+   const r=chosen.source.continuous_enclosure,d=node("details");d.open=true;d.dataset.h1Continuous="true";d.append(node("summary","Native continuous H1 enclosure · "+r.status));
+   if(r.upper_bound_ur!=null)d.append(node("p","Actual concurrent lower bound "+fmt(r.lower_bound_ur)+" · conservative upper bound "+fmt(r.upper_bound_ur)+" · "+r.threshold_status),node("p",r.leaves+" interval leaves · "+r.native_intervals+" native load intervals · physical equilibrium "+r.physical_equilibrium_status+" · "+r.scope));
+   else d.append(node("p",r.reason??"No continuous bound established."));trace.append(d);
+  }
   if(chosen.source?.anchor_layout){
    const a=chosen.source.anchor_layout,h=a.host_rect,pts=a.anchor_points_xz_m;
    const xy=[h?.xmin_m,h?.xmax_m,h?.zmin_m,h?.zmax_m],valid=xy.every(Number.isFinite)&&xy[1]>xy[0]&&xy[3]>xy[2]&&Array.isArray(pts)&&pts.length===2&&pts.every(p=>p.length===2&&p.every(Number.isFinite))&&Array.isArray(a.support_xz_m)&&a.support_xz_m.length===2&&a.support_xz_m.every(Number.isFinite);
@@ -204,6 +210,17 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
  }
  host.append(catalogue);
  const sourceIntake=renderSourceIntake(registry,state);if(sourceIntake)host.append(sourceIntake);
+ const chapter=registry.chapter_c_review;
+ if(chapter){
+  const d=node("details");d.open=true;d.dataset.chapterCScope="true";d.append(node("summary","AISC Chapter C source diagnostic · "+chapter.status),node("p",chapter.reason??chapter.scope));
+  if(chapter.source)d.append(node("p",chapter.source));
+  if(chapter.notional_check){d.append(node("p","C2.2b notional · "+chapter.notional_check+" · gravity "+fmt(chapter.gravity_kn)+" kN · expected "+fmt(chapter.notional_expected_kn)+" kN · actual "+fmt(chapter.notional_actual_kn)+" kN"),node("p","C2.3 stiffness fraction · "+chapter.stiffness_check+" · "+fmt(chapter.stiffness_factor)+" · "+chapter.analysis_scope));
+   const eq=chapter.equilibrium;if(eq)d.append(node("p","Native physical equilibrium · "+eq.status+" · moment residual "+String(eq.moment_norm_knm)+" kN·m"+(eq.moment_tolerance_knm!=null?" / tolerance "+String(eq.moment_tolerance_knm)+" kN·m":"")));
+   if(chapter.reference_comparison){const r=chapter.reference_comparison;d.append(node("p","Published drift comparison (not qualification): actual "+fmt(r.actual_drift_mm)+" mm / source "+fmt(r.expected_drift_mm)+" mm · "+fmt(r.error_pct)+"% discrepancy"));}
+   const t=node("table");t.className="wb-data-table";const h=t.createTHead().insertRow();for(const l of ["Member","Actual Pr (kN)","Pns (kN)","Pr/Pns","τb","Scoped result"]){const th=node("th",l);th.scope="col";h.append(th);}
+   const body=t.createTBody();for(const r of chapter.member_tau??[]){const tr=body.insertRow();tr.append(cell(r.member_id),cell(fmt(r.pr_kn)),cell(r.pns_kn==null?"N/E":fmt(r.pns_kn)),cell(r.ratio==null?"N/E":fmt(r.ratio)),cell(r.tau==null?"N/E":fmt(r.tau)),cell(r.status+" · "+r.reason));}d.append(t);
+  }host.append(d);
+ }
  const asce=registry.asce_seismic_factor_receipt??registry.asce_basic_factor_receipt;
  if(asce){
   const info=node("details");info.dataset.asceFactorReceipt="true";info.append(node("summary","Project ASCE LRFD factor receipt · "+asce.status),node("p",asce.scope??asce.reason??"Basic scope only; no code qualification."));

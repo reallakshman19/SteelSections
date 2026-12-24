@@ -51,3 +51,91 @@ The actual F.3B, F.5 and E.7 source model examples are now internet-independent
 static assets in the 3D workbench Examples selector. Each is marked test
 only and carries exact current model/source bindings. The user can edit
 and solve; stale bindings visibly withhold their old ratio.
+
+## CR09 — Chapter C actual source diagnostic and open physics issue
+
+AISC 360-22 C2.2b (0.002 alpha times actual gravity level), C2.3 (80%
+stiffness and tau_b) and v16 Companion C.1A pp. C-2–C-6. The source
+example's 20-ft columns W12x65 and 30-ft W18x40 moment beam are retained.
+A separately labelled leaning column/tie proxy represents the source
+diagram's unspecified sections; gravity already includes self-weight.
+The nominal UDL is represented by 80 midpoint point loads and 4 beam/column
+segments. No input is silently applied to arbitrary user models. The
+loaded source diagnostic uses explicit reduced E, exact active action IDs,
+source reference, actual factor row and signed +X level load; the first
+order case cannot be called Chapter C verified. No proof of all notional
+directions, distribution to every arbitrary multi-level model, E7, full
+stability or actual brace restraint. Nominal design resistance is deliberately
+withheld on these reduced-stiffness diagnostic models (nominal E and
+analysis E must not be confused).
+
+Independent source receipt: first-order drift ~0.17770 in vs 0.181 in
+(1.823%); second-order drift ~0.28820 in vs 0.290 in (0.620%).
+The strict actual displaced moment equilibrium FAILS (~0.00394 kN m vs
+tolerance 0.001173 kN m) although algebraic tangent convergence passes.
+Increasing column subdivisions 1/2/4/8 and beam subdivisions 2/4/8/16
+does not close that residual. Mirroring the lateral load reverses the
+dominant residual; increasing lateral magnitude increases it. The
+notional-load vertical displacement lever contributes ~0.00252 kN m;
+a smaller residual persists beyond it. This is evidence of a limitation
+of the existing small-rotation geometric-stiffness model versus full
+displaced dead-load equilibrium, not a proven complete root cause or
+permission to relax the physical criterion. Source C1A required loads and
+the bounded C2-1/C2-2 terms are visible, but whole Chapter C remains
+NOT_EVALUATED and the failed physical equilibrium is retained.
+
+## CR10A — continuous native H1 bound
+
+The native PyNite 3.3.0 P-Delta beam segment moment is a rational function,
+not a cubic interpolation. Use outward-rounded interval arithmetic for
+the native axial and two moment functions on every covered one-sided
+load interval. The closed form cancels common delta1 terms; actual native
+cuts cross-check the interval. Adapt by splitting the governing leaf,
+retain an upper bound across all leaves and actual concurrent lower
+bound. Both axial signs and the H1 0.2 branch boundary are enclosed;
+if the interval straddles unity, refine further (within bounded budget).
+An invalid denominator, unsupported version, incomplete coverage,
+or invalid input explicitly withholds enclosure. The old sampled result
+remains; a new actually evaluated governing cut can prove failure.
+No mathematical bound qualifies physical second-order accuracy, section
+resistance or Chapter C. Physical equilibrium status carried separately.
+
+Independent analytic witness: simply supported uniform load w and applied
+end moment +0.2wL², actual maximum at 0.7L = 0.245wL². Deliberately
+declared test resistance 0.2444wL²; former quarter max 0.24375wL²
+(UR 0.99734) misses the interior failure. Actual native lower bound
+1.002455 and upper 1.007380, and actual equilibrium passes. This is an
+analytical test, not a published material capacity. Two actual nonzero-axial
+biaxial P-Delta models with rotated section and load discontinuity compare
+2,001 native cuts each against enclosure.
+
+## CR10B — H3.1 isolated round HSS torsion
+
+AISC 360-22 B4.2, H3-1/2a/2b and conservative source-note C. For the
+project-declared A500 round HSS only, preserve distinct nominal wall
+thickness and 0.93 design thickness (source precision allowance);
+validate design area/inertias/J against circular annulus and separately
+check the source nominal-wall mass. This resolves the previously inappropriate
+mass-vs-design-area equality for legitimate nominal-weight A500 HSS; legacy
+and other custom products retain their earlier gate, and no nominal weight
+is reduced silently. Source geometry from owner-authorized CMCcomb interim
+AISC v16-derived records (not the official complete database); material
+product not qualified. Use actual unsplit physical member length and native
+torsion envelope. Independent hand arithmetic and actual solver controls:
+HSS6.625x0.280 20 ft yielding cap; HSS26x0.313 80 ft H3-2a and 120 ft H3-2b.
+Explicit material and thickness source, actual signed reversal/overload,
+stale/unphysical wall and combined demand refusal. H3.2 concurrent
+combined interaction, rectangular HSS, non-HSS warping and physical
+connections remain NOT_EVALUATED. No claim of published H3 worked example;
+the loadable model is a source-geometry analytical witness.
+
+### Named-case actual demand integrity
+
+Preserve raw numerical screens and overloads, but an algebraically converged
+case with failed physical equilibrium cannot supply an assessed UR. The
+exported named-case diagnostic UR, exact clause trace and scoped heat
+marker explicitly identify the failure; a balanced neighboring ULS is
+independently evaluated, not rejected because of a different case. No
+solver or equilibrium tolerance change. Actual paired model reproduces
+unbalanced axial/biaxial case vs balanced axial-only case; test both below
+and above unity raw diagnostic values.

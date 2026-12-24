@@ -578,6 +578,9 @@ def solve_workbench_v2(
                 if (model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(member_bind, dict)
                         and cname in member_bind):
                     c_rec["h1_concurrent_sample_actions"] = h1_concurrent_sample_actions(m, cname, rot90, stations)
+                    from core.us_h1_bounds import recover_h1_enclosure
+                    try:c_rec["h1_continuous_enclosure"]=recover_h1_enclosure(m,cname,rot90,member_bind[cname])
+                    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["h1_continuous_enclosure"]={"status":"NOT_EVALUATED","reason":str(exc)}
 
                 tor = [s["local"]["Mx_torsion_knm"] for s in stations]
                 c_rec["st_venant_twist_increment_rad"] = float(L_m * (tor[0] + 2.0 * sum(tor[1:-1]) + tor[-1]) / twist_den)

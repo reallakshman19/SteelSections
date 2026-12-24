@@ -75,6 +75,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <option value="US_F3_W21x48_F3B">F3-1: W21x48 flange local buckling (F.3B)</option>
       <option value="US_F6_W12x58_F5">F6-1: W12x58 minor yielding (F.5)</option>
       <option value="US_E4_WT7x34_E7">E4: WT7x34 axial compression (E.7)</option>
+      <option value="US_C1A_DAM_first_order">Chapter C: C.1A first-order reference</option>
+      <option value="US_C1A_DAM_second_order">Chapter C: C.1A second-order diagnostic</option>
+      <option value="US_H1_interior_maximum">H1: exact interior failure (analytical witness)</option>
+      <option value="US_H3_round_HSS_handcheck">H3.1: round HSS torsion (analytical witness)</option>
+      <option value="US_H1_paired_demand_integrity">H1: named-case equilibrium guard (test)</option>
       </optgroup>
     </select></label>
     <label>Open model <input data-wb="file" type="file" accept=".json,application/json"></label>

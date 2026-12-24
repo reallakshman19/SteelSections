@@ -1,0 +1,285 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "US_H1_interior_maximum_analytic_witness",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "ASTM A992",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 199947.96150188247,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        10.668000000000001,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 10.668000000000001,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "TEST DECLARED W18x50",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M",
+      "Le_x_m": 10.668000000000001,
+      "Le_y_m": 10.668000000000001,
+      "L_ltb_m": 10.668000000000001,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S",
+      "port_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-B",
+      "port_id": "B",
+      "xyz_m": [
+        10.668000000000001,
+        0,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "L",
+      "label": "L",
+      "target_type": "port",
+      "target_id": "B",
+      "xyz_m": [
+        10.668000000000001,
+        0,
+        0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "END_M": {
+          "MZ": 577.9851913736761
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "LTB-ULS": {
+        "D": 34.78811620795107,
+        "END_M": 1
+      }
+    },
+    "SLS": {
+      "LTB-SERVICE": {
+        "D": 1,
+        "END_M": 1
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "section_type": "UB",
+      "mass_kg_m": 74.40819717847769,
+      "D": 0.4572,
+      "B": 0.1905,
+      "t": 0.009016999999999999,
+      "T": 0.014477999999999998,
+      "A": 0.009483852,
+      "Ixx": 0.0003329851404799999,
+      "Iyy": 1.6690880166559998e-05,
+      "Zxx": 0.0014568099896,
+      "Zyy": 0.00017534158479999998,
+      "Sxx": 0.001655093464,
+      "Syy": 0.0002720252624,
+      "rxx": 0.18745199999999998,
+      "ryy": 0.041909999999999996,
+      "J": 5.161269677439999e-07,
+      "name": "TEST DECLARED W18x50",
+      "source_line": "Nucor source geometry TEST transport only",
+      "u": 0.85,
+      "x": 15
+    }
+  ],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "TEST ONLY",
+      "combination_reference": "TEST uniform 1.74 kip/ft transport via explicit self-weight factor; not ASCE project load combination"
+    },
+    "us_h_bindings": {
+      "M": {
+        "LTB-ULS": {
+          "schema": "steel-sections/us-h-binding/1",
+          "model_basis_sha256": "6cb4ad40184101e70cbfa086d4d0ed84c676d4f4c284128b869c94055fa4b589",
+          "member_id": "M",
+          "case_id": "LTB-ULS",
+          "section": "TEST DECLARED W18x50",
+          "grade": "ASTM A992",
+          "method": "LRFD",
+          "section_reference": "TEST source W geometry",
+          "capacity_reference": "TEST analytic 0.2444 w L\u00b2",
+          "chapter_c_reference": "TEST PDelta transport only",
+          "confirmed": true,
+          "source_class": "PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED",
+          "axial_compression_kn": 1000,
+          "axial_tension_kn": 1000,
+          "major_available_knm": 706.2979038586323,
+          "minor_available_knm": 1000
+        }
+      }
+    }
+  },
+  "metadata": {
+    "include_self_weight": true,
+    "analysis_method": "p_delta"
+  },
+  "revision": 1
+}

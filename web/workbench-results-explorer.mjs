@@ -39,6 +39,7 @@ export function utilizationFor(result,id) {
   const r=own(result?.steel_design?.members,id);
   const ur=finite(r?.["Gov. UR"])&&r["Gov. UR"]>=0?r["Gov. UR"]:null;
   const status=r?.Status;
+  if(r?.demand_integrity_status==="PHYSICAL_EQUILIBRIUM_FAIL")return {category:status==="FAIL"?"fail":"missing",status,ur:null,combo:r["Gov. Combo"]??null,lowerBound:false,warning:r["Review warnings"]};
   const category=status==="FAIL"?"fail":!["PASS","REVIEW"].includes(status)||ur===null?"missing":
     ur>1?"fail":status==="PASS"?"pass":"review";
   return {category,status:typeof status==="string"?status:(result?.steel_design?.status==="NOT_EVALUATED"?"NOT_EVALUATED":"NOT_REPORTED"),ur,

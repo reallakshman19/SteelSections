@@ -55,6 +55,17 @@ def bound_h_member_review(model,member_id,member_result,convergence,basis=None):
         stations=c.get("h1_concurrent_sample_actions",c.get("signed_station_actions"))
         if not isinstance(stations,list) or not stations:
             cases[cname]={**hold,"reason":"No actual signed station actions"};continue
+        enclosure=c.get("h1_continuous_enclosure")
+        bounded=isinstance(enclosure,dict) and enclosure.get("status") in ("ENCLOSED","ENCLOSED_WIDE")
+        if bounded:
+            # Keep the historic exact native sample set unchanged unless the
+            # continuous search really discovers a stronger concurrent cut.
+            def score(st):
+                s=st["section"];n=s["N_compression_kn"]
+                return h1_interaction(axial_kn=abs(n),m_major_knm=s["M_major_knm"],m_minor_knm=s["M_minor_knm"],axial_available_kn=b["axial_compression_kn"] if n>=0 else b["axial_tension_kn"],major_available_knm=b["major_available_knm"],minor_available_knm=b["minor_available_knm"],axial_kind="compression" if n>=0 else "tension",method="LRFD",confirmed=True)["ur"]
+            try:
+                if enclosure["lower_bound_ur"]>max(score(st) for st in stations)+1e-10:stations=[*stations,enclosure["best_actual_station"]]
+            except (KeyError,TypeError,ValueError):bounded=False
         rows=[]
         for station in stations:
             try:
@@ -72,6 +83,14 @@ def bound_h_member_review(model,member_id,member_result,convergence,basis=None):
         item={"Status":"FAIL" if gov["check"]["ur"]>1 else "REVIEW","Gov. UR":gov["check"]["ur"],"Gov. UR is lower bound":True,"Gov. Combo":cname,
               "Gov. station_m":gov["x_m"],"Gov. station_side":gov["sample_side"],"H1 Interaction UR":gov["check"]["ur"],"code":"AISC 360-22 H1","H1 clause":gov["check"]["clause"],"source_class":b["source_class"],"capacity_reference":b["capacity_reference"],
               "station_count":len(rows),"station_expected":len(stations),"station_checks":rows,"scope":"Sampled H1 checks only: station maximum is a lower bound, not a continuous or full design envelope. Project-declared capacities; Chapter C, E4, shear, torsion, local and connection checks not independently qualified."}
+        if bounded:
+            high=enclosure["upper_bound_ur"];low=gov["check"]["ur"]
+            if high>=low:
+                item["continuous_enclosure"]={**enclosure,"lower_bound_ur":low,"absolute_gap":high-low,
+                    "threshold_status":"DEMONSTRATED_FAILURE" if low>1 else "BOUNDED_AT_OR_BELOW_UNITY" if high<=1 else "STRADDLES_UNITY"}
+                item["scope"]+=" Conservative continuous native-action enclosure retained, with actual station lower bound and upper bound; no general strength approval."
+            else:item["continuous_enclosure"]={"status":"NOT_EVALUATED","reason":"Native samples exceed computed upper bound"}
+        elif isinstance(enclosure,dict):item["continuous_enclosure"]=enclosure
         cases[cname]=item;all_rows.append(item)
     worst=max(all_rows,key=lambda v:v["Gov. UR"],default=None)
     return {"Status":"FAIL" if worst and worst["Gov. UR"]>1 else "REVIEW" if worst else "NOT_EVALUATED","Gov. UR":worst["Gov. UR"] if worst else None,"Gov. UR is lower bound":bool(worst),"Gov. Combo":worst["Gov. Combo"] if worst else None,"case_checks":cases,"code":"AISC 360-22 H1 project-declared sampled screen","engineering_qualified":False,"reason":"Project-supplied case strengths and signed sampled actions; no general design approval."}

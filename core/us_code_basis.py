@@ -106,6 +106,9 @@ def tension_strength(ag_mm2, an_mm2, shear_lag, fy_mpa, fu_mpa, demand_kn, metho
 
 def evaluate_us_steel(model,member_results,sections,convergence=None,*,clause_trace=None):
     adoption=jurisdiction_applicability(model)
+    if model.design_opts.get("us_chapter_c_review") is not None:
+        reason="Chapter C reduced-stiffness diagnostic model: nominal material and resistance binding deliberately withheld pending full stability scope."
+        return {"status":"NOT_EVALUATED","code_basis":US_CODE,"grade":model.grade,"members":{mid:{"Status":"NOT_EVALUATED","Gov. UR":None,"reason":reason} for mid in member_results},"max_ur":None,"reason":reason}
     if adoption["status"]=="EDITION_MISMATCH":
         reason=adoption["reason"]
         return {"status":"NOT_EVALUATED","code_basis":US_CODE,"grade":model.grade,

@@ -18,7 +18,7 @@ ACI="https://www.concrete.org/store/productdetail.aspx?ItemID=318U19"
 AISC_EXAMPLES="https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/"
 CATALOGUE="https://www.aisc.org/aisc/publications/steel-construction-manual/aisc-shapes-database-v160/"
 _RECORDS=(
-    _record("AISC_360_22","ANSI/AISC 360-22, Aug 2022 first printing","BYTES_VERIFIED",AISC,"c729ca85fe1d196177dd002631c009a12d80023e79ad3b3ba7c7fb353a6f744a",scope="Normative document; bounded D2/D3 and H1 equations reviewed. Other chapters not qualified."),
+    _record("AISC_360_22","ANSI/AISC 360-22, Aug 2022 first printing","BYTES_VERIFIED",AISC,"c729ca85fe1d196177dd002631c009a12d80023e79ad3b3ba7c7fb353a6f744a",scope="Normative document; individual reviewed formula IDs and exact bounded receipts below are controlling. No full chapter qualification."),
     _record("AISC_360_22_ERR_2025","AISC 360-22 errata, 23 Jan 2025","BYTES_VERIFIED",AISC_ERRATA,"b2c8a9db622f583ebff013be1d1b4ffd3b992f7c7344d6cb815991ed400a1be6",scope="Separate correction; preserve first-printing identity."),
     _record("AISC_360_22_ERR_2026","AISC 360-22 errata, 23 Sep 2026","BYTES_VERIFIED",AISC_ERRATA,"d53ff5cc753cfcf6af70fd10355895b0120074527946f997084482fb626732e6",scope="Additional correction; H1-2 length unit, not a change to H1-1a/b ratios."),
     _record("AISC_V16_EXAMPLES","AISC first-semester design examples v16.0","BYTES_VERIFIED",AISC_EXAMPLES,"f1994720c26fc3bb9fbc57f896ae3a93b8d573dd677d76ac283030103d4e6253",scope="Worked benchmark source, not normative text or full capacity coverage."),
@@ -52,6 +52,8 @@ def _gap(standard, locator, sources, inputs, note=None):
             "required_inputs":inputs,"note":note or "Scope/applicability and independent benchmark outstanding."}
 # Locators support migration, not an assertion that each provision applies.
 GAPS={
+ "MEMBER.TENSION":_gap("AISC 360-22","Chapter D; J4",_SECTIONS,"Verified net/gross geometry, rupture, shear lag, connection transfer and block shear; bounded D2/D3 do not resolve complete tension design."),
+ "MEMBER.INTERACTION":_gap("AISC 360-22","H1–H3; Chapter C",_SECTIONS,"Actual concurrent signed actions, verified axial/shear/flexural/torsional resistance, applicable section and physical second-order demand; mathematical H1 enclosure is not whole interaction qualification."),
  "MEMBER.COMPRESSION":_gap("AISC 360-22","B4.1a; E3/E4/E7",_SECTIONS,"Shape class, effective lengths, stiffness and verified material."),
  "MEMBER.FLEXURE":_gap("AISC 360-22","B4.1b; Chapter F",_SECTIONS,"Section family, local slenderness, bracing and concurrent moments."),
  "MEMBER.SHEAR":_gap("AISC 360-22","Chapter G",_SECTIONS,"Axis, shear area, slenderness and stiffeners."),
@@ -92,6 +94,7 @@ REVIEWED={
  "US.F2Y":("B4.1b / F2-1 / F2-5, Lb<=Lp","16.1-23–26,53–55"),
  "US.F3":("B4.1b / F3-1, continuously braced noncompact flange","16.1-23–26,55–56"),
  "US.E4":("B4.1a / E4-3 / E4-5–9; E3-1–3; nonslender WT","16.1-19–21,41–43"),
+ "US.H3T":("B4.2 / H3-1 / H3-2a / H3-2b; round HSS isolated torsion","16.1-24,85–86"),
  "US.F6":("B4.1b / F6-1, compact flange minor yielding","16.1-23–26,61–62"),
  "US.F2LTB":("F1-1 / F2-1–F2-8a, exact linear unbraced intervals","16.1-51–55"),
  "US.ACI.TENSION":("17.6.2.1b / 17.6.2.2.1 / 17.6.2.4.1b","ACI 318M-19 Ch.17; ESR-2691 Fig.5 SI p.13"),
