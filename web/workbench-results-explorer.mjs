@@ -4,10 +4,8 @@ import {UR_BINS,UR_FILTERS,heatFilterMatches,heatScopes,scopedMemberHeatDatum} f
 import {HEAT_SCOPES,componentScopeOptions,componentHeatData} from "./workbench-component-heat.mjs";
 const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
 const finite=Number.isFinite;
-export const ACTION_STATIONS = [
-  ["N_compression_kn","N (+ compression)","kN"],["Fy_kn","Vy","kN"],["Fz_kn","Vz","kN"],
-  ["Mx_torsion_knm","T (about local x)","kN·m"],["My_knm","My","kN·m"],["Mz_knm","Mz","kN·m"],
-];
+import {ACTION_STATIONS} from "./workbench-result-metrics.mjs";
+export {ACTION_STATIONS};
 const REACTIONS = ["Fx_kn","Fy_kn","Fz_kn","Mx_knm","My_knm","Mz_knm"];
 export const UTILIZATION_KEYS = {
   fail:{label:"Fail / UR > 1",stroke:"#a5232a",dash:"10 3",symbol:"▲"},
@@ -33,6 +31,7 @@ export async function resolveFullResultEnvelope(raw){
 }
 export function workbenchResultBody(raw) {
   if (!raw) return null;
+  raw=detailedEnvelopes.get(raw)??raw;
   return raw.result?raw.result:raw.action_contract_version==="WORKBENCH-V2"?raw:null;
 }
 export function utilizationFor(result,id) {
@@ -171,6 +170,34 @@ export function currentClauseEntity(state,selectedId,selectedKind,focus){
  if(joint&&(selectedKind!=="members"||selectedId!==joint.memberId))delete state.jointClauseScope;
  return state.jointClauseScope?{entityId:state.jointClauseScope.entityId,entityKind:"member_end"}:{entityId:selectedId,entityKind:selectedKind};
 }
+export function resultOverlayModes(result){
+ const modes=[["off","Off"]];
+ if(result?.steel_design?.members||result?.component_design)modes.push(["utilization_heat","Utilization heat map"]);
+ if(result?.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"],["ur","Numeric reported steel UR"]);
+ if(result?.reactions&&comboOptions(result).length)modes.push(["reactions","Signed global reaction force arrows"]);
+ if(result?.node_displacements_all&&comboOptions(result).some(x=>x.group==="SLS"))modes.push(["deflection","SLS deflected nodal chords"],["displacement","SLS signed nodal values"]);
+ if(result?.members&&comboOptions(result).some(x=>x.group==="ULS"))modes.push(["station","ULS signed cut samples"],["station-envelope","ULS sampled scalar envelope"]);
+ if(result?.reactions&&comboOptions(result).length)modes.push(["reaction-values","Signed support port values"]);
+ const cd=result?.component_design;
+ if(cd?.connections&&Object.keys(cd.connections).length)modes.push(["baseplate","Baseplate checks"]);
+ if(cd?.foundations&&Object.keys(cd.foundations).length)modes.push(["foundation","Foundation checks"]);
+ if(cd?.sleepers&&Object.keys(cd.sleepers).length)modes.push(["sleeper","Sleeper checks"]);
+ if(cd?.joint_connections)modes.push(["joint-status","Joint member-end checks"],["joint-face","Joint signed face actions"]);
+ return modes;
+}
+export function resultOverlayCombinations(result,mode){return comboOptions(result).filter(x=>["deflection","displacement","foundation","sleeper"].includes(mode)?x.group==="SLS":["station","station-envelope","baseplate","joint-status","joint-face"].includes(mode)?x.group==="ULS":true);}
+// Both inspector and canvas toolbar use this same authoritative state.
+export function setResultExplorerOverlay(host,{mode,group,combo,scale}={}){
+ const s=states.get(host);if(!s||!resultOverlayModes(s.result).some(([k])=>k===mode))return false;
+ const options=resultOverlayCombinations(s.result,mode);
+ const requested=group!=null||combo!=null;
+ const index=requested?options.findIndex(o=>o.group===group&&o.combo===combo):0;
+ if(requested&&index<0)return false;
+ if(s.mode!==mode){s.mode=mode;s.overlayIndex=0;}
+ if(requested)s.overlayIndex=index;
+ if([1,10,50,100].includes(scale))s.scale=scale;
+ return true;
+}
 export function renderResultsExplorer(host,{
   model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},canvasControls=null,clauseFocus=null,onClauseSelection=()=>{},onClauseBenchmark=()=>{},
 }={}) {
@@ -196,7 +223,7 @@ export function renderResultsExplorer(host,{
   if(s.heatCombo&&!scopes.combos.includes(s.heatCombo))s.heatCombo="";
   if(!UR_FILTERS.some(v=>v[0]===s.heatFilter))s.heatFilter="all";
   const slsOptions=comboList.filter(x=>x.group==="SLS");
-  const overlayCombos=s.mode==="deflection"?slsOptions:comboList;
+  const overlayCombos=resultOverlayCombinations(result,s.mode);
   const chosenOverlay=overlayCombos[s.overlayIndex]||overlayCombos[0];
   function emit(){
     const identity=raw?.input_sha256??raw?.hashes?.canonical_sha256??null;
@@ -238,7 +265,7 @@ export function renderResultsExplorer(host,{
   }
   pieces.push(summary);
   const previewOnly=!!raw?.resultExport&&!full;
-  const rows=previewOnly?[]:resultReviewRows(model,result),register=text("section","");register.className="wb-review-register";
+  const rows=previewOnly?[]:(s.reviewRows??=resultReviewRows(model,result)),register=text("section","");register.className="wb-review-register";
   register.append(text("h4","Governing results register"));
   const counts=["fail","review","missing","pass"].map(c=>rows.filter(r=>r.category===c).length);
   if(previewOnly){
@@ -260,7 +287,9 @@ export function renderResultsExplorer(host,{
     const table=dataTable(["Entity / scope","Status","Reported UR","Gov. combo"],[]);
     for(const row of filtered.slice(0,s.reviewLimit)){
       const tr=table.tBodies[0].insertRow();tr.dataset.reviewRow=row.id;tr.dataset.reviewKind=row.kind;tr.dataset.reviewCategory=row.category;
-      const td=tr.insertCell(),targetId=row.selectId||row.id,canSelect=(model?.[row.kind]||[]).filter(x=>x.id===targetId).length===1;
+      const td=tr.insertCell(),targetId=row.selectId||row.id;
+      if(!s.entityCounts){s.entityCounts=new Map();for(const kind of ["members","supports","foundations","sleepers","joint_ports"]){const counts=new Map();for(const e of model?.[kind]??[])counts.set(e.id,(counts.get(e.id)??0)+1);s.entityCounts.set(kind,counts);}}
+      const canSelect=s.entityCounts.get(row.kind)?.get(targetId)===1;
       if(canSelect){
         const b=text("button",row.id);b.type="button";b.className="secondary wb-review-select";b.setAttribute("aria-label","Inspect "+row.scope+" "+row.id);
         b.onclick=()=>{if(row.scope==="Internal joint"){onSelectJoint(targetId,row.selectEnd);return;}if(row.scope==="Steel member"){s.comboByMember.delete(targetId);s.mode="utilization";}onSelect(targetId,row.kind);requestAnimationFrame(()=>host.querySelector("[data-review-selected]")?.scrollIntoView({block:"start"}));};td.append(b);
@@ -278,11 +307,7 @@ export function renderResultsExplorer(host,{
   renderRows();pieces.push(register);
   pieces.push(text("p",`Frame displacement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm limit${typeof result.defl_ok==="boolean"?(result.defl_ok?" · within limit":" · exceeds limit"):""}${result.deflection_peak?.combo?" · "+result.deflection_peak.combo:""}. No design approval inferred.`));
   if(finite(result.weight_kg))pieces.push(text("p","Reported steel weight basis: "+format(result.weight_kg)+" kg."));
-  const modes=[["off","Off"]];
-  if(!previewOnly&&(result.steel_design?.members||result.component_design))modes.push(["utilization_heat","Utilization heat map"]);
-  if(result.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"]);
-  if(result.reactions&&comboList.length)modes.push(["reactions","Signed global reaction force arrows"]);
-  if(result.node_displacements_all&&slsOptions.length)modes.push(["deflection","SLS deflected nodal chords"]);
+  const modes=resultOverlayModes(result).filter(([key])=>!previewOnly||key!=="utilization_heat");
   if(!modes.some(([key])=>key===s.mode))s.mode="off";
   pieces.push(selectOf("Result overlay",modes,s.mode,v=>{s.mode=v;s.overlayIndex=0;repeat();}));
   const labelChoices=[["priority","Selected + top 10 / failures"],["all","All visible (bounded)"],["off","Off"]];
@@ -301,7 +326,7 @@ export function renderResultsExplorer(host,{
     const scope=text("span","* / dashed = review · ≥ lower bound · red FAIL / ! = known member failure · gray N/E");scope.className="wb-heat-scope";legend.append(scope);
     const note=text("span",(HEAT_SCOPES.find(v=>v[0]===s.heatScope)?.[1]??"") +" · "+(s.heatCombo||"Envelope")+" · "+metricName+" · "+filteredHeat.length+"/"+heatData.length+" entities highlighted"+(s.heatFilter==="high"?" · threshold "+s.heatThreshold:"")+" · not design approval");note.className="wb-heat-scope";legend.append(note);return legend;};
   if(canvasControls){const {mode,labels,legend}=canvasControls;
-    mode.replaceChildren(...modes.map(([v,l])=>new Option(v==="off"?"Model":v==="utilization_heat"?"UR heat map":v==="utilization"?"UR status":v==="deflection"?"Displacement":"Reactions",v)));
+    mode.replaceChildren(...modes.map(([v,l])=>new Option(v==="off"?"Model":v==="utilization_heat"?"UR heat map":v==="utilization"?"UR status":v==="deflection"?"Displacement":l,v)));
     mode.value=s.mode;mode.disabled=modes.length<=1;
     mode.onchange=()=>{s.mode=mode.value;s.overlayIndex=0;repeat();};
     labels.replaceChildren(...labelChoices.map(([v,l])=>new Option(l,v)));labels.value=s.labelMode;labels.disabled=s.mode!=="utilization_heat";
@@ -323,22 +348,26 @@ export function renderResultsExplorer(host,{
       scoped.append(table);if(ordered.length>count){const more=text("button","Show next 50");more.type="button";more.dataset.moreHeat="1";more.onclick=()=>makePage(count+50);scoped.append(more);}};
     makePage(50);pieces.push(scoped);
   }
+  if(s.mode==="ur")pieces.push(text("p","Numeric reported steel UR: use the canvas Overlays controls to choose the governing metric, visual thresholds, result labels and critical navigation. Values are read-only reported checks, not independent maxima."));
   if(s.mode==="utilization"){
     const legend=text("ul","");legend.setAttribute("aria-label","Utilization line legend");
     for(const [key,item]of Object.entries(UTILIZATION_KEYS)){const row=text("li",item.symbol+" "+item.label+" · "+({fail:"long dash",review:"short dash",pass:"solid line",missing:"dash-dot"})[key]);legend.append(row);}
     pieces.push(legend,text("p","Blue selection halo is independent of the coloured/dashed utilization line."));
   }
-  if(s.mode==="reactions"||s.mode==="deflection"){
+  if(["reactions","deflection","station","displacement","reaction-values"].includes(s.mode)){
     pieces.push(selectOf("Overlay combination",overlayCombos.map((v,i)=>[String(i),v.group+" · "+v.combo]),String(overlayCombos.indexOf(chosenOverlay)),v=>{s.overlayIndex=Number(v);repeat();}));
     if(s.mode==="deflection"){
       pieces.push(selectOf("Displacement display scale",[[1,"1× actual"],[10,"10×"],[50,"50×"],[100,"100×"]],String(s.scale),v=>{s.scale=Number(v);repeat();}));
       pieces.push(text("p","Dashed displaced end-to-end chords; this is not the recovered interior bending shape. Selected node translations are available below in mm."));
-    }else pieces.push(text("p","Arrow directions follow forces on the structure (kN); lengths scaled to the largest returned support force in this combination. Moments are listed, not drawn."));
+    }else if(s.mode==="reactions")pieces.push(text("p","Arrow directions follow forces on the structure (kN); lengths scaled to the largest returned support force in this combination. Moments are listed, not drawn."));
+    else pieces.push(text("p","Use the canvas Overlays controls for exact metric, signed/absolute display scale and source labels. Cut samples and node/port values are discrete returned quantities."));
   }
   if(s.mode==="utilization_heat"&&s.heatScope!=="steel"&&selectedId){
     const selected=heatData.filter(d=>(d.selectId??d.id)===selectedId&&(d.kind===selectedKind||d.kind==="joint_end"&&selectedKind==="members"));
     for(const d of selected)pieces.push(text("p",d.id+" · "+d.label+" · "+d.scope+" · "+(d.combo??"case not reported")+" · "+d.warning));
   }
+  if(["baseplate","foundation","sleeper","joint-status","joint-face"].includes(s.mode))pieces.push(text("p","Select the exact component metric and case from the canvas Overlays controls. Status and reported check scopes are separate; no joint or foundation approval is inferred."));
+  if(s.mode==="station-envelope")pieces.push(text("p","Scalar envelope across explicitly selected named ULS cases in the canvas toolbar. Returned sample extrema are not a concurrent vector or continuous extrema."));
   const member = selectedKind==="members"&&(model?.members||[]).find(m=>m.id===selectedId);
   const body=own(result.members,selectedId);
   if(member){

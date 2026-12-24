@@ -19,7 +19,7 @@ VALID_PLANES = {"XY", "YZ", "XZ"}
 VALID_MEMBER_ROLES = {"column", "post", "hanger", "beam", "girder", "brace", "sleeper", "tie"}
 VALID_FOUNDATION_TYPES = {"isolated", "eccentric", "n_column_combined", "continuous_strip"}
 VALID_SLEEPER_TYPES = {"ground_winkler_rc", "pedestal_rc", "pedestal_steel"}
-VALID_INTERFACE_KINDS = {"shoe", "guide", "stop", "anchor"}
+VALID_INTERFACE_KINDS = {"shoe", "guide", "stop", "anchor", "environmental", "environmental_seismic", "environmental_external"}
 
 
 def _f3(vals: Any, label: str) -> tuple[float, float, float]:
@@ -512,6 +512,9 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
     sec_db = dict(BS_SECTIONS)
     for c in model.custom_sections:
         sec = validate_custom_section(c, allow_us_wt=model.code_basis=="AISC360_ASCE7_ACI318",allow_us_hss=model.code_basis=="AISC360_ASCE7_ACI318")
+        from core.aisc_benchmark_sections import is_aisc_reference
+        if is_aisc_reference(sec.name) and sec.name in sec_db:
+            raise ValueError("Duplicate AISC source identity: "+sec.name)
         sec_db[sec.name] = sec
     verify_declared(bindings(workbench_names(model)),model.metadata.get("published_section_bindings"))
     sec_db=with_selected(sec_db,workbench_names(model))

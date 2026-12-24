@@ -30,6 +30,9 @@ def _resolve_sections(obj: dict) -> tuple[dict, list[str]]:
     names = []
     for item in custom:
         sec = validate_custom_section(item)
+        from core.aisc_benchmark_sections import is_aisc_reference
+        if is_aisc_reference(sec.name):
+            raise ValueError("AISC benchmark W-profiles are Workbench elastic-reference only; Single Support design is not qualified.")
         sec_db[sec.name] = sec
         names.append(sec.name)
     return sec_db, [f"Contains USER_SUPPLIED_UNVERIFIED custom section(s): {', '.join(names)}"]
@@ -196,6 +199,19 @@ def design_json(payload):
         sections=with_selected(sections,workbench_names(pm))
         result=assess_support_components(pm,{},ul,sl,sections)
         return json.dumps(_to_native_scalars({"schema":pm.schema,"hashes":compute_model_hashes(pm),"model_gaps":gaps,"component_design":result}),allow_nan=False)
+    if command == "workbench_shear_frame":
+        from core.workbench_shear_frame import solve_shear_frame
+        from core.workbench_shear_3d import METHODS,solve_spatial_shear
+        opt=obj.get("options") or {}
+        from core.workbench_corot_3d import METHOD as COROT_3D,solve_corotational_3d
+        from core.workbench_modal_3d import METHOD as MODAL_3D,solve_modal_3d
+        solver=(solve_corotational_3d if opt.get("method")==COROT_3D else
+                solve_modal_3d if opt.get("method")==MODAL_3D else
+                solve_spatial_shear if opt.get("method") in METHODS else solve_shear_frame)
+        return json.dumps(_to_native_scalars(solver(obj["workbench"],opt)),allow_nan=False)
+    if command == "workbench_staad_export":
+        from core.staad_export import export_staad
+        return json.dumps(_to_native_scalars(export_staad(obj["workbench"], obj.get("options"))),allow_nan=False)
     if command == "workbench_solve":
         wb = dict(obj["workbench"])
         if obj.get("analysis_method"):

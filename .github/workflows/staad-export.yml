@@ -1,0 +1,83 @@
+name: STAAD export mapping qualification (ST01)
+on:
+  pull_request:
+    paths:
+      - 'core/staad_export.py'
+      - 'core/design_api.py'
+      - 'web/workbench-panel.mjs'
+      - 'web/analysis-worker.mjs'
+      - 'web/sw.js'
+      - 'tests/staad_reference_parser.py'
+      - 'tests/test_staad_export.py'
+      - 'tests/replay_staad_connected_native.py'
+      - 'tests/replay_staad_browser.py'
+      - '.github/workflows/staad-export.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        frames: [17, 50, 167]
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-native.lock
+      - name: Independent subset parse and same-engine reassembly comparison
+        run: python tests/replay_staad_connected_native.py --frames ${{ matrix.frames }} --evidence evidence
+      - name: Seal exact commit and full reference evidence
+        run: |
+          git rev-parse HEAD HEAD^{tree} > evidence/commit-tree.txt
+          (cd evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staad-native-${{ matrix.frames }}
+          path: evidence/
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        frames: [0, 17, 50, 167]
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-native.lock playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+      - name: Actual offline STAAD file and reconciliation downloads
+        run: |
+          if [ "${{ matrix.frames }}" = 0 ]; then
+            python tests/replay_staad_browser.py --site _site --evidence evidence --frames
+          else
+            python tests/replay_staad_browser.py --site _site --evidence evidence --skip-small --frames ${{ matrix.frames }}
+          fi
+      - name: Seal exact commit and artifact manifest
+        run: |
+          cp _site/build-manifest.json evidence/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/commit-tree.txt
+          (cd evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staad-browser-${{ matrix.frames }}
+          path: evidence/

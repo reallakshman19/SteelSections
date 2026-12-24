@@ -1,0 +1,21 @@
+// Synthetic benchmark only; actual product source generators and factor staging.
+import {readFileSync,writeFileSync} from "node:fs";
+import {parseSectionCatalogue} from "../../web/db-catalog.mjs";
+import {recordEnvironmentalBasis,ENVIRONMENTAL_CONTRACT,ENVIRONMENTAL_REGISTRY_REVISION} from "../../web/environmental-code-profile.mjs";
+import {planProjectWind,applyProjectWind} from "../../web/environmental-wind.mjs";
+import {planMassRegister,planProjectSeismic,applyProjectSeismic} from "../../web/environmental-seismic.mjs";
+import {stageReviewedEnvironmentalFactors,appendCombinationReview} from "../../web/environmental-combination-review.mjs";
+const base=JSON.parse(readFileSync(process.argv[2],"utf8")),catalog=parseSectionCatalogue(readFileSync(new URL("../../data/bs_sections_catalog.csv",import.meta.url),"utf8")),t0=performance.now();
+const basis={schema:ENVIRONMENTAL_CONTRACT,registry_revision:ENVIRONMENTAL_REGISTRY_REVISION,profile_id:"PROJECT_INPUT",edition:"Synthetic WS06 R1",jurisdiction:"Synthetic benchmark",authority_ref:"Independent axis-aligned fixture only; no project or code data",amendments:"Not applicable",structure_class:"SELF_FOUNDED_RACK",project_id:base.project_id,resistance_basis:base.code_basis,wind:{mode:"APPROVED_INPUT",unit:"kPa",value:1.15,load_level:"CHARACTERISTIC",source_ref:"Synthetic uniform approved pressure"},seismic:{mode:"APPROVED_INPUT",unit:"m/s²",value:1.8,load_level:"CHARACTERISTIC",source_ref:"Synthetic equivalent-static reviewed magnitude"},review:{confirmed:true,note:"Synthetic connected industrial qualification; no code or actual project claim"}};
+const model=recordEnvironmentalBasis(base,basis,{confirmed:true});
+const memberIds=model.members.map(m=>m.id),zones=Object.fromEntries(model.members.filter(m=>(m.yi_m+m.yj_m)/2>=4.5).map(m=>[m.id,{multiplier:1.15,source_ref:"Synthetic upper band"}]));
+const w=planProjectWind(model,{batchId:"IND_W",memberIds,sectionRows:catalog,azimuthDeg:0,forceCoefficient:1.1,exposureMultiplier:1,shieldingMultiplier:1,panelCount:1,memberExposureOverrides:zones,openEnvelopeReviewed:true,sideOnlyConfirmed:true,reviewNote:"Synthetic UB/UC bounding envelope, no aerodynamic/end face inference"});
+const wind=applyProjectWind(model,w,{confirmed:true}),t1=performance.now();
+const points=model.members.filter(m=>m.role==="beam").map(m=>({source_id:"ATT:"+m.id,category:"EQUIPMENT",source_ref:"Synthetic known 120 kg attached equipment "+m.id,target_type:"member",target_id:m.id,station_ratio:.5,offset_xyz_m:[.1,.08,.05],mass:120,unit:"kg"}));
+const register=planMassRegister(wind,{steelIds:memberIds,sectionRows:catalog,pointMasses:points,operatingState:"Synthetic installed operating mass",reviewNote:"Every physical steel member and declared equipment source selected once; no gravity-reaction inference",exclusionsReviewed:true});
+const q=planProjectSeismic(wind,{batchId:"IND_Q",register,direction:"+Z",axisSource:"Synthetic approved longitudinal inertia",panelCount:1,reviewNote:"Synthetic project equivalent-static only",confirmedStatic:true});
+const both=applyProjectSeismic(wind,q,{confirmed:true}),t2=performance.now();
+const stage=stageReviewedEnvironmentalFactors(both,{scenarioIds:["direct:ENVW_IND_W","direct:ENVS_IND_Q"],groupFactors:{ULS:{direct:1.3,steel_D:1.2},SLS:{direct:1,steel_D:1}},includeSteelWeight:true,reviewNote:"Synthetic fixture factors only, no code claim",confirmed:true,existingRows:[]});
+both.load_combinations={ULS:{},SLS:{}};for(const r of stage.rows)(both.load_combinations[r.group][r.name]??={})[r.caseName]=r.factor;
+const final=appendCombinationReview(both,stage.receipt,{confirmed:true});
+writeFileSync(process.argv[3],JSON.stringify(final));console.log(JSON.stringify({model_generation_ms:performance.now()-t0,wind_generation_ms:t1-t0,seismic_generation_ms:t2-t1,base_nodes:base.joint_ports.length,physical_members:base.members.length,wind_action_rows:w.generated_rows.length,seismic_action_rows:q.generated_rows.length,steel_only_mass_sources:register.sources.filter(s=>s.category==="STEEL_CATALOGUE").length,attached_sources:points.length}));

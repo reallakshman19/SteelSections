@@ -131,9 +131,38 @@ def _workbench_result(obj, sections=None):
     from core.workbench_schema import ProjectModel, compute_model_hashes
     from core.template_converter import solve_workbench_v2
     model = ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
+    effective_method = str(obj.get("analysis_method") if obj.get("analysis_method") is not None else model.metadata.get("analysis_method","linear")).lower()
+    if model.metadata.get("environmental_wind_receipts") and effective_method != "linear":
+        raise ValueError("Environmental wind HOLD: P2 wind witness is linear only")
+    if model.metadata.get("environmental_seismic_receipts") and effective_method != "linear":
+        raise ValueError("Environmental seismic HOLD: static inertia witness is linear only")
+    if model.metadata.get("environmental_external_receipts") and effective_method != "linear":
+        raise ValueError("External environmental HOLD: static input transfer is linear only")
     trace={}
     solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"),clause_trace_sink=trace)
     result = _case_demand_integrity(_workbench_screening_report(solved))
+    if model.metadata.get("environmental_wind_receipts"):
+        # Reporting boundary only; do not alter displacements, forces, capacities
+        # or internal solver verdicts. Project input is not code qualification.
+        original = result.get("analysis_status","NOT_REPORTED")
+        result = {**result, "environmental_assessment": {"status":"PROJECT_INPUT_WIND_SCREENING_ONLY", "basis":"Reviewed side-only centreline pressure, composite Gauss point-action representation; end-face and aerodynamic torsion excluded; local diagrams discrete; no code or dynamic qualification.", "original_screening_status":original, "cases":[r["case_name"] for r in model.metadata["environmental_wind_receipts"]]}, **({"analysis_status":"REVIEW"} if original=="PASS" else {})}
+    if model.metadata.get("environmental_seismic_receipts"):
+        prior = result.get("environmental_assessment")
+        original = prior["original_screening_status"] if prior else result.get("analysis_status","NOT_REPORTED")
+        seismic = {"status":"PROJECT_INPUT_STATIC_SEISMIC_SCREENING_ONLY", "basis":"Reviewed physical mass register and signed equivalent-static acceleration; mass-centre eccentric moments transported once; no response spectrum, modal or code qualification.", "original_screening_status":original, "cases":[r["case_name"] for r in model.metadata["environmental_seismic_receipts"]]}
+        if prior:
+            seismic = {"status":"PROJECT_INPUT_WIND_AND_STATIC_SEISMIC_SCREENING_ONLY","original_screening_status":original,"wind":prior,"seismic":seismic,"cases":prior["cases"]+seismic["cases"]}
+        result = {**result,"environmental_assessment":seismic,**({"analysis_status":"REVIEW"} if original=="PASS" else {})}
+    if model.metadata.get("environmental_external_receipts"):
+        prior=result.get("environmental_assessment")
+        original=prior["original_screening_status"] if prior else result.get("analysis_status","NOT_REPORTED")
+        ext={"status":"PROJECT_REVIEWED_EXTERNAL_ENVIRONMENTAL_INPUT_ONLY","basis":"Original source-neutral named absolute support actions, reviewed single datum transport and ownership pairing; upstream analysis not independently certified, no code qualification.","original_screening_status":original,"cases":[c["name"] for r in model.metadata["environmental_external_receipts"] for c in r["cases"]],"pairs":[{"external_case":p["external_case"],"direct_case":p["direct_case"]} for p in model.metadata.get("environmental_external_pairings",[])]}
+        if prior:ext={**ext,"status":"PROJECT_INPUT_DIRECT_AND_EXTERNAL_ENVIRONMENTAL_SCREENING_ONLY","direct":prior,"cases":prior["cases"]+ext["cases"]}
+        result={**result,"environmental_assessment":ext,**({"analysis_status":"REVIEW"} if original=="PASS" else {})}
+    if model.metadata.get("environmental_combination_reviews"):
+        from dataclasses import asdict
+        from core.environmental_factor_review import report_factor_reviews
+        result={**result,"environmental_factor_reviews":report_factor_reviews(asdict(model))}
     hashes = compute_model_hashes(model)
     from core.published_supplement import bindings,workbench_names
     published=bindings(workbench_names(model))
@@ -175,7 +204,7 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
     small["clause_registry_summary"]={"schema":envelope["clause_registry"]["schema"],"receipt_count":len(envelope["clause_registry"]["receipts"]),"coverage_complete":False,"reason":"Load full verified result for clause details."}
     small["result"] = {k:r[k] for k in (
         "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
-        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit", "us_code_receipt",
+        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews",
     ) if k in r}
     steel = r.get("steel_design", {})
     small["result"]["steel_design"] = {k:v for k,v in steel.items() if k in ("code_basis","grade","max_ur","status","hard_resistance_failure_count","max_comparable_ur")}

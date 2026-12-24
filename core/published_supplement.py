@@ -17,7 +17,9 @@ SHA256_US01="01363d8ae5a937aa803eaed88758c331c0a36ecffd8386e3973d7e34aac9d753"
 US_NAMES=frozenset(US_PREFIX+n+" | Nucor Skyline (elastic reference)" for n in (
     "W24x62","W21x48","W18x50","W14x132","W14x90","W14x82","W12x58","W10x33"))
 def is_us_reference(name): return name in US_NAMES
-def is_elastic_reference(name): return name in ELASTIC_KEYS or is_us_reference(name)
+def is_elastic_reference(name):
+    from core.aisc_benchmark_sections import is_aisc_reference
+    return name in ELASTIC_KEYS or is_us_reference(name) or is_aisc_reference(name)
 FILE=Path(__file__).resolve().parents[1]/"data"/"published_supplement_r01.json"
 def is_reserved(name): return isinstance(name,str) and name.startswith("SUP-")
 def nominal(name): return re.sub(r"(\d+)\.0+(?=x|$)",r"\1",name.casefold().strip().replace("×","x"))

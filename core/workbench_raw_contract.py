@@ -155,4 +155,11 @@ def raw_contract_errors(raw):
     meta=obj(raw.get("metadata",{}),"$/metadata")
     booleans(meta,"$/metadata",("include_self_weight","skip_steel_design","bypass_stiffness_cache"))
     fields(meta,"$/metadata",optional=("large_translation_warning_ratio","defl_ref_m","p_delta_max_iter"))
+    if not errors:
+        from core.environmental_wind_contract import environmental_wind_errors
+        errors.extend(("$/metadata/environmental_wind_receipts",msg) for msg in environmental_wind_errors(raw,require_combinations=False))
+        from core.environmental_seismic_contract import environmental_seismic_errors
+        errors.extend(("$/metadata/environmental_seismic_receipts",msg) for msg in environmental_seismic_errors(raw,require_combinations=False))
+        from core.environmental_external_contract import external_action_errors
+        errors.extend(("$/metadata/environmental_external_receipts",msg) for msg in external_action_errors(raw,require_combinations=False))
     return errors

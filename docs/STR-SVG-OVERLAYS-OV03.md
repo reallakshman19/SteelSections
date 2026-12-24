@@ -1,0 +1,4 @@
+# OV03 — load labels
+
+Selected canonical interface actions have stable typed load ID, station ratio, case and signed global force/moment component. Equal positions or labels do not identify the load. Missing components are not zero. Clicking opens the existing entity inspector; input focus reverses the highlight. Draft, Esc, explicit Apply and Undo stay in the existing transaction.
+Generated environmental actions are read-only, with receipt-backed source pressure and equivalent line force for direct steel wind (total signed member resultant divided by recorded length) and reviewed static acceleration/direction for seismic. The existing integrity checker must accept the current raw model before those source values are displayed. Individual solver loads remain discrete points; the line representation is not an added continuous-load solver, code qualification, nor a change to engineering defaults. No arbitrary UDL is invented.

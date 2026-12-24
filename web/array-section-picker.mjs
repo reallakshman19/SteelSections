@@ -1,3 +1,4 @@
+import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 /** Bounded, disclosure-only section choices for the Workbench array builder. */
 export const ARRAY_SECTION_LIMIT = 120;
 import {publishedRevision} from "./published-supplement.mjs";
@@ -27,6 +28,7 @@ export function arraySectionDetails(row) {
   if (n(row.mass_kg_m)) pieces.push(row.mass_kg_m + " kg/m");
   if (n(row.D) && n(row.B)) pieces.push(Math.round(row.D*1000) + " × " + Math.round(row.B*1000) + " mm");
   const properties = pieces.join(" · ");
+  if(isAiscReference(row.name))return properties+" · AISC v16 · elastic-reference only";
   if (row.scope === "MODEL_CUSTOM") return properties + " · Workbench custom · user-supplied, unverified";
   if (row.scope === "LOCAL_CUSTOM") return properties + " · Local custom · not imported into this Workbench";
   if(row.published_supplement)return properties+" · Published "+publishedRevision(row.name)+" · "+row.source+" · "+row.grade_scope;

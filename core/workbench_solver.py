@@ -722,7 +722,10 @@ def solve_workbench_v2(
         if adoption["status"]=="EDITION_MISMATCH":
             warnings.append("US_ADOPTION_EDITION_MISMATCH: "+adoption["reason"])
     from core.published_supplement import is_elastic_reference
-    if any(is_elastic_reference(m.section) for m in model.members):
+    from core.aisc_benchmark_sections import is_aisc_reference
+    if any(is_aisc_reference(m.section) for m in model.members):
+        warnings.append("AISC_ELASTIC_REFERENCE_ONLY: pinned third-party AISC v16 W-profile stiffness and nominal mass; UB is a geometry carrier only. AISC, BS/EN resistance, LTB and affected connections are not qualified.")
+    if any(is_elastic_reference(m.section) and not is_aisc_reference(m.section) for m in model.members):
         warnings.append("ELASTIC_REFERENCE_ONLY: source stiffness and mass used; centreline carrier family is not a product alias. Local strength, LTB and affected connections not qualified. Reactions and deflection available.")
     if any(x["status"]=="REVIEW" for x in physical_stubs.values()):
         warnings.append("Physical stub: equivalent first-order host actions only. Local connection, host flange, coupled stability, self-weight and higher-order response are not evaluated.")
