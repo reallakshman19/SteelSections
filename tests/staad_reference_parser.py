@@ -48,11 +48,11 @@ def parse_std(text):
             n=int(t[0]);assert n not in result["supports"];fixed=[True]*6;spring={}
             if t[1]=="PINNED":fixed[3:]=[False]*3
             elif t[1:3]==["FIXED","BUT"]:
-                i=3
+                i=3;saw_spring=False
                 while i<len(t):
                     c=t[i]
-                    if c.startswith("K"):j=C.index(c[1:]);spring[D[j]]=float(t[i+1]);fixed[j]=False;i+=2
-                    else:fixed[C.index(c)]=False;i+=1
+                    if c.startswith("K"):j=C.index(c[1:]);spring[D[j]]=float(t[i+1]);fixed[j]=False;i+=2;saw_spring=True
+                    else:assert not saw_spring,"STAAD free DOFs must precede springs";fixed[C.index(c)]=False;i+=1
             else:assert t[1:]==["FIXED"]
             result["supports"][n]=(fixed,spring)
         elif state=="joint":
@@ -112,7 +112,7 @@ def solve_parsed(parsed):
         if any(rr):fe.def_releases(name,**{k:True for k,v in zip(rel,rr) if v})
     for n,(fixed,springs) in parsed["supports"].items():
         fe.def_support(str(n),*fixed)
-        for d,k in springs.items():fe.def_support_spring(str(n),d,k)
+        for d,k in springs.items():fe.def_support_spring(str(n),d,k*180/math.pi if d.startswith("R") else k)
     for case,rows in parsed["primary"].items():
         for n,c,v in rows["joint"]:fe.add_node_load(str(n),c,v,case=str(case))
         for n,k,c,v,loc in rows["member"]:

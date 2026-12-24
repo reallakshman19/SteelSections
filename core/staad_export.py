@@ -191,18 +191,29 @@ def export_staad(raw, options=None):
         if geometry:
             omitted_springs=[d for d in spring if sp.spring_directions.get(d) is not None]
             spring={d:k for d,k in spring.items() if d not in omitted_springs}
-        tokens=[]
+        # Bentley TR.27.1: rotational support spring constants are
+        # moment per degree; canonical analysis is moment per radian.
+        # Free non-spring DOFs must precede all spring tokens.
+        free_tokens=[];spring_tokens=[];emitted={};spring_units={}
         for d,c,f in zip(DOF,COMP,fixed):
             if not f:
-                if d in spring:tokens.append("K"+c+" "+mapped_num(spring[d],"spring"))
-                else:tokens.append(c)
+                if d in spring:
+                    rot=d.startswith("R")
+                    value=spring[d]*(math.pi/180 if rot else 1.)
+                    token=mapped_num(value,"rotational_spring_per_degree" if rot else "translational_spring_per_m")
+                    emitted[d]=float(token)
+                    spring_units[d]={"source_unit":"kNm/rad" if rot else "kN/m","staad_unit":"kNm/degree" if rot else "kN/m","source_value":spring[d],"emitted_value":float(token)}
+                    spring_tokens.append("K"+c+" "+token)
+                else:free_tokens.append(c)
+        tokens=free_tokens+spring_tokens
         n=node_map[sp.port_id]
         if all(fixed):emit(f"{n} FIXED")
         elif fixed==[True,True,True,False,False,False] and not spring:emit(f"{n} PINNED")
         elif any(fixed) or spring:list_line(f"{n} FIXED BUT",tokens)
         else: warnings.append(f"Support {sp.id} has no active restraint; no fictitious support emitted.")
         supports.append({"source_id":sp.id,"node":n,"fixed":fixed,"source_springs":dict(sp.spring_stiffness_6dof or {}),
-                         "emitted_springs":spring,"source_directions":sp.spring_directions,"omitted_directional_springs":omitted_springs})
+                         "emitted_springs":emitted,"spring_units":spring_units,"source_directions":sp.spring_directions,"omitted_directional_springs":omitted_springs})
+    if any(d.startswith("R") for sp in supports for d in sp["emitted_springs"]):warnings.append("Rotational support springs converted from canonical kNm/rad to STAAD kNm/degree (× π/180; Bentley TR.27.1).")
     active={c for l in model.interface_loads for c in l.actions_by_case}
     has_hydro="H" in active
     sw_cases=("D","H") if has_hydro else ("D",)

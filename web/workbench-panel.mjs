@@ -88,15 +88,28 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   <details data-wb="shear-panel" class="wb-inspector">
     <summary>Shear-flexible frame · experimental comparison</summary>
     <p data-wb="shear-status" class="wb-health-summary" role="status" aria-live="polite">No comparison.</p>
-    <p>3D linear and two-step reference support both principal shear areas and member-end releases. Corotational equilibrium remains XY-only. No design checks, directional springs or coupled foundations. The two-step reference is not physically converged.</p>
-    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option></select></label>
+    <p>3D linear and two-step reference support both principal shear areas and releases. Spatial corotational is bounded to rigid joints and explicit loads. Modal/spectrum uses explicit mass and reviewed curves. No code design qualification.</p>
+    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational equilibrium (rigid joint)</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
     <label>Named combination <select data-wb="shear-combination"><option value="">Select explicit combination</option></select></label>
-    <label>Mesh subdivisions <select data-wb="shear-subdivisions"><option>1</option><option selected>2</option><option>4</option><option>8</option><option>16</option></select> (corotational only; loads at actual stations)</label>
+    <label>Mesh subdivisions <select data-wb="shear-subdivisions"><option>1</option><option selected>2</option><option>4</option><option>8</option><option>16</option></select> (corotational / modal mesh)</label>
     <p>Supply effective areas in mm² with a source. No missing area is guessed.</p>
     <label><input data-wb="shear-aisc" type="checkbox"> Use reviewed Bentley W shear areas from source geometry: d×tw (major); 2/3 × 2bf×tf (minor, 3D only)</label>
     <details data-wb="shear-manual"><summary>Manual section area overrides (reviewed source)</summary><div data-wb="shear-area-rows"></div></details>
+    <fieldset data-wb="modal-options" hidden><legend>Reviewed mass and response spectrum</legend>
+      <label><input type="checkbox" data-wb="modal-steel"> Include section self mass (lumped)</label>
+      <label>Additional nodal mass kg, JSON by exact joint ID<textarea data-wb="modal-masses" rows="3" placeholder='{"joint-id": 1000}'>{}</textarea></label>
+      <label>Reviewed mass / spectrum source<input type="text" data-wb="modal-source"></label>
+      <label>Maximum modes <input data-wb="modal-count" type="number" min="1" max="60" step="1" value="12"></label>
+      <label>Participation target (fraction) <input data-wb="modal-target" type="number" min="0.01" max="1" step=".01" value=".9"></label>
+      <label>Response spectra JSON by X/Y/Z, [period_s, Sa_m/s²] pairs<textarea data-wb="modal-spectra" rows="4" placeholder='{"X":[[0,0],[1,2]]}'>{}</textarea></label>
+      <label>Damping ratio (required for spectrum)<input data-wb="modal-damping" type="number" min="0" max="1" step=".01"></label>
+      <label>Modal combination <select data-wb="modal-combine"><option>SRSS</option><option>CQC</option></select></label>
+      <label>Direction combination <select data-wb="modal-direction"><option>SRSS</option><option>100/30</option></select></label>
+      <p>Empty spectra = frequencies only. Static combination is geometry context, never applied as mass. No missing mass correction, code factors or signed design combinations.</p>
+    </fieldset>
     <div class="wb-tools"><button type="button" data-wb="shear-refresh" class="secondary">Refresh model inputs</button><button type="button" data-wb="shear-run">Run comparison</button><button type="button" data-wb="shear-download" disabled>Download comparison JSON</button><button type="button" data-wb="shear-std" disabled>Download shear-enabled STAAD .std</button><button type="button" data-wb="shear-staad-map" disabled>Download STAAD comparison map</button></div>
     <pre data-wb="shear-summary" style="white-space:pre-wrap"></pre>
+    <label data-wb="modal-mode-label" hidden>Mode <select data-wb="modal-mode"></select></label>
     <label>Inspect joint <select data-wb="shear-node"><option value="">Select result joint</option></select></label><pre data-wb="shear-node-result" style="white-space:pre-wrap"></pre>
   </details>
   <details data-wb="staad-panel" class="wb-inspector">
@@ -3028,12 +3041,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function invalidateShear(message="Run comparison again."){
     shearReceipt=null;shearEpoch++;
     q("shear-download").disabled=q("shear-std").disabled=q("shear-staad-map").disabled=true;q("shear-summary").textContent="";
+    q("modal-mode-label").hidden=true;q("modal-mode").replaceChildren();
     q("shear-node").replaceChildren(new Option("Select result joint",""));
     q("shear-node-result").textContent="";q("shear-status").textContent=message;
   }
   function refreshShearInputs(){
     const m=store.getModel(), combo=q("shear-combination"), sameRevision=shearInputRev===rev, prior=sameRevision?combo.value:"";
-    if(!sameRevision)q("shear-aisc").checked=false;
+    if(!sameRevision){q("shear-aisc").checked=false;q("modal-steel").checked=false;q("modal-masses").value="{}";q("modal-source").value="";q("modal-spectra").value="{}";q("modal-damping").value="";}
     shearInputRev=rev;
     const names=Object.keys({...m.load_combinations?.ULS,...m.load_combinations?.SLS});
     combo.replaceChildren(new Option("Select explicit combination",""),...names.map(n=>new Option(n,n)));
@@ -3062,11 +3076,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(major||minor||source)Object.defineProperty(rows,row.dataset.shearSection,{value:{
         major_mm2:major===""?null:Number(major),minor_mm2:minor===""?null:Number(minor),source},enumerable:true});
     }
-    return {method:q("shear-method").value,combination:q("shear-combination").value,
+    const opts={method:q("shear-method").value,combination:q("shear-combination").value,
       subdivisions:Number(q("shear-subdivisions").value),use_aisc_gross_web:q("shear-aisc").checked,shear_areas:rows};
+    if(opts.method==="modal_spectrum_3d")opts.modal={include_steel_mass:q("modal-steel").checked,additional_masses:JSON.parse(q("modal-masses").value),source:q("modal-source").value,mode_count:Number(q("modal-count").value),participation_target:Number(q("modal-target").value),spectra:JSON.parse(q("modal-spectra").value),damping_ratio:q("modal-damping").value===""?null:Number(q("modal-damping").value),modal_combination:q("modal-combine").value,directional_combination:q("modal-direction").value};
+    return opts;
   }
   q("shear-refresh").onclick=()=>refreshShearInputs();
-  for(const k of ["shear-method","shear-combination","shear-subdivisions","shear-aisc"])q(k).onchange=()=>invalidateShear("Options changed; run again.");
+  q("shear-method").onchange=()=>{q("modal-options").hidden=q("shear-method").value!=="modal_spectrum_3d";invalidateShear("Options changed; run again.");};
+  for(const k of ["shear-combination","shear-subdivisions","shear-aisc","modal-steel","modal-combine","modal-direction"])q(k).onchange=()=>invalidateShear("Options changed; run again.");
+  for(const k of ["modal-masses","modal-source","modal-spectra","modal-count","modal-target","modal-damping"])q(k).oninput=()=>invalidateShear("Modal input changed; run again.");
   q("shear-run").onclick=run(async()=>{
     if(shearBusy||workbenchSolving||studyPanel?.isRunning()||staadBusy)throw Error("Finish the other analysis/export first.");
     if(jsonEdited)throw Error("Apply or discard pending JSON edits before comparison.");
@@ -3081,6 +3099,20 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         if(token===rev)q("shear-status").textContent=phase;
       });
       if(token!==rev||epoch!==shearEpoch||config!==JSON.stringify(shearOptions())||jsonEdited){invalidateShear("Model or options changed; run again.");return;}
+      if(reply.schema==="steel-sections/modal-spectrum-candidate/v1"&&reply.status==="REVIEW_ONLY"){
+        shearReceipt={reply,token,config};
+        q("shear-status").textContent="REVIEW ONLY · "+reply.spectrum_qualification+" · "+reply.modes.length+" modes · legacy unchanged";
+        q("shear-summary").textContent=[reply.scope,"Total mass: "+reply.mass.total_kg.toFixed(3)+" kg · mesh "+reply.mass.mesh_nodes,
+          ...reply.modes.map(m=>"Mode "+m.number+" · "+m.frequency_hz.toFixed(5)+" Hz · T "+m.period_s.toFixed(5)+" s"),
+          ...Object.entries(reply.participation).map(([axis,v])=>axis+" participation "+(v.cumulative_fraction===null?"N/A":(100*v.cumulative_fraction).toFixed(2)+"%")+" · "+v.status),
+          ...Object.entries(reply.spectrum_directions).map(([axis,v])=>axis+" unsigned base shear "+v.base_shear_peak_kn.toFixed(5)+" kN"),
+          "Input SHA-256: "+reply.input_sha256].join("\n");
+        q("modal-mode-label").hidden=false;
+        q("modal-mode").replaceChildren(...reply.modes.map(m=>new Option("Mode "+m.number,String(m.number))));
+        q("shear-node").replaceChildren(...Object.keys(reply.modes[0].node_shape_mass_normalized).map(n=>new Option(n,n)));
+        q("shear-node").onchange();q("shear-download").disabled=false;
+        state("Modal/spectrum comparison returned. Legacy analysis unchanged.");return;
+      }
       if(!["steel-sections/shear-frame-candidate/v1","steel-sections/shear-frame-candidate/v2"].includes(reply.schema)||reply.status!=="REVIEW_ONLY")throw Error("Invalid comparison response");
       shearReceipt={reply,token,config};
       const ds=Object.entries(reply.node_displacements_m_rad),spatial=reply.schema.endsWith("/v2"),n=spatial?3:2;
@@ -3093,6 +3125,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         "Basis: "+reply.equilibrium.basis,
         "Tolerances: "+(spatial?reply.equilibrium.tolerance_fx_fy_fz_mx_my_mz:reply.equilibrium.tolerance_fx_fy_mz).map(v=>v.toExponential(4)).join(", "),
         ...(reply.convergence.mesh_nodes?["Mesh: "+reply.convergence.mesh_nodes+" nodes · "+reply.convergence.mesh_elements+" elements"]:[]),
+        ...(reply.convergence.linearized_buckling_screen?["Linearized buckling screen: "+reply.convergence.linearized_buckling_screen.status+" · "+(reply.convergence.linearized_buckling_screen.elastic_load_factor?.toFixed(4)??"n/a")]:[]),
         ...(spatial?["STAAD comparison: "+(reply.staad_comparison?.mapping?.status||reply.staad_comparison?.reason||"Unavailable"),"Inactive unloaded rotation gauges: "+reply.convergence.inactive_unloaded_rotation_gauges.length]:[]),
         "Input SHA-256: "+reply.input_sha256].join("\n");
       q("shear-node").replaceChildren(...Object.keys(reply.node_displacements_m_rad).map(n=>new Option(n,n)));
@@ -3108,9 +3141,18 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   });
   q("shear-node").onchange=()=>{
     if(!shearReceipt)return;
-    const v=shearReceipt.reply.node_displacements_m_rad[q("shear-node").value];
+    const r=shearReceipt.reply,n=q("shear-node").value;
+    if(r.schema==="steel-sections/modal-spectrum-candidate/v1"){
+      const mode=r.modes.find(m=>String(m.number)===q("modal-mode").value)||r.modes[0];
+      const v=mode.node_shape_mass_normalized[n];
+      const peak=r.directional_peak?.node_peak_m_rad?.[n];
+      q("shear-node-result").textContent="Normalized mode shape: "+v.map(x=>x.toExponential(5)).join(", ")+(peak?"\nUnsigned combined peak m/rad: "+peak.map(x=>x.toExponential(5)).join(", "):"");
+      return;
+    }
+    const v=r.node_displacements_m_rad[n];
     q("shear-node-result").textContent=v?(v.length===6?["UX","UY","UZ"].map((s,i)=>s+" "+(v[i]*1000).toFixed(6)+" mm").join(" · ")+" · "+["RX","RY","RZ"].map((s,i)=>s+" "+v[i+3].toExponential(7)+" rad").join(" · "):"UX "+(v[0]*1000).toFixed(6)+" mm · UY "+(v[1]*1000).toFixed(6)+" mm · RZ "+v[2].toExponential(7)+" rad"):"";
   };
+  q("modal-mode").onchange=()=>q("shear-node").onchange();
   q("shear-download").onclick=()=>{
     if(!shearReceipt||shearReceipt.token!==rev||jsonEdited||shearReceipt.config!==JSON.stringify(shearOptions())){invalidateShear("Stale comparison; run again.");return;}
     staadDownload(new Blob([JSON.stringify(shearReceipt.reply,null,2)],{type:"application/json"}),"SteelSections-shear-frame-comparison.json");
