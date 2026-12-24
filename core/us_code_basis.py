@@ -7,6 +7,23 @@ PROFILE = {"aisc":"360-22", "asce":"7-22", "aci":"318-19", "reference":"2024 IBC
 GRADES = ("ASTM A36", "ASTM A992", "ASTM A572 Gr.50", "ASTM A500 Gr.C", "PROJECT_UNVERIFIED")
 SOURCE = "https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf"
 
+ADOPTION_CHOICES=("","PROJECT_SPECIFIED","IBC_2024_REFERENCE","OMAN_BUILDING_CODE_2025")
+OMAN_REFERENCE={
+    "aisc":"360-16","asce":"7-16 with Supplement 1","aci":"318-19",
+    "source":"https://mohup.gov.om/pdf/open-data/codes/buildings.pdf",
+    "source_pdf_sha256":"2687cc9d9301b40a719cf57e1e130a76175eecd3eab9b94378ac1bc8718a6460",
+    "pdf_pages":{"aisc":795,"asce":798,"aci":794},
+}
+def jurisdiction_applicability(model):
+    """Explicit, review-only declared adoption. Never infer from free text or location."""
+    basis=model.design_opts.get("us_code_basis",{})
+    adoption=basis.get("adoption_reference","") if isinstance(basis,dict) else ""
+    if adoption=="OMAN_BUILDING_CODE_2025":
+        return {"declared_adoption":adoption,"status":"EDITION_MISMATCH","references":OMAN_REFERENCE,
+                "reason":"Declared 2025 Oman Building Code references AISC 360-16 / ASCE 7-16 with Supplement 1 / ACI 318-19; the current 360-22 / 7-22 development profile cannot evaluate Oman resistance or code compliance. Explicit project loads may still be analyzed."}
+    return {"declared_adoption":adoption or None,"status":"REVIEW_REQUIRED",
+            "reason":"Reference edition choice is not independently verified project adoption or engineering compliance."}
+
 def _positive(x):
     return type(x) in (int,float) and math.isfinite(x) and x>0
 
@@ -19,6 +36,8 @@ def us_basis_gaps(model):
         p={}
     if any(p.get(k)!=PROFILE[k] for k in ("aisc","asce","aci")):
         gaps.append("US_CODE_EDITION: declare coordinated AISC 360-22 / ASCE 7-22 / ACI 318-19 (ACI 318-25 is a separate future profile)")
+    if p.get("adoption_reference","") not in ADOPTION_CHOICES:
+        gaps.append("US_ADOPTION_REFERENCE: invalid explicit adoption reference")
     if p.get("method")!="LRFD":
         gaps.append("US_DESIGN_METHOD: first workbench path is LRFD; ASD capacity controls do not authorize ASD frame combinations")
     for k in ("jurisdiction","combination_reference"):
@@ -42,6 +61,7 @@ def us_basis_gaps(model):
 def us_receipt(model):
     return {"code_basis":US_CODE,"editions":dict(PROFILE),"declared_basis":model.design_opts.get("us_code_basis",{}),
             "load_basis":"PROJECT_DECLARED_EXPLICIT_COMBINATIONS_NOT_CODE_CERTIFIED",
+            "jurisdiction_applicability":jurisdiction_applicability(model),
             "scope":"Elastic or existing P-Delta analysis; AISC Chapter C direct analysis, ASCE hazard/combination completeness, AISC complete E/F/G/H/J, ACI 318 strength/detailing not qualified; optional project-declared H1 sampled review is bounded.",
             "engineering_qualified":False,"status":"NOT_EVALUATED"}
 
@@ -68,6 +88,12 @@ def tension_strength(ag_mm2, an_mm2, shear_lag, fy_mpa, fu_mpa, demand_kn, metho
             "engineering_qualified":False,"scope":"Axial tensile member capacity only; connection, block shear and non-tension interaction not evaluated","reference":SOURCE}
 
 def evaluate_us_steel(model,member_results,sections,convergence=None):
+    adoption=jurisdiction_applicability(model)
+    if adoption["status"]=="EDITION_MISMATCH":
+        reason=adoption["reason"]
+        return {"status":"NOT_EVALUATED","code_basis":US_CODE,"grade":model.grade,
+                "members":{mid:{"Status":"NOT_EVALUATED","Gov. UR":None,"reason":reason} for mid in member_results},
+                "max_ur":None,"reason":reason}
     bindings=model.design_opts.get("us_tension_bindings",{})
     checks={}; urs=[]
     from core.us_h_binding import bound_h_member_review,model_basis_sha

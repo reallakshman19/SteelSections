@@ -16,6 +16,9 @@ def model_basis_sha(model):
 def _prepare_h_binding(model,member_id,case_id,basis,*,axial_compression_kn,axial_tension_kn,major_available_knm,minor_available_knm,section_reference,capacity_reference,chapter_c_reference,confirmed):
     if model.code_basis!="AISC360_ASCE7_ACI318" or model.grade=="PROJECT_UNVERIFIED":
         raise ValueError("Declare US profile and verified project material first")
+    from core.us_code_basis import jurisdiction_applicability
+    if jurisdiction_applicability(model)["status"]=="EDITION_MISMATCH":
+        raise ValueError("Declared adoption editions do not match this H1 development profile")
     if str(model.metadata.get("analysis_method","linear")).lower() not in ("p_delta","p_delta_second_order","p-delta"):
         raise ValueError("H1 model review requires actual second-order analysis mode; Chapter C remains project-referenced")
     if confirmed is not True or any(not isinstance(v,str) or not v.strip() for v in (section_reference,capacity_reference,chapter_c_reference)):

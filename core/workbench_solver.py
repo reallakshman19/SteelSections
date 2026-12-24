@@ -689,6 +689,11 @@ def solve_workbench_v2(
 
     translation_ratio = max_defl_mm / (1000.0 * max(defl_ref_m, 1e-6))
     warnings = list(ready["gaps"]) + bracing_warnings
+    if model.code_basis == US_CODE:
+        from core.us_code_basis import jurisdiction_applicability
+        adoption=jurisdiction_applicability(model)
+        if adoption["status"]=="EDITION_MISMATCH":
+            warnings.append("US_ADOPTION_EDITION_MISMATCH: "+adoption["reason"])
     from core.published_supplement import is_elastic_reference
     if any(is_elastic_reference(m.section) for m in model.members):
         warnings.append("ELASTIC_REFERENCE_ONLY: source stiffness and mass used; centreline carrier family is not a product alias. Local strength, LTB and affected connections not qualified. Reactions and deflection available.")
