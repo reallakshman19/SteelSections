@@ -1160,16 +1160,31 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const left=Math.max(sb.left+4,Math.min(ab.right-w,sb.right-w-4));
     const fixed=getComputedStyle(panel).position==="fixed";
     panel.style.left=(fixed?left:left-ab.left)+"px";panel.style.right="auto";
-    const top=fixed&&sb.bottom-ab.bottom<110?sb.top+4:ab.bottom;
+    const top=fixed?(sb.bottom-ab.bottom<110?sb.top+4:Math.max(sb.top+4,ab.bottom)):ab.bottom;
     panel.style.top=fixed?top+"px":"";
     panel.style.maxHeight=Math.max(100,Math.min(550,sb.bottom-top-5))+"px";
   }
-  for(const k of ["overlay-settings","signed-case-details"])q(k).addEventListener("toggle",()=>fitOverlayPopover(q(k)));
+  // A native details toggle event is queued asynchronously. At browser tab
+  // zoom the fixed popover's initial top:100% would otherwise be below the
+  // viewport until that event arrives. Open and fit together in the activating
+  // click (including keyboard-generated clicks); then refit after scroll/layout.
+  for(const k of ["overlay-settings","signed-case-details"]){
+    const details=q(k),summary=details.querySelector("summary");
+    summary.addEventListener("click",e=>{
+      e.preventDefault();
+      details.open=!details.open;
+      fitOverlayPopover(details);
+      if(details.open)requestAnimationFrame(()=>fitOverlayPopover(details));
+    });
+    details.addEventListener("toggle",()=>fitOverlayPopover(details));
+  }
   const refitOverlayPopovers=()=>{for(const k of ["overlay-settings","signed-case-details"])fitOverlayPopover(q(k));};
   const overlayMain=overlayBar.querySelector(".wb-overlay-main");
   q("overlay-scroll-left").onclick=()=>overlayMain.scrollBy({left:-Math.max(120,overlayMain.clientWidth*.7),behavior:"smooth"});
   q("overlay-scroll-right").onclick=()=>overlayMain.scrollBy({left:Math.max(120,overlayMain.clientWidth*.7),behavior:"smooth"});
   overlayMain.addEventListener("scroll",refitOverlayPopovers,{passive:true});
+  window.addEventListener("resize",refitOverlayPopovers,{passive:true});
+  window.visualViewport?.addEventListener("resize",refitOverlayPopovers,{passive:true});
   if(typeof ResizeObserver==="function"){const ro=new ResizeObserver(refitOverlayPopovers);ro.observe(stage);}
   let overlaySelection={mode:"off"},legendFilter=null;
   let urMetric="Gov. UR",urBands=[...UR_DEFAULT_BANDS],urWindow=null,urRows=new Map(),urCritical=[];
