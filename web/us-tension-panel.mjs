@@ -1,7 +1,7 @@
 // Independent loadable AISC D2/D3 controls; no model mutation or code approval.
 export function mountUSTensionPanel(host,call){
   const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
-  const div=el("details");div.append(el("summary","AISC 360-22 tension benchmarks (D2/D3)"));
+  const div=el("details");div.dataset.usBenchmark="tension";div.append(el("summary","AISC 360-22 tension benchmarks (D2/D3)"));
   const notice=el("p","Load a published numerical case and run the actual analysis worker. This is a bounded axial capacity check, not an AISC shape database or connection qualification.");
   div.append(notice);
   const status=el("p");status.setAttribute("role","status");div.append(status);

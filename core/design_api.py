@@ -47,6 +47,13 @@ def design_json(payload):
     if command=="us_flexure_check":
         from core.us_flexure import compact_i_major_flexure
         return json.dumps(compact_i_major_flexure(**obj["input"]),allow_nan=False)
+    if command=="us_eg_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_eg_benchmarks_r01.json").read_text()
+    if command=="us_eg_check":
+        from core.us_member_eg import e3_flexural_compression, g21_g6_yielding_shear
+        fn={"E3":e3_flexural_compression,"G":g21_g6_yielding_shear}.get(obj.get("kind"))
+        if fn is None:raise ValueError("Unsupported E/G check scope")
+        return json.dumps(fn(**obj["input"]),allow_nan=False)
     if command=="legacy_reference":
         from core.empirical_reference import from_dict,evaluate_legacy_reference
         return json.dumps(evaluate_legacy_reference(from_dict(obj["legacy_input"])),allow_nan=False)
