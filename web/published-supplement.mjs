@@ -7,9 +7,12 @@ const r02Types=new Map([
  ["SUP-R02 | HEA 160 | AM (elastic reference)",["UC","HEA 160","EN 10365","centroidal y-y major, z-z minor",true]],
  ["SUP-R02 | UPN 100 | AM (elastic reference)",["PFC","UPN 100","EN 10365","centroidal y-y major, z-z minor",true]],
 ]);
-export const publishedDigestForName=name=>typeof name==="string"&&name.startsWith(prefix)?PUBLISHED_SHA256_R01:r02Types.has(name)?PUBLISHED_SHA256_R02:null;
-export const publishedRevision=name=>publishedDigestForName(name)===PUBLISHED_SHA256_R02?"R02":"R01";
-export const elasticReferenceName=name=>r02Types.get(name)?.[4]===true;
+export const PUBLISHED_SHA256_US01="01363d8ae5a937aa803eaed88758c331c0a36ecffd8386e3973d7e34aac9d753";
+const usNames=new Set(["W24x62","W21x48","W18x50","W14x132","W14x90","W14x82","W12x58","W10x33"].map(n=>"SUP-US01 | "+n+" | Nucor Skyline (elastic reference)"));
+export const usReferenceName=name=>usNames.has(name);
+export const publishedDigestForName=name=>typeof name==="string"&&name.startsWith(prefix)?PUBLISHED_SHA256_R01:r02Types.has(name)?PUBLISHED_SHA256_R02:usReferenceName(name)?PUBLISHED_SHA256_US01:null;
+export const publishedRevision=name=>usReferenceName(name)?"US01":publishedDigestForName(name)===PUBLISHED_SHA256_R02?"R02":"R01";
+export const elasticReferenceName=name=>r02Types.get(name)?.[4]===true||usReferenceName(name);
 const nominal=name=>String(name).trim().toLowerCase().replaceAll("×","x").replace(/(\d+)\.0+(?=x|$)/g,"$1");
 export const reservedPublishedName=name=>typeof name==="string"&&name.startsWith("SUP-");
 const fields=["name","section_type","mass_kg_m","D","B","t","T","A","Ixx","Iyy","Zxx","Zyy","Sxx","Syy","rxx","ryy","J","u","x","source","source_line","root_radius_m","root_radius_source","forming_process"];
@@ -49,6 +52,39 @@ export function validatePublishedSupplementR02(doc,locked){
  }
  if(rows.length!==r02Types.size)throw Error("Incomplete R02 batch");
  return rows;
+}
+// Source geometry supplement, deliberately not an AISC database or capacity.
+export function validateUSReference(doc,locked){
+ if(doc?.schema!=="steel-sections/published-supplement-v1"||doc.revision!=="US01"||!Array.isArray(doc.records)||!Array.isArray(locked)||!locked.length)throw Error("Invalid US reference catalogue");
+ const names=new Set(locked.map(r=>r.name)),rows=[];
+ const positive=x=>typeof x==="number"&&Number.isFinite(x)&&x>0;
+ const close=(a,b,tol=.02)=>Math.abs(a-b)<=tol*Math.max(a,b);
+ const inch=.0254;
+ const units={mass_kg_m:["weight_lb_ft",.45359237/.3048,"weight_kg_m",1],D:["d_in",inch,"d_mm",1e-3],B:["bf_in",inch,"bf_mm",1e-3],t:["tw_in",inch,"tw_mm",1e-3],T:["tf_in",inch,"tf_mm",1e-3],
+ A:["A_in2",inch**2,"A_mm2",1e-6],Ixx:["Ix_in4",inch**4,"Ix_million_mm4",1e-6],Iyy:["Iy_in4",inch**4,"Iy_million_mm4",1e-6],
+ Zxx:["Sx_in3",inch**3,"Sx_thousand_mm3",1e-6],Zyy:["Sy_in3",inch**3,"Sy_thousand_mm3",1e-6],Sxx:["Zx_in3",inch**3,"Zx_thousand_mm3",1e-6],Syy:["Zy_in3",inch**3,"Zy_thousand_mm3",1e-6],
+ rxx:["rx_in",inch,"rx_mm",1e-3],ryy:["ry_in",inch,"ry_mm",1e-3],J:["J_in4",inch**4,"J_thousand_mm4",1e-9]};
+ for(const r of doc.records){
+   if(!usReferenceName(r.name)||names.has(r.name)||r.name!=="SUP-US01 | "+r.nominal_designation+" | Nucor Skyline (elastic reference)"||r.section_type!=="UB"||r.elastic_reference_only!==true||r.forming_process!=="hot-rolled"||
+      r.axis_convention!=="centroidal x-x major, y-y minor"||r.u!==null||r.x!==null||r.root_radius_m!==null||r.root_radius_source!==""||!r.source||!r.source_line||!r.source_urls?.length||!r.source_pdf_sha256||!r.grade_scope||!r.product_standard||fields.some(k=>!Object.hasOwn(r,k)))throw Error("US source identity or provenance invalid");
+   const im=r.source_unit_values?.imperial,si=r.source_unit_values?.metric_printed;
+   for(const [key,[ik,a,mk,b]] of Object.entries(units)){
+     if(!positive(r[key])||!positive(im?.[ik])||!positive(si?.[mk])||!close(r[key],im[ik]*a,1e-12)||!close(r[key],si[mk]*b))throw Error("US source unit/property mismatch: "+key);
+   }
+   if(!close(r.mass_kg_m,7850*r.A)||!close(r.rxx,Math.sqrt(r.Ixx/r.A))||!close(r.ryy,Math.sqrt(r.Iyy/r.A))||!close(r.Zxx,2*r.Ixx/r.D)||!close(r.Zyy,2*r.Iyy/r.B))throw Error("US source section consistency check failed");
+   names.add(r.name);rows.push({...r,published_supplement:true,supplement_sha256:PUBLISHED_SHA256_US01});
+ }
+ if(rows.length!==usNames.size)throw Error("Incomplete US reference batch");
+ return rows;
+}
+export async function readUSReference(locked,fetcher=fetch){
+ const response=await fetcher(new URL("../data/published_us_reference_r01.json",import.meta.url));
+ if(!response.ok)throw Error("US reference catalogue HTTP "+response.status);
+ const bytes=await response.arrayBuffer();
+ if(!globalThis.crypto?.subtle)throw Error("Catalogue hash verification unavailable");
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+ if(digest!==PUBLISHED_SHA256_US01)throw Error("US reference hash mismatch");
+ return validateUSReference(JSON.parse(new TextDecoder().decode(bytes)),locked);
 }
 export async function readPublishedSupplementR02(locked,fetcher=fetch) {
   const response=await fetcher(new URL("../data/published_supplement_r02.json",import.meta.url));

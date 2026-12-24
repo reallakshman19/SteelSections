@@ -691,7 +691,7 @@ def solve_workbench_v2(
     warnings = list(ready["gaps"]) + bracing_warnings
     from core.published_supplement import is_elastic_reference
     if any(is_elastic_reference(m.section) for m in model.members):
-        warnings.append("ELASTIC_REFERENCE_ONLY: HEA/UPN source stiffness and mass used; UC/PFC are centreline carriers, not product aliases. Local strength, LTB and affected connections not qualified. Reactions and deflection available.")
+        warnings.append("ELASTIC_REFERENCE_ONLY: source stiffness and mass used; centreline carrier family is not a product alias. Local strength, LTB and affected connections not qualified. Reactions and deflection available.")
     if any(x["status"]=="REVIEW" for x in physical_stubs.values()):
         warnings.append("Physical stub: equivalent first-order host actions only. Local connection, host flange, coupled stability, self-weight and higher-order response are not evaluated.")
     if inactive_ports:
