@@ -1,3 +1,4 @@
+import {SIGNED_MODES,SIGNED_STYLES,signedMetrics,namedResultCombos,buildSignedView,signedSampleIdentity,signedSampleCaption,signedSourceLink,signedLegend} from "./workbench-signed-heatmap.mjs";
 import {UR_METRICS,UR_DEFAULT_BANDS,UR_STYLES,validateURBands,validateURRange,urLegend,reportedURMetric,availableURMetrics,criticalURRows,urResultLink,urLabel} from "./workbench-ur-heatmap.mjs";
 import {LABEL_GROUPS,OVERLAY_PRESETS,normalizeLabelConfig} from "./workbench-overlay-config.mjs";
 import {resolveOverlayTarget,targetForControl} from "./workbench-overlay-links.mjs";
@@ -309,7 +310,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="saved-list" class="saved-list"></div>
   </details>
   <details data-wb="json-box"><summary>Editable canonical model JSON</summary><p class="muted">Optional Eurocode column-base compression inputs: edit each support's <code>baseplate.ec3_compression</code>. Supply fck_mpa, plate_fy_mpa, grout_fck_mpa, grout_thickness_mm, alpha_cc, gamma_c, gamma_m0, sqrt_ac1_ac0 and basis_reference. This does not assess anchors, shear transfer or welds.</p><textarea data-wb="json" rows="14" aria-label="Workbench model JSON"></textarea><div data-wb="raw-repair-review"></div></details>
-  <details open data-wb="results-box"><summary>Analysis results and domain coverage</summary><p data-wb="result-headline" class="wb-health-summary">No current analysis.</p><section data-wb="ur-source" class="wb-ur-source" tabindex="0" aria-label="Read-only reported UR source" hidden></section><div data-wb="results-explorer" class="wb-results-explorer"></div><details data-wb="environmental-result-details"><summary>Environmental concurrent results · signed base actions &amp; connection demands</summary><div data-wb="environmental-result-review" class="wb-inspector"></div></details><details><summary>Full engineering coverage (Equilibrium · Steel · Connections · Foundations · Sleepers)</summary><div data-wb="coverage-summary" class="wb-inspector" style="margin:.4rem 0">No analysis run yet.</div></details><div class="actions"><button type="button" data-wb="show-raw" hidden>Show raw analysis JSON</button><button type="button" data-wb="download-result" hidden>Download full analysis JSON</button></div><pre data-wb="result"></pre></details>`;
+  <details open data-wb="results-box"><summary>Analysis results and domain coverage</summary><p data-wb="result-headline" class="wb-health-summary">No current analysis.</p><section data-wb="signed-source" class="wb-ur-source" tabindex="0" aria-label="Read-only signed result source" hidden></section><section data-wb="ur-source" class="wb-ur-source" tabindex="0" aria-label="Read-only reported UR source" hidden></section><div data-wb="results-explorer" class="wb-results-explorer"></div><details data-wb="environmental-result-details"><summary>Environmental concurrent results · signed base actions &amp; connection demands</summary><div data-wb="environmental-result-review" class="wb-inspector"></div></details><details><summary>Full engineering coverage (Equilibrium · Steel · Connections · Foundations · Sleepers)</summary><div data-wb="coverage-summary" class="wb-inspector" style="margin:.4rem 0">No analysis run yet.</div></details><div class="actions"><button type="button" data-wb="show-raw" hidden>Show raw analysis JSON</button><button type="button" data-wb="download-result" hidden>Download full analysis JSON</button></div><pre data-wb="result"></pre></details>`;
 
   // Reparent the single existing controls into a bounded desktop workspace,
   // rather than duplicate editors or create divergent state.
@@ -353,10 +354,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const projectStatus=document.createElement("span");projectStatus.dataset.wb="workspace-state";projectStatus.setAttribute("role","status");
   projectContext.append(q("project-basis"),projectStatus);projectStrip.prepend(projectContext);host.append(projectStrip);
   const overlayBar=document.createElement("div");overlayBar.className="wb-overlay-bar";overlayBar.id="wb-overlay-controls";overlayBar.hidden=true;
-  q("overlay-toggle").onclick=()=>{const show=overlayBar.hidden;overlayBar.hidden=!show;q("overlay-toggle").setAttribute("aria-expanded",String(show));q("overlay-toggle").textContent=show?"Overlays ▴":"Overlays ▾";if(!show)q("overlay-settings").open=false;};
+  q("overlay-toggle").onclick=()=>{const show=overlayBar.hidden;overlayBar.hidden=!show;q("overlay-toggle").setAttribute("aria-expanded",String(show));q("overlay-toggle").textContent=show?"Overlays ▴":"Overlays ▾";if(!show){q("overlay-settings").open=false;q("signed-case-details").open=false;}};
   overlayBar.innerHTML=`<div class="wb-overlay-main">
-    <label>Overlay preset <select data-wb="overlay-preset" aria-label="Overlay preset"><option value="custom">Custom</option><option value="model">Model</option><option value="loads">Loads</option><option value="strength">Strength</option><option value="strength-ur">Strength · numeric UR</option><option value="service">Serviceability</option><option value="connections">Connections</option></select></label>
+    <label>Overlay preset <select data-wb="overlay-preset" aria-label="Overlay preset"><option value="custom">Custom</option><option value="model">Model</option><option value="loads">Loads</option><option value="strength">Strength</option><option value="strength-ur">Strength · numeric UR</option><option value="service">Serviceability</option><option value="actions">Actions · station</option><option value="service-values">Service · nodal values</option><option value="support-values">Support · signed values</option><option value="connections">Connections</option></select></label>
     <label>Result layer <select data-wb="overlay-mode" aria-label="Canvas result layer"><option value="off">Off</option></select></label>
+    <label data-wb="signed-metric-wrap" hidden>Metric <select data-wb="signed-metric" aria-label="Signed result metric"></select></label><label data-wb="signed-direction-wrap" hidden>Direction <select data-wb="signed-direction" aria-label="Signed reaction direction"><option value="structure">Support on structure</option><option value="support">Load on support</option></select></label>
+    <div data-wb="signed-envelope-options" class="wb-signed-envelope-controls" hidden><label>Envelope <select data-wb="signed-envelope" aria-label="Sampled envelope type"><option value="minmax">Sampled min/max</option><option value="absolute">Sampled max absolute</option></select></label><details data-wb="signed-case-details" class="wb-overlay-settings"><summary>ULS cases</summary><div class="wb-overlay-settings-panel wb-signed-cases-popover"><fieldset data-wb="signed-case-list"><legend>Named ULS combinations in envelope</legend></fieldset></div></details></div>
     <label data-wb="ur-metric-wrap" hidden>UR metric <select data-wb="ur-metric" aria-label="Reported UR metric"></select></label><div data-wb="ur-nav" class="wb-ur-nav" hidden><button type="button" data-wb="ur-prev" class="secondary" aria-label="Previous critical member">◀</button><button type="button" data-wb="ur-next" class="secondary" aria-label="Next critical member">Critical ▶</button><span data-wb="ur-count"></span></div>
     <label data-wb="overlay-combo-wrap" hidden>Combo <select data-wb="overlay-combo" aria-label="Canvas overlay combination"></select></label>
     <label data-wb="overlay-scale-wrap" hidden>Scale <select data-wb="overlay-scale" aria-label="Canvas displacement scale"><option value="1">1×</option><option value="10">10×</option><option value="50">50×</option><option value="100">100×</option></select></label>
@@ -366,6 +369,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <label>Density <select data-wb="overlay-density" aria-label="Label density limit"><option value="24">Sparse (24)</option><option value="48" selected>Normal (48)</option><option value="72">Dense (72)</option></select></label>
       <fieldset><legend>Independent label groups</legend><label><input type="checkbox" data-wb="overlay-group-model" checked> Model</label><label><input type="checkbox" data-wb="overlay-group-restraints" checked> Restraints / releases</label><label><input type="checkbox" data-wb="overlay-group-loads" checked> Loads</label><label><input type="checkbox" data-wb="overlay-group-sources" checked> Environmental sources</label><label><input type="checkbox" data-wb="overlay-group-connections" checked> Joint IDs</label><label><input type="checkbox" data-wb="overlay-group-results" checked> Reported result labels</label></fieldset>
       <fieldset data-wb="ur-options" hidden><legend>UR display only</legend><label>Blue ≤ <input type="number" data-wb="ur-band-0" aria-label="Blue upper UR band" step=".01" value=".5"></label><label>Teal ≤ <input type="number" data-wb="ur-band-1" aria-label="Teal upper UR band" step=".01" value=".8"></label><label>Yellow ≤ <input type="number" data-wb="ur-band-2" aria-label="Yellow upper UR band" step=".01" value=".95"></label><p class="muted">Orange ≤ 1; red &gt; 1. Engineering status is unchanged.</p><label>Display window <select data-wb="ur-range" aria-label="UR display window"><option value="auto">Auto</option><option value="fixed">Fixed range</option></select></label><label>From <input data-wb="ur-min" type="number" step="any" min="0" value="0" aria-label="UR display minimum"></label><label>To <input data-wb="ur-max" type="number" step="any" min="0" value="1" aria-label="UR display maximum"></label><p class="muted">Outside window is grey; engineering failure / review patterns retained. Exact values are never clipped.</p></fieldset>
+      <fieldset data-wb="signed-options" hidden><legend>Sample display only</legend><label>Display scale <select data-wb="signed-scale" aria-label="Signed display scale"><option value="auto">Auto max magnitude</option><option value="fixed">Fixed max magnitude</option></select></label><label>Fixed maximum <input type="number" min="0" step="any" value="1" data-wb="signed-max" aria-label="Signed display maximum"></label><label><input type="checkbox" data-wb="signed-absolute"> Absolute color scale (labels remain signed)</label><p class="muted">Only returned samples. Fixed scales clip color bins, never reported signed values.</p></fieldset>
       <label>Arrow range <select data-wb="overlay-range" aria-label="Reaction arrow range"><option value="auto">Auto</option><option value="fixed">Fixed max kN</option></select></label><label>Max kN <input data-wb="overlay-range-max" aria-label="Reaction arrow maximum kN" type="number" min="0" step="any" placeholder="Positive kN"></label>
       <p class="muted">Overview shows representative labels; select for complete fields. Fixed arrow range clips visual lengths only; numeric heatmap ranges follow quantitative result layers.</p>
     </div></details>
@@ -825,6 +829,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   function highlightLabelControl(target,{focus=false}={}){
     for(const node of host.querySelectorAll(".wb-linked-input"))node.classList.remove("wb-linked-input");
+    if(target?.field==="result_signed"){
+      const row=currentSignedRow(target.sampleKey),source=q("signed-source");
+      if(!row||source.hidden||activeHudKey!=="results-box"||source.dataset.signedKey!==target.sampleKey)return false;
+      if(focus){source.focus({preventScroll:true});source.scrollIntoView({block:"nearest"});}source.classList.add("wb-linked-input");return true;
+    }
     if(target?.field==="result_ur"){
       const row=currentURRow(target.id);const source=q("ur-source");
       if(!row||selectedId!==target.id||activeHudKey!=="results-box"||target.component!==row.metric||(target.caseId??null)!==row.source||source.hidden)return false;
@@ -839,6 +848,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     return true;
   }
   function activateInputLabel(target){
+    if(target?.field==="result_signed"){
+      const row=currentSignedRow(target.sampleKey);if(!row||row.id!==target.id||row.caseId!==target.caseId||row.component!==target.component||q("tool").value!=="select")return state("Signed source no longer current.");
+      openSignedSample(target.sampleKey);return;
+    }
     if(target?.field==="result_ur"){
       const row=currentURRow(target.id);if(!row||target.component!==row.metric||(target.caseId??null)!==row.source||q("tool").value!=="select")return state("Result label no longer current.");
       openURMember(target.id);return;
@@ -1124,8 +1137,102 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     onWorkplaneClick: handleWorkplaneAction,onSectionDrop:handleSectionDrop,onPortMove:handlePortMove,onMemberPoint:handleMemberPoint,
   });
 
+  // Settings may wrap to the left edge of the canvas toolbar. Keep each
+  // popover inside the actual stage rather than beneath the library/inspector.
+  function fitOverlayPopover(details){
+    if(!details?.open)return;
+    const panel=details.querySelector(".wb-overlay-settings-panel");if(!panel)return;
+    const sb=stage.getBoundingClientRect(),ab=details.getBoundingClientRect();
+    panel.style.maxWidth=Math.max(100,sb.width-8)+"px";
+    const w=panel.getBoundingClientRect().width;
+    const left=Math.max(sb.left+4,Math.min(ab.right-w,sb.right-w-4));
+    panel.style.left=(left-ab.left)+"px";panel.style.right="auto";
+    panel.style.maxHeight=Math.max(100,Math.min(550,sb.bottom-ab.bottom-5))+"px";
+  }
+  for(const k of ["overlay-settings","signed-case-details"])q(k).addEventListener("toggle",()=>fitOverlayPopover(q(k)));
+  const refitOverlayPopovers=()=>{for(const k of ["overlay-settings","signed-case-details"])fitOverlayPopover(q(k));};
+  if(typeof ResizeObserver==="function"){const ro=new ResizeObserver(refitOverlayPopovers);ro.observe(stage);}
   let overlaySelection={mode:"off"},legendFilter=null;
   let urMetric="Gov. UR",urBands=[...UR_DEFAULT_BANDS],urWindow=null,urRows=new Map(),urCritical=[];
+  let signedState=null,signedMetric=null,signedMode="auto",signedMax=null,signedAbsolute=false,signedCases=[],signedResultRef=null,signedEnvelope="minmax",signedDirection="structure",activeSignedKey=null;
+  function currentSignedRow(key){
+    if(!SIGNED_MODES.includes(overlaySelection.mode)||currentResultModel!==store.getModel()||jsonEdited||lastSolvedRevision!==rev)return null;
+    return signedState?.byKey.get(key)??null;
+  }
+  function signedEntity(row){const kind=row.quantity==="station"?"members":"joint_ports";return (store.getModel()[kind]??[]).find(v=>v.id===row.id);}
+  function selectedSignedSamples(){
+    if(!signedState)return [];
+    const kind=selectedKind==="members"?"members":"joint_ports";
+    const port=selectedKind==="supports"?store.getModel().supports.find(s=>s.id===selectedId)?.port_id:selectedId;
+    if(!["members","joint_ports","supports"].includes(selectedKind)||!port)return [];
+    return signedState.byEntity.get(kind+"\u0000"+port)??[];
+  }
+  function updateSignedSource(){
+    const box=q("signed-source"),samples=selectedSignedSamples();
+    let row=samples.find(s=>signedSampleIdentity(s)===activeSignedKey);
+    if(!row&&samples.length)row=samples.reduce((a,b)=>a.value===null&&b.value!==null||Math.abs(b.value??0)>Math.abs(a.value??0)?b:a);
+    if(!row||!currentSignedRow(signedSampleIdentity(row))){box.hidden=true;box.replaceChildren();return;}
+    const key=signedSampleIdentity(row);activeSignedKey=key;box.hidden=false;box.replaceChildren();
+    box.dataset.signedKey=key;box.dataset.signedEntity=row.id;box.dataset.signedCase=row.caseId;box.dataset.signedMetric=row.component;box.dataset.signedValue=row.value===null?"":String(row.value);box.dataset.signedStation=row.station??"";box.dataset.signedDirection=row.direction??"";
+    const heading=document.createElement("strong");heading.textContent=row.id+" · read-only signed solver source";
+    const summary=document.createElement("p");summary.textContent=signedSampleCaption(row);
+    const basis=document.createElement("p");basis.className="muted";basis.textContent=row.basis;
+    const origin=document.createElement("p");origin.textContent="Source coordinate (global XYZ m): "+(row.anchor?row.anchor.join(", "):"Not reported");
+    box.append(heading,summary,basis,origin);
+    if(row.coverage&&!row.coverage.complete){const warning=document.createElement("p");warning.textContent="PARTIAL sampled envelope · missing cases "+(row.coverage.missingCases.join(", ")||"none")+" · missing components "+row.coverage.missingComponents+" · rejected stations "+row.coverage.rejectedStations;box.append(warning);}
+    if(row.supportIds){const p=document.createElement("p");p.textContent="Support IDs at this solver port: "+row.supportIds.join(", ");box.append(p);}
+    if(samples.length>1){const label=document.createElement("label");label.textContent="Exact returned source ";const select=document.createElement("select");select.setAttribute("aria-label","Exact signed source sample");select.append(...samples.map(s=>new Option(signedSampleCaption(s),signedSampleIdentity(s))));select.value=key;select.onchange=()=>openSignedSample(select.value);label.append(select);box.append(label);}
+    if(row.quantity==="station"){const btn=document.createElement("button");btn.type="button";btn.className="secondary";btn.textContent="Open member inputs";btn.onclick=()=>{handleSelection(row.id,"members");showHud("inspector-box");};box.append(btn);}
+  }
+  function openSignedSample(key){
+    const row=currentSignedRow(key);if(!row)return;
+    const entity=signedEntity(row);if(!entity)return state("No current exact model entity for this source.");
+    activeSignedKey=key;handleSelection(row.id,row.quantity==="station"?"members":"joint_ports");showHud("results-box");updateSignedSource();
+    const t=signedSourceLink(entity,row).target;highlightLabelControl(t,{focus:true});view.setLabelHighlight(t);view2.setLabelHighlight(t);
+  }
+  q("signed-source").addEventListener("focusin",()=>{const row=currentSignedRow(activeSignedKey),entity=row&&signedEntity(row);if(row&&entity){const t=signedSourceLink(entity,row).target;view.setLabelHighlight(t);view2.setLabelHighlight(t);}});
+  function syncSignedState(config,body){
+    const on=SIGNED_MODES.includes(config.mode)&&!!body;
+    const scopeOption=Array.from(q("overlay-scope").options).find(o=>o.value==="critical");if(scopeOption)scopeOption.textContent=on?"Peak sampled magnitude":"Reported critical";
+    q("signed-metric-wrap").hidden=!on;q("signed-options").hidden=!on;
+    q("signed-direction-wrap").hidden=!on||config.mode!=="reaction-values";
+    q("signed-envelope-options").hidden=!on||config.mode!=="station-envelope";if(config.mode!=="station-envelope")q("signed-case-details").open=false;
+    if(!on){signedState=null;activeSignedKey=null;return;}
+    const result=config.result??body,metrics=signedMetrics(config.mode);
+    if(!metrics.some(m=>m.key===signedMetric))signedMetric=metrics[0].key;
+    q("signed-metric").replaceChildren(...metrics.map(m=>new Option(m.label+" ("+m.unit+")",m.key)));q("signed-metric").value=signedMetric;
+    const available=namedResultCombos(result,"ULS");
+    if(result!==signedResultRef){signedResultRef=result;signedCases=available.slice();}
+    else signedCases=signedCases.filter(c=>available.includes(c));
+    const list=q("signed-case-list");list.replaceChildren();
+    const title=document.createElement("legend");title.textContent="Named ULS combinations in envelope";list.append(title);q("signed-case-details").querySelector("summary").textContent="ULS cases ("+signedCases.length+")";
+    if(config.mode==="station-envelope")for(const name of available){const wrap=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.checked=signedCases.includes(name);input.dataset.signedCase=name;input.onchange=()=>{signedCases=available.filter(c=>Array.from(list.querySelectorAll("input")).some(i=>i.dataset.signedCase===c&&i.checked));legendFilter=null;applyOverlayLayer(overlaySelection);};wrap.append(input,document.createTextNode(name));list.append(wrap);}
+    q("signed-max").disabled=signedMode!=="fixed";
+    signedState=buildSignedView(store.getModel(),result,{mode:config.mode,group:config.group,caseId:config.combo,component:signedMetric,caseIds:signedCases,envelope:signedEnvelope,direction:signedDirection,scaleMode:signedMode,scaleMax:signedMax,absolute:signedAbsolute});
+    if(!signedState?.byKey.has(activeSignedKey))activeSignedKey=null;
+    if(config.mode==="station-envelope"&&!signedCases.length)q("overlay-notice").textContent="Select named ULS cases for sampled envelope";
+  }
+  function paintSignedLegend(legend){
+    if(!signedState)return;
+    const v=signedState,unit=signedMetrics(v.mode).find(m=>m.key===v.component)?.unit??"";
+    for(const item of signedLegend(v.scale,unit)){const key=item.key,b=document.createElement("button");b.type="button";b.className="secondary";b.dataset.overlayLegend=key;b.textContent=item.label;b.title=item.interval;b.setAttribute("aria-label",item.label+" · "+item.interval);b.style.borderColor=item.stroke;b.setAttribute("aria-pressed",String(legendFilter===key));b.onclick=()=>{legendFilter=legendFilter===key?null:key;applyOverlayLayer(overlaySelection);};legend.append(b);}
+    const note=document.createElement("span");note.className="wb-ur-legend-note";
+    const f=x=>String(Number(x.toPrecision(4))),max=v.scale.maxAbs;
+    const scale=v.scale.absolute?"0…"+f(max):"±"+f(max);
+    const type=v.mode==="station-envelope"?"Sampled scalar envelope of "+v.caseIds.join(", ")+(v.partialEntities?" · PARTIAL "+v.partialEntities+" members":""):v.mode==="station"?"Exact returned local cut samples":v.mode==="displacement"?"Exact nodal values (not interior shape)":"Exact global port reactions · "+(v.direction==="support"?"load on support":"support on structure");
+    note.textContent=type+" · "+v.scale.mode+" "+scale+" "+unit+" · bins max/3, 2max/3 · "+v.scale.finiteCount+" numeric samples · "+v.missingEntities+" entities without numeric source"+(v.scale.mode==="fixed"?" · colors clipped only":"");
+    note.title="Actual maximum absolute reported value "+v.scale.observedMaxAbs+" "+unit+"; critical label scope ranks magnitude, not capacity.";
+    legend.append(note);
+  }
+  q("signed-metric").onchange=()=>{signedMetric=q("signed-metric").value;legendFilter=null;applyOverlayLayer(overlaySelection);};
+  q("signed-direction").onchange=()=>{signedDirection=q("signed-direction").value;legendFilter=null;applyOverlayLayer(overlaySelection);};
+  q("signed-envelope").onchange=()=>{signedEnvelope=q("signed-envelope").value;legendFilter=null;applyOverlayLayer(overlaySelection);};
+  for(const key of ["signed-scale","signed-max","signed-absolute"])q(key).addEventListener("change",()=>{
+    const mode=q("signed-scale").value,max=Number(q("signed-max").value);
+    q("signed-max").disabled=mode!=="fixed";
+    if(mode==="fixed"&&(!Number.isFinite(max)||max<=0)){q("overlay-notice").textContent="Enter a positive fixed maximum; previous valid scale retained.";return;}
+    signedMode=mode;signedMax=mode==="fixed"?max:null;signedAbsolute=q("signed-absolute").checked;legendFilter=null;applyOverlayLayer(overlaySelection);
+  });
   function currentURRow(id){
     if(overlaySelection.mode!=="ur"||!currentResultModel||currentResultModel!==store.getModel()||jsonEdited||lastSolvedRevision!==rev)return null;
     return urRows.get(id)??null;
@@ -1199,7 +1306,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const combos=resultOverlayCombinations(body,config.mode),comb=q("overlay-combo");
     comb.replaceChildren(...combos.map(v=>new Option(v.group+" · "+v.combo,comboKey(v))));
     if(config.group&&config.combo)comb.value=comboKey(config);
-    q("overlay-combo-wrap").hidden=!["reactions","deflection"].includes(config.mode);
+    q("overlay-combo-wrap").hidden=!["reactions","deflection","station","displacement","reaction-values"].includes(config.mode);
     q("overlay-scale-wrap").hidden=config.mode!=="deflection";q("overlay-scale").value=String(config.scale??1);
     q("overlay-range").disabled=config.mode!=="reactions";q("overlay-range-max").disabled=config.mode!=="reactions"||q("overlay-range").value!=="fixed";
     q("overlay-notice").textContent=body?"Current solved revision "+rev:"No current result · solve first";
@@ -1214,6 +1321,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const i=urCritical.findIndex(r=>r.id===selectedId);q("ur-count").textContent=(i>=0?(i+1)+"/":"")+urCritical.length+" critical";
       q("ur-prev").disabled=q("ur-next").disabled=!urCritical.length;
     }else{urRows=new Map();urCritical=[];}
+    syncSignedState(config,body);
     const legend=q("overlay-legend");legend.replaceChildren();
     if(config.mode==="utilization"){
       for(const [key,item]of Object.entries(UTILIZATION_KEYS)){
@@ -1222,13 +1330,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         b.onclick=()=>{legendFilter=legendFilter===key?null:key;applyOverlayLayer(overlaySelection);};legend.append(b);
       }
     }else if(config.mode==="ur")paintURLegend(legend);
+    else if(SIGNED_MODES.includes(config.mode))paintSignedLegend(legend);
     else if(config.mode==="reactions")legend.textContent="Signed support-on-structure force arrows · kN · "+(fixedArrowMax()!=null?"fixed 0–"+fixedArrowMax()+" kN (above max clipped)":q("overlay-range").value==="fixed"?"auto until positive fixed max supplied":"auto range")+" · moments not drawn";
     else if(config.mode==="deflection")legend.textContent="Displaced nodal chords · "+(config.scale??1)+"× · not recovered interior bending";
     legend.hidden=config.mode==="off";
   }
   function applyOverlayLayer(config){
-    syncOverlayToolbar(config);
-    const layer={...config,statusFilter:legendFilter,reactionMax:fixedArrowMax(),metric:urMetric,urBands,urRange:urWindow};view.setResultOverlay(layer);view2.setResultOverlay(layer);updateURSource();
+    syncOverlayToolbar(config);refitOverlayPopovers();
+    const layer={...config,statusFilter:legendFilter,reactionMax:fixedArrowMax(),metric:urMetric,urBands,urRange:urWindow,signedState};view.setResultOverlay(layer);view2.setResultOverlay(layer);updateURSource();updateSignedSource();
   }
   function requestCanvasOverlay(mode,group=null,combo=null,scale=null){
     // Update existing inspector state, not a second independent result mode.

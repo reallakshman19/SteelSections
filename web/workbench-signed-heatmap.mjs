@@ -1,6 +1,7 @@
 // OV06 read-only presentation contract. Only values already returned by the
 // exact solved result are used; no reconstructed stations or concurrent vectors.
-import {ACTION_STATIONS,solvedReactions} from "./workbench-results-explorer.mjs";
+import {ACTION_STATIONS} from "./workbench-result-metrics.mjs";
+import {solvedReactions} from "./workbench-results-explorer.mjs";
 const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
 const finite=Number.isFinite;
 const point=p=>Array.isArray(p)&&p.length===3&&p.every(finite);
@@ -95,7 +96,7 @@ export const SIGNED_STYLES=Object.freeze({
  zero:{stroke:"#7a8793",label:"Zero"},
  positive1:{stroke:"#f1b8a8",label:"Small positive"},positive2:{stroke:"#d66c4c",label:"Medium positive"},positive3:{stroke:"#a7232a",label:"Large positive"},
  absolute1:{stroke:"#a8cce8",label:"Small magnitude"},absolute2:{stroke:"#c58c37",label:"Medium magnitude"},absolute3:{stroke:"#a7232a",label:"Large magnitude"},
- missing:{stroke:"#586475",label:"Not reported"},
+ missing:{stroke:"#586475",dash:"2 2",label:"Not reported"},
 });
 export function signedDisplayScale(rows,{mode="auto",max=null,absolute=false}={}){
  if(!["auto","fixed"].includes(mode))throw Error("Choose auto or fixed display scale.");
@@ -109,4 +110,47 @@ export function signedColorBin(value,scale){
  if(value===0)return "zero";
  const norm=scale.maxAbs>0?Math.min(1,Math.abs(value)/scale.maxAbs):1,level=norm<=1/3?1:norm<=2/3?2:3;
  return (scale.absolute?"absolute":value<0?"negative":"positive")+level;
+}
+
+// Shape a view-only snapshot once per exact solved result + display choice.
+export const SIGNED_MODES=Object.freeze(["station","station-envelope","displacement","reaction-values"]);
+export function signedMetrics(mode){return mode==="station"||mode==="station-envelope"?STATION_METRICS:mode==="displacement"?DISPLACEMENT_METRICS:mode==="reaction-values"?REACTION_METRICS:[];}
+export function buildSignedView(model,result,{mode,group,caseId,component,caseIds=[],envelope="minmax",direction="structure",scaleMode="auto",scaleMax=null,absolute=false}={}){
+ if(!SIGNED_MODES.includes(mode)||!result||!model)return null;
+ const metrics=signedMetrics(mode);if(!metrics.some(m=>m.key===component))return null;
+ let rows=[],entities=0,missingEntities=0;
+ if(mode==="station"||mode==="station-envelope"){
+  entities=model.members?.length??0;
+  for(const member of model.members??[]){
+   const a=mode==="station"?stationSamples(result,member,caseId,component):stationSampleEnvelope(result,member,caseIds,component,envelope);
+   if(!a.length||!a.some(s=>s.value!==null))missingEntities++;rows.push(...a);
+  }
+ }else if(mode==="displacement"){
+  entities=model.joint_ports?.length??0;
+  for(const port of model.joint_ports??[]){const r=displacementSample(result,port,caseId,component);if(!r||r.value===null)missingEntities++;if(r)rows.push(r);}
+ }else{
+  rows=reactionPortSamples(result,model,group,caseId,component,direction);entities=new Set((model.supports??[]).map(s=>s.port_id)).size;
+  missingEntities=Math.max(0,entities-rows.filter(r=>r.value!==null).length);
+ }
+ const scale=signedDisplayScale(rows,{mode:scaleMode,max:scaleMax,absolute}),byKey=new Map(),byEntity=new Map();
+ for(const s of rows){const key=signedSampleIdentity(s),kind=s.quantity==="station"?"members":"joint_ports";byKey.set(key,s);const entityKey=kind+"\u0000"+s.id;if(!byEntity.has(entityKey))byEntity.set(entityKey,[]);byEntity.get(entityKey).push(s);}
+ return {mode,group,caseId,component,caseIds:[...caseIds],envelope,direction,rows,scale,byKey,byEntity,entities,missingEntities,
+   partialEntities:new Set(rows.filter(r=>r.coverage&&!r.coverage.complete).map(r=>r.id)).size,
+   key:JSON.stringify([mode,group,caseId,component,caseIds,envelope,direction,scaleMode,scaleMax,absolute])};
+}
+export function signedSourceLink(entity,s){
+ return {entity,target:{kind:s.quantity==="station"?"members":"joint_ports",id:s.id,field:"result_signed",caseId:s.caseId,component:s.component,...(s.station!==undefined?{station:s.station}:{}),sampleKey:signedSampleIdentity(s)},field:{caption:s.metric,readOnly:true,control:"signed-source",unit:s.unit},value:s.value,route:"results-box",signedRow:s};
+}
+export function signedSampleCaption(s){
+ const v=s.value===null?"Not reported":(s.value===0?"0":String(s.value));
+ const where=s.quantity==="station"?" · x "+s.station+" m · sample "+(s.sourceIndex+1):s.quantity==="reaction"?" · "+(s.direction==="support"?"load on support":"reaction on structure"):" · node";
+ return s.metric+": "+v+" "+s.unit+" · "+s.group+" "+s.caseId+where+(s.extremum?" · "+s.extremum:"")+(s.coverage&&!s.coverage.complete?" · PARTIAL":"");
+}
+
+export function signedLegend(scale,unit=""){
+ const m=scale.maxAbs,a=m/3,b=2*m/3,u=unit?" "+unit:"";
+ const limits=scale.absolute?
+  {zero:"Exactly 0"+u,absolute1:"0 < |value| ≤ "+a+u,absolute2:a+" < |value| ≤ "+b+u,absolute3:"|value| > "+b+u,missing:"No numerical value returned"}:
+  {negative3:"value < "+(-b)+u,negative2:(-b)+" ≤ value < "+(-a)+u,negative1:(-a)+" ≤ value < 0"+u,zero:"Exactly 0"+u,positive1:"0 < value ≤ "+a+u,positive2:a+" < value ≤ "+b+u,positive3:"value > "+b+u,missing:"No numerical value returned"};
+ return Object.entries(limits).map(([key,interval])=>({key,interval,label:SIGNED_STYLES[key].label,stroke:SIGNED_STYLES[key].stroke}));
 }

@@ -1180,3 +1180,17 @@ body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px}
 .wb-ur-legend-note { font-size:10px;flex:1 1 170px; }
 .wb-overlay-settings-panel [data-wb^=ur-band],.wb-overlay-settings-panel [data-wb=ur-min],.wb-overlay-settings-panel [data-wb=ur-max] { max-width:95px; }
 .wb-overlay-settings-panel { max-height:min(68vh,550px);overflow-y:auto; }
+
+/* OV06 sample-only signed overlays and display-only configuration. */
+.wb-svg-signed-label rect { stroke:#536b84;stroke-width:1.5;fill:#f8fafc; }
+.wb-svg-signed-label.wb-svg-label-active rect { stroke:#2563eb;stroke-width:3; }
+[data-wb=signed-options][hidden],[data-wb=signed-envelope-options][hidden] { display:none!important; }
+[data-wb=signed-case-list] label { justify-content:flex-start; }
+[data-wb=signed-max] { max-width:95px; }
+
+.wb-signed-envelope-controls { display:flex;align-items:center;gap:4px; }
+.wb-signed-envelope-controls[hidden] { display:none!important; }
+#workbench-panel .wb-signed-envelope-controls label,#workbench-panel .wb-overlay-settings-panel label { flex-direction:row;align-items:center;gap:4px; }
+#workbench-panel .wb-overlay-settings-panel label { justify-content:space-between; }
+#workbench-panel .wb-overlay-settings-panel fieldset label { justify-content:flex-start; }
+.wb-signed-cases-popover { width:210px;max-height:240px; }

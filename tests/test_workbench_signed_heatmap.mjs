@@ -39,3 +39,21 @@ test("symmetric signed and absolute scales clip visual magnitude only and keep m
  const b=signedDisplayScale([{value:-12}],{mode:"fixed",max:2,absolute:true});assert.equal(signedColorBin(-12,b),"absolute3");assert.equal(b.observedMaxAbs,12);
  assert.throws(()=>signedDisplayScale([],{mode:"fixed",max:0}));assert.equal(signedDisplayScale([{value:0}]).maxAbs,0);
 });
+import {buildSignedView,signedSourceLink,signedSampleCaption} from "../web/workbench-signed-heatmap.mjs";
+test("view snapshot uses exact named sources, distinct sample keys and correct model identity grouping",()=>{
+ const v=buildSignedView(model,result,{mode:"station",group:"ULS",caseId:"U1",component:"Fy_kn"});
+ assert.equal(v.rows.length,5);assert.equal(v.scale.finiteCount,4);assert.equal(v.byKey.size,5);assert.equal(v.byEntity.get("members\u0000M").length,5);
+ const link=signedSourceLink(m,v.rows[2]);assert.equal(link.target.station,2);assert.equal(link.target.caseId,"U1");assert.equal(link.target.sampleKey,signedSampleIdentity(v.rows[2]));assert.notEqual(link.target.sampleKey,signedSourceLink(m,v.rows[1]).target.sampleKey);
+ assert.match(signedSampleCaption(v.rows[2]),/-4 kN.*U1.*x 2 m.*sample 3/);
+ const env=buildSignedView(model,result,{mode:"station-envelope",component:"Fy_kn",caseIds:["U1","U2"]});assert.equal(env.partialEntities,1);
+ const bad=buildSignedView(model,result,{mode:"station-envelope",component:"Fy_kn",caseIds:[]});assert.equal(bad.rows.length,0);assert.equal(bad.missingEntities,1);
+ const rr=buildSignedView(model,result,{mode:"reaction-values",group:"ULS",caseId:"U1",component:"FY",direction:"support",scaleMode:"fixed",scaleMax:2,absolute:true});assert.equal(rr.rows[0].value,3);assert.equal(rr.entities,1);assert.equal(rr.scale.maxAbs,2);assert.equal(rr.byEntity.get("joint_ports\u0000P").length,1);
+});
+import {signedLegend} from "../web/workbench-signed-heatmap.mjs";
+test("legend thresholds state actual signed/absolute bin intervals, zero separate from missing",()=>{
+ const a=signedLegend({maxAbs:12,absolute:false},"kN");
+ assert.equal(a.find(x=>x.key==="negative3").interval,"value < -8 kN");
+ assert.equal(a.find(x=>x.key==="zero").interval,"Exactly 0 kN");
+ assert.equal(a.find(x=>x.key==="positive2").interval,"4 < value ≤ 8 kN");
+ assert.equal(signedLegend({maxAbs:3,absolute:true},"mm").find(x=>x.key==="absolute3").interval,"|value| > 2 mm");
+});
