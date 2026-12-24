@@ -35,17 +35,28 @@ export function mountFloorDistribution(host){
   function input(parent,key,label){const l=el("label",label+" "),i=el("input");i.type="number";i.step="any";i.dataset.floorDistribution=key;l.append(i);parent.append(l);return i;}
   const base=input(inputs,"base","Reviewed base shear (kN)"),exp=input(inputs,"exponent","Reviewed exponent k");
   const dl=el("label","Direction "),dir=el("select");dir.dataset.floorDistribution="direction";dir.replaceChildren(new Option("Choose explicitly",""),...["+X","-X","+Z","-Z"].map(x=>new Option(x,x)));dl.append(dir);inputs.append(dl);
-  const table=el("table"),head=table.createTHead().insertRow();for(const t of ["Floor","Height (m)","Weight (kN)","Inherent e (m)","Accidental e (m)",""])head.append(el("th",t));
-  const body=table.createTBody(),status=el("p"),preview=el("pre");status.dataset.floorDistribution="status";status.setAttribute("role","status");preview.dataset.floorDistribution="result";preview.style.whiteSpace="pre-wrap";
+  const body=el("div");body.dataset.floorDistribution="rows";body.style.minWidth="0";
+  const status=el("p"),preview=el("pre");status.dataset.floorDistribution="status";status.setAttribute("role","status");preview.dataset.floorDistribution="result";preview.style.whiteSpace="pre-wrap";
   const add=el("button","Add floor"),calc=el("button","Preview signed floor forces");add.type=calc.type="button";
   const change=()=>{preview.textContent="";status.textContent="Inputs changed; preview again.";};
-  function addRow(){const tr=body.insertRow();for(const [i,k] of ["id","height","weight","inherent","accidental"].entries()){const cell=tr.insertCell(),v=el("input");v.type=i===0?"text":"number";v.step="any";v.dataset.floorField=k;v.setAttribute("aria-label","Floor "+(body.rows.length)+" "+k);v.addEventListener("input",change);cell.append(v);}const remove=el("button","Remove");remove.type="button";remove.onclick=()=>{tr.remove();change();};tr.insertCell().append(remove);change();}
+  function addRow(){
+    const tr=el("fieldset");tr.dataset.floorRow="true";tr.style.minWidth="0";tr.style.margin="6px 0";
+    const label=el("legend","Floor "+(body.children.length+1));tr.append(label);
+    const grid=el("div");grid.className="wb-entity-fields";grid.style.minWidth="0";
+    for(const [i,[key,title]] of [["id","Floor ID"],["height","Height (m)"],["weight","Weight (kN)"],["inherent","Inherent e (m)"],["accidental","Accidental e (m)"]].entries()){
+      const l=el("label",title+" "),v=el("input");v.type=i===0?"text":"number";v.step="any";v.dataset.floorField=key;
+      v.style.minWidth="0";v.style.width="100%";v.setAttribute("aria-label","Floor "+(body.children.length+1)+" "+key);
+      v.addEventListener("input",change);l.append(v);grid.append(l);
+    }
+    const remove=el("button","Remove floor");remove.type="button";remove.className="secondary";remove.onclick=()=>{tr.remove();Array.from(body.children).forEach((x,i)=>x.querySelector("legend").textContent="Floor "+(i+1));change();};
+    tr.append(grid,remove);body.append(tr);change();
+  }
   add.onclick=addRow;for(const i of [base,exp,dir])i.addEventListener("input",change);
   const number=i=>i.value.trim()===""?NaN:Number(i.value);
-  calc.onclick=()=>{try{const floors=Array.from(body.rows,tr=>{const q=k=>tr.querySelector('[data-floor-field="'+k+'"]');return {id:q("id").value.trim(),heightM:number(q("height")),weightKN:number(q("weight")),inherentM:number(q("inherent")),accidentalM:number(q("accidental"))};});
+  calc.onclick=()=>{try{const floors=Array.from(body.children,tr=>{const q=k=>tr.querySelector('[data-floor-field="'+k+'"]');return {id:q("id").value.trim(),heightM:number(q("height")),weightKN:number(q("weight")),inherentM:number(q("inherent")),accidentalM:number(q("accidental"))};});
     const r=reviewedFloorDistribution({baseShearKN:number(base),exponent:number(exp),direction:dir.value,floors});
     const fmt=x=>Number(x.toPrecision(7));preview.textContent=r.rows.map(x=>x.id+": F "+fmt(x.forceKN)+" kN; My "+fmt(x.torsionMyKNm)+" kNm").join("\n")+"\nTotal F "+fmt(r.totalForceKN)+" kN; Mx "+fmt(r.overturningMxKNm)+"; Mz "+fmt(r.overturningMzKNm)+" kNm";
     status.textContent="Preview only · reviewed project parameters, no code or diaphragm qualification.";
   }catch(e){preview.textContent="";status.textContent=e.message;}};
-  details.append(inputs,table,add,calc,status,preview);host.append(details);addRow();
+  details.append(inputs,body,add,calc,status,preview);host.append(details);addRow();
 }

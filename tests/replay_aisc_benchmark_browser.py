@@ -82,12 +82,12 @@ try:
     floor=lambda k:page.locator('[data-floor-distribution="'+k+'"]')
     floor("base").fill("388.55625");floor("exponent").fill("1.35");floor("direction").select_option("+X")
     panel.get_by_role("button",name="Add floor",exact=True).click();panel.get_by_role("button",name="Add floor",exact=True).click()
-    for tr,values in zip(panel.locator("tbody tr").all(),[("1","3","345","-.054",".45"),("2","6","345","-.01",".45"),("R","9","345",".017",".45")]):
+    for tr,values in zip(panel.locator("[data-floor-row]").all(),[("1","3","345","-.054",".45"),("2","6","345","-.01",".45"),("R","9","345",".017",".45")]):
         for key,val in zip(("id","height","weight","inherent","accidental"),values):tr.locator('[data-floor-field="'+key+'"]').fill(val)
     panel.get_by_role("button",name="Preview signed floor forces").click()
     expect(floor("result")).to_contain_text("48.83923");expect(floor("result")).to_contain_text("215.2199");expect(floor("status")).to_contain_text("no code or diaphragm qualification")
     floor_text=floor("result").inner_text();(a.evidence/"b3-preview.txt").write_text(floor_text)
-    page.screenshot(path=a.evidence/"b3-preview.png")
+    floor("result").scroll_into_view_if_needed();page.screenshot(path=a.evidence/"b3-preview.png")
     assert not errors,errors
     receipts.append({"method":"B2 linear","input_sha":rr["input_sha256"],"std_exact":True,"equilibrium":"PASS"})
     receipts.append({"method":"B3 preview","floor_forces_verified":True,"full_concrete_diaphragm_solve":False})
