@@ -1,3 +1,4 @@
+import { mountUSEGPanel } from "./us-eg-panel.mjs";
 import { mountUSFlexurePanel } from "./us-flexure-panel.mjs";
 import { mountUSTensionPanel } from "./us-tension-panel.mjs";
 import {inspectRawWorkbench,assertRawWorkbench,previewRawRepair,applyRawRepair} from "./workbench-raw-contract.mjs";
@@ -1424,7 +1425,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
-    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);}
+    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);}
   }
   function refreshResultExplorer(){
     const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;

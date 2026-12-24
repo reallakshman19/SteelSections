@@ -60,6 +60,22 @@ def main():
   expect(flex.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(flex.locator('pre').inner_text())['reference'] is None
   flex.get_by_label('Compact doubly symmetric I-shape and brace basis confirmed').uncheck();flex.get_by_role('button',name='Check AISC flexure').click()
   expect(flex.get_by_role('status')).to_contain_text('Explicitly verify compact');expect(flex.locator('pre')).to_be_empty()
+  settings.get_by_text('AISC 360-22 compression and shear benchmarks (E3/G2/G6)',exact=True).click()
+  eg=settings.locator('details').filter(has=settings.get_by_text('AISC 360-22 compression and shear benchmarks (E3/G2/G6)',exact=True))
+  pick=eg.get_by_label('AISC published compression or shear benchmark');expect(pick.locator('option')).to_have_count(5,timeout=120000)
+  eg_checks=[]
+  for cid in ('E.1C','E.1D','G.1B','G.2B','G.6'):
+   for m in ('LRFD','ASD'):
+    pick.select_option(cid);eg.get_by_label('AISC compression/shear method').select_option(m)
+    eg.get_by_role('button',name='Load AISC compression/shear benchmark').click();eg.get_by_role('button',name='Check AISC compression/shear').click()
+    expect(eg.locator('pre')).to_contain_text('"engineering_qualified": false',timeout=120000)
+    rr=json.loads(eg.locator('pre').inner_text());assert rr['reference']['id']==cid and rr['current']['method']==m and rr['reference']['available_error_pct']<1
+    eg_checks.append(rr)
+  page.screenshot(path=str(a.evidence/'AISC-compression-shear.png'))
+  eg.get_by_label('Compression/shear demand (kN)',exact=True).fill('999999');eg.get_by_role('button',name='Check AISC compression/shear').click()
+  expect(eg.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(eg.locator('pre').inner_text())['reference'] is None
+  eg.get_by_label('E3/G scope confirmed').uncheck();eg.get_by_role('button',name='Check AISC compression/shear').click()
+  expect(eg.get_by_role('status')).to_contain_text('Explicit scope confirmation');expect(eg.locator('pre')).to_be_empty()
   q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
   with page.expect_download() as d:q('download-result').click()
   d.value.save_as(a.evidence/'us01-analysis.json');r=json.loads((a.evidence/'us01-analysis.json').read_text())['result']
@@ -67,7 +83,7 @@ def main():
   assert math.isclose(r['reactions']['A']['ULS_combos']['US-ULS']['Fy_kn'],44.,abs_tol=1e-7) and math.isclose(r['reactions']['A']['SLS_combos']['US-SERVICE']['Fy_kn'],30.,abs_tol=1e-7)
   assert all(v['status']=='PASS' for v in r['equilibrium_by_combo'].values())
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()

@@ -58,6 +58,8 @@ on:
       - 'data/us_tension_benchmarks_r01.json'
       - 'data/us_flexure_benchmarks_r01.json'
       - 'web/us-flexure-panel.mjs'
+      - 'data/us_eg_benchmarks_r01.json'
+      - 'web/us-eg-panel.mjs'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
