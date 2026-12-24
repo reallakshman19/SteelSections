@@ -1,3 +1,4 @@
+import { mountUSACIPadPanel, mountUSACISleeperPanel } from "./us-aci-pad-panel.mjs";
 import { mountUSACIBasePanel } from "./us-aci-base-panel.mjs";
 import { mountUSJointLimitPanel } from "./us-joint-limits-panel.mjs";
 import { mountUSExtraMemberPanel } from "./us-f3-f6-e4-panel.mjs";
@@ -87,6 +88,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <option value="US_J3_single_bearing_bolt">J3: bearing bolt J.3 (test)</option>
       <option value="US_ACI_square_bearing">ACI 22.8: square bearing hand-check (test)</option>
       <option value="US_ACI_anchor_interaction">ACI 17.8: interaction hand-check (test)</option>
+      <option value="US_ACI_square_pad">ACI 13/22: isolated square pad hand-check (test)</option>
+      <option value="US_ACI_RC_sleeper">ACI RC simply supported sleeper (test)</option>
       <option value="US_H1_paired_demand_integrity">H1: named-case equilibrium guard (test)</option>
       </optgroup>
     </select></label>
@@ -1494,7 +1497,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
-    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
+    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIPadPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACISleeperPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }
   function refreshResultExplorer(){
     const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;

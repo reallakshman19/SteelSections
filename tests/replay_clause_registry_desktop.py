@@ -353,6 +353,27 @@ def main():
    row=q("results-explorer").locator(f'[data-clause-check="{cid}"][data-clause-case="G2-ULS"]');expect(row).to_have_attribute("data-clause-linked","true")
    expect(q("results-explorer")).to_contain_text("Signed structure-on-host force")
    page.screenshot(path=str(a.evidence/(name+"-trace.png")));check(name+"_actual_support_clause")
+  q("example").select_option("US_ACI_square_pad");expect(q("status")).to_contain_text("Loaded US source benchmark")
+  pad=solve("US_ACI_square_pad-actual");pr=[x for x in pad["clause_registry"]["receipts"] if x["entity_kind"]=="foundations"];assert len(pr)==6
+  assert math.isclose(pad["result"]["component_design"]["foundations"]["F"]["gross_sls_kpa"],80.08,abs_tol=1e-7)
+  for rr in pr:
+   cid=rr["check_id"];q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")
+   scope="footing_bearing" if cid=="US.ACI.PAD.BEARING" else "footing_rc"
+   q("heat-legend").get_by_label("Heat map scope",exact=True).select_option(scope);q("heat-legend").get_by_label("Heat map case",exact=True).select_option(rr["combo_id"])
+   q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:"+cid)
+   label=q("canvas").locator('[data-ur-label-member="F"]');expect(label).to_have_attribute("data-ur-receipt",rr["receipt_id"]);label.click()
+   row=q("results-explorer").locator(f'[data-clause-check="{cid}"][data-clause-case="{rr["combo_id"]}"]');expect(row).to_have_attribute("data-clause-linked","true")
+   page.screenshot(path=str(a.evidence/(cid+"-trace.png")));check(cid+"_actual_square_pad")
+  q("example").select_option("US_ACI_RC_sleeper");expect(q("status")).to_contain_text("Loaded US source benchmark")
+  sl=solve("US_ACI_RC_sleeper-actual");sr=[x for x in sl["clause_registry"]["receipts"] if x["entity_kind"]=="sleepers"];assert len(sr)==2
+  assert math.isclose(sl["result"]["component_design"]["sleepers"]["SL"]["action"]["max_abs_moment_knm"],7.016,abs_tol=1e-7)
+  for rr in sr:
+   cid=rr["check_id"];q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")
+   q("heat-legend").get_by_label("Heat map scope",exact=True).select_option("sleepers");q("heat-legend").get_by_label("Heat map case",exact=True).select_option(rr["combo_id"])
+   q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:"+cid)
+   label=q("canvas").locator('[data-ur-label-member="SL"]');expect(label).to_have_attribute("data-ur-receipt",rr["receipt_id"]);label.click()
+   row=q("results-explorer").locator(f'[data-clause-check="{cid}"][data-clause-case="{rr["combo_id"]}"]');expect(row).to_have_attribute("data-clause-linked","true")
+   page.screenshot(path=str(a.evidence/(cid+"-trace.png")));check(cid+"_actual_simple_sleeper")
   # Published 35-ft beam: exact actual uniform-load segment moments, not full-member quarters reused.
   for segments,cap_kipft,expected_cb in [(3,304,1.01),(2,288,1.30)]:
    q("file").set_input_files(FIX/"us-member-f2ltb-control.json");expect(q("status")).to_contain_text("Draft model loaded")

@@ -725,6 +725,12 @@ def assess_support_components(
     def hold_elastic():
         return {"status":"NOT_EVALUATED","reason":"Published elastic-reference carrier; local resistance not qualified"}
     from core.us_code_basis import US_CODE
+    if model.code_basis==US_CODE:
+        from core.us_aci_foundation_binding import evaluate as evaluate_aci_foundation
+        for f in model.foundations:
+            if any(supports[x].port_id in xz_ports for x in f.support_ids):continue
+            value=evaluate_aci_foundation(model,f,reactions,physical_equilibrium)
+            if value is not None:foundations[f.id]=value
     sleepers = {
         s.id: {"status":"NOT_EVALUATED","code_basis":US_CODE,"reason":"US-code sleeper design not qualified"} if model.code_basis==US_CODE else hold_elastic() if is_elastic_reference(s.section) else sleeper_screen(
             s,
@@ -740,6 +746,12 @@ def assess_support_components(
         )
         for s in model.sleepers
     }
+
+    if model.code_basis==US_CODE:
+        from core.us_aci_sleeper_binding import evaluate as evaluate_aci_sleeper
+        for s in model.sleepers:
+            value=evaluate_aci_sleeper(model,s)
+            if value is not None:sleepers[s.id]=value
 
     # Map support port -> attached structural column/hanger member for connection screening
     port_member: dict[str, Any] = {}

@@ -77,6 +77,14 @@ def design_json(payload):
     if command=="us_aci_product_check":
         from core.us_aci_product_limits import product_limits
         return json.dumps(product_limits(**obj["input"]),allow_nan=False)
+    if command=="us_aci_sleeper_prepare_binding":
+        from core.us_aci_sleeper_binding import prepare_binding
+        from core.workbench_schema import ProjectModel
+        return json.dumps(prepare_binding(ProjectModel.from_dict(obj["model"]),obj["sleeper_id"],obj["case_id"],**obj["input"]),allow_nan=False)
+    if command=="us_aci_foundation_prepare_binding":
+        from core.us_aci_foundation_binding import prepare_binding
+        from core.workbench_schema import ProjectModel
+        return json.dumps(prepare_binding(ProjectModel.from_dict(obj["model"]),obj["foundation_id"],obj["uls_case"],obj["sls_case"],**obj["input"]),allow_nan=False)
     if command=="us_aci_base_prepare_binding":
         from core.us_aci_base_binding import prepare_binding
         from core.workbench_schema import ProjectModel
