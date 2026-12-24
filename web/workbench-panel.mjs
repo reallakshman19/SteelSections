@@ -2,6 +2,8 @@ import { mountUSExtraMemberPanel } from "./us-f3-f6-e4-panel.mjs";
 import { mountUSHBindingPanel } from "./us-h-binding-panel.mjs";
 import { mountUSHPanel } from "./us-h-panel.mjs";
 import { mountUSEGPanel } from "./us-eg-panel.mjs";
+import { mountUSACIProductPanel } from "./us-aci-product-panel.mjs";
+import { mountUSACIGroupBindingPanel } from "./us-aci-group-binding-panel.mjs";
 import { mountUSMemberBindingPanel } from "./us-member-binding-panel.mjs";
 import { mountUSG2BindingPanel } from "./us-g2-binding-panel.mjs";
 import { mountUSASCEWindPanel } from "./us-asce-wind-panel.mjs";
@@ -1032,7 +1034,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(d.receiptId){
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev)return;
       clauseFocus={memberId:d.id,receiptId:d.receiptId,token:++clauseFocusCounter};
-      handleSelection(d.id,"members");showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
+      handleSelection(d.selectId??d.id,d.kind??"members");showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
       return;
     }
@@ -1474,7 +1476,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
-    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
+    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }
   function refreshResultExplorer(){
     const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;
@@ -1488,7 +1490,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       onClauseBenchmark:group=>{
         // Existing isolated diagnostic panels own the actual source inputs and
         // calculations. No benchmark overwrites the project or applies settings.
-        if(store.getModel().code_basis!=="AISC360_ASCE7_ACI318"||!["tension","flexure","eg","h","f3-f6-e4","aci-breakout","asce-wind"].includes(group)){state("No registered benchmark workspace for this profile.");return;}
+        if(store.getModel().code_basis!=="AISC360_ASCE7_ACI318"||!["tension","flexure","eg","h","f3-f6-e4","aci-breakout","aci-product","asce-wind"].includes(group)){state("No registered benchmark workspace for this profile.");return;}
         showHud("settings-box");
         const panel=q("project-settings").querySelector('[data-us-benchmark="'+group+'"]');
         if(!panel){state("Benchmark workspace unavailable.");return;}
@@ -2016,16 +2018,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function syncInspectorClauseHighlights(){
     const valid=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev;
     for(const b of q("inspector")?.querySelectorAll("[data-clause-form-field]")??[]){
-      const active=!!valid&&clauseInputSelection.some(x=>x.entity_kind===selectedKind&&x.owner_id===selectedId&&x.owner_kind===b.dataset.clauseFormOwner&&x.field===b.dataset.clauseFormField);
+      const active=!!valid&&clauseInputSelection.some(x=>x.entity_kind===selectedKind&&x.owner_id===selectedId&&x.owner_kind===b.dataset.clauseFormOwner&&x.field===b.dataset.clauseFormField&&(!b.dataset.clauseFormCase||x.case_id===b.dataset.clauseFormCase));
       b.classList.toggle("clause-linked",active);b.setAttribute("aria-pressed",String(active));
     }
   }
-  function traceInputLabel(label,owner,field){
+  function traceInputLabel(label,owner,field,caseId=null){
     const b=ui("button",label);b.type="button";b.className="secondary clause-ref";
-    b.dataset.clauseFormOwner=owner;b.dataset.clauseFormField=field;b.setAttribute("aria-pressed","false");
+    b.dataset.clauseFormOwner=owner;b.dataset.clauseFormField=field;if(caseId)b.dataset.clauseFormCase=caseId;b.setAttribute("aria-pressed","false");
     b.onclick=()=>{
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev){state("No current clause result; solve before tracing this input.");return;}
-      clauseFocus={memberId:selectedId,owner,field,token:++clauseFocusCounter};
+      clauseFocus={memberId:selectedId,owner,field,caseId,token:++clauseFocusCounter};
       showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
     };
@@ -2063,6 +2065,20 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }catch(e){state(e.message||String(e));}
     };panel.append(apply);box.append(panel);syncInspectorClauseHighlights();
   }
+  function renderACIGroupInspector(box,model){
+    if(selectedKind!=="supports"||model.code_basis!=="AISC360_ASCE7_ACI318")return;
+    const records=model.design_opts?.us_aci_breakout_bindings?.[selectedId];if(!records||typeof records!=="object")return;
+    const panel=ui("section");panel.dataset.aciSupportInspector="true";panel.append(ui("h5","Source-declared ACI support group · exact clause links"));
+    for(const [caseId,b]of Object.entries(records)){
+      if(!b?.geometry)continue;
+      const c=ui("details");c.open=true;c.append(ui("summary",caseId+" · "+b.mode+" · "+b.product_id));
+      for(const [k,label]of [["edge_mm","Near edge (mm)"],["spacing_mm","Anchor spacing (mm)"],["side_edge_mm","Remote side edge (mm)"],["opposite_edge_mm","Opposite edge (mm)"],["thickness_mm","Host thickness (mm)"],["surface_y_m","Group transfer plane Y (m)"]]){
+        const row=ui("div");row.className="clause-input-row";row.append(traceInputLabel(label,"ACI_HOST","ACI."+k,caseId),ui("span",String(b.geometry[k])));c.append(row);
+      }
+      c.append(ui("p","Declared independent host; no whole anchor qualification. Re-solve after source/model edits."));panel.append(c);
+    }
+    box.append(panel);syncInspectorClauseHighlights();
+  }
   function renderInspector() {
     const box = q("inspector");
     const model = store.getModel();
@@ -2083,7 +2099,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           const target = q(key);
           showHud(key);
         },
-      })) return;
+      })) {renderACIGroupInspector(box,model);return;}
       box.textContent = "No entity selected.";
       return;
     }

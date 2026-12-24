@@ -135,7 +135,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   ip.append(row);
  }
  const rp=node("section");rp.className="clause-results";rp.append(node("h5","Clause results"));
- const table=node("table");table.className="wb-data-table";const head=table.createTHead().insertRow(),body=table.createTBody();for(const h of ["Member / case","Clause","UR","Status"]){const th=node("th",h);th.scope="col";head.append(th);}
+ const table=node("table");table.className="wb-data-table";const head=table.createTHead().insertRow(),body=table.createTBody();for(const h of [selectedKind==="supports"?"Support / case":selectedKind==="members"?"Member / case":"Entity / case","Clause","UR","Status"]){const th=node("th",h);th.scope="col";head.append(th);}
  for(const r of rows.slice(0,state.limit)){
   const tr=node("tr");tr.dataset.clauseReceipt=r.receipt_id;tr.dataset.clauseCheck=r.check_id;tr.dataset.clauseCase=r.combo_id;mark(tr,linked.receiptIds.has(r.receipt_id));
   const td=node("td");const b=button(r.entity_id+" · "+r.combo_id,linked.receiptIds.has(r.receipt_id),()=>{
@@ -163,6 +163,30 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   else trace.append(node("p","No source-linked published benchmark registered for this check yet."));
   const normative=registry.source_intake?.reviewed_formulae?.[chosen.check_id];
   if(normative){const n=node("p","Normative formula: "+normative.clause+" · "+normative.locator+" · "+normative.status+" (not full qualification)");n.dataset.normativeFormula=chosen.check_id;trace.append(n);}
+  if(chosen.source?.anchor_layout){
+   const a=chosen.source.anchor_layout,h=a.host_rect,pts=a.anchor_points_xz_m;
+   const xy=[h?.xmin_m,h?.xmax_m,h?.zmin_m,h?.zmax_m],valid=xy.every(Number.isFinite)&&xy[1]>xy[0]&&xy[3]>xy[2]&&Array.isArray(pts)&&pts.length===2&&pts.every(p=>p.length===2&&p.every(Number.isFinite))&&Array.isArray(a.support_xz_m)&&a.support_xz_m.length===2&&a.support_xz_m.every(Number.isFinite);
+   if(valid){
+    const detail=node("details");detail.open=true;detail.dataset.aciGroupGeometry="true";detail.append(node("summary","Declared anchor group and concrete edge (plan)"));
+    const g=document.createElementNS("http://www.w3.org/2000/svg","svg");g.setAttribute("viewBox","0 0 440 220");g.setAttribute("aria-label","Actual declared anchor geometry and source terms");g.style.cssText="width:100%;max-width:440px;background:#f8fafc;border:1px solid #cbd5e1";
+    const [xmin,xmax,zmin,zmax]=xy,k=Math.min(260/(xmax-xmin),135/(zmax-zmin)),w=(xmax-xmin)*k,hg=(zmax-zmin)*k,xx=(440-w)/2,yy=24+(135-hg)/2;
+    const x=v=>xx+(v-xmin)*k,y=v=>yy+(zmax-v)*k;
+    const svg=(tag,attrs,t)=>{const e=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [n,v]of Object.entries(attrs))e.setAttribute(n,String(v));if(t!==undefined)e.textContent=String(t);g.append(e);return e;};
+    svg("rect",{x:xx,y:yy,width:w,height:hg,fill:"#e8edf3",stroke:"#667085","stroke-width":1.5});
+    const e={"+X":[xx+w,yy,xx+w,yy+hg],"-X":[xx,yy,xx,yy+hg],"+Z":[xx,yy,xx+w,yy],"-Z":[xx,yy+hg,xx+w,yy+hg]}[a.edge_direction];
+    if(e)svg("line",{x1:e[0],y1:e[1],x2:e[2],y2:e[3],stroke:"#b42318","stroke-width":4});
+    svg("line",{x1:x(pts[0][0]),y1:y(pts[0][1]),x2:x(pts[1][0]),y2:y(pts[1][1]),stroke:"#1768a6","stroke-dasharray":"4 2"});
+    pts.forEach((p,i)=>{svg("circle",{cx:x(p[0]),cy:y(p[1]),r:6,fill:"#1768a6",stroke:"white"});svg("text",{x:x(p[0])+9,y:y(p[1])-7,"font-size":11,fill:"#24364b"},"A"+(i+1));});
+    svg("circle",{cx:x(a.support_xz_m[0]),cy:y(a.support_xz_m[1]),r:5,fill:"none",stroke:"#d97706","stroke-width":2});
+    for(const [i,field,label]of [[0,"ACI.edge_mm","Near edge"],[1,"ACI.spacing_mm","Spacing"],[2,"ACI.side_edge_mm","Remote side"],[3,"ACI.opposite_edge_mm","Opposite edge"]]){
+     const id=chosen.input_ids.find(id=>index.inputs.get(id)?.field===field),input=index.inputs.get(id);if(!input)continue;
+     const bg=svg("rect",{x:12+(i%2)*212,y:169+Math.floor(i/2)*23,width:203,height:20,rx:3,fill:linked.inputIds.has(id)?"#d6e8fa":"#fff",stroke:"#7d9bb7"});
+     const tx=svg("text",{x:18+(i%2)*212,y:183+Math.floor(i/2)*23,fill:"#183250","font-size":12,tabindex:0,role:"button","data-aci-geometry-term":field,"aria-pressed":String(linked.inputIds.has(id))},label+": "+fmt(input.value)+" mm");
+     const choose=()=>{state.selection={kind:"input",id};onInputSelect(input);redraw();};tx.addEventListener("click",choose);bg.addEventListener("click",choose);tx.addEventListener("keydown",ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();choose();}});
+    }
+    detail.append(g,node("p","Red: reviewed free edge; orange: actual support resultant point. Click a geometry term to link its calculation."));trace.append(detail);
+   }
+  }
   if(chosen.source?.unbraced_intervals?.length){
    const detail=node("details");detail.open=true;detail.dataset.ltbIntervals="true";detail.append(node("summary","Actual unbraced intervals · "+chosen.source.unbraced_intervals.length));
    const t=node("table");t.className="wb-data-table";const h=t.createTHead().insertRow();for(const label of ["Start–end (m)","Peak x (m)","Cb","Demand (kN·m)","Available (kN·m)","UR","Status"]){const th=node("th",label);th.scope="col";h.append(th);}

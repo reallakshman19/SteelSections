@@ -748,7 +748,7 @@ def solve_workbench_v2(
     scopes = [{"status": frame_status}]
     if model.code_basis == US_CODE:
         scopes.append(us_receipt(model))
-        warnings.append("US CODE DEVELOPMENT: ASCE load combinations project-declared; AISC direct analysis and member checks beyond bounded D2, ACI 318 and connections not qualified.")
+        warnings.append("US CODE DEVELOPMENT: ASCE loads project-declared; bounded member/isolated component checks only; complete AISC direct analysis, ACI anchorage, foundations and connections not qualified.")
     if components["scope_declared"]:
         scopes.append(components)
     if not model.metadata.get("skip_steel_design", False):

@@ -1825,7 +1825,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       if(mode==="utilization"){
         out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
       }else if(mode==="utilization_heat"&&result.steel_design?.members){
-        out.utilization=heatScope==="steel"?new Map((currentModel.members||[]).map(m=>[m.id,scopedMemberHeatDatum(result,m.id,{combo:heatCombo,metric:heatMetric,registry:clauseRegistry?.input_sha256===sourceIdentity?clauseRegistry:null})])):new Map(componentHeatData(currentModel,result,heatScope,{combo:heatCombo,metric:heatMetric}).map(d=>[d.id,d]));
+        out.utilization=heatScope==="steel"?new Map((currentModel.members||[]).map(m=>[m.id,scopedMemberHeatDatum(result,m.id,{combo:heatCombo,metric:heatMetric,registry:clauseRegistry?.input_sha256===sourceIdentity?clauseRegistry:null})])):new Map(componentHeatData(currentModel,result,heatScope,{combo:heatCombo,metric:heatMetric,registry:clauseRegistry?.input_sha256===sourceIdentity?clauseRegistry:null}).map(d=>[d.id,d]));
       }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
         out.deflected=new Map();
         for(const m of currentModel.members||[]){

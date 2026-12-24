@@ -5,7 +5,7 @@ const finite=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
 const textStatus=v=>typeof v==="string"?v:"NOT_EVALUATED";
 const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
 export const HEAT_SCOPES=[
- ["steel","Steel members"],["baseplates","Baseplate / anchors"],
+ ["steel","Steel members"],["baseplates","Baseplate / anchors"],["aci_breakout","ACI isolated anchor limit states"],
  ["joints","Internal member-end connections"],["footing_bearing","Foundation SLS bearing"],
  ["footing_rc","Foundation RC structural screens"],["sleepers","Sleepers (explicit family)"]
 ];
@@ -13,6 +13,7 @@ const RC_METRICS=[["flexure","Reported concrete flexure UR","Flexure UR"],["shea
 const SL_METRICS=[["bearing","SLS soil bearing"],["sliding","Reported sliding check"],["rc_flexure","RC flexural screen"],["rc_shear","RC shear screen"],["steel","Steel sleeper screen"]];
 export function componentScopeOptions(model,result,scope,metric){
  const factors=result?.combination_factors??{};
+ if(scope==="aci_breakout")return {metrics:[["clause:US.ACI.TENSION","ACI tension concrete breakout"],["clause:US.ACI.SHEAR","ACI edge shear concrete breakout"],["clause:US.ACI.STEEL.TENSION","ACI source product tension steel"],["clause:US.ACI.STEEL.SHEAR","ACI source product shear steel"],["clause:US.ACI.PRYOUT","ACI source product pryout"],["clause:US.ACI.PULLOUT","ACI pullout (no numeric source)"]],combos:Object.keys(factors.ULS??{})};
  if(scope==="baseplates")return {metrics:[["governing","Returned combined baseplate/anchor check"]],combos:[]};
  if(scope==="joints")return {metrics:[["governing","Explicit joint case check"]],combos:Object.keys(factors.ULS??{})};
  if(scope==="footing_bearing")return {metrics:[["bearing","SLS allowable bearing ratio"]],combos:Object.keys(factors.SLS??{})};
@@ -37,13 +38,23 @@ function selectMax(cases,names,getRatio,getStatus,acceptPartial=false){
   lower:Boolean(peak&&(values.length<names.length||values.some(v=>v.s==="NOT_EVALUATED")))};
 }
 const memberPoint=(m,end)=>end==="i"?[m.xi_m,m.yi_m,m.zi_m]:[m.xj_m,m.yj_m,m.zj_m];
-export function componentHeatData(model,result,scope,{combo="",metric="governing"}={}){
+export function componentHeatData(model,result,scope,{combo="",metric="governing",registry=null}={}){
  const c=result?.component_design??{},code=model.code_basis??result?.steel_design?.code_basis??null,all=[];
  const ul=Object.keys(result?.combination_factors?.ULS??{}),sl=Object.keys(result?.combination_factors?.SLS??{});
  const named=names=>combo?(names.includes(combo)?[combo]:[]):names;
- if(scope==="baseplates"){
+ if(scope==="aci_breakout"){
+  const selected=metric.slice(7),names=named(ul);
+  for(const sp of model.supports??[]){
+   const group=(registry?.receipts??[]).filter(r=>r.entity_kind==="supports"&&r.entity_id===sp.id&&names.includes(r.combo_id)&&r.check_id.startsWith("US.ACI."));
+   const rows=group.filter(r=>r.check_id===selected&&r.evaluation==="EVALUATED"&&finite(r.utilization)),g=rows.reduce((a,b)=>!a||b.utilization>a.utilization?b:a,null);
+   const ownFail=rows.some(r=>r.status==="FAIL"),unlinkedFail=!group.length&&own(c.connections,sp.id)?.status==="FAIL",other=group.filter(r=>r.check_id!==selected&&r.status==="FAIL").reduce((a,b)=>!a||b.utilization>a.utilization?b:a,null);
+   const item=datum({id:sp.id,kind:"supports",code:"ACI 318M-19",scope:"Exact isolated anchor limit state; whole anchorage not evaluated",source:g?"clause_registry.receipts["+g.receipt_id+"]":"clause_registry.receipts",status:ownFail?"FAIL":g?"REVIEW":"NOT_EVALUATED",ratio:g?.utilization,combo:g?.combo_id,lower:rows.length<names.length&&!!g,anchor:sp.xyz_m,warning:(g?.reason??"No current assessed source-declared breakout.")+(other?" Other isolated breakout failed.":unlinkedFail?" A known component failure is reported; exact clause receipt unavailable.":""),knownFail:!!other||unlinkedFail,scopeStatus:ownFail?"FAIL":g?"REVIEW":"NOT_EVALUATED"});
+   item.receiptId=g?.receipt_id??null;item.otherFailureReceiptId=other?.receipt_id??null;item.otherFailureLabel=other?.clause??null;all.push(item);
+  }
+ }else if(scope==="baseplates"){
   for(const s of model.supports??[]){
    const r=own(c.connections,s.id),status=textStatus(r?.status),valid=["REVIEW","PASS","FAIL"].includes(status);
+   if(r?.screen_tier==="aci_source_declared_static_breakout"){all.push(datum({id:s.id,kind:"supports",code,scope:"Combined baseplate / anchor design NOT_EVALUATED",source:"component_design.connections."+s.id,status:"NOT_EVALUATED",ratio:null,anchor:s.xyz_m,knownFail:status==="FAIL",scopeStatus:"NOT_EVALUATED",warning:r.reason+" Use ACI isolated anchor scope for actual clause UR."}));continue;}
    all.push(datum({id:s.id,kind:"supports",code,scope:"Reported baseplate / anchor combined screen",source:"component_design.connections."+s.id,
     status,ratio:valid?r?.gov_ur:null,combo:r?.detail?.["Gov. Combo"]??null,anchor:s.xyz_m,
     warning:r?.reason??r?.advisory??"Physical host or baseplate resistance not evaluated; support restraint is not capacity."}));

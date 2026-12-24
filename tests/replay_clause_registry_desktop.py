@@ -253,6 +253,78 @@ def main():
    expect(table.locator('tbody tr')).to_have_count(segments);expect(table.locator('[data-ltb-governing="true"]')).to_have_count(1)
    page.screenshot(path=str(a.evidence/("F2LTB-"+str(segments)+"-interval-trace.png")))
    check("F2LTB_"+str(segments)+"_heat_and_interval_trace")
+  # Actual support component clauses: source-declared two-anchor independent host, exact signed support ULS.
+  def bind_aci(mode,product_limits=False,offset=0,expect_refusal=False):
+   hud("settings-box");ac=settings.locator('[data-us-benchmark="aci-group-binding"]')
+   if not ac.get_by_label("ACI support ID").is_visible():settings.get_by_text("Bind ACI static two-anchor breakout to actual support",exact=True).click()
+   ac.get_by_label("ACI support ID").fill("S");ac.get_by_label("ACI support ULS combination").select_option("G2-ULS")
+   ac.get_by_label("ACI group breakout mode").select_option(mode);ac.get_by_label("ACI nearest free-edge direction").select_option("-X");ac.get_by_label("ACI source-specific anchor product").select_option("ESR2691_FHII12S_M8")
+   for label,value in [("Host min X (m)","-.08"),("Host max X (m)",".20"),("Host min Z (m)","-.25"),("Host max Z (m)",".25"),("Host concrete thickness (mm)","120"),("Host top / group transfer plane Y (m)",str(offset)),("Anchor 1 X (m)","0"),("Anchor 1 Z (m)","-.05"),("Anchor 2 X (m)","0"),("Anchor 2 Z (m)",".05"),("ACI cylinder concrete strength (MPa)","35"),("Effective embedment (mm)","60"),("ACI source resistance factor",".65" if mode=="TENSION" else ".7"),("ACI source concrete modifier","1"),("Independent concrete host geometry source","ESR2691 TEST geometry with explicit remote edges"),("Actual anchor product / qualification reference","ESR2691 TEST source declaration"),("ACI breakout calculation / factor source","ESR2691 SI Figures 5/7 TEST"),("Reviewed sole concentric load-path reference","Actual test port isolated static force")]:ac.get_by_label(label,exact=True).fill(value)
+   if mode=="SHEAR":
+    ac.get_by_label("Anchor diameter for shear (mm)").fill("12");ac.get_by_label("Effective shear bearing length (mm)").fill("24")
+   expect(ac.locator('svg[aria-label="Declared concrete anchor host plan"]')).to_be_visible()
+   if product_limits:ac.get_by_label("Reviewed product limit states / equal participation source").fill("ESR2691 Table3/Fig5/7 TEST equal participating anchors")
+   ac.get_by_label("ACI sole concentric path confirmed").check();ac.get_by_label("ACI source scope confirmed").check()
+   if product_limits:ac.get_by_label("ACI additional product limit states confirmed").check()
+   ac.get_by_role("button",name="Bind ACI support group").click()
+   expect(q("status")).to_contain_text("transfer plane" if expect_refusal else "Stored source-declared ACI support binding",timeout=120000)
+  def aci_heat(mode,receipt):
+   q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")
+   q("heat-legend").get_by_label("Heat map scope",exact=True).select_option("aci_breakout")
+   q("heat-legend").get_by_label("Heat map case",exact=True).select_option("G2-ULS")
+   q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.ACI."+mode)
+   label=q("canvas").locator('[data-ur-label-member="S"]');expect(label).to_be_visible(timeout=20000);expect(label).to_have_attribute("data-ur-receipt",receipt["receipt_id"])
+   assert math.isclose(float(label.get_attribute("data-ur-value")),receipt["utilization"],abs_tol=1e-12)
+   expect(label).to_have_attribute("data-ur-status",receipt["status"]);label.click()
+   row=q("results-explorer").locator(f'[data-clause-check="US.ACI.{mode}"][data-clause-case="G2-ULS"]')
+   expect(row).to_have_attribute("data-clause-linked","true")
+   shape=q("results-explorer").locator('[data-aci-group-geometry="true"]');expect(shape).to_be_visible()
+   term=shape.locator('[data-aci-geometry-term="ACI.edge_mm"]');expect(term).to_have_attribute("aria-pressed","true");term.click()
+   expect(row).to_have_attribute("data-clause-linked","true")
+   hud("inspector-box");label=q("inspector").locator('[data-aci-support-inspector="true"]').get_by_role("button",name="Near edge (mm)",exact=True)
+   expect(label).to_have_attribute("aria-pressed","true");label.click()
+   expect(row).to_have_attribute("data-clause-linked","true")
+  for mode,demand,cap in [("TENSION",10,17.76687226937811),("SHEAR",8,10.0226505972956)]:
+   q("file").set_input_files(FIX/("us-aci-group-"+mode.lower()+".json"));expect(q("status")).to_contain_text("Draft model loaded")
+   if q("method").input_value()!="linear":q("method").select_option("linear")
+   if mode=="SHEAR":
+    before_offset=json.loads(q("json").input_value());bind_aci(mode,offset=-.2,expect_refusal=True)
+    assert json.loads(q("json").input_value())==before_offset;check("ACI_noncoincident_anchor_plane_refused")
+   bind_aci(mode);aa=solve("ACI-"+mode+"-actual");rr=next(c for c in aa["clause_registry"]["receipts"] if c["check_id"]=="US.ACI."+mode)
+   assert rr["entity_kind"]=="supports" and rr["entity_id"]=="S" and rr["status"]=="REVIEW"
+   assert math.isclose(rr["demand"]["value"],demand,abs_tol=1e-7) and math.isclose(rr["resistance"]["value"],cap,abs_tol=1e-7)
+   assert aa["result"]["component_design"]["connections"]["S"]["overall_anchor_status"]=="NOT_EVALUATED"
+   check("ACI_"+mode+"_actual_support_group")
+   aci_heat(mode,rr);page.screenshot(path=str(a.evidence/("ACI-"+mode+"-geometry-heat.png")));check("ACI_"+mode+"_support_heat_and_geometry_term")
+  changed=json.loads(q("json").input_value());changed["interface_loads"][0]["actions_by_case"]["L"]["FX"]=-12
+  changed_path=a.evidence/"ACI-stale-reimport.json";changed_path.write_text(json.dumps(changed,indent=2))
+  q("file").set_input_files(changed_path);expect(q("status")).to_contain_text("Draft model loaded")
+  aa=solve("ACI-stale");rr=next(c for c in aa["clause_registry"]["receipts"] if c["check_id"]=="US.ACI.SHEAR")
+  assert rr["evaluation"]=="NOT_EVALUATED" and "stale" in rr["reason"];check("ACI_support_binding_stale")
+  bind_aci("SHEAR");aa=solve("ACI-shear-fail");rr=next(c for c in aa["clause_registry"]["receipts"] if c["check_id"]=="US.ACI.SHEAR")
+  assert rr["status"]=="FAIL" and rr["utilization"]>1 and aa["result"]["component_design"]["connections"]["S"]["overall_anchor_status"]=="NOT_EVALUATED"
+  aci_heat("SHEAR",rr);page.screenshot(path=str(a.evidence/"ACI-shear-failure-heat.png"));check("ACI_scoped_known_failure_not_generic_approval")
+  # Separate source-product steel and pryout confirmations; no automatic promotion of L breakout binding.
+  def product_heat(cid,receipt,field):
+   q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")
+   q("heat-legend").get_by_label("Heat map scope",exact=True).select_option("aci_breakout")
+   q("heat-legend").get_by_label("Heat map case",exact=True).select_option("G2-ULS");q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:"+cid)
+   label=q("canvas").locator('[data-ur-label-member="S"]');expect(label).to_have_attribute("data-ur-receipt",receipt["receipt_id"])
+   assert math.isclose(float(label.get_attribute("data-ur-value")),receipt["utilization"],abs_tol=1e-12)
+   label.click();row=q("results-explorer").locator(f'[data-clause-check="{cid}"][data-clause-case="G2-ULS"]');expect(row).to_have_attribute("data-clause-linked","true")
+   term=q("results-explorer").locator(f'button[data-clause-input-field="{field}"][data-clause-input]');expect(term).to_have_attribute("aria-pressed","true")
+   term.click();expect(row).to_have_attribute("data-clause-linked","true")
+  q("file").set_input_files(FIX/"us-aci-group-tension.json");expect(q("status")).to_contain_text("Draft model loaded")
+  bind_aci("TENSION",True);ap=solve("ACI-source-steel-tension");rr=next(c for c in ap["clause_registry"]["receipts"] if c["check_id"]=="US.ACI.STEEL.TENSION")
+  assert rr["status"]=="REVIEW" and math.isclose(rr["resistance"]["value"],43.5,abs_tol=1e-7)
+  assert next(c for c in ap["clause_registry"]["receipts"] if c["check_id"]=="US.ACI.PULLOUT")["evaluation"]=="NOT_EVALUATED"
+  product_heat("US.ACI.STEEL.TENSION",rr,"ACI.STEEL_TENSION.per_anchor_kn");check("ACI_product_steel_tension_and_pullout_placeholder")
+  q("file").set_input_files(FIX/"us-aci-group-shear.json");expect(q("status")).to_contain_text("Draft model loaded")
+  bind_aci("SHEAR",True);ap=solve("ACI-source-steel-shear-pryout")
+  for cid,field,v in [("US.ACI.STEEL.SHEAR","ACI.STEEL_SHEAR.per_anchor_kn",42.9),("US.ACI.PRYOUT","ACI.PRYOUT.kcp",19.133554751638)]:
+   rr=next(c for c in ap["clause_registry"]["receipts"] if c["check_id"]==cid);assert rr["status"]=="REVIEW" and math.isclose(rr["resistance"]["value"],v,abs_tol=1e-6)
+   product_heat(cid,rr,field);page.screenshot(path=str(a.evidence/(cid+"-exact-support-heat.png")));check(cid+"_actual_source_product_heat")
+  assert ap["result"]["component_design"]["connections"]["S"]["overall_anchor_status"]=="NOT_EVALUATED"
   # Existing physical gravity model for independent legacy shear witnesses.
   q("file").set_input_files(FIX/"us01-workbench-control.json");expect(q("status")).to_contain_text("Draft model loaded")
   if q("method").input_value()!="linear":q("method").select_option("linear")

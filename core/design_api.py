@@ -72,6 +72,16 @@ def design_json(payload):
     if command=="us_asce_wind_check":
         from core.us_asce_wind import wind_pressure
         return json.dumps(wind_pressure(**obj["input"]),allow_nan=False)
+    if command=="us_aci_product_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_aci_product_limits_benchmarks_r01.json").read_text()
+    if command=="us_aci_product_check":
+        from core.us_aci_product_limits import product_limits
+        return json.dumps(product_limits(**obj["input"]),allow_nan=False)
+    if command=="us_aci_group_prepare_binding":
+        from core.us_aci_group_binding import prepare_group_binding
+        from core.workbench_schema import ProjectModel
+        model=ProjectModel.from_dict(obj["model"])
+        return json.dumps(prepare_group_binding(model,obj["support_id"],obj["case_id"],**obj["input"]),allow_nan=False)
     if command=="us_aci_breakout_catalogue":
         return (Path(__file__).resolve().parents[1]/"data/us_aci_breakout_benchmarks_r01.json").read_text()
     if command=="us_aci_breakout_check":

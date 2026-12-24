@@ -105,6 +105,17 @@ def main():
   aci.get_by_role("button",name="Check ACI breakout diagnostic").click()
   expect(aci.get_by_role("status")).to_contain_text("Confirm two equal")
   expect(aci.locator("pre")).to_be_empty()
+  settings.get_by_text("ACI source-specific anchor steel / pryout benchmark diagnostics",exact=True).click()
+  ap=settings.locator('[data-us-benchmark="aci-product"]');picker=ap.get_by_label("ACI product benchmark")
+  expect(picker.locator("option")).to_have_count(3,timeout=120000);aci_product_checks=[]
+  for pid in ("ESR2691-F5-STEEL","ESR2691-F7-STEEL","ESR2691-F7-PRYOUT"):
+   picker.select_option(pid);ap.get_by_role("button",name="Load ACI product benchmark").click();ap.get_by_role("button",name="Check ACI product diagnostic").click()
+   expect(ap.locator("pre")).to_contain_text('"engineering_qualified": false',timeout=120000)
+   rrr=json.loads(ap.locator("pre").inner_text());assert rrr["reference"]["id"]==pid and rrr["reference"]["error_pct"]<.1
+   aci_product_checks.append(rrr)
+   with page.expect_download() as d:ap.get_by_role("button",name="Download ACI product receipt").click()
+   d.value.save_as(a.evidence/(pid+".json"))
+  page.screenshot(path=str(a.evidence/"ACI-product-source-diagnostic.png"))
   settings.get_by_text("ASCE 7-22 wind / tornado velocity pressure & rooftop diagnostic",exact=True).click()
   wd=settings.locator('[data-us-benchmark="asce-wind"]');wp=wd.get_by_label("ASCE wind reference benchmark")
   expect(wp.locator("option")).to_have_count(7,timeout=120000)
@@ -445,7 +456,7 @@ def main():
   assert all(v["status"]=="PASS" for v in sr["equilibrium_by_combo"].values())
   asce_seismic_control={"source_witness":witness,"overstrength_preview":over,"statics":eqchecks,"unchanged_service":True,"no_default_change":True,"engineering_qualified":False}
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'aci_breakout_benchmarks':aci_checks,'asce_wind_controls':wind_checks,'asce_basic_factor_control':asce_result,'asce_seismic_factor_control':asce_seismic_control,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'d2_h1_case_dispatch':dispatch_receipt,'us_manufacturer_geometry_control':us_geom_receipt,'oman_adoption_control':{'status':oa['status'],'references':oa['references'],'reaction_unchanged':True,'member_status':oman['steel_design']['members']['M']['Status']},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'aci_breakout_benchmarks':aci_checks,'aci_product_benchmarks':aci_product_checks,'asce_wind_controls':wind_checks,'asce_basic_factor_control':asce_result,'asce_seismic_factor_control':asce_seismic_control,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'d2_h1_case_dispatch':dispatch_receipt,'us_manufacturer_geometry_control':us_geom_receipt,'oman_adoption_control':{'status':oa['status'],'references':oa['references'],'reaction_unchanged':True,'member_status':oman['steel_design']['members']['M']['Status']},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()

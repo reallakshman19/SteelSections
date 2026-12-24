@@ -68,7 +68,7 @@ def us_receipt(model):
             "asce_basic_factor_receipt":asce_basic,
             "asce_seismic_factor_receipt":asce_seismic,
             "jurisdiction_applicability":jurisdiction_applicability(model),
-            "scope":"Elastic or existing P-Delta analysis; AISC Chapter C direct analysis, ASCE hazard/combination completeness, AISC complete E/F/G/H/J, ACI 318 strength/detailing not qualified; optional project-declared H1 sampled review is bounded.",
+            "scope":"Elastic or existing P-Delta analysis; scoped source-declared member checks and isolated ACI breakout checks only. Complete AISC Chapter C/E/F/G/H/J, ASCE hazard/load adoption, ACI anchorage/foundation strength and detailing remain unqualified.",
             "engineering_qualified":False,"status":"NOT_EVALUATED"}
 
 def tension_strength(ag_mm2, an_mm2, shear_lag, fy_mpa, fu_mpa, demand_kn, method, *, clause_trace=None):

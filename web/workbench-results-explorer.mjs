@@ -175,7 +175,8 @@ export function renderResultsExplorer(host,{
   states.set(host,s);
   const cenv=full??raw;const clauseRegistry=cenv?.clause_registry?.input_sha256===cenv?.input_sha256?cenv?.clause_registry:null;
   const comboList=comboOptions(result);
-  if(!HEAT_SCOPES.some(v=>v[0]===s.heatScope))s.heatScope="steel";
+  const availableHeatScopes=HEAT_SCOPES.filter(v=>v[0]!=="aci_breakout"||model.code_basis==="AISC360_ASCE7_ACI318");
+  if(!availableHeatScopes.some(v=>v[0]===s.heatScope))s.heatScope="steel";
   let scopes=s.heatScope==="steel"?heatScopes(result,clauseRegistry):componentScopeOptions(model,result,s.heatScope,s.heatMetric);
   if(!scopes.metrics.some(v=>v[0]===s.heatMetric))s.heatMetric=scopes.metrics[0]?.[0]??"governing";
   if(s.heatScope!=="steel")scopes=componentScopeOptions(model,result,s.heatScope,s.heatMetric);
@@ -273,10 +274,10 @@ export function renderResultsExplorer(host,{
   pieces.push(selectOf("Result overlay",modes,s.mode,v=>{s.mode=v;s.overlayIndex=0;repeat();}));
   const labelChoices=[["priority","Selected + top 10 / failures"],["all","All visible (bounded)"],["off","Off"]];
   const metricName=scopes.metrics.find(v=>v[0]===s.heatMetric)?.[1]??"Governing member UR";
-  const heatData=s.mode==="utilization_heat"?(s.heatScope==="steel"?(model.members??[]).map(m=>scopedMemberHeatDatum(result,m.id,{combo:s.heatCombo,metric:s.heatMetric,registry:clauseRegistry})):componentHeatData(model,result,s.heatScope,{combo:s.heatCombo,metric:s.heatMetric})):[];
+  const heatData=s.mode==="utilization_heat"?(s.heatScope==="steel"?(model.members??[]).map(m=>scopedMemberHeatDatum(result,m.id,{combo:s.heatCombo,metric:s.heatMetric,registry:clauseRegistry})):componentHeatData(model,result,s.heatScope,{combo:s.heatCombo,metric:s.heatMetric,registry:clauseRegistry})):[];
   const filteredHeat=heatData.filter(d=>heatFilterMatches(d,s.heatFilter,s.heatThreshold));
   const heatSettings=()=>{const div=text("div","");div.className="wb-heat-selectors";
-    div.append(selectOf("Heat map scope",HEAT_SCOPES,s.heatScope,v=>{s.heatScope=v;s.heatMetric="governing";s.heatCombo="";s.comboByMember.clear();repeat();}),
+    div.append(selectOf("Heat map scope",availableHeatScopes,s.heatScope,v=>{s.heatScope=v;s.heatMetric="governing";s.heatCombo="";s.comboByMember.clear();repeat();}),
       selectOf("Heat map case",[["","Governing envelope"],...scopes.combos.map(n=>[n,n])],s.heatCombo,v=>{s.heatCombo=v;s.comboByMember.clear();repeat();}),
       selectOf("Heat map measure",scopes.metrics.map(([k,l])=>[k,l]),s.heatMetric,v=>{s.heatMetric=v;s.comboByMember.clear();repeat();}),
       selectOf("Heat map filter",UR_FILTERS,s.heatFilter,v=>{s.heatFilter=v;repeat();}));
@@ -398,7 +399,7 @@ export function renderResultsExplorer(host,{
   s.clause??={};
   const clauseEnvelope=full??raw;
   if(clauseFocus&&s.clause.focusToken!==clauseFocus.token&&clauseEnvelope?.clause_registry?.input_sha256===clauseEnvelope?.input_sha256){
-    const found=clauseFocus.receiptId?(clauseEnvelope.clause_registry.receipts??[]).find(x=>x.receipt_id===clauseFocus.receiptId&&x.entity_id===clauseFocus.memberId):Object.values(clauseEnvelope.clause_registry.inputs??{}).find(x=>x.entity_kind===selectedKind&&x.owner_id===clauseFocus.memberId&&x.owner_kind===clauseFocus.owner&&x.field===clauseFocus.field);
+    const found=clauseFocus.receiptId?(clauseEnvelope.clause_registry.receipts??[]).find(x=>x.receipt_id===clauseFocus.receiptId&&x.entity_id===clauseFocus.memberId):Object.values(clauseEnvelope.clause_registry.inputs??{}).find(x=>x.entity_kind===selectedKind&&x.owner_id===clauseFocus.memberId&&x.owner_kind===clauseFocus.owner&&x.field===clauseFocus.field&&(!clauseFocus.caseId||x.case_id===clauseFocus.caseId));
     s.clause.identity=clauseEnvelope.input_sha256;s.clause.selectedEntity=selectedId;s.clause.focusToken=clauseFocus.token;
     s.clause.selection=found?clauseFocus.receiptId?{kind:"receipt",id:found.receipt_id}:{kind:"input",id:found.input_id}:null;
     if(found)s.clause.pendingFocus=clauseFocus.receiptId?["clauseReceiptSelect",found.receipt_id]:["clauseInput",found.input_id];

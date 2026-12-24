@@ -748,6 +748,11 @@ def assess_support_components(
             port_member.setdefault(m.nj_port, m)
     connections: dict[str, Any] = {}
     for sp in model.supports:
+        if model.code_basis==US_CODE:
+            from core.us_aci_group_binding import evaluate_aci_support_group
+            aci=evaluate_aci_support_group(model,sp,reactions)
+            if aci is not None:
+                connections[sp.id]=aci;continue
         if sp.baseplate:
             connections[sp.id] = hold_xz() if sp.port_id in xz_ports else hold_elastic() if any(is_elastic_reference(m.section) and sp.port_id in (m.ni_port,m.nj_port) for m in model.members) else _connection_screen(
                 sp, port_member.get(sp.port_id), reactions.get(sp.port_id, {}), sections,
