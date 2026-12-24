@@ -123,6 +123,10 @@ def _workbench_result(obj, sections=None):
         ext={"status":"PROJECT_REVIEWED_EXTERNAL_ENVIRONMENTAL_INPUT_ONLY","basis":"Original source-neutral named absolute support actions, reviewed single datum transport and ownership pairing; upstream analysis not independently certified, no code qualification.","original_screening_status":original,"cases":[c["name"] for r in model.metadata["environmental_external_receipts"] for c in r["cases"]],"pairs":[{"external_case":p["external_case"],"direct_case":p["direct_case"]} for p in model.metadata.get("environmental_external_pairings",[])]}
         if prior:ext={**ext,"status":"PROJECT_INPUT_DIRECT_AND_EXTERNAL_ENVIRONMENTAL_SCREENING_ONLY","direct":prior,"cases":prior["cases"]+ext["cases"]}
         result={**result,"environmental_assessment":ext,**({"analysis_status":"REVIEW"} if original=="PASS" else {})}
+    if model.metadata.get("environmental_combination_reviews"):
+        from dataclasses import asdict
+        from core.environmental_factor_review import report_factor_reviews
+        result={**result,"environmental_factor_reviews":report_factor_reviews(asdict(model))}
     hashes = compute_model_hashes(model)
     from core.published_supplement import bindings,workbench_names
     published=bindings(workbench_names(model))
@@ -161,7 +165,7 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
     small = {k:v for k,v in envelope.items() if k != "result"}
     small["result"] = {k:r[k] for k in (
         "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
-        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit", "environmental_assessment",
+        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit", "environmental_assessment", "environmental_factor_reviews",
     ) if k in r}
     steel = r.get("steel_design", {})
     small["result"]["steel_design"] = {k:v for k,v in steel.items() if k in ("code_basis","grade","max_ur","status","hard_resistance_failure_count","max_comparable_ur")}
