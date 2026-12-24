@@ -106,3 +106,21 @@ test("D2 independent from H1 in named case, shared failure retained",()=>{
  const c=scopedMemberHeatDatum(result,"M",{combo:"ULS-C",metric:"h1"});
  assert.equal(c.status,"REVIEW");assert.equal(c.ratio,.045);assert.equal(c.lowerBound,true);
 });
+
+test("dynamic clause heat uses exact scoped receipt and retains independent failure",()=>{
+ const result={steel_design:{code_basis:"AISC360_ASCE7_ACI318",members:{M:{Status:"FAIL","Gov. UR":1.185,"Gov. Combo":"T",case_checks:{C:{Status:"REVIEW"},T:{Status:"FAIL"}}}}},combination_factors:{ULS:{C:{},T:{}}}};
+ const registry={schema:"steel-sections/clauses/1",input_sha256:"test",receipts:[
+  {receipt_id:"net-t",check_id:"US.D2.RUPTURE",entity_kind:"members",entity_id:"M",combo_id:"T",status:"FAIL",evaluation:"EVALUATED",utilization:1.1851851147147952,ratio_kind:"SCOPED",code:"AISC 360-22",clause:"D2-2",mechanism_id:"MEMBER.TENSION.NET_RUPTURE"},
+  {receipt_id:"gross-t",check_id:"US.D2.YIELD",entity_kind:"members",entity_id:"M",combo_id:"T",status:"REVIEW",evaluation:"EVALUATED",utilization:.161,ratio_kind:"SCOPED",code:"AISC 360-22",clause:"D2-1",mechanism_id:"MEMBER.TENSION.GROSS_YIELDING"}
+ ]};
+ const d=scopedMemberHeatDatum(result,"M",{combo:"T",metric:"clause:US.D2.RUPTURE",registry});
+ assert.equal(d.ratio,registry.receipts[0].utilization);assert.equal(d.receiptId,"net-t");assert.equal(d.status,"FAIL");assert.equal(d.lowerBound,false);
+ const g=scopedMemberHeatDatum(result,"M",{combo:"T",metric:"clause:US.D2.YIELD",registry});
+ assert.equal(g.ratio,.161);assert.equal(g.status,"FAIL");assert.match(g.label,/^!/);
+ const c=scopedMemberHeatDatum(result,"M",{combo:"C",metric:"clause:US.D2.RUPTURE",registry});
+ assert.equal(c.status,"NOT_EVALUATED");assert.equal(c.ratio,null);
+ const envelope=scopedMemberHeatDatum(result,"M",{metric:"clause:US.D2.RUPTURE",registry});
+ assert.equal(envelope.lowerBound,true);
+ const noRegistry=scopedMemberHeatDatum(result,"M",{combo:"T",metric:"clause:US.D2.RUPTURE"});
+ assert.equal(noRegistry.ratio,null);assert.equal(noRegistry.status,"FAIL");
+});

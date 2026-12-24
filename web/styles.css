@@ -1130,3 +1130,25 @@ body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px}
 tr.clause-linked {background:#eaf3ff;color:#143b72;}
 .clause-trace {margin-top:.55rem;max-height:26rem;overflow:auto;}
 @media(max-width:900px){.clause-workbench-grid{grid-template-columns:1fr;}}
+
+/* Fit real inspector widths using a container query, not a viewport guess. */
+.wb-clause-register {container-type:inline-size;}
+.clause-workbench-grid {grid-template-columns:minmax(0,1fr);}
+.clause-workbench-grid > section {min-width:0;}
+.clause-input-row {justify-content:flex-start;overflow-wrap:anywhere;}
+.clause-workbench-grid h5 {margin:.2rem 0 .35rem;}
+.clause-results table {table-layout:fixed;border-collapse:collapse;}
+.clause-results th,.clause-results td {white-space:normal;overflow-wrap:anywhere;text-align:left;padding:.25rem;}
+.clause-results th:nth-child(1) {width:32%;}
+.clause-results th:nth-child(2) {width:32%;}
+.clause-results th:nth-child(3),.clause-results th:nth-child(4) {width:18%;}
+.clause-results button {font-size:.8rem;padding:.22rem;max-width:100%;white-space:normal;}
+@container (min-width:650px) {
+ .clause-workbench-grid {grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);}
+ .clause-workbench-grid .clause-trace {grid-column:1/-1;}
+}
+@container (min-width:1000px) {
+ .clause-workbench-grid {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.4fr);}
+ .clause-workbench-grid .clause-trace {grid-column:auto;margin-top:0;}
+ .clause-workbench-grid > section {max-height:19rem;overflow:auto;}
+}

@@ -8,6 +8,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from pathlib import Path
+from functools import lru_cache
 
 SCHEMA="steel-sections/clauses/1"
 PROFILES={
@@ -25,6 +27,31 @@ DEFINITIONS={
 MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
  "EUROCODE":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
  "US_DEVELOPMENT":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.SHEAR","MEMBER.TORSION","MEMBER.STABILITY","MEMBER.CONNECTION")}
+# References to the actual independent source datasets already wired in the app.
+# Other code packages add their own registered groups; never borrow US evidence.
+_GROUPS={
+ "tension":("us_tension_benchmarks_r01.json",("US.D2.YIELD","US.D2.RUPTURE")),
+ "flexure":("us_flexure_benchmarks_r01.json",()),
+ "eg":("us_eg_benchmarks_r01.json",()),
+ "h":("us_h_benchmarks_r01.json",("US.H1",)),
+ "f3-f6-e4":("us_f3_f6_e4_benchmarks_r01.json",()),
+}
+@lru_cache(maxsize=4)
+def benchmark_groups(package):
+    if package!="US_DEVELOPMENT":return ()
+    out=[]
+    for group,(name,checks) in _GROUPS.items():
+        data=(Path(__file__).resolve().parents[1]/"data"/name).read_bytes()
+        doc=json.loads(data)
+        controls=[{"case_id":case["id"],"methods":[k for k in ("LRFD","ASD") if k in case.get("expected",{})]} for case in doc["cases"]]
+        # Some existing source datasets spell the expectations differently:
+        # no invented method coverage if the explicit expected map is absent.
+        out.append({"group_id":group,"dataset":name,"dataset_sha256":hashlib.sha256(data).hexdigest(),"source":doc["source"],
+                    "source_url":doc["source_url"],"scope":doc["scope"],"linked_check_ids":list(checks),"controls":controls,
+                    "source_case_count":len(controls),"method_control_count":sum(len(c["methods"]) for c in controls),
+                    "validation_status":"LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN"})
+    return tuple(out)
+
 def _key(*parts):
     return json.dumps(parts,separators=(",",":"),ensure_ascii=True)
 
@@ -65,9 +92,9 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                          "combo_id":cname,"station":station,"clause":clause or d["clause"],
                          "status":status,"applicability":applicability,
                          "evaluation":"EVALUATED" if ur is not None else "NOT_EVALUATED",
-                         "validation":validation,"utilization":_number(ur),"ratio_kind":"SAMPLED_LOWER_BOUND" if lower else ("SCOPED" if ur is not None else "UNAVAILABLE"),
+                         "validation":validation,"method":"CODE_FORMULA_SCREEN" if ur is not None else "NOT_EVALUATED","utilization":_number(ur),"ratio_kind":"SAMPLED_LOWER_BOUND" if lower else ("SCOPED" if ur is not None else "UNAVAILABLE"),
                          "demand":demand,"resistance":resistance,"input_ids":list(input_ids),"steps":list(steps),
-                         "dependencies":[{"input_id":i,"kind":"DIRECT","step_ids":[s["id"] for s in steps if i in s["input_ids"]]} for i in input_ids],
+                         "dependencies":[{"input_id":i,"kind":"UPSTREAM_DERIVED" if inputs[i]["owner_kind"]=="MODEL" else "DIRECT","step_ids":[s["id"] for s in steps if i in s["input_ids"]]} for i in input_ids],
                          "reason":reason,"source":source})
     def step(sid,label,value,unit,*ids):
         return {"id":sid,"label":label,"value":_number(value),"unit":unit,"input_ids":list(ids)}
@@ -129,7 +156,18 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                 else:emit(mid,cname,cid,reason=design.get("reason") or "No exact shear trace returned")
             for mechanism in MISSING[package]:
                 emit(mid,cname,package+".GAP."+mechanism,validation="UNVERIFIED_SCOPE",reason="Clause-level applicability and source trace not implemented; existing aggregate screening, if any, remains separate.")
-    manifest={"profile":profile,"definitions":definitions}
+    # Expose the project-specific normative/source gap independently of
+    # existing code-specific aggregate status and preserve actual conflicts.
+    adoption=result.get("us_code_receipt",{}).get("jurisdiction_applicability",{}) if package=="US_DEVELOPMENT" else {}
+    for r in receipts:
+        d=result.get("steel_design",{}).get("members",{}).get(r["entity_id"],{})
+        if r["combo_id"] in d.get("basis_conflict_cases",[]) and r["check_id"] in ("US.D2.YIELD","US.D2.RUPTURE","US.H1"):
+            r["basis_conflict"]=True
+            r["reason"]=(r.get("reason") or "")+" Same-case D2/H1 capacity or sample basis requires reconciliation; neither method erases a known failure."
+    groups=benchmark_groups(package)
+    for d in definitions:d["benchmark_group_ids"]=[g["group_id"] for g in groups if d["check_id"] in g["linked_check_ids"]]
+    manifest={"profile":profile,"definitions":definitions,"benchmark_groups":groups}
+
     return {"schema":SCHEMA,"input_sha256":identity,**manifest,
             "manifest_sha256":hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest(),
-            "inputs":inputs,"receipts":receipts,"coverage_complete":False,"reason":"Initial bounded member registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}
+            "inputs":inputs,"receipts":receipts,"adoption_review":adoption,"analysis_method":result.get("analysis_method"),"coverage_complete":False,"reason":"Initial bounded member registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}

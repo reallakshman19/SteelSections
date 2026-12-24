@@ -77,3 +77,30 @@ def test_explicit_unknown_profile_and_mismatch_withhold():
     out=run(m); r=out["clause_registry"]
     assert r["receipts"] and all(check["utilization"] is None for check in r["receipts"])
     assert out["result"]["us_code_receipt"]["jurisdiction_applicability"]["status"]=="EDITION_MISMATCH"
+
+def test_exact_source_benchmark_catalogue_no_cross_code_claims():
+    from core.clause_registry import benchmark_groups
+    import hashlib
+    groups=benchmark_groups("US_DEVELOPMENT")
+    assert sum(g["method_control_count"] for g in groups)==40
+    assert sum(g["source_case_count"] for g in groups)==20
+    for g in groups:
+        f=BASE.parents[1]/"data"/g["dataset"]
+        assert hashlib.sha256(f.read_bytes()).hexdigest()==g["dataset_sha256"]
+        assert g["validation_status"]=="LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN"
+        assert all(c["methods"]==["LRFD","ASD"] for c in g["controls"])
+    assert groups[0]["linked_check_ids"]==["US.D2.YIELD","US.D2.RUPTURE"]
+    assert benchmark_groups("UK_LEGACY")==() and benchmark_groups("EUROCODE")==()
+
+@pytest.mark.parametrize("profile",list(PROFILES))
+def test_edition_manifest_obligations_not_inferred_from_results(profile):
+    m=replace(read("us01-workbench-control.json"),code_basis=profile)
+    a=build_clause_registry(m,{"combination_factors":{"ULS":{"X":{}}}}, {}, {},"pinned")
+    definitions={d["check_id"]:d for d in a["definitions"]}
+    assert len(definitions)==len(a["definitions"])
+    assert a["receipts"] and all(r["check_id"] in definitions for r in a["receipts"])
+    assert all(r["combo_id"]=="X" and r["status"]=="NOT_EVALUATED" and r["utilization"] is None for r in a["receipts"])
+    assert all(r["applicability"]=="UNKNOWN" for r in a["receipts"])
+    assert a["input_sha256"]=="pinned" and not a["coverage_complete"]
+    assert len(a["manifest_sha256"])==64
+    assert not any(r["code"].startswith("AISC") for r in a["receipts"]) if profile!="AISC360_ASCE7_ACI318" else True

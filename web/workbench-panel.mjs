@@ -1012,6 +1012,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       ? {h_mm,b_mm,family:row.section_type,sectionName:name,faceBasis:"rolled-symmetric-centreline",source:"repository-catalogue"} : null;
   };
   function handleHeatPoint(d){
+    if(d.receiptId){
+      if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev)return;
+      clauseFocus={memberId:d.id,receiptId:d.receiptId,token:++clauseFocusCounter};
+      handleSelection(d.id,"members");showHud("results-box");if(!dockedBox)setDock(true);refreshResultExplorer();
+      requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
+      return;
+    }
     if(d.kind==="joint_end"){
       const m=store.getModel().members.find(v=>v.id===d.selectId);
       if(!m||!["i","j"].includes(d.end))return;
@@ -1461,6 +1468,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     renderResultsExplorer(q("results-explorer"),{
       model:store.getModel(),result:current,selectedId,selectedKind,revisionLabel,clauseFocus,
       onClauseSelection:(refs,identity)=>{clauseInputSelection=identity===current?.input_sha256?refs:[];syncInspectorClauseHighlights();},
+      onClauseBenchmark:group=>{
+        // Existing isolated diagnostic panels own the actual source inputs and
+        // calculations. No benchmark overwrites the project or applies settings.
+        if(store.getModel().code_basis!=="AISC360_ASCE7_ACI318"||!["tension","flexure","eg","h","f3-f6-e4"].includes(group)){state("No registered benchmark workspace for this profile.");return;}
+        showHud("settings-box");
+        const panel=q("project-settings").querySelector('[data-us-benchmark="'+group+'"]');
+        if(!panel){state("Benchmark workspace unavailable.");return;}
+        panel.open=true;panel.scrollIntoView({block:"nearest"});
+      },
       canvasControls:{mode:q("canvas-result-overlay"),labels:q("canvas-ur-labels"),legend:q("heat-legend"),svg:q("heat-svg"),png:q("heat-png")},
       onSelect:(id,kind)=>handleSelection(id,kind),onStatus:state,
       onSelectJoint:(id,end)=>{
@@ -1993,7 +2009,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     b.onclick=()=>{
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev){state("No current clause result; solve before tracing this input.");return;}
       clauseFocus={memberId:selectedId,owner,field,token:++clauseFocusCounter};
-      showHud("results-box");refreshResultExplorer();
+      showHud("results-box");if(!dockedBox)setDock(true);refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
     };
     return b;

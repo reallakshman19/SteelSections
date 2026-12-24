@@ -107,14 +107,48 @@ export const UR_METRICS=Object.freeze([
  ["h1","AISC H1 interaction (sampled lower bound)","H1 Interaction UR"],
  ["d2","AISC D2 tension (scoped)","D2 Tension UR"]
 ]);
-export function heatScopes(result){
+const clauseIndexCache=new WeakMap();
+function clauseHeatIndex(registry){
+ if(!registry||registry.schema!=="steel-sections/clauses/1")return null;
+ if(clauseIndexCache.has(registry))return clauseIndexCache.get(registry);
+ const members=new Map(),metrics=new Map();
+ for(const r of registry.receipts??[]){
+  if(r.entity_kind!=="members")continue;
+  const perMember=members.get(r.entity_id)??new Map();members.set(r.entity_id,perMember);
+  const rows=perMember.get(r.check_id)??new Map();perMember.set(r.check_id,rows);
+  if(rows.has(r.combo_id))throw Error("Duplicate clause heat receipt");
+  rows.set(r.combo_id,r);
+  if(r.evaluation==="EVALUATED"&&finite(r.utilization)&&r.utilization>=0)
+   metrics.set(r.check_id,["clause:"+r.check_id,(r.code??"")+" "+(r.clause??r.check_id)+" · "+r.mechanism_id]);
+ }
+ const idx={members,metrics};clauseIndexCache.set(registry,idx);return idx;
+}
+export function heatScopes(result,registry=null){
  const actual=Object.keys(result?.combination_factors?.ULS??{});
  const members=Object.values(result?.steel_design?.members??{});
  const combos=actual.filter(name=>members.some(m=>m.case_checks&&Object.hasOwn(m.case_checks,name)));
  const metrics=UR_METRICS.filter(([key,,field])=>key==="governing"||combos.some(name=>members.some(m=>finite(m.case_checks?.[name]?.[field]))));
- return {combos,metrics};
+ const indexed=clauseHeatIndex(registry);
+ return {combos,metrics:[...metrics,...(indexed?indexed.metrics.values():[])]};
 }
-export function scopedMemberHeatDatum(result,id,{combo="",metric="governing"}={}){
+function clauseHeatDatum(result,id,{combo,metric,registry}){
+ const names=Object.keys(result?.combination_factors?.ULS??{}).filter(k=>!combo||k===combo);
+ const base={id,code:result?.steel_design?.code_basis??null,combo:combo||null,ratio:null,rawRatio:null,status:"NOT_EVALUATED",lowerBound:false,hardFailure:false,fail:false,review:false,style:"missing",label:"N/E",scope:"Exact clause receipt, not complete design",sourcePath:"clause_registry.receipts",warning:null,receiptId:null};
+ const all=result?.steel_design?.members?.[id]?.case_checks??{};
+ const rows=clauseHeatIndex(registry)?.members.get(id)?.get(metric.slice(7))??new Map();
+ const actual=names.map(k=>rows.get(k)).filter(r=>r?.evaluation==="EVALUATED"&&finite(r.utilization)&&r.utilization>=0);
+ const fail=names.some(k=>all[k]?.Status==="FAIL"||rows.get(k)?.status==="FAIL");
+ if(!actual.length)return {...base,fail,hardFailure:fail,status:fail?"FAIL":"NOT_EVALUATED",style:fail?"hard":"missing",label:fail?"FAIL / N/E":"N/E",warning:"Selected clause has no assessed ratio; existing known failures retained."};
+ const g=actual.reduce((a,b)=>b.utilization>a.utilization?b:a);
+ const ratio=g.utilization,lower=actual.length!==names.length||actual.some(r=>r.ratio_kind==="SAMPLED_LOWER_BOUND"),knownFail=fail||ratio>1;
+ const review=!knownFail;
+ return {...base,code:g.code,combo:g.combo_id,ratio,rawRatio:ratio,receiptId:g.receipt_id,lowerBound:lower,status:knownFail?"FAIL":"REVIEW",review,fail:knownFail,
+   style:knownFail?(ratio>1?"u5":"hard"):urBin(ratio)+"-review",
+   label:(knownFail&&ratio<=1?"! ":"")+(lower?"≥":"")+shortRatio(ratio)+(knownFail?"":"*"),
+   sourcePath:"clause_registry.receipts["+g.receipt_id+"]",scope:"Exact "+g.clause+" · "+g.mechanism_id+" · "+g.validation,warning:(knownFail&&ratio<=1?"Known failure in another check in selected scope. ":"")+(lower?"Lower bound or incomplete selected case coverage. ":"")+(g.reason??"")};
+}
+export function scopedMemberHeatDatum(result,id,{combo="",metric="governing",registry=null}={}){
+ if(metric.startsWith("clause:"))return clauseHeatDatum(result,id,{combo,metric,registry});
  if(!combo&&metric==="governing")return memberHeatDatum(result,id);
  const r=result?.steel_design?.members?.[id];
  const code=result?.steel_design?.code_basis??null;
