@@ -36,6 +36,8 @@ on:
       - 'tests/replay_environmental_review_ws05.py'
       - 'tests/replay_environmental_ws06_browser.py'
       - 'tests/replay_environmental_ws08_reference.py'
+      - 'tests/replay_environmental_ws09_reference.py'
+      - 'tests/fixtures/ws09_jrc_reference_project_inputs.mjs'
       - 'tests/fixtures/ws08_fema_reference_project_inputs.mjs'
       - 'tests/ws06_connected_environmental.py'
       - 'tests/test_environmental_review_ws05.mjs'
