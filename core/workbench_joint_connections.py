@@ -213,6 +213,8 @@ def _basis_equal(a,b):
 
 
 def resistance_for(code,spec,actions,*,bearing_basis_valid=True,bearing_basis_reason=None):
+    from core.us_code_basis import US_CODE
+    if code==US_CODE:raise ValueError("AISC 360 Chapter J joint resistance not yet qualified; no legacy or unclassified manual capacities substituted")
     mode=spec.get("type")
     if not isinstance(spec.get("reference"),str) or not spec["reference"].strip():raise ValueError("Explicit resistance source/reference required")
     if mode=="weld":

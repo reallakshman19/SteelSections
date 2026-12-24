@@ -1,0 +1,113 @@
+"""Opt-in US-code development boundary. No legacy factors or capacities are substituted."""
+from __future__ import annotations
+import math
+
+US_CODE = "AISC360_ASCE7_ACI318"
+PROFILE = {"aisc":"360-22", "asce":"7-22", "aci":"318-19", "reference":"2024 IBC coordinated reference editions"}
+GRADES = ("ASTM A36", "ASTM A992", "ASTM A572 Gr.50", "ASTM A500 Gr.C", "PROJECT_UNVERIFIED")
+SOURCE = "https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf"
+
+def _positive(x):
+    return type(x) in (int,float) and math.isfinite(x) and x>0
+
+def us_basis_gaps(model):
+    if model.code_basis != US_CODE:
+        return []
+    p=model.design_opts.get("us_code_basis")
+    gaps=[]
+    if not isinstance(p,dict):
+        p={}
+    if any(p.get(k)!=PROFILE[k] for k in ("aisc","asce","aci")):
+        gaps.append("US_CODE_EDITION: declare coordinated AISC 360-22 / ASCE 7-22 / ACI 318-19 (ACI 318-25 is a separate future profile)")
+    if p.get("method")!="LRFD":
+        gaps.append("US_DESIGN_METHOD: first workbench path is LRFD; ASD capacity controls do not authorize ASD frame combinations")
+    for k in ("jurisdiction","combination_reference"):
+        if not isinstance(p.get(k),str) or not p[k].strip():
+            gaps.append(f"US_CODE_BASIS: explicit {k} required")
+    if model.grade not in GRADES:
+        gaps.append("US_MATERIAL: select a declared US material grade or PROJECT_UNVERIFIED")
+    if not model.load_combinations or set(model.load_combinations)!={"ULS","SLS"} or not all(model.load_combinations.values()):
+        gaps.append("US_LOAD_COMBINATIONS: explicit LRFD ULS and separate service combinations required; legacy generated factors forbidden")
+    else:
+        active={c for l in model.interface_loads for c in l.actions_by_case}
+        if model.metadata.get("include_self_weight",True): active.add("D")
+        for group in ("ULS","SLS"):
+            mapped={c for fs in model.load_combinations[group].values() for c,v in fs.items() if v!=0}
+            if not active<=mapped:
+                gaps.append(f"US_LOAD_COVERAGE: {group} omits declared action cases {', '.join(sorted(active-mapped))}")
+    if model.analysis.combinations_json.strip():
+        gaps.append("US_LOAD_COMBINATIONS: remove conflicting legacy analysis.combinations_json; explicit workbench register is authoritative")
+    return gaps
+
+def us_receipt(model):
+    return {"code_basis":US_CODE,"editions":dict(PROFILE),"declared_basis":model.design_opts.get("us_code_basis",{}),
+            "load_basis":"PROJECT_DECLARED_EXPLICIT_COMBINATIONS_NOT_CODE_CERTIFIED",
+            "scope":"Elastic or existing P-Delta analysis; AISC Chapter C direct analysis, ASCE hazard/combination completeness, AISC complete E/F/G/H/J, ACI 318 strength/detailing not qualified; optional project-declared H1 sampled review is bounded.",
+            "engineering_qualified":False,"status":"NOT_EVALUATED"}
+
+def tension_strength(ag_mm2, an_mm2, shear_lag, fy_mpa, fu_mpa, demand_kn, method):
+    """AISC 360-22 D2-1 / D2-2 and D3-1. Only axial member tension strength.
+    Inputs An and U must be established from the connection; block shear and
+    connection strength, load combinations and interaction are NOT evaluated.
+    """
+    if not all(_positive(v) for v in (ag_mm2,an_mm2,shear_lag,fy_mpa,fu_mpa)) or not (an_mm2<=ag_mm2 and shear_lag<=1 and fy_mpa<=fu_mpa):
+        raise ValueError("Require explicit positive Ag, An <= Ag, 0 < U <= 1, Fy <= Fu")
+    if type(demand_kn) not in (int,float) or not math.isfinite(demand_kn) or demand_kn<0:
+        raise ValueError("Tension demand must be finite and nonnegative")
+    if method not in ("LRFD","ASD"):raise ValueError("Choose LRFD or ASD explicitly")
+    ae=an_mm2*shear_lag
+    nominal_y=fy_mpa*ag_mm2/1000
+    nominal_r=fu_mpa*ae/1000
+    y=nominal_y*.90 if method=="LRFD" else nominal_y/1.67
+    r=nominal_r*.75 if method=="LRFD" else nominal_r/2.0
+    cap=min(y,r)
+    return {"code":"AISC 360-22","method":method,"clauses":["D2-1","D2-2","D3-1"],"Ag_mm2":ag_mm2,"An_mm2":an_mm2,"U":shear_lag,"Ae_mm2":ae,
+            "Fy_mpa":fy_mpa,"Fu_mpa":fu_mpa,"demand_kn":demand_kn,"yielding_nominal_kn":nominal_y,"rupture_nominal_kn":nominal_r,
+            "yielding_available_kn":y,"rupture_available_kn":r,"available_kn":cap,"governing":"gross_yielding" if y<=r else "net_rupture",
+            "ur":demand_kn/cap,"status":"FAIL" if demand_kn>cap else "REVIEW",
+            "engineering_qualified":False,"scope":"Axial tensile member capacity only; connection, block shear and non-tension interaction not evaluated","reference":SOURCE}
+
+def evaluate_us_steel(model,member_results,sections,convergence=None):
+    bindings=model.design_opts.get("us_tension_bindings",{})
+    checks={}; urs=[]
+    from core.us_h_binding import bound_h_member_review,model_basis_sha
+    hb=model.design_opts.get("us_h_bindings",{})
+    basis=model_basis_sha(model) if isinstance(hb,dict) and hb else None
+    for mid,m in member_results.items():
+        if basis:
+            h=bound_h_member_review(model,mid,m,convergence or {},basis)
+            if h is not None:
+                checks[mid]=h
+                if h["Gov. UR"] is not None:urs.append(h["Gov. UR"])
+                continue
+        b=bindings.get(mid) if isinstance(bindings,dict) else None
+        hold={"Status":"NOT_EVALUATED","Gov. UR":None,"reason":"AISC member resistance not yet evaluated for this geometry, material and action state"}
+        from core.published_supplement import is_elastic_reference
+        if is_elastic_reference(m["section"]) or not isinstance(b,dict) or b.get("section_product_verified") is not True or model.grade=="PROJECT_UNVERIFIED" or b.get("section")!=m["section"] or b.get("grade")!=model.grade or not all(isinstance(b.get(k),str) and b[k].strip() for k in ("material_reference","section_reference","net_area_reference")):
+            checks[mid]=hold;continue
+        sec=sections[m["section"]]
+        # User confirms physical product identity and exact section geometry.
+        # Explicit source-backed Ag must match actual solver geometry (rounding only).
+        if not _positive(b.get("ag_mm2")) or not math.isclose(b["ag_mm2"],sec.A*1e6,rel_tol=.001,abs_tol=1e-6):
+            checks[mid]={**hold,"reason":"Declared gross area disagrees with solved section; no substitution"};continue
+        cases={}
+        for name,forces in m["combo_forces"].items():
+            # No classification by peak envelope alone; retain all concurrent cases.
+            # Small numerical round-off only -- not an engineering demand threshold.
+            if any(abs(forces[k])>1e-6 for k in ("F_comp_kn","Mx_knm","My_knm","Vy_kn","Vz_kn","T_knm")):
+                cases[name]={"status":"NOT_EVALUATED","reason":"Compression, shear, torsion or flexure/interaction outside D2-only scope"};continue
+            try:
+                cases[name]=tension_strength(b["ag_mm2"],b.get("an_mm2"),b.get("U"),b.get("fy_mpa"),b.get("fu_mpa"),forces["F_tens_kn"],"LRFD")
+            except (TypeError,ValueError) as exc:
+                cases[name]={"status":"NOT_EVALUATED","reason":str(exc)}
+        assessed=[(k,v) for k,v in cases.items() if "ur" in v]
+        worst=max(assessed,key=lambda kv:kv[1]["ur"],default=(None,None))
+        ur=worst[1]["ur"] if worst[1] is not None else None
+        if ur is not None:urs.append(ur)
+        status="FAIL" if any(v["status"]=="FAIL" for v in cases.values()) else "NOT_EVALUATED" if len(assessed)!=len(cases) or not assessed else "REVIEW"
+        case_checks={k:{"Status":v["status"],"Gov. UR":v.get("ur"),"Gov. Combo":k,"D2 Tension UR":v.get("ur"),"code":"AISC 360-22 D2/D3","scope":v.get("scope",v.get("reason"))} for k,v in cases.items()}
+        checks[mid]={"Status":status,"Gov. UR":ur,"Gov. Combo":worst[0],"code":"AISC 360-22 D2/D3","combo_checks":cases,"case_checks":case_checks,"engineering_qualified":False,
+                    "reason":"Bounded member tension review only; all connection limit states and general stability remain unqualified."}
+    return {"status":"FAIL" if any(v["Status"]=="FAIL" for v in checks.values()) else "NOT_EVALUATED",
+            "code_basis":US_CODE,"grade":model.grade,"members":checks,"max_ur":max(urs,default=None),
+            "reason":"Bounded D2 tension or explicitly project-declared H1 sampled screen; no overall AISC compliance."}

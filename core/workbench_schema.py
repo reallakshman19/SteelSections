@@ -14,7 +14,7 @@ from core.engineering_db import catalog_sha256_bundle, validate_custom_section
 from core.solve_api import _numeric_canonical
 
 WORKBENCH_SCHEMA_V2 = "steel-sections/workbench-v2"
-VALID_CODE_BASES = {"BS5950_BS8110_LEGACY", "EUROCODE_EN1993_EN1992", "AISC360_ACI318_GULF"}
+VALID_CODE_BASES = {"BS5950_BS8110_LEGACY", "EUROCODE_EN1993_EN1992", "AISC360_ACI318_GULF", "AISC360_ASCE7_ACI318"}
 VALID_PLANES = {"XY", "YZ", "XZ"}
 VALID_MEMBER_ROLES = {"column", "post", "hanger", "beam", "girder", "brace", "sleeper", "tie"}
 VALID_FOUNDATION_TYPES = {"isolated", "eccentric", "n_column_combined", "continuous_strip"}
@@ -487,6 +487,8 @@ def validate_draft(model: ProjectModel) -> list[str]:
             gaps.append(f"UNRESOLVED_SOIL_STIFFNESS ({sl.id}): explicit Winkler k_s not supplied")
     from core.workbench_validation import validate_contract
     gaps.extend("INVALID_MODEL: " + x for x in validate_contract(model))
+    from core.us_code_basis import us_basis_gaps
+    gaps.extend(us_basis_gaps(model))
     return gaps
 
 
@@ -495,6 +497,9 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
     if model.code_basis == "AISC360_ACI318_GULF":
         raise ValueError("Code basis AISC360_ACI318_GULF is NOT_YET_QUALIFIED; select BS5950_BS8110_LEGACY or EUROCODE_EN1993_EN1992.")
     gaps = validate_draft(model)
+    from core.us_code_basis import us_basis_gaps
+    us_gaps=us_basis_gaps(model)
+    if us_gaps: raise ValueError("; ".join(us_gaps))
     model.analysis.validate()
     if not model.members:
         raise ValueError("Cannot solve empty structural member graph")

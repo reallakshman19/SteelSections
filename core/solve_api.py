@@ -137,7 +137,7 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
     small = {k:v for k,v in envelope.items() if k != "result"}
     small["result"] = {k:r[k] for k in (
         "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
-        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit",
+        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit", "us_code_receipt",
     ) if k in r}
     steel = r.get("steel_design", {})
     small["result"]["steel_design"] = {k:v for k,v in steel.items() if k in ("code_basis","grade","max_ur","status","hard_resistance_failure_count","max_comparable_ur")}

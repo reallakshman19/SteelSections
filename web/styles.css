@@ -1102,3 +1102,18 @@ body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px}
 .wb-joint-geometry-grid tr[data-joint-end] td:first-child button{max-width:100%;margin:1px 0;white-space:normal}
 .wb-joint-quick-assess{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:4px 0}
 .wb-joint-quick-assess button{font-size:11px;white-space:normal;overflow-wrap:anywhere;min-width:0}
+
+/* Quantitative result legend, independent of the underlying workbench model. */
+.wb-heat-legend { flex:0 0 auto; max-width:100%; min-width:0; overflow-x:auto; border:1px solid #cad5e2; border-radius:5px; background:#fff; padding:3px 6px; }
+.wb-heat-legend[hidden] { display:none!important; }
+.wb-heat-legend-items { display:flex; align-items:center; column-gap:10px; row-gap:4px; flex-wrap:wrap; font-size:11px; color:#26384a; }
+.wb-heat-legend .wb-heat-legend-items { flex-wrap:wrap; white-space:normal; width:auto; }
+.wb-heat-swatch { display:inline-flex; align-items:center; gap:4px; color:#26384a; }
+.wb-heat-swatch::before { content:""; width:14px; height:5px; border-radius:2px; background:var(--ur-colour); }
+.wb-heat-scope { font-size:11px; color:#48596a; }
+[data-layer="utilization-labels"] [role="button"] { cursor:pointer; }
+[data-layer="utilization-labels"] [role="button"]:focus-visible rect { stroke:#1565a8; stroke-width:2.5; }
+.wb-heat-legend .wb-heat-selectors { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin-bottom:3px; white-space:normal; max-width:100%; }
+.wb-heat-selectors label { display:inline-flex; flex-direction:row; align-items:center; gap:3px; font-size:11px; min-width:0; max-width:100%; white-space:nowrap; }
+.wb-heat-selectors select { width:auto; min-width:0; max-width:155px; font-size:11px; }
+.wb-heat-selectors input[type=number] {width:72px;min-width:0;font-size:11px;}

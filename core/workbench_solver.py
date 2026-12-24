@@ -264,7 +264,7 @@ def _evaluate_steel_members(
             checks[m_name] = {"Status":"NOT_EVALUATED","Gov. UR":None,"reason":"Published elastic-reference carrier; section resistance not qualified"}
             unassessed += 1
             continue
-        out = fn(sec, m_res, grade)
+        out = fn(sec, m_res, grade, capture_case_checks=True)
         checks[m_name] = out
         ur = float(out.get("Gov. UR", 0.0))
         max_ur = max(max_ur, ur)
@@ -665,6 +665,9 @@ def solve_workbench_v2(
         if model.metadata.get("skip_steel_design", False)
         else _evaluate_steel_members(member_results, sec_db, model.code_basis, model.grade)
     )
+    from core.us_code_basis import US_CODE, evaluate_us_steel, us_receipt
+    if model.code_basis == US_CODE:
+        steel_design = evaluate_us_steel(model,member_results,sec_db,convergence=p_delta_convergence)
     equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db, deformed_fe=fe if use_p_delta else None)
     t7 = time.perf_counter()
 
@@ -711,6 +714,9 @@ def solve_workbench_v2(
     frame_status = component_status(
         {"status": "FAIL" if frame_fail else "REVIEW"}, stability)
     scopes = [{"status": frame_status}]
+    if model.code_basis == US_CODE:
+        scopes.append(us_receipt(model))
+        warnings.append("US CODE DEVELOPMENT: ASCE load combinations project-declared; AISC direct analysis and member checks beyond bounded D2, ACI 318 and connections not qualified.")
     if components["scope_declared"]:
         scopes.append(components)
     if not model.metadata.get("skip_steel_design", False):
@@ -721,6 +727,7 @@ def solve_workbench_v2(
 
     return {
         "analysis_status": overall_status,
+        **({"us_code_receipt":us_receipt(model)} if model.code_basis==US_CODE else {}),
         "frame_analysis_status": frame_status,
         "physical_stubs": physical_stubs,
         "analysis_warnings": warnings,

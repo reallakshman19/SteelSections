@@ -1,0 +1,140 @@
+"""Actual static desktop worker: opt-in US rebase, source tension replays, no fallback."""
+import argparse,json,math,os
+from pathlib import Path
+from functools import partial
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+from threading import Thread
+from playwright.sync_api import sync_playwright,expect
+def main():
+ p=argparse.ArgumentParser();p.add_argument('--site',type=Path,required=True);p.add_argument('--evidence',type=Path,required=True);a=p.parse_args();a.evidence.mkdir(parents=True,exist_ok=True)
+ class Handler(SimpleHTTPRequestHandler):
+  def log_message(self,*args):pass
+ server=ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(a.site.resolve())));Thread(target=server.serve_forever,daemon=True).start()
+ with sync_playwright() as pw:
+  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),args=['--no-sandbox','--disable-dev-shm-usage']);page=b.new_page(viewport={'width':1440,'height':900},accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
+  page.goto(f'http://127.0.0.1:{server.server_port}/web/index.html');page.get_by_role('button',name='3D Workbench',exact=True).click()
+  q=lambda k:page.locator(f'[data-wb="{k}"]')
+  page.wait_for_function("document.querySelector('#engine').textContent.includes('PyNite ready')",timeout=120000)
+  fixture=Path(__file__).parent/'fixtures/us01-workbench-control.json'
+  q('file').set_input_files(fixture);expect(q('status')).to_contain_text('Draft model loaded')
+  before=json.loads(q('json').input_value());assert before['code_basis']=='BS5950_BS8110_LEGACY'
+  page.locator('[data-hud="settings-box"]').click();settings=q('project-settings')
+  settings.get_by_label('Design basis',exact=True).select_option('AISC360_ASCE7_ACI318')
+  settings.get_by_label('Steel grade',exact=True).select_option('PROJECT_UNVERIFIED')
+  settings.get_by_role('button',name='Apply project settings').click();expect(q('status')).to_contain_text('US development requires')
+  assert json.loads(q('json').input_value())==before
+  settings.get_by_label('US jurisdiction / project design basis',exact=True).fill('Test jurisdiction, not adoption')
+  settings.get_by_label('US load combination reference',exact=True).fill('AISC Companion v16 Chapter D gravity control')
+  settings.get_by_role('button',name='Apply project settings').click();expect(q('status')).to_contain_text('Project settings applied')
+  model=json.loads(q('json').input_value());assert model['code_basis']=='AISC360_ASCE7_ACI318' and model['load_combinations']==before['load_combinations'];assert model['members']==before['members']
+  page.locator('[data-hud="settings-box"]').click() if not settings.is_visible() else None
+  settings.get_by_text('AISC 360-22 tension benchmarks (D2/D3)',exact=True).click()
+  tension=settings.locator('[data-us-benchmark="tension"]');picker=tension.get_by_label('AISC published tension benchmark');expect(picker.locator('option')).to_have_count(4,timeout=120000)
+  checks=[]
+  for cid in ('D.1','D.2','D.3','D.6'):
+   for m in ('LRFD','ASD'):
+    picker.select_option(cid);settings.get_by_label('AISC tension design method',exact=True).select_option(m)
+    settings.get_by_role('button',name='Load AISC benchmark').click()
+    settings.get_by_role('button',name='Check AISC tension').click()
+    result=tension.locator('pre');expect(result).to_contain_text('"engineering_qualified": false',timeout=120000)
+    r=json.loads(result.inner_text());assert r['reference']['id']==cid and r['current']['method']==m
+    assert max(r['reference']['error_pct'].values())<1
+    checks.append(r)
+  page.screenshot(path=str(a.evidence/'AISC-tension.png'))
+  settings.get_by_label('Tension demand (kN)',exact=True).fill('999999')
+  settings.get_by_role('button',name='Check AISC tension').click();expect(tension.locator('pre')).to_contain_text('"status": "FAIL"',timeout=120000)
+  assert json.loads(tension.locator('pre').inner_text())['reference'] is None
+  settings.get_by_text('AISC 360-22 compact I-shape flexure benchmarks (F2)',exact=True).click()
+  flex=settings.locator('[data-us-benchmark="flexure"]')
+  pick=flex.get_by_label('AISC published flexure benchmark');expect(pick.locator('option')).to_have_count(3,timeout=120000)
+  flex_checks=[]
+  for cid,regime in [('F.1-1B','YIELDING'),('F.1-2B','INELASTIC_LTB'),('F.1-3B','ELASTIC_LTB')]:
+   for m in ('LRFD','ASD'):
+    pick.select_option(cid);flex.get_by_label('AISC flexure design method').select_option(m)
+    flex.get_by_role('button',name='Load AISC flexure benchmark').click();flex.get_by_role('button',name='Check AISC flexure').click()
+    pre=flex.locator('pre');expect(pre).to_contain_text('"engineering_qualified": false',timeout=120000)
+    rr=json.loads(pre.inner_text());assert rr['reference']['id']==cid and rr['current']['method']==m and rr['current']['regime']==regime
+    assert rr['reference']['available_error_pct']<1;flex_checks.append(rr)
+  page.screenshot(path=str(a.evidence/'AISC-flexure.png'))
+  flex.get_by_label('Flexural demand (kN·m)',exact=True).fill('999999');flex.get_by_role('button',name='Check AISC flexure').click()
+  expect(flex.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(flex.locator('pre').inner_text())['reference'] is None
+  flex.get_by_label('Compact doubly symmetric I-shape and brace basis confirmed').uncheck();flex.get_by_role('button',name='Check AISC flexure').click()
+  expect(flex.get_by_role('status')).to_contain_text('Explicitly verify compact');expect(flex.locator('pre')).to_be_empty()
+  settings.get_by_text('AISC 360-22 compression and shear benchmarks (E3/G2/G6)',exact=True).click()
+  eg=settings.locator('[data-us-benchmark="eg"]')
+  pick=eg.get_by_label('AISC published compression or shear benchmark');expect(pick.locator('option')).to_have_count(5,timeout=120000)
+  eg_checks=[]
+  for cid in ('E.1C','E.1D','G.1B','G.2B','G.6'):
+   for m in ('LRFD','ASD'):
+    pick.select_option(cid);eg.get_by_label('AISC compression/shear method').select_option(m)
+    eg.get_by_role('button',name='Load AISC compression/shear benchmark').click();eg.get_by_role('button',name='Check AISC compression/shear').click()
+    expect(eg.locator('pre')).to_contain_text('"engineering_qualified": false',timeout=120000)
+    rr=json.loads(eg.locator('pre').inner_text());assert rr['reference']['id']==cid and rr['current']['method']==m and rr['reference']['available_error_pct']<1
+    eg_checks.append(rr)
+  page.screenshot(path=str(a.evidence/'AISC-compression-shear.png'))
+  eg.get_by_label('Compression/shear demand (kN)',exact=True).fill('999999');eg.get_by_role('button',name='Check AISC compression/shear').click()
+  expect(eg.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(eg.locator('pre').inner_text())['reference'] is None
+  eg.get_by_label('E3/G scope confirmed').uncheck();eg.get_by_role('button',name='Check AISC compression/shear').click()
+  expect(eg.get_by_role('status')).to_contain_text('Explicit scope confirmation');expect(eg.locator('pre')).to_be_empty()
+  settings.get_by_text('AISC 360-22 combined axial and biaxial bending (H1)',exact=True).click()
+  hp=settings.locator('[data-us-benchmark="h"]');pk=hp.get_by_label('AISC published H1 benchmark');expect(pk.locator('option')).to_have_count(3,timeout=120000)
+  h_checks=[]
+  for cid,clause in [('H.1B','H1-1a'),('H.3','H1-1b'),('H.4','H1-1b')]:
+   for m in ('LRFD','ASD'):
+    pk.select_option(cid);hp.get_by_label('H1 design method').select_option(m)
+    hp.get_by_role('button',name='Load H1 benchmark').click();hp.get_by_role('button',name='Check H1 interaction').click()
+    expect(hp.locator('pre')).to_contain_text('"engineering_qualified": false',timeout=120000)
+    rr=json.loads(hp.locator('pre').inner_text());assert rr['reference']['id']==cid and rr['current']['method']==m and rr['current']['clause']==clause and rr['reference']['ur_error_pct']<.5
+    h_checks.append(rr)
+  page.screenshot(path=str(a.evidence/'AISC-interaction.png'))
+  hp.get_by_label('Major moment (kN·m)',exact=True).fill('999999');hp.get_by_role('button',name='Check H1 interaction').click()
+  expect(hp.get_by_role('status')).to_contain_text('Confirm H1 applicability');expect(hp.locator('pre')).to_be_empty()
+  hp.get_by_label('H1 capacity and second-order basis confirmed').check();hp.get_by_role('button',name='Check H1 interaction').click()
+  expect(hp.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(hp.locator('pre').inner_text())['reference'] is None
+  q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q('download-result').click()
+  d.value.save_as(a.evidence/'us01-analysis.json');r=json.loads((a.evidence/'us01-analysis.json').read_text())['result']
+  assert r['us_code_receipt']['engineering_qualified'] is False and r['steel_design']['status']=='NOT_EVALUATED'
+  assert math.isclose(r['reactions']['A']['ULS_combos']['US-ULS']['Fy_kn'],44.,abs_tol=1e-7) and math.isclose(r['reactions']['A']['SLS_combos']['US-SERVICE']['Fy_kn'],30.,abs_tol=1e-7)
+  assert all(v['status']=='PASS' for v in r['equilibrium_by_combo'].values())
+  # Actual solver transport and source custody control, NOT a verified ASTM
+  # capacity benchmark: existing elastic UB fixture and deliberately declared
+  # test-only strengths exercise binding, sampled actions, failure and staleness.
+  if not settings.is_visible():page.locator('[data-hud="settings-box"]').click()
+  settings.get_by_label('Steel grade',exact=True).select_option('ASTM A992')
+  settings.get_by_role('button',name='Apply project settings').click();expect(q('status')).to_contain_text('Project settings applied')
+  q('method').select_option('p_delta');expect(q('status')).to_contain_text('Analysis method changed')
+  if not settings.is_visible():page.locator('[data-hud="settings-box"]').click()
+  settings.get_by_text('Bind project-reviewed H1 capacities to a 3D member',exact=True).click()
+  bind=settings.locator('[data-us-benchmark="h-binding"]')
+  bind.get_by_label('H1 model member ID').fill('M');bind.get_by_label('H1 current ULS combination').select_option('US-ULS')
+  for name,value in [('H1 available compression (kN)','1000'),('H1 available tension (kN)','1000'),('H1 available major bending (kN·m)','50'),('H1 available minor bending (kN·m)','100'),('H1 section and material reference','TEST CONTROL ONLY: elastic UB model, not ASTM product qualification'),('H1 available capacity reference','TEST CONTROL ONLY: selected strengths not published capacities'),('H1 project Chapter C basis reference','TEST CONTROL ONLY: PDelta transport, not Chapter C qualification')]:
+   bind.get_by_label(name,exact=True).fill(value)
+  bind.get_by_label('H1 project scope and source confirmed').check();bind.get_by_role('button',name='Bind H1 capacity record').click()
+  expect(q('status')).to_contain_text('Stored project-declared H1 binding',timeout=120000)
+  model=json.loads(q('json').input_value());assert model['design_opts']['us_h_bindings']['M']['US-ULS']['source_class']=='PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED'
+  q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q('download-result').click()
+  d.value.save_as(a.evidence/'us-h-model-binding-control.json');bound=json.loads((a.evidence/'us-h-model-binding-control.json').read_text())['result']
+  row=bound['steel_design']['members']['M'];assert row['Status']=='FAIL' and row['Gov. UR is lower bound'] and row['engineering_qualified'] is False
+  case=row['case_checks']['US-ULS'];assert case['station_count']==case['station_expected'] and case['station_count']>=5
+  actual=bound['members']['M']['combo_forces']['US-ULS']['signed_station_actions']
+  assert [s['actions'] for s in case['station_checks']]==[s['section'] for s in actual]
+  assert math.isclose(row['Gov. UR'],88/50,abs_tol=1e-6)
+  assert math.isclose(bound['reactions']['A']['ULS_combos']['US-ULS']['Fy_kn'],44,abs_tol=1e-6)
+  q('canvas-result-overlay').select_option('utilization_heat');q('canvas-ur-labels').select_option('all')
+  legend=q('heat-legend');legend.get_by_label('Heat map measure',exact=True).select_option('h1')
+  label=q('canvas').locator('[data-ur-label-member="M"]');expect(label).to_be_visible(timeout=20000)
+  assert math.isclose(float(label.get_attribute('data-ur-value')),row['Gov. UR'],abs_tol=1e-10)
+  expect(label).to_contain_text('≥');expect(label).to_have_attribute('data-ur-status','FAIL')
+  expect(q('canvas').locator('[data-layer="result-overlay"]')).to_have_attribute('data-result-identity',json.loads((a.evidence/'us-h-model-binding-control.json').read_text())['input_sha256'])
+  page.screenshot(path=str(a.evidence/'AISC-h1-actual-heat.png'))
+  q('method').select_option('linear');q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q('download-result').click()
+  d.value.save_as(a.evidence/'us-h-stale-binding-control.json');stale=json.loads((a.evidence/'us-h-stale-binding-control.json').read_text())['result']['steel_design']['members']['M']
+  assert stale['Status']=='NOT_EVALUATED' and stale['Gov. UR'] is None
+  assert not errors,errors
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  b.close()
+ server.shutdown()
+if __name__=='__main__':main()

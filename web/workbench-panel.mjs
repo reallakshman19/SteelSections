@@ -1,3 +1,8 @@
+import { mountUSHBindingPanel } from "./us-h-binding-panel.mjs";
+import { mountUSHPanel } from "./us-h-panel.mjs";
+import { mountUSEGPanel } from "./us-eg-panel.mjs";
+import { mountUSFlexurePanel } from "./us-flexure-panel.mjs";
+import { mountUSTensionPanel } from "./us-tension-panel.mjs";
 import {inspectRawWorkbench,assertRawWorkbench,previewRawRepair,applyRawRepair} from "./workbench-raw-contract.mjs";
 import { planPortMove, planSectionReassignment, adjacentFamilySection, planMemberSplit, planBatchMemberReleases, planBatchMemberRotation, selectSimilarMembers, planCopyJointReleases, planBayBracing } from "./workbench-canvas-geometry.mjs";
 import { readGenericSupportShapes, generateGenericSupportShape } from "./generic-support-shapes.mjs";
@@ -18,6 +23,7 @@ import { renderPipeReactionImport } from "./workbench-pipe-reactions.mjs";
 import { actualActionCases, stageSeparateCaseFactors, stagePipeCaseFactors } from "./workbench-combination-register.mjs";
 import { renderWorkbenchHealth } from "./workbench-health.mjs";
 import { renderResultsExplorer,workbenchResultBody,utilizationFor } from "./workbench-results-explorer.mjs";
+import {heatExportSource,heatExportPng} from "./workbench-heat-export.mjs";
 import {stageArrayGeometry,renderArrayReview,geometryDiff,renderGeometryDiagram} from "./workbench-geometry-preview.mjs";
 import { renderAssemblyLibrary } from "./workbench-assembly-library.mjs";
 import { renderScheduleReport, canonicalWorkbenchJSON, workbenchSnapshotDigest } from "./workbench-report-schedule.mjs";
@@ -69,6 +75,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </div>
   <div class="wb-tools" data-wb="view-tools">
     <label>View <select data-wb="view"><option>iso</option><option>rear_iso</option><option>front</option><option>back</option><option>left</option><option>right</option><option>top</option><option>bottom</option></select></label>
+    <label>Result <select data-wb="canvas-result-overlay" aria-label="Canvas result overlay" disabled><option value="off">Model</option></select></label>
+    <label>Labels <select data-wb="canvas-ur-labels" aria-label="Canvas utilization labels" disabled><option value="priority">Selected + top 10</option><option value="all">All visible</option><option value="off">Off</option></select></label>
+    <button data-wb="heat-svg" type="button" disabled class="secondary" aria-label="Export utilization view SVG">UR SVG</button><button data-wb="heat-png" type="button" disabled class="secondary" aria-label="Export utilization view PNG">UR PNG</button>
     <button data-wb="fit" type="button">Fit</button>
     <button data-wb="plus" type="button">Zoom +</button>
     <button data-wb="minus" type="button">Zoom −</button>
@@ -108,6 +117,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div class="wb-tools" data-wb="draw-snap-choice" hidden><label>Overlapping port <select data-wb="draw-snap" aria-label="Choose explicit snap target"></select></label><button data-wb="draw-confirm-snap" type="button">Use this point</button></div>
   </div>
   <div data-wb="mini-toolbar" class="wb-mini-toolbar" role="toolbar" aria-label="Selection quick actions" hidden></div>
+  <div data-wb="heat-legend" class="wb-heat-legend" aria-label="Utilization heat map legend" hidden></div>
   <div class="wb-viewports">
     <div data-wb="canvas" class="wb-canvas-main"></div>
     <div data-wb="canvas2-wrap" class="wb-canvas-side is-tab-hidden">
@@ -310,7 +320,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const projectContext=document.createElement("div");projectContext.className="wb-project-context";
   const projectStatus=document.createElement("span");projectStatus.dataset.wb="workspace-state";projectStatus.setAttribute("role","status");
   projectContext.append(q("project-basis"),projectStatus);projectStrip.prepend(projectContext);host.append(projectStrip);
-  stage.append(toolStrip(q("view-tools"),"view controls"),toolStrip(toolBar,"model tools"),q("draw-tools"),q("mini-toolbar"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
+  stage.append(toolStrip(q("view-tools"),"view controls"),toolStrip(toolBar,"model tools"),q("draw-tools"),q("mini-toolbar"),q("heat-legend"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
   for(const node of nodes) if(node.tagName==="DETAILS") hudBody.append(node);
   for(const node of nodes) if(node.classList.contains("wb-status-bar")) node.remove();
   const restore=document.createElement("button");
@@ -999,7 +1009,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     return Number.isFinite(h_mm) && h_mm > 0 && Number.isFinite(b_mm) && b_mm > 0
       ? {h_mm,b_mm,family:row.section_type,sectionName:name,faceBasis:"rolled-symmetric-centreline",source:"repository-catalogue"} : null;
   };
+  function handleHeatPoint(d){
+    if(d.kind==="joint_end"){
+      const m=store.getModel().members.find(v=>v.id===d.selectId);
+      if(!m||!["i","j"].includes(d.end))return;
+      handleSelection(m.id,"members");jointContextSelection={memberId:m.id,end:d.end,portId:d.end==="i"?m.ni_port:m.nj_port};showHud("joint-context-box");
+    }
+  }
   const view = createSpatialView(q("canvas"), {
+    onResultSelect:handleHeatPoint,
     onSelect: handleSelection,
     onMultiSelect: handleMultiSelect,
     onContext: menuForView,
@@ -1013,6 +1031,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   });
 
   const view2 = createSpatialView(q("canvas2"), {
+    onResultSelect:handleHeatPoint,
     yaw: 0,
     pitch: 90,
     width: 480,
@@ -1325,8 +1344,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function renderProjectSettings(model){
     const host=q("project-settings"),fields=ui("div");fields.className="wb-entity-fields";
     const hint=ui("p","Project choices are explicit. Changing code does not replace saved material properties, connection resistance or other inputs. Review separately; applying changes invalidates results.");hint.className="muted";
-    const code=inputField(fields,"Design basis",{options:[["BS5950_BS8110_LEGACY","BS 5950 / BS 8110"],["EUROCODE_EN1993_EN1992","EN 1993 / EN 1992"]],value:model.code_basis});
-    const grade=inputField(fields,"Steel grade",{options:[["S275","S275"],["S355","S355"]],value:model.grade});
+    const US="AISC360_ASCE7_ACI318";
+    const code=inputField(fields,"Design basis",{options:[["BS5950_BS8110_LEGACY","BS 5950 / BS 8110"],["EUROCODE_EN1993_EN1992","EN 1993 / EN 1992"],[US,"US code development: AISC 360-22 / ASCE 7-22 / ACI 318-19"]],value:model.code_basis});
+    const oldGrades=[["S275","S275"],["S355","S355"]];
+    const usGrades=["PROJECT_UNVERIFIED","ASTM A36","ASTM A992","ASTM A572 Gr.50","ASTM A500 Gr.C"].map(x=>[x,x]);
+    const grade=inputField(fields,"Steel grade",{options:[["","Select grade"],...(model.code_basis===US?usGrades:oldGrades)],value:model.grade});
+    const usPanel=ui("div");usPanel.className="wb-entity-fields";
+    const prevUS=model.design_opts?.us_code_basis??{};
+    usPanel.append(ui("p","US code development only: 360-22 / 7-22 / 318-19 coordinated reference basis; current LRFD workbench. Confirm jurisdiction and combination source. Full ASCE and ACI and general AISC resistance beyond explicitly qualified scope is NOT_EVALUATED. Existing geometry is not automatically an ASTM/AISC product."));
+    const jurisdiction=inputField(usPanel,"US jurisdiction / project design basis",{value:prevUS.jurisdiction??""});
+    const comboReference=inputField(usPanel,"US load combination reference",{value:prevUS.combination_reference??""});
+    fields.append(usPanel);
     const propertyDefs=[["elastic_modulus_mpa","Elastic modulus (MPa)"],["poisson_ratio","Poisson ratio"],["gravity_m_s2","Gravity (m/s²)"],["cantilever_deflection_ratio","Cantilever L / δ limit"],["portal_deflection_ratio","Portal L / δ limit"]];
     const properties=Object.fromEntries(propertyDefs.map(([key,label])=>[key,inputField(fields,label,{type:"number",value:model.analysis?.[key]??""})]));
     const weight=inputField(fields,"Include self-weight",{options:[["yes","Yes"],["no","No"]],value:model.metadata?.include_self_weight===false?"no":"yes"});
@@ -1379,7 +1407,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
     comboWrap.append(staging,table);
     const add=ui("button","Add combination factor");add.type="button";add.className="secondary";add.onclick=()=>addRow();comboWrap.append(add);
-    const update=()=>comboWrap.hidden=combinationMode.value!=="explicit";combinationMode.onchange=update;update();
+    const update=()=>{comboWrap.hidden=combinationMode.value!=="explicit";usPanel.hidden=code.value!==US;};
+    combinationMode.onchange=update;
+    code.onchange=()=>{const g=grade.value;grade.replaceChildren(...[["","Select grade"],...(code.value===US?usGrades:oldGrades)].map(([v,l])=>new Option(l,v)));grade.value=g;if(code.value===US){combinationMode.value="explicit";}update();};
+    update();
     const apply=ui("button","Apply project settings");apply.type="button";
     apply.onclick=()=>{try{
       if(store.getModel()!==model)throw Error("Model changed; reopen project settings.");
@@ -1402,9 +1433,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }
       const next=structuredClone(model);next.code_basis=code.value;next.grade=grade.value;next.analysis={...next.analysis,...values};
       next.metadata={...next.metadata,include_self_weight:weight.value==="yes"};next.load_combinations=combos;
+      if(code.value===US){
+        if(!combos||!jurisdiction.value.trim()||!comboReference.value.trim())throw Error("US development requires explicit project load combinations, jurisdiction and combination reference.");
+        next.design_opts={...next.design_opts,us_code_basis:{aisc:"360-22",asce:"7-22",aci:"318-19",method:"LRFD",jurisdiction:jurisdiction.value.trim(),combination_reference:comboReference.value.trim()}};
+        if(next.analysis.combinations_json?.trim())throw Error("Review and clear legacy analysis.combinations_json in the explicit model before selecting US code.");
+      }
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
+    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSHPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }
   function refreshResultExplorer(){
     const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;
@@ -1414,6 +1451,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     qhead.textContent=result?"Overall screening: "+(result.analysis_status||"NOT_REPORTED")+" · frame "+(result.frame_analysis_status||"NOT_REPORTED")+" · component "+(result.component_design?.status||"NOT_EVALUATED")+" — not design qualification.":revisionLabel;
     renderResultsExplorer(q("results-explorer"),{
       model:store.getModel(),result:current,selectedId,selectedKind,revisionLabel,
+      canvasControls:{mode:q("canvas-result-overlay"),labels:q("canvas-ur-labels"),legend:q("heat-legend"),svg:q("heat-svg"),png:q("heat-png")},
       onSelect:(id,kind)=>handleSelection(id,kind),onStatus:state,
       onSelectJoint:(id,end)=>{
         const m=store.getModel().members.find(v=>v.id===id);
@@ -2396,6 +2434,19 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     studyPanel?.markChanged();
     resetResult();refreshWorkspaceState();
   };
+  async function saveHeatView(format){
+    if(!currentResult||!currentResultModel||jsonEdited||lastSolvedRevision!==rev)throw Error("Solve the current model before exporting a utilization overlay.");
+    const token=rev,receipt=currentResult,identity=receipt.input_sha256;
+    const snapshot=view.getHeatExport();
+    const source=heatExportSource(snapshot,store.getModel(),identity,rev);
+    const blob=format==="png"?await heatExportPng(source):new Blob([source.source],{type:"image/svg+xml;charset=utf-8"});
+    if(token!==rev||receipt!==currentResult||jsonEdited)throw Error("Result changed during export; no stale view delivered.");
+    const link=document.createElement("a"),url=URL.createObjectURL(blob);
+    link.href=url;link.download="SteelSections-utilization-"+identity.slice(0,8)+"."+format;
+    link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    state("Current scoped utilization "+format.toUpperCase()+" exported with fixed legend and exact model identity.");
+  }
+  q("heat-svg").onclick=run(()=>saveHeatView("svg"));q("heat-png").onclick=run(()=>saveHeatView("png"));
   q("show-raw").onclick = () => {
     if (currentResult) q("result").textContent = JSON.stringify(currentResult,null,2);
     q("show-raw").hidden = true;

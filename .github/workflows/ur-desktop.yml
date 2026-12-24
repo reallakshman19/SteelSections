@@ -1,0 +1,42 @@
+name: Utilization overlay desktop
+on:
+  pull_request:
+    paths:
+      - 'core/workbench_check_receipt.py'
+      - 'core/workbench_solver.py'
+      - 'core/bs5950_check.py'
+      - 'core/eurocode_check.py'
+      - 'web/workbench-utilization-overlay.mjs'
+      - 'web/workbench-component-heat.mjs'
+      - 'web/workbench-heat-export.mjs'
+      - 'web/workbench-results-explorer.mjs'
+      - 'web/workbench-spatial.mjs'
+      - 'web/workbench-panel.mjs'
+      - 'web/styles.css'
+      - 'tests/replay_ur_overlay_desktop.py'
+      - 'tests/replay_ur_performance_desktop.py'
+      - '.github/workflows/ur-desktop.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test tests/test_workbench_ur_overlay.mjs tests/test_workbench_result_register_s06.mjs tests/test_workbench_component_heat.mjs
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/replay_ur_overlay_desktop.py --site _site --evidence evidence
+      - run: python tests/replay_ur_performance_desktop.py --site _site --evidence evidence/performance
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: utilization-overlay-desktop
+          path: evidence
