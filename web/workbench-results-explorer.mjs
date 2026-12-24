@@ -159,6 +159,18 @@ function plotSamples(rows,component) {
   return f;
 }
 function comboOptions(result){return ["ULS","SLS"].flatMap(group=>Object.keys(result?.combination_factors?.[group]||{}).map(combo=>({group,combo})));}
+// The heat click is a one-shot focus token. Persist its exact typed member-end
+// scope across subsequent HUD redraws, not the token itself.
+export function currentClauseEntity(state,selectedId,selectedKind,focus){
+ if(focus){
+   if(focus.entityKind==="member_end"&&focus.selectId===selectedId&&selectedKind==="members"){
+     state.jointClauseScope={memberId:selectedId,entityId:focus.memberId};
+   }else delete state.jointClauseScope;
+ }
+ const joint=state.jointClauseScope;
+ if(joint&&(selectedKind!=="members"||selectedId!==joint.memberId))delete state.jointClauseScope;
+ return state.jointClauseScope?{entityId:state.jointClauseScope.entityId,entityKind:"member_end"}:{entityId:selectedId,entityKind:selectedKind};
+}
 export function renderResultsExplorer(host,{
   model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},canvasControls=null,clauseFocus=null,onClauseSelection=()=>{},onClauseBenchmark=()=>{},
 }={}) {
@@ -399,8 +411,7 @@ export function renderResultsExplorer(host,{
   clauseHost.className="wb-clause-register";clauseHost.dataset.clauseRegister="true";
   s.clause??={};
   const clauseEnvelope=full??raw;
-  const jointFocus=clauseFocus?.entityKind==="member_end"&&clauseFocus.selectId===selectedId&&selectedKind==="members";
-  const clauseEntityId=jointFocus?clauseFocus.memberId:selectedId,clauseEntityKind=jointFocus?"member_end":selectedKind;
+  const {entityId:clauseEntityId,entityKind:clauseEntityKind}=currentClauseEntity(s.clause,selectedId,selectedKind,s.clause.focusToken!==clauseFocus?.token?clauseFocus:null);
   if(clauseFocus&&s.clause.focusToken!==clauseFocus.token&&clauseEnvelope?.clause_registry?.input_sha256===clauseEnvelope?.input_sha256){
     const found=clauseFocus.receiptId?(clauseEnvelope.clause_registry.receipts??[]).find(x=>x.receipt_id===clauseFocus.receiptId&&x.entity_id===clauseFocus.memberId):Object.values(clauseEnvelope.clause_registry.inputs??{}).find(x=>x.entity_kind===selectedKind&&x.owner_id===clauseFocus.memberId&&x.owner_kind===clauseFocus.owner&&x.field===clauseFocus.field&&(!clauseFocus.caseId||x.case_id===clauseFocus.caseId));
     s.clause.identity=clauseEnvelope.input_sha256;s.clause.selectedEntity=clauseEntityId;s.clause.selectedKind=clauseEntityKind;s.clause.focusToken=clauseFocus.token;
@@ -410,6 +421,7 @@ export function renderResultsExplorer(host,{
     if(!found)onStatus("No verified dependency for this field in the current result.");
   }
   renderClauseExplorer(clauseHost,{registry:clauseEnvelope?.clause_registry,identity:clauseEnvelope?.input_sha256,selectedId:clauseEntityId,selectedKind:clauseEntityKind,state:s.clause,onSelect,onSelection:onClauseSelection,onBenchmark:onClauseBenchmark});
+  if(clauseEntityKind==="member_end"){const back=text("button","Show member clauses");back.type="button";back.onclick=()=>{delete s.clause.jointClauseScope;s.clause.selection=null;repeat();};clauseHost.prepend(back);}
   pieces.splice(3,0,clauseHost);
   host.replaceChildren(...pieces);
   emit();
