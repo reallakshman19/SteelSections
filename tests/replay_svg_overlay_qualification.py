@@ -67,7 +67,13 @@ try:
    # Named SLS exact point markers must agree with the shared slice.
    q("overlay-mode").select_option("displacement");q("signed-metric").select_option("DY");q("slice-axis").select_option("Y")
    opts_y=q("slice-station").locator("option").evaluate_all("e=>e.map(x=>x.value)");yy=next(v for v in opts_y if v and float(v)==3);q("slice-station").select_option(yy)
-   ports={p["id"]:p["xyz_m"] for p in model["joint_ports"]};nodes=layer("result_signed").evaluate_all("e=>e.map(x=>x.dataset.overlayEntity)");assert nodes and all(abs(ports[id][1]-3)<=.05 for id in nodes)
+   ports={p["id"]:p["xyz_m"] for p in model["joint_ports"]}
+   # setSlice schedules the next animation frame; wait for the actual visible
+   # labels to settle, not a fixed sleep or the previous frame's DOM. A wrong
+   # or empty slice after settlement still fails the same exact source gate.
+   allowed=[id for id,xyz in ports.items() if abs(xyz[1]-3)<=.05]
+   page.wait_for_function("""ids=>{const s=new Set(ids),ls=[...document.querySelectorAll('[data-wb=canvas] [data-overlay-field=result_signed]')];return ls.length>0&&ls.every(e=>s.has(e.dataset.overlayEntity));}""",arg=allowed,timeout=10000)
+   nodes=layer("result_signed").evaluate_all("e=>e.map(x=>x.dataset.overlayEntity)");assert nodes and all(abs(ports[id][1]-3)<=.05 for id in nodes)
    q("slice-axis").select_option("all");q("canvas").locator("svg").focus();page.keyboard.press("Escape");assert raw()==original
    # Draft never retains result labels, or claims solved result in annotations.
    q("json").evaluate("(e)=>{e.value+=' ';e.dispatchEvent(new Event('input',{bubbles:true}));}");expect(layer("result_signed")).to_have_count(0);expect(q("overlay-mode")).to_have_value("off");settings(True)
