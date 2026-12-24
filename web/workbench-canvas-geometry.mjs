@@ -1,3 +1,4 @@
+import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 // Pure canvas plans: callers commit one complete model through applyCanonicalEdit.
 import {patchJointEndReleases,incidentJointEnds} from './workbench-joint-editor.mjs';
 import {attachmentHostOwner} from './workbench-attachment.mjs';
@@ -153,7 +154,7 @@ export function adjacentFamilySection(sections, currentName, direction) {
   if (!current) return null;
   const family = current.section_type || '';
   const peers = rows
-    .filter(r => (r.section_type || '') === family)
+    .filter(r => (r.section_type || '') === family && isAiscReference(r.name)===isAiscReference(currentName))
     .sort((a, b) => sectionMassKey(a) - sectionMassKey(b) || (Number(a.Ix_cm4 || 0) - Number(b.Ix_cm4 || 0)) || a.name.localeCompare(b.name));
   const idx = peers.findIndex(r => r.name === currentName);
   if (idx < 0) return null;

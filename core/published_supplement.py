@@ -12,7 +12,9 @@ ELASTIC_KEYS=frozenset(("SUP-R02 | HEA 160 | AM (elastic reference)","SUP-R02 | 
 R02_TYPES={"SUP-R02 | EA 80x80x10 | AM/SCI": ("EA", "EA 80x80x10", "BS EN 10056-1", "principal u-u major, v-v minor"),
            "SUP-R02 | HEA 160 | AM (elastic reference)": ("UC", "HEA 160", "EN 10365", "centroidal y-y major, z-z minor"),
            "SUP-R02 | UPN 100 | AM (elastic reference)": ("PFC", "UPN 100", "EN 10365", "centroidal y-y major, z-z minor")}
-def is_elastic_reference(name): return name in ELASTIC_KEYS
+def is_elastic_reference(name):
+    from core.aisc_benchmark_sections import is_aisc_reference
+    return name in ELASTIC_KEYS or is_aisc_reference(name)
 FILE=Path(__file__).resolve().parents[1]/"data"/"published_supplement_r01.json"
 def is_reserved(name): return isinstance(name,str) and name.startswith("SUP-")
 def nominal(name): return re.sub(r"(\d+)\.0+(?=x|$)",r"\1",name.casefold().strip().replace("×","x"))

@@ -1,3 +1,4 @@
+import {isAiscReference,readAiscBenchmarkCSV,mergeAiscProjectSections} from "./aisc-benchmark-sections.mjs";
 import {annotationIdentity,annotatedSVG,annotatedPNG} from "./workbench-overlay-export.mjs";
 import {COMPONENT_MODES,COMPONENT_METRICS,componentCaseGroup,componentSourceIdentity,componentCaption,componentLink,buildComponentView} from "./workbench-component-overlay.mjs";
 import {SIGNED_MODES,SIGNED_STYLES,signedMetrics,namedResultCombos,buildSignedView,signedSampleIdentity,signedSampleCaption,signedSourceLink,signedLegend} from "./workbench-signed-heatmap.mjs";
@@ -229,6 +230,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   <details data-wb="section-catalogue-box">
     <summary>Section catalogue (repository) — use in member / array</summary>
     <p class="muted">Select a row, then choose the target. Member assignment is an undoable edit; array fields are staged until Build / Update Array. Project grade and design settings are unchanged.</p>
+    <div class="wb-tools"><label>Import AISC v16 W benchmark profiles (local CSV) <input data-wb="aisc-source-file" type="file" accept=".csv,text/csv"></label></div>
+    <p class="muted">13 exact W-profiles, elastic analysis only. Use the <a href="https://github.com/cmccomb/structural-shapes/tree/afacff69cc69fb098d8eee6a26b11022a81a5c50/data" target="_blank" rel="noopener noreferrer">pinned third-party extract</a>. Data stays in this project; no AISC design qualification or automatic source refresh.</p>
+    <p data-wb="aisc-import-status" role="status"></p>
     <div data-wb="section-catalogue"></div>
   </details>
   <details data-wb="arrays-box">
@@ -959,18 +963,18 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     fp.replaceChildren(new Option("All section families",""),...families.map(x=>new Option(x,x)));fp.value=families.includes(old)?old:"";
     const visible=rows.filter(r=>r.name===prior||((!fp.value||(r.section_type||"Other")===fp.value)&&(!filter||r.name.toLowerCase().includes(filter)||String(r.section_type??"").toLowerCase().includes(filter))));
     picker.replaceChildren(new Option("Select exact section",""),...visible.map(r=>{
-      const o=new Option(r.name+(r.conflict?" · CONFLICT":r.custom?" · custom":""),r.name);o.disabled=!!r.conflict;return o;
+      const o=new Option(r.name+(r.conflict?" · CONFLICT":isAiscReference(r.name)?" · AISC elastic":r.custom?" · custom":""),r.name);o.disabled=!!r.conflict;return o;
     }));
     picker.value=visible.some(r=>r.name===prior&&!r.conflict)?prior:"";
     const row=rows.find(r=>r.name===picker.value);
     const cards=q("palette-cards");cards.replaceChildren(...visible.slice(0,80).map(r=>{
-      const b=document.createElement("button");b.type="button";b.className="wb-section-brush-card secondary";b.textContent=r.name+(r.custom?" · custom":"");b.title=r.conflict?"Conflicting source name":r.published_supplement?"Pinned published supplement":r.custom?"Explicit custom property record":"Repository catalogue";b.disabled=!!r.conflict;b.draggable=!r.conflict;
+      const b=document.createElement("button");b.type="button";b.className="wb-section-brush-card secondary";b.textContent=r.name+(isAiscReference(r.name)?" · AISC elastic":r.custom?" · custom":"");b.title=r.conflict?"Conflicting source name":r.published_supplement?"Pinned published supplement":r.custom?"Explicit custom property record":"Repository catalogue";b.disabled=!!r.conflict;b.draggable=!r.conflict;
       b.setAttribute("aria-pressed",String(r.name===picker.value));b.onclick=()=>{picker.value=r.name;refreshDrawBrush();if(q("tool").value==="select")changeTool("add-member");};
       b.ondragstart=e=>{e.dataTransfer.setData("application/x-steelsections-brush",r.name);e.dataTransfer.effectAllowed="copy";};
       return b;
     }));
     if(visible.length>80){const n=document.createElement("p");n.textContent="Filter to see remaining "+(visible.length-80)+" sections.";cards.append(n);}
-    q("draw-source").textContent=row?(row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned"+(row.elastic_reference_only?" · ELASTIC REFERENCE only (capacity not evaluated)":""):"Repository DB"):"Select a section; no substitute.";
+    q("draw-source").textContent=row?(isAiscReference(row.name)?"AISC v16 · source-bound elastic reference; worker verifies on solve":row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned"+(row.elastic_reference_only?" · ELASTIC REFERENCE only (capacity not evaluated)":""):"Repository DB"):"Select a section; no substitute.";
     syncExactMemberSection();
   }
   function chooseDrawSnap(snap,toolMode,event=null){
@@ -1110,12 +1114,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const sectionDimsFor = (name) => {
     if (!name) return null;
     const row = canvasSectionRows(getSections(), store.getModel()).find((r) => r.name === name);
-    if (!row || row.conflict || row.custom || row.case_custom || row.published_supplement ||
-      !["UB","UC"].includes(row.section_type) || !name.startsWith(row.section_type+" ")) return null;
+    const aisc=isAiscReference(name);
+    if (!row || row.conflict || (!aisc&&(row.custom || row.case_custom || row.published_supplement)) ||
+      !["UB","UC"].includes(row.section_type) || (!aisc&&!name.startsWith(row.section_type+" "))) return null;
     // Repository CSV D and B are metres, never infer missing dimensions.
     const h_mm = Number(row.D) * 1000, b_mm = Number(row.B) * 1000;
     return Number.isFinite(h_mm) && h_mm > 0 && Number.isFinite(b_mm) && b_mm > 0
-      ? {h_mm,b_mm,family:row.section_type,sectionName:name,faceBasis:"rolled-symmetric-centreline",source:"repository-catalogue"} : null;
+      ? {h_mm,b_mm,family:row.section_type,sectionName:name,faceBasis:aisc?"aisc-v16-elastic-centreline":"rolled-symmetric-centreline",source:aisc?"pinned-project-aisc":"repository-catalogue"} : null;
   };
   const view = createSpatialView(q("canvas"), {
     onSelect: handleSelection,
@@ -1657,13 +1662,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const requested=editor.follow.checked?q("draw-section").value:editor.overrideName;
     const row=rows.find(r=>r.name===requested);
     const options=[new Option("Select exact section",""),...rows.map(r=>{
-      const option=new Option(r.name+(r.conflict?" · CONFLICT":r.custom?" · custom":r.published_supplement?" · published":""),r.name);
+      const option=new Option(r.name+(r.conflict?" · CONFLICT":isAiscReference(r.name)?" · AISC elastic":r.custom?" · custom":r.published_supplement?" · published":""),r.name);
       option.disabled=!!r.conflict;return option;
     })];
     if(requested&&!row){const missing=new Option(requested+" · unavailable",requested);missing.disabled=true;options.push(missing);}
     editor.section.replaceChildren(...options);
     editor.section.value=requested;
-    const basis=!requested?"Choose an exact section; no substitute.":!row||row.conflict?"Section identity unavailable/conflicting; choose another exact section.":row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned"+(row.elastic_reference_only?" · ELASTIC REFERENCE only (capacity not evaluated)":""):"Repository DB";
+    const basis=!requested?"Choose an exact section; no substitute.":!row||row.conflict?"Section identity unavailable/conflicting; choose another exact section.":isAiscReference(row.name)?"AISC v16 · elastic only; worker validates source":row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned"+(row.elastic_reference_only?" · ELASTIC REFERENCE only (capacity not evaluated)":""):"Repository DB";
     editor.source.textContent=(editor.follow.checked?"Active drawing section: ":"Exact member override: ")+(requested?requested+" · ":"")+basis;
   }
   function buildExactMemberEditor(model){
@@ -2817,6 +2822,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     clearDrawChoice();
     if(fresh||reason==="undo"||reason==="redo")setDrawStart(null);
     refreshDrawBrush();
+    if(q("section-catalogue-box").open&&catalogueTable&&["undo","redo","load","load_local","aisc_benchmark_import","new_blank_model"].includes(reason))refreshSectionCatalogue();
     if (memberChange && view.applyMemberChange(model, memberChange)) {
       if (secondaryEnabled && !view2.applyMemberChange(model, memberChange)) view2.setModel(model);
     } else {
@@ -3420,7 +3426,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     onUse:(target,record)=>{
       if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
       const model=store.getModel();
-      if(model.custom_sections?.some(r=>r.name===record.name))throw Error("A model-embedded custom definition has this name. Resolve the explicit identity first.");
+      if(!isAiscReference(record.name)&&model.custom_sections?.some(r=>r.name===record.name))throw Error("A model-embedded custom definition has this name. Resolve the explicit identity first.");
       if(target==="draw"){q("draw-filter").value="";refreshDrawBrush();q("draw-section").value=record.name;refreshDrawBrush();changeTool("add-member");return "Drawing brush: "+record.name+". Click a start and finish or enter axis length.";}
       if(target==="member"){
         const member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
@@ -3444,7 +3450,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
   });
   function refreshSectionCatalogue(){
-    const rows=getSections();
+    const rows=[...getSections(),...(store.getModel().custom_sections??[]).filter(r=>isAiscReference(r.name))];
     catalogueTable.setRows(rows,getSectionStatus() || (rows.some(r=>!r.custom)
       ?"Repository sections loaded automatically; project grade unchanged."
       :"Repository catalogue unavailable or still loading. No substitution."));
@@ -3464,6 +3470,24 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
   }
   q("section-catalogue-box").addEventListener("toggle",()=>{if(q("section-catalogue-box").open)refreshSectionCatalogue();});
+  q("aisc-source-file").onchange=async()=>{
+    const input=q("aisc-source-file"),status=q("aisc-import-status"),file=input.files?.[0],original=store.getModel();
+    if(!file)return;
+    try{
+      if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
+      if(file.size>1e6)throw Error("AISC CSV exceeds the bounded source size.");
+      const res=await fetch(new URL("../data/aisc_benchmark_manifest.json",import.meta.url));
+      if(!res.ok)throw Error("AISC source manifest unavailable.");
+      const rows=await readAiscBenchmarkCSV(await file.arrayBuffer(),await res.json());
+      if(original!==store.getModel()||jsonEdited)throw Error("Model changed during import. Select the CSV again.");
+      const next=mergeAiscProjectSections(original,rows);
+      if(next.custom_sections.length!==(original.custom_sections??[]).length)
+        store.applyCanonicalEdit(next,"aisc_benchmark_import");
+      refreshSectionCatalogue();
+      status.textContent="13 pinned W profiles available in this project · ELASTIC REFERENCE ONLY.";
+    }catch(e){status.textContent=e.message||String(e);}
+    finally{input.value="";}
+  };
 
   const targetArrayId = () => q("arr-id").value.trim() || "RACK1";
   let loadedArraySettings = null;

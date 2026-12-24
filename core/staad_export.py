@@ -72,6 +72,10 @@ def export_staad(raw, options=None):
     hashes=compute_model_hashes(model)
     warnings=[]
     changes=[]
+    from core.aisc_benchmark_sections import is_aisc_reference
+    aisc_rows={c["name"]:c for c in model.custom_sections if is_aisc_reference(c.get("name"))}
+    if any(is_aisc_reference(m.section) for m in model.members):
+        warnings.append("AISC v16 project source-bound W profiles: elastic PRIS properties only; AISC/BS/EN resistance and licensed STAAD execution not qualified.")
     if geometry:changes.append("GEOMETRY_ONLY: no loads, combinations, supports with directional behavior or analysis commands.")
     if nonlinear and not geometry:changes.append("LINEAR_SNAPSHOT: source method "+method+" not transferred; not an equivalent nonlinear result.")
     if unilateral and not geometry:changes.append("BILATERAL_SPRING_SNAPSHOT: directional spring activation not transferred.")
@@ -157,7 +161,8 @@ def export_staad(raw, options=None):
         member_rows.append({"source_id":m.id,"staad_id":member_map[m.id],"i":node_map[m.ni_port],"j":node_map[m.nj_port],
           "source_section":m.section,"section_source":sec.source,"A_m2":sec.A,"J_m4":sec.J,"Iy_m4":iy,"Iz_m4":iz,
           "mass_kg_m":sec.mass_kg_m,"rotated_90":m.rotated_90,"beta_deg":m.rotation_deg,"axes_rows":axes,"length_m":length,
-          "release_start":ri,"release_end":rj,"physical_span_id":m.physical_span_id or m.id})
+          "release_start":ri,"release_end":rj,"physical_span_id":m.physical_span_id or m.id,
+          **({"section_source_line":sec.source_line,"aisc_source_row_sha256":aisc_rows[m.section]["source_row_sha256"],"aisc_source_csv_sha256":aisc_rows[m.section]["source_csv_sha256"],"elastic_reference_only":True} if m.section in aisc_rows else {})})
     emit("CONSTANTS")
     E=model.analysis.elastic_modulus_mpa*1000
     nu=model.analysis.poisson_ratio

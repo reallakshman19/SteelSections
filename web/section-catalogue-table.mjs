@@ -1,3 +1,4 @@
+import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 // View the same parsed, solver-selectable section identities as the Workbench;
 // never interpret research overlays, infer dimensions, or change project grades.
 import {readCataloguePart} from "./db-catalog.mjs";
@@ -8,11 +9,11 @@ export const catalogueRows = rows => rows.filter(r => r && !r.custom && !r.case_
 
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);return n};
 const fmt=(v,scale=1)=>typeof v==="number"&&Number.isFinite(v)?String(Number((v*scale).toPrecision(6))):"—";
-export const catalogueLabel=r=>r.published_supplement?r.nominal_designation+" · "+r.source+" [Published "+publishedRevision(r.name)+(r.elastic_reference_only?" · elastic only":"")+"]":r.name;
+export const catalogueLabel=r=>isAiscReference(r.name)?r.nominal_designation+" · AISC v16 (elastic only)":r.published_supplement?r.nominal_designation+" · "+r.source+" [Published "+publishedRevision(r.name)+(r.elastic_reference_only?" · elastic only":"")+"]":r.name;
 export const catalogueCells=r=>[
   r.elastic_reference_only?r.section_type+" carrier":r.section_type,fmt(r.mass_kg_m),fmt(r.D,1000),fmt(r.B,1000),fmt(r.t,1000),fmt(r.T,1000),
   fmt(r.A,1e4),fmt(r.Ixx,1e8),fmt(r.Iyy,1e8),fmt(r.J,1e8),
-  r.published_supplement?"Published "+publishedRevision(r.name)+" · "+r.source+(r.elastic_reference_only?" · ELASTIC ONLY":""):"Existing · "+r.source
+  isAiscReference(r.name)?"Project AISC v16 · ELASTIC ONLY":r.published_supplement?"Published "+publishedRevision(r.name)+" · "+r.source+(r.elastic_reference_only?" · ELASTIC ONLY":""):"Existing · "+r.source
 ];
 
 export function catalogueEligibility(r){
@@ -21,7 +22,7 @@ export function catalogueEligibility(r){
 export function filterCatalogue(rows,query,family,eligibility=""){
 
   const q=String(query).trim().toLowerCase();
-  return catalogueRows(rows).filter(r=>(!family||r.section_type===family)&&(!eligibility||(eligibility==="locked"?!r.published_supplement:eligibility==="elastic"?r.elastic_reference_only:!!r.published_supplement&&!r.elastic_reference_only))&&(!q||[r.name,r.nominal_designation,r.section_type,r.source,r.source_line,r.grade_scope].some(v=>String(v??"").toLowerCase().includes(q))));
+  return catalogueRows(rows).filter(r=>(!family||r.section_type===family)&&(!eligibility||(eligibility==="locked"?!r.published_supplement&&!isAiscReference(r.name):eligibility==="elastic"?r.elastic_reference_only:!!r.published_supplement&&!r.elastic_reference_only))&&(!q||[r.name,r.nominal_designation,r.section_type,r.source,r.source_line,r.grade_scope].some(v=>String(v??"").toLowerCase().includes(q))));
 }
 
 export async function loadBuiltInCatalogue(onRows,fetcher=fetch){
@@ -96,7 +97,7 @@ export function mountSectionCatalogue(host,{actions=[],getTarget=()=>"",onUse=()
   function render(){
     const filtered=filterCatalogue(rows,q("search").value,q("family").value,q("eligibility").value);
     if(!filtered.some(r=>r.name===selected)) selected=null;
-    q("count").textContent=filtered.length+" of "+rows.length+" sections ("+rows.filter(r=>!r.published_supplement).length+" existing, "+rows.filter(r=>r.published_supplement).length+" published)";
+    q("count").textContent=filtered.length+" of "+rows.length+" sections ("+rows.filter(r=>!r.published_supplement&&!isAiscReference(r.name)).length+" existing, "+rows.filter(r=>r.published_supplement).length+" published"+(rows.some(r=>isAiscReference(r.name)?true:false)?", "+rows.filter(r=>isAiscReference(r.name)).length+" project AISC":"")+")";
     const body=q("body");body.replaceChildren();
     for(const r of filtered){
       const tr=el("tr"),first=el("td"),b=el("button",catalogueLabel(r));b.type="button";
