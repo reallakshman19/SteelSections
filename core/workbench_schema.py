@@ -208,13 +208,15 @@ class SupportAssembly:
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> SupportAssembly:
+        if raw.get("restraint_6dof") is None:
+            raise ValueError("Support restraint_6dof requires six explicit Booleans; neither fixed nor free is inferred")
         stiff = raw.get("spring_stiffness_6dof")
         return cls(
             id=str(raw["id"]),
             port_id=str(raw["port_id"]),
             xyz_m=_f3(raw["xyz_m"], f"SupportAssembly {raw.get('id')}"),
             orientation=str(raw.get("orientation", "floor_post")),
-            restraint_6dof=_b6(raw.get("restraint_6dof"), (True, True, True, True, True, True)),
+            restraint_6dof=_b6(raw["restraint_6dof"]),
             spring_stiffness_6dof={str(k): float(v) for k, v in stiff.items()} if stiff else None,
             spring_directions={str(k): (str(v) if v is not None else None) for k, v in (raw.get("spring_directions") or {}).items()},
             baseplate=dict(raw.get("baseplate", {})),
@@ -407,6 +409,10 @@ class ProjectModel:
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> ProjectModel:
+        from core.workbench_raw_contract import raw_contract_errors
+        errors=raw_contract_errors(raw)
+        if errors:
+            raise ValueError("Raw workbench input HOLD: " + "; ".join(f"{path}: {msg}" for path,msg in errors))
         schema = str(raw.get("schema", WORKBENCH_SCHEMA_V2))
         if schema != WORKBENCH_SCHEMA_V2:
             raise ValueError(f"Unsupported workbench schema: {schema}")

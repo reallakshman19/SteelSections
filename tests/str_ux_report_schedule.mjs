@@ -12,12 +12,12 @@ const fixtures=[
  "T1_2Tier_Rack_BS5950", "T2_Mixed_Sleeper_Corridor_EC3","T3_Equipment_Combined_Footing_Plate2D_EC3"
 ];
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-10,`${a} != ${b}`);
-const model=(section=base.name)=>({schema:"steel-sections/workbench-v2",project_id:"Test <unsafe>",revision:1,grade:"S275",
+const model=(section=base.name)=>({schema:"steel-sections/workbench-v2",project_id:"Test <unsafe>",revision:1,grade:"S275",code_basis:"BS5950_BS8110_LEGACY",units:"kN-m-deg",axes:{X:"transverse",Y:"vertical",Z:"longitudinal"},load_combinations:null,
   joint_ports:[{id:"A",xyz_m:[0,0,0]},{id:"B",xyz_m:[1,0,0]},{id:"C",xyz_m:[3,0,0]}],
   members:[
     {id:"M1",role:"beam",physical_span_id:"SPAN1",section,ni_port:"A",nj_port:"B",xi_m:0,yi_m:0,zi_m:0,xj_m:1,yj_m:0,zj_m:0,provenance:{physical_span_m:3}},
     {id:"M2",role:"beam",physical_span_id:"SPAN1",section,ni_port:"B",nj_port:"C",xi_m:1,yi_m:0,zi_m:0,xj_m:3,yj_m:0,zj_m:0,provenance:{physical_span_m:3}}
-  ],supports:[{id:"A support",port_id:"A"}],custom_sections:[],
+  ],supports:[{id:"A support",port_id:"A",xyz_m:[0,0,0],restraint_6dof:Array(6).fill(true)}],custom_sections:[],
   interface_loads:[{id:"=UNTRUSTED()",target_type:"member",target_id:"M2",station_ratio:0,
     xyz_m:[1,0,0],eccentricity_xyz_m:[0,0.3,-0.2],action_reference:"interface",actions_by_case:{D:{FY:-12,FX:0},W:{MZ:2}}}]
 });

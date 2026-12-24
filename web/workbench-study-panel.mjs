@@ -2,6 +2,7 @@
 // The existing engineering worker runs every candidate; no capacity interpolation.
 import {listParametricRecipes,planParametricStudy,applyParametricCandidate,MAX_PARAMETRIC_CANDIDATES} from "./workbench-parametric-study.mjs";
 import {mountSupportApplicability,evaluateSupportApplicability} from "./support-applicability.mjs";
+import {buildWorkbenchSchedules} from "./workbench-report-schedule.mjs";
 import {supportStripContext} from "./support-local-strip.mjs";
 
 export function enumerateStudyVariants(values,sectionRole="",names=[]){
@@ -25,16 +26,8 @@ export function studySummary(raw,model,sectionRows){
   const r=raw?.result??raw??{};
   const eq=Object.values(r.equilibrium_by_combo??{});
   const finite=x=>typeof x==="number"&&Number.isFinite(x);
-  const rows=new Map(sectionRows.map(x=>[x.name,x]));
-  // Embedded custom identity is authoritative in the candidate model.
-  for(const x of model.custom_sections??[])rows.set(x.name,x);
-  let mass=0;
-  for(const m of model.members??[]){
-    const kg=rows.get(m.section)?.mass_kg_m;
-    const length=Math.hypot(...["x","y","z"].map(a=>m[a+"j_m"]-m[a+"i_m"]));
-    if(!finite(kg)||kg<=0||!finite(length)){mass=null;break;}
-    mass+=kg*length;
-  }
+  const quantities=buildWorkbenchSchedules(model,sectionRows).totals;
+  const mass=quantities.completeMass?quantities.knownMass:null;
   return {frame:r.frame_analysis_status??r.analysis_status??"NOT_EVALUATED",
     components:r.component_design?.status??"NOT_EVALUATED",steel:r.steel_design?.status??"NOT_EVALUATED",
     maxUr:finite(r.steel_design?.max_ur)?r.steel_design.max_ur:null,
@@ -43,6 +36,14 @@ export function studySummary(raw,model,sectionRows){
     eqCount:eq.length,mass};
 }
 
+export function studyCoverage(row){
+  if(row.status!=="SOLVED")return {rank:3,label:"Not solved / held"};
+  const s=row.summary??{}, statuses=[s.frame,s.steel,s.components,s.equilibrium];
+  const local=Object.values(row.localReceipt??{}).map(v=>v.status);
+  if(statuses.includes("FAIL")||local.some(x=>["ABOVE_ENTERED_MAXIMUM","BELOW_ENTERED_MINIMUM","GEOMETRIC_CONFLICT","FAIL"].includes(x)))return {rank:2,label:"Failed screen / criterion"};
+  if(statuses.some(x=>!["PASS","REVIEW"].includes(x))||!local.length||local.some(x=>!["PASS","MEETS_ENTERED_LIMIT","MEETS_ENTERED_MINIMUM"].includes(x)))return {rank:1,label:"Incomplete / not evaluated"};
+  return {rank:0,label:"Screen reviewed — not approval"};
+}
 const fmt=v=>v===null||v===undefined?"—":typeof v==="number"?String(Number(v.toPrecision(6))):String(v);
 
 // A rejected proposal has no candidate geometry. Preserve the submitted
@@ -68,7 +69,7 @@ export function mountStudyPanel(host,options){
   const field=(parent,label,input)=>{const lab=el("label",label);input.setAttribute("aria-label",label);lab.append(input);parent.append(lab);return input;};
   const option=(value,name)=>new Option(name,value);
   let recipeId="",study=null,rows=[],busy=false,stop=false,pending=false;
-  let sortBy="grid",currentShape=null,applicability=null,dimFields={},loadFields={},altNames=[],roleSelect=null,altSelect=null,recipe=null,baseRev=null,formRev=null;
+  let sortBy="grid",coverageFilter="all",currentShape=null,applicability=null,dimFields={},loadFields={},altNames=[],roleSelect=null,altSelect=null,recipe=null,baseRev=null,formRev=null;
   const recipeSelect=el("select"),notice=el("p"),controls=el("div"),output=el("div"),criterionHost=el("div"),setup=el("details");
   notice.setAttribute("role","status");notice.className="muted";
   setup.open=true;setup.append(el("summary","Study inputs & optional criteria"),controls,criterionHost);
@@ -81,7 +82,7 @@ export function mountStudyPanel(host,options){
   }
   function resetRows(){
     if(busy)return;
-    study=null;rows=[];baseRev=null;sortBy="grid";output.replaceChildren();setup.open=true;
+    study=null;rows=[];baseRev=null;sortBy="grid";coverageFilter="all";output.replaceChildren();setup.open=true;
   }
   function refreshRecipes({rebuild=true,preferredId}={}){
     let recipes;
@@ -153,19 +154,24 @@ export function mountStudyPanel(host,options){
   function drawRows(){
     output.replaceChildren();if(!study)return;
     const stale=baseRev!==getRevision();
-    const info=el("p",(stale?"STALE · Model changed. Apply disabled. ":"")+rows.filter(x=>x.status==="SOLVED").length+"/"+rows.length+" solved; comparisons are not engineering approval.");
-    output.append(info);
-    const sort=el("select");sort.append(option("grid","Grid order"),option("mass","Support steel mass, low first"),option("ur","Member utilisation, low first"),option("defl","Deflection, low first"));sort.value=sortBy;sort.disabled=busy;
-    sort.onchange=()=>{sortBy=sort.value;drawRows();};field(output,"Compare rows by",sort);
-    const arranged=[...rows];
+    const counts=[0,0,0,0];for(const row of rows)counts[studyCoverage(row).rank]++;
+    const info=el("p",(stale?"STALE · Model changed. Apply disabled. ":"")+rows.filter(x=>x.status==="SOLVED").length+"/"+rows.length+" solved; comparisons are not engineering approval. "+counts[0]+" reviewed · "+counts[1]+" incomplete · "+counts[2]+" failed · "+counts[3]+" unsolved.");
+    info.className="wb-study-summary";output.append(info);
+    const toolbar=el("div");toolbar.className="wb-study-ranking";
+    const sort=el("select");sort.append(option("grid","Grid order"),option("coverage","Coverage groups (reviewed first)"),option("mass","Coverage then mass"),option("ur","Coverage then utilisation"),option("defl","Coverage then deflection"));sort.value=sortBy;sort.disabled=busy;
+    sort.onchange=()=>{sortBy=sort.value;drawRows();};field(toolbar,"Compare rows by",sort);
+    const filter=el("select");filter.append(option("all","All candidates"),...[[0,"Screen reviewed"],[1,"Incomplete"],[2,"Failed screen / criterion"],[3,"Not solved / held"]].map(([rank,label])=>option(String(rank),label)));filter.value=coverageFilter;filter.disabled=busy;filter.onchange=()=>{coverageFilter=filter.value;drawRows();};field(toolbar,"Candidate coverage filter",filter);
+    output.append(toolbar);
+    const arranged=rows.filter(r=>coverageFilter==="all"||String(studyCoverage(r).rank)===coverageFilter);
     const sortMetric=r=>sortBy==="mass"?r.steelMassKg:sortBy==="ur"?r.summary?.maxUr:r.summary?.maxDefl;
-    if(sortBy!=="grid")arranged.sort((a,b)=>(a.status!=="SOLVED")-(b.status!=="SOLVED")||(sortMetric(a)??Infinity)-(sortMetric(b)??Infinity));
+    if(sortBy!=="grid")arranged.sort((a,b)=>studyCoverage(a).rank-studyCoverage(b).rank||(sortMetric(a)??Infinity)-(sortMetric(b)??Infinity));
     const table=el("table");table.className="wb-joint-geometry-grid";const header=table.createTHead().insertRow();
-    for(const title of ["Action","Candidate / H,L,O mm","Frame / steel / components","Local criteria","Max UR","δ / limit mm","Equilibrium","Support / project steel kg","Section alternative"])header.append(el("th",title));
+    for(const title of ["Action","Candidate / H,L,O mm","Screen coverage","Frame / steel / components","Local criteria","Max UR","δ / limit mm","Equilibrium","Support / project steel kg","Section alternative"])header.append(el("th",title));
     const body=table.createTBody();
     for(const row of arranged){
       const tr=body.insertRow(),s=row.summary??{};
       const values=[row.id+" · "+Object.values(row.params??{}).map(fmt).join(" / "),
+        studyCoverage(row).label,
         row.status==="SOLVED"?[s.frame,s.steel,s.components].join(" / "):row.status+(row.error?" · "+row.error:""),
         row.localShort??"Not evaluated",fmt(s.maxUr),fmt(s.maxDefl)+" / "+fmt(s.deflLimit),
         s.equilibrium? s.equilibrium+" ("+s.eqCount+")":"—",fmt(row.steelMassKg)+" / "+fmt(s.mass),
@@ -182,14 +188,14 @@ export function mountStudyPanel(host,options){
       apply.disabled=busy||stale||row.status!=="SOLVED"||row.baseline;tr.insertCell().append(apply);
       for(const [i,value] of values.entries()){
         const cell=tr.insertCell();cell.textContent=value;
-        if(i===2)cell.title=row.local??"Not evaluated";
+        if(i===3)cell.title=row.local??"Not evaluated";
         if(i===values.length-1)cell.title=Object.entries(row.sections??{}).map(([role,name])=>role+": "+name).join(" · ");
       }
     }
     const wrap=el("div");wrap.className="wb-study-scroll";wrap.append(table);output.append(wrap);
     if(busy){const abort=btn("Cancel study",()=>requestCancel());abort.className="secondary";output.append(abort);}
     const save=btn("Export study summary CSV",()=>{
-      const csv=[["ID","Dimensions mm","Sections","Status","Frame","Steel","Components","UR","Deflection mm","Limit mm","Equilibrium","Support member steel kg","Project member steel kg","Local criteria","Criteria inputs / source","Local calculation receipts","Error"],...rows.map(row=>[row.id,JSON.stringify(row.params),JSON.stringify(row.sections),row.status,row.summary?.frame,row.summary?.steel,row.summary?.components,row.summary?.maxUr,row.summary?.maxDefl,row.summary?.deflLimit,row.summary?.equilibrium,row.steelMassKg,row.summary?.mass,row.local,JSON.stringify(row.criteriaSnapshot??{}),JSON.stringify(row.localReceipt??{}),row.error])].map(r=>r.map(x=>'"'+String(x??"").replaceAll('"','""')+'"').join(",")).join("\n");
+      const csv=[["ID","Dimensions mm","Sections","Status","Screen coverage","Frame","Steel","Components","UR","Deflection mm","Limit mm","Equilibrium","Support member steel kg","Project member steel kg","Local criteria","Criteria inputs / source","Local calculation receipts","Error"],...rows.map(row=>[row.id,JSON.stringify(row.params),JSON.stringify(row.sections),row.status,studyCoverage(row).label,row.summary?.frame,row.summary?.steel,row.summary?.components,row.summary?.maxUr,row.summary?.maxDefl,row.summary?.deflLimit,row.summary?.equilibrium,row.steelMassKg,row.summary?.mass,row.local,JSON.stringify(row.criteriaSnapshot??{}),JSON.stringify(row.localReceipt??{}),row.error])].map(r=>r.map(x=>'"'+String(x??"").replaceAll('"','""')+'"').join(",")).join("\n");
       const a=el("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=stale?"stale-parametric-study.csv":"parametric-study.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     });save.className="secondary";save.disabled=busy;output.append(save);
   }

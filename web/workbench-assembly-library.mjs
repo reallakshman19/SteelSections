@@ -1,5 +1,7 @@
+import {isPipeSourceLoad} from "./workbench-pipe-custody.mjs";
 /** Local, versioned subassemblies with explicit analytical boundaries. */
 import {deriveWorkbenchGrid} from "./workbench-store.mjs";
+import {geometryDiff,renderGeometryDiagram} from "./workbench-geometry-preview.mjs";
 
 export const ASSEMBLY_SCHEMA="steel-sections/assembly-library-v1";
 const MODEL="steel-sections/workbench-v2", KEY="steel-sections:assembly-library:v1";
@@ -83,6 +85,7 @@ function checkSnapshot(s){
     supported.add(p.id);
   }
   for(const l of s.interface_loads){
+    if(isPipeSourceLoad(l))throw Error("Source-linked pipe actions cannot be copied or mirrored. Capture geometry without loads; re-import original source at the intended location.");
     if(isStubLoad(l))throw Error("A physical-stub equivalent load needs its project receipt and cannot be included in an assembly.");
     const m=members.get(l.target_id), p=ports.get(l.target_id), t=l.station_ratio;
     const x=l.target_type==="member"&&m&&Number.isFinite(t)&&t>=0&&t<=1?
@@ -131,6 +134,7 @@ export function captureAssembly(model,{name:label,memberIds,includeLoads=false,i
   const ports=model.joint_ports.filter(p=>portIds.has(p.id));
   const matchingSupports=model.supports.filter(r=>portIds.has(r.port_id));
   const matchingLoads=model.interface_loads.filter(l=>l.target_type==="member"?ids.has(l.target_id):l.target_type==="port"&&portIds.has(l.target_id));
+  if(includeLoads&&matchingLoads.some(isPipeSourceLoad))throw Error("Source-linked pipe actions cannot be copied or mirrored. Capture geometry without loads; re-import original source at the intended location.");
   const stubLoads=matchingLoads.filter(l=>isStubLoad(l,model.metadata?.physical_stubs));
   if(includeLoads&&stubLoads.length)throw Error("Physical-stub equivalent loads need their project receipts. Capture without loads, then author the stubs in the target if needed.");
   const supportAllowed=r=>!boundary.has(r.port_id)&&r.foundation_id==null&&r.sleeper_id==null&&empty(r.baseplate);
@@ -357,7 +361,7 @@ const nums=(t,label)=>{
   return p.map(Number);
 };
 
-export function renderAssemblyLibrary(host,{model,selectedId,getSelectedId=()=>selectedId,getModel=()=>model,onCommit,onStatus=()=>{},onSelect=()=>{},sections=[]}={}){
+export function renderAssemblyLibrary(host,{model,selectedId,getSelectedId=()=>selectedId,getModel=()=>model,onCommit,onStatus=()=>{},onSelect=()=>{},sections=[],onPreview=()=>{}}={}){
   loadLocal();
   host.replaceChildren();
   const wrap=el("div"),heading=el("h3","Assembly library"),status=el("p",storageWarning);
@@ -372,13 +376,13 @@ export function renderAssemblyLibrary(host,{model,selectedId,getSelectedId=()=>s
   const reflection=field("Mirror",[["none","No mirror"],["X","Reflect X at anchor"],["Z","Reflect Z at anchor"]]);
   const useLoads=input("Place saved loads","","checkbox"),useSupports=input("Place saved supports","","checkbox");
   useLoads.n.checked=useSupports.n.checked=true;
-  const preview=el("p");let current=null;
+  const preview=el("p");let current=null,staged=null;
   const editor=el("textarea");editor.rows=7;editor.spellcheck=false;editor.setAttribute("aria-label","Assembly JSON editor");
   const advanced=el("details");advanced.append(el("summary","Import, export or edit template JSON"),editor);
   const updateList=(value="")=>{while(templates.n.options.length>1)templates.n.remove(1);
     for(const x of byName.keys()){const o=el("option",x);o.value=x;templates.n.append(o)}templates.n.value=value;};
   const view=x=>{
-    current=x;nm.n.value=x?.name??"";
+    clearPlacement();current=x;nm.n.value=x?.name??"";
     editor.value=x?JSON.stringify(x,null,2):"";
     preview.textContent=x?[
       x.members.length+" members",x.joint_ports.length+" ports",x.interface_loads.length+" loads",x.supports.length+" restraints",
@@ -405,23 +409,51 @@ export function renderAssemblyLibrary(host,{model,selectedId,getSelectedId=()=>s
   const file=el("input");file.type="file";file.accept=".json,application/json";file.setAttribute("aria-label","Choose assembly JSON");
   file.onchange=async()=>{try{const f=file.files[0];if(!f)return;if(f.size>maxBytes)throw Error("Assembly JSON exceeds 1 MB.");editor.value=await f.text();tell("JSON loaded for review. Choose Import JSON as new.");}catch(e){tell(e.message)}finally{file.value=""}};
   advanced.append(file,load,replace,download);
-  function place(x){const base=getModel();
+  const placement=el("section");placement.className="wb-geometry-review";placement.hidden=true;placement.dataset.geometryStage="assembly";
+  const apply=button("Apply reviewed assembly preview",run(()=>{
+    if(!staged||getModel()!==staged.base||staged.signature!==placementSignature())throw Error("Assembly preview stale; preview current inputs again.");
+    commitPlacement(staged);
+  }));apply.disabled=true;apply.dataset.geometryApply="assembly";
+  const placementSignature=()=>JSON.stringify([anchor.n.value,count.n.value,step.n.value,reflection.n.value,useLoads.n.checked,useSupports.n.checked,ids.n.value,saveLoads.n.checked,saveSupports.n.checked,nm.n.value,templates.n.value]);
+  function clearPlacement(){staged=null;placement.hidden=true;apply.disabled=true;onPreview(null);}
+  function makePlacement(x){
+    const base=getModel();
     if(typeof onCommit!=="function")throw Error("Model editing is unavailable.");
     const r=placeAssembly(base,x,{anchor:nums(anchor.n,"anchor"),repeat:Number(count.n.value),step:nums(step.n,"step"),mirror:reflection.n.value,
       sections,includeLoads:useLoads.n.checked,includeSupports:useSupports.n.checked});
-    if(getModel()!==base)throw Error("Model changed; check location and retry.");
-    onCommit(r.model,"assembly_place");onSelect(r.added.members[0],"members");
-    tell("Placed "+r.added.members.length+" members with independent ports, "+r.added.interface_loads.length+" loads and "+r.added.supports.length+" restraints. Review or Undo; no analysis was run.");
+    return {base,r,x,signature:placementSignature(),diff:geometryDiff(base,r.model)};
   }
+  function showPlacement(x){
+    clearPlacement();
+    const p=makePlacement(x);staged=p;placement.hidden=false;apply.disabled=false;
+    placement.replaceChildren(el("h4","Assembly · exact proposed placement"),el("p",p.r.added.members.length+" independent members · "+p.r.added.joint_ports.length+" independent ports · "+p.r.added.interface_loads.length+" signed loads · "+p.r.added.supports.length+" restraints. No model edit."));
+    const v=el("div"),u=el("div");placement.append(v,u);
+    renderGeometryDiagram(v,p.diff.lines,{axes:[0,1],label:"Assembly elevation XY",markers:p.diff.markers});
+    renderGeometryDiagram(u,p.diff.lines,{axes:[0,2],label:"Assembly plan XZ",markers:p.diff.markers});
+    const bounds=el("p","Source project "+x.source.project_id+" revision "+x.source.revision+" · exact port IDs and physical spans remapped per copy; no geometric join.");placement.append(bounds);
+    for(const m of p.r.model.members.filter(m=>p.r.added.members.includes(m.id)).slice(0,24)){const row=el("p",m.id+" · "+m.section+" · "+m.ni_port+" → "+m.nj_port+" · span "+m.physical_span_id);row.className="muted";placement.append(row);}
+    const names=[...new Set(p.r.model.members.filter(m=>p.r.added.members.includes(m.id)).map(m=>m.section))];
+    for(const name of names){const c=sections.find(r=>r.name===name),binding=x.bindings?.[name];placement.append(el("p",name+" · "+(binding?"Published source "+binding:c?.source||"Exact stored custom or catalogue identity")));}
+    placement.append(apply);onPreview(p.diff);tell("Exact assembly placement staged; review independent port IDs before Apply.");
+  }
+  function commitPlacement(p){
+    if(getModel()!==p.base||p.signature!==placementSignature())throw Error("Model or placement changed; preview again.");
+    clearPlacement();onCommit(p.r.model,"assembly_place");onSelect(p.r.added.members[0],"members");
+    tell("Placed "+p.r.added.members.length+" members with independent ports, "+p.r.added.interface_loads.length+" loads and "+p.r.added.supports.length+" restraints. Review or Undo; no analysis was run.");
+  }
+  function place(x){commitPlacement(makePlacement(x));}
+  for(const n of [anchor.n,count.n,step.n,reflection.n,useLoads.n,useSupports.n,ids.n,saveLoads.n,saveSupports.n,nm.n])n.addEventListener("input",clearPlacement);
   const c=el("fieldset");c.append(el("legend","Capture an actual connected assembly"),nm.w,ids.w,
     button("Add currently selected member",run(()=>{
       const live=getModel();const id=getSelectedId();if(!live.members.some(m=>m.id===id))throw Error("Select an actual member in the workbench first.");
-      ids.n.value=[...new Set([...memberIDs(),id])].join(", ");
+      ids.n.value=[...new Set([...memberIDs(),id])].join(", ");clearPlacement();
     })),saveLoads.w,saveSupports.w,save);
   const d=el("fieldset");d.append(el("legend","Local reusable templates"),templates.w,rename,remove,preview,advanced);
   const p=el("fieldset");p.append(el("legend","Place independent copies"),anchor.w,count.w,step.w,reflection.w,useLoads.w,useSupports.w,
     button("Place saved assembly",run(()=>{if(!current)throw Error("Choose a saved assembly.");place(current)})),
-    button("Copy current member selection",run(()=>place(capture(true)))));
+    button("Copy current member selection",run(()=>place(capture(true)))),
+    button("Preview saved assembly",run(()=>{if(!current)throw Error("Choose a saved assembly.");showPlacement(current)})),
+    button("Preview current member selection",run(()=>showPlacement(capture(true)))),placement);
   updateList();view(null);
   const origin=el("p","Copies use the first member's i-port as the anchor. Coordinates are in metres. Coincident ports are rejected; crossing centre lines do not connect. Site foundations, coupled supports and connection checks are excluded. Source-project brace credit is not reused. Target analysis settings are unchanged. Mirror is limited to orthogonal, unrotated rolled UB/UC.");
   wrap.append(heading,origin,c,d,p,status);host.append(wrap);

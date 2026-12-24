@@ -95,3 +95,22 @@ test('decimal endpoints on translated 400 mm beam accept roundoff only, not phys
   assert.throws(()=>memberStation(beam,'j',-.000000000001),/outside/);
   assert.notEqual(memberStation(beam,'i',399.999).station_ratio,1);
 });
+
+test('S02 preview preserves signed supplied vs blank values and translates interface actions once',async()=>{
+  const {memberLoadActionPreview}=await import('../web/workbench-load-editor.mjs');
+  const materialized=createMemberLoad(model,forward.id,mk('PREVIEW',500,{
+    eccentricity_xyz_mm:[100,200,300],actions_by_case:{UPLIFT:{FX:10,FY:-20,FZ:30,MX:-1,MY:2,MZ:0},MOMENT:{MZ:-3}}}));
+  const row=materialized.interface_loads.at(-1),before=JSON.stringify(materialized);
+  const a=memberLoadActionPreview(row,'UPLIFT');
+  assert.deepEqual(a.supplied,[10,-20,30,-1,2,0]);
+  assert.deepEqual(a.force_kn,[10,-20,30]);
+  for(const [got,want] of a.offset_moment_knm.map((v,i)=>[v,[12,0,-4][i]]))assert.ok(Math.abs(got-want)<1e-12);
+  for(const [got,want] of a.target_moment_knm.map((v,i)=>[v,[11,2,-4][i]]))assert.ok(Math.abs(got-want)<1e-12);
+  assert.deepEqual(a.action_xyz_m,[9.6,7.2,-.7]);
+  const b=memberLoadActionPreview({...row,action_reference:'target'},'UPLIFT');
+  assert.deepEqual(b.offset_moment_knm,[0,0,0]);assert.deepEqual(b.target_moment_knm,[-1,2,0]);assert.deepEqual(b.action_xyz_m,row.xyz_m);
+  const m=memberLoadActionPreview(row,'MOMENT');
+  assert.deepEqual(m.supplied,[null,null,null,null,null,-3]);assert.deepEqual(m.target_moment_knm,[0,0,-3]);
+  assert.equal(memberLoadActionPreview(row,'missing'),null);
+  assert.equal(JSON.stringify(materialized),before);
+});

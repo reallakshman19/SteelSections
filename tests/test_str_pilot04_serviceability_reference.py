@@ -17,7 +17,7 @@ def specimen(xs=(0.0, 2.0, 4.0), *, cut=True):
              provenance={"physical_span_m": 999.})
         for i in range(len(xs)-1)
     ]
-    return {"schema":"steel-sections/workbench-v2","joint_ports":ports,"members":members}
+    return {"schema":"steel-sections/workbench-v2","units":"kN-m-deg","axes":{"X":"transverse","Y":"vertical","Z":"longitudinal"},"code_basis":"BS5950_BS8110_LEGACY","grade":"S275","load_combinations":None,"joint_ports":ports,"members":members}
 
 
 def ref(raw):

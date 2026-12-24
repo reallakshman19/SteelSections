@@ -1,0 +1,1098 @@
+{
+  "industrial": [
+    {
+      "file": "T1-actual-browser-result.json",
+      "sha256": "8c31a0dea4baaf1ef3fb65ba95aaace2845c597256bdad1df06f217a11c4c01e",
+      "overall_status": "FAIL",
+      "frame_status": "FAIL",
+      "steel_status": "REVIEW",
+      "component_status": "FAIL",
+      "deflection": {
+        "max_mm": 37.73302147302649,
+        "limit_mm": 27.5,
+        "ok": false,
+        "peak": {
+          "max_mm": 37.73302147302649,
+          "combo": "S1",
+          "member": "RACK1_S3__BEAM_T2",
+          "station_m": 1.9102102775653194,
+          "node": null,
+          "global_mm": [
+            -0.0027040242700282113,
+            -1.2693304907879606,
+            37.71166533418124
+          ],
+          "basis": "maximum absolute resultant global translation, continuous linear member and nodes"
+        }
+      },
+      "equilibrium": {
+        "U1": "PASS",
+        "U2": "PASS",
+        "S1": "PASS",
+        "S2": "PASS"
+      },
+      "members": [
+        {
+          "member": "RACK1_S1__COL_L1",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.4432569430443382,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S1__COL_R1",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.4728090473855366,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S1__BEAM_T1",
+          "section": "UB 254x146x31",
+          "status": "REVIEW",
+          "governing_UR": 0.7534216871938603,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S1__COL_L2",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.2641386800172122,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S1__COL_R2",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.2674354556814408,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S1__BEAM_T2",
+          "section": "UB 254x146x31",
+          "status": "REVIEW",
+          "governing_UR": 0.8136761050095007,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S2__COL_L1",
+          "section": "UC 203x203x60",
+          "status": "REVIEW",
+          "governing_UR": 0.4369429988517846,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S2__COL_R1",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.4765543758016201,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S2__BEAM_T1",
+          "section": "UB 254x146x31",
+          "status": "REVIEW",
+          "governing_UR": 0.7508729875473481,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S2__COL_L2",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.2803801907444367,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S2__COL_R2",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.26757096143604936,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S2__BEAM_T2",
+          "section": "UB 254x146x31",
+          "status": "REVIEW",
+          "governing_UR": 0.8140335563763506,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ],
+          "actual_station_sample": {
+            "x_m": 0,
+            "fraction": 0,
+            "local": {
+              "N_compression_kn": 9.799727372229846,
+              "Fy_kn": 25.903732194361297,
+              "Fz_kn": -2.1026284282952057,
+              "Mx_torsion_knm": -0.3794299945496935,
+              "My_knm": -0.004530804527751009,
+              "Mz_knm": 15.289417497555522
+            },
+            "section": {
+              "N_compression_kn": 9.799727372229846,
+              "Vy_kn": 25.903732194361297,
+              "Vz_kn": -2.1026284282952057,
+              "T_knm": -0.3794299945496935,
+              "M_major_knm": 15.289417497555522,
+              "M_minor_knm": -0.004530804527751009
+            }
+          }
+        },
+        {
+          "member": "RACK1_S3__COL_L1",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.4452582738997758,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S3__COL_R1",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.4746824064662414,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S3__BEAM_T1",
+          "section": "UB 254x146x31",
+          "status": "REVIEW",
+          "governing_UR": 0.7534206425037866,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S3__COL_L2",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.26477400860911926,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S3__COL_R2",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.2682085268937464,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S3__BEAM_T2",
+          "section": "UB 254x146x31",
+          "status": "REVIEW",
+          "governing_UR": 0.8136791605130251,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S4__COL_L1",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.44335309239128473,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S4__COL_R1",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.472627306445182,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S4__BEAM_T1",
+          "section": "UB 254x146x31",
+          "status": "REVIEW",
+          "governing_UR": 0.7534199952102556,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S4__COL_L2",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.2638441378018897,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S4__COL_R2",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.2673604918873513,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_S4__BEAM_T2",
+          "section": "UB 254x146x31",
+          "status": "REVIEW",
+          "governing_UR": 0.8136810722091343,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S1_TO_RACK1_S2_L1",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.02877226472043484,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S1_TO_RACK1_S2_R1",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.027109987939067416,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S1_TO_RACK1_S2_L2",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.02737032708679851,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S1_TO_RACK1_S2_R2",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.027102533217965442,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S2_TO_RACK1_S3_L1",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.04915905515494199,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S2_TO_RACK1_S3_R1",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.04915905515494199,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S2_TO_RACK1_S3_L2",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.04915905515494199,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S2_TO_RACK1_S3_R2",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.04915905515494199,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S3_TO_RACK1_S4_L1",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.019169475741511094,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S3_TO_RACK1_S4_R1",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.019169475741511094,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S3_TO_RACK1_S4_L2",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.019169475741511094,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "RACK1_TIE_RACK1_S3_TO_RACK1_S4_R2",
+          "section": "UB 203x133x25",
+          "status": "REVIEW",
+          "governing_UR": 0.019169475741511094,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        }
+      ],
+      "status_counts": {
+        "REVIEW": 36
+      },
+      "critical": {
+        "member": "RACK1_S2__BEAM_T2",
+        "section": "UB 254x146x31",
+        "status": "REVIEW",
+        "governing_UR": 0.8140335563763506,
+        "governing_combo": "U1",
+        "lower_bound": false,
+        "legacy_display_combo": "U1",
+        "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+        "available_named_combo": [
+          "U1",
+          "U2"
+        ],
+        "actual_station_sample": {
+          "x_m": 0,
+          "fraction": 0,
+          "local": {
+            "N_compression_kn": 9.799727372229846,
+            "Fy_kn": 25.903732194361297,
+            "Fz_kn": -2.1026284282952057,
+            "Mx_torsion_knm": -0.3794299945496935,
+            "My_knm": -0.004530804527751009,
+            "Mz_knm": 15.289417497555522
+          },
+          "section": {
+            "N_compression_kn": 9.799727372229846,
+            "Vy_kn": 25.903732194361297,
+            "Vz_kn": -2.1026284282952057,
+            "T_knm": -0.3794299945496935,
+            "M_major_knm": 15.289417497555522,
+            "M_minor_knm": -0.004530804527751009
+          }
+        }
+      },
+      "current_named_reaction": {
+        "port": "RACK1_S1__L0",
+        "XYZ_m": [
+          0,
+          0,
+          0
+        ],
+        "combo": "U1",
+        "action": {
+          "Fx_kn": 3.3192004538616713,
+          "Fy_kn": 56.800318679999975,
+          "Fz_kn": -3.7132747360172473,
+          "Mx_knm": -16.567251482795502,
+          "My_knm": 0.020921089627964014,
+          "Mz_knm": -3.0748096774587825
+        },
+        "basis": "support_on_structure"
+      }
+    },
+    {
+      "file": "T2-actual-browser-result.json",
+      "sha256": "3d3c02823fded8de6266c42eb439d2c0c78c54839eb68680516caf7e60898d69",
+      "overall_status": "NOT_EVALUATED",
+      "frame_status": "REVIEW",
+      "steel_status": "REVIEW",
+      "component_status": "NOT_EVALUATED",
+      "deflection": {
+        "max_mm": 3.0884473856044745,
+        "limit_mm": 20,
+        "ok": true,
+        "peak": {
+          "max_mm": 3.0884473856044745,
+          "combo": "S1",
+          "member": "G_BM",
+          "station_m": 2,
+          "node": null,
+          "global_mm": [
+            -1.0672615135404184e-16,
+            -3.0884473856044745,
+            0
+          ],
+          "basis": "maximum absolute resultant global translation, continuous linear member and nodes"
+        }
+      },
+      "equilibrium": {
+        "U1": "PASS",
+        "U2": "PASS",
+        "S1": "PASS",
+        "S2": "PASS"
+      },
+      "members": [
+        {
+          "member": "G_CL",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.2483969777949005,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "G_CR",
+          "section": "UC 203x203x46",
+          "status": "REVIEW",
+          "governing_UR": 0.2483969777949005,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "G_BM",
+          "section": "UB 254x146x43",
+          "status": "REVIEW",
+          "governing_UR": 0.5742087107241504,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U1",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ],
+          "actual_station_sample": {
+            "x_m": 0,
+            "fraction": 0,
+            "local": {
+              "N_compression_kn": 10.354036782092344,
+              "Fy_kn": 39.763941,
+              "Fz_kn": 0,
+              "Mx_torsion_knm": 0,
+              "My_knm": 0,
+              "Mz_knm": 24.18761397310847
+            },
+            "section": {
+              "N_compression_kn": 10.354036782092344,
+              "Vy_kn": 39.763941,
+              "Vz_kn": 0,
+              "T_knm": 0,
+              "M_major_knm": 24.18761397310847,
+              "M_minor_knm": 0
+            }
+          }
+        }
+      ],
+      "status_counts": {
+        "REVIEW": 3
+      },
+      "critical": {
+        "member": "G_BM",
+        "section": "UB 254x146x43",
+        "status": "REVIEW",
+        "governing_UR": 0.5742087107241504,
+        "governing_combo": "U1",
+        "lower_bound": false,
+        "legacy_display_combo": "U1",
+        "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+        "available_named_combo": [
+          "U1",
+          "U2"
+        ],
+        "actual_station_sample": {
+          "x_m": 0,
+          "fraction": 0,
+          "local": {
+            "N_compression_kn": 10.354036782092344,
+            "Fy_kn": 39.763941,
+            "Fz_kn": 0,
+            "Mx_torsion_knm": 0,
+            "My_knm": 0,
+            "Mz_knm": 24.18761397310847
+          },
+          "section": {
+            "N_compression_kn": 10.354036782092344,
+            "Vy_kn": 39.763941,
+            "Vz_kn": 0,
+            "T_knm": 0,
+            "M_major_knm": 24.18761397310847,
+            "M_minor_knm": 0
+          }
+        }
+      },
+      "current_named_reaction": {
+        "port": "G_L0",
+        "XYZ_m": [
+          0,
+          0,
+          0
+        ],
+        "combo": "U1",
+        "action": {
+          "Fx_kn": 10.354036782092344,
+          "Fy_kn": 41.90077972500001,
+          "Fz_kn": 0,
+          "Mx_knm": 0,
+          "My_knm": 0,
+          "Mz_knm": -12.051514764214744
+        },
+        "basis": "support_on_structure"
+      }
+    },
+    {
+      "file": "T3-actual-browser-result.json",
+      "sha256": "f5ba45198f707e462c355a710dcabbc82da3a6acb81f4d66e3abeb7373227cc3",
+      "overall_status": "FAIL",
+      "frame_status": "REVIEW",
+      "steel_status": "FAIL",
+      "component_status": "NOT_EVALUATED",
+      "deflection": {
+        "max_mm": 3.992353486654417,
+        "limit_mm": 24.08318915758459,
+        "ok": true,
+        "peak": {
+          "max_mm": 3.992353486654417,
+          "combo": "S2",
+          "member": "BX_N",
+          "station_m": 1.8694907078269345,
+          "node": null,
+          "global_mm": [
+            0.22846141766317865,
+            -1.8877372528153715,
+            3.5104329942863295
+          ],
+          "basis": "maximum absolute resultant global translation, continuous linear member and nodes"
+        }
+      },
+      "equilibrium": {
+        "U1": "PASS",
+        "U2": "PASS",
+        "S1": "PASS",
+        "S2": "PASS"
+      },
+      "members": [
+        {
+          "member": "C00",
+          "section": "UC 203x203x60",
+          "status": "REVIEW",
+          "governing_UR": 0.20459513833679485,
+          "governing_combo": "U2",
+          "lower_bound": false,
+          "legacy_display_combo": "U2",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "C10",
+          "section": "UC 203x203x60",
+          "status": "REVIEW",
+          "governing_UR": 0.24614964128258254,
+          "governing_combo": "U2",
+          "lower_bound": false,
+          "legacy_display_combo": "U2",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "C01",
+          "section": "UC 203x203x60",
+          "status": "REVIEW",
+          "governing_UR": 0.21164670595072974,
+          "governing_combo": "U2",
+          "lower_bound": false,
+          "legacy_display_combo": "U2",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "C11",
+          "section": "UC 203x203x60",
+          "status": "REVIEW",
+          "governing_UR": 0.2534247843923986,
+          "governing_combo": "U2",
+          "lower_bound": false,
+          "legacy_display_combo": "U2",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "BX_S",
+          "section": "UB 254x146x43",
+          "status": "FAIL",
+          "governing_UR": 1.0960781024311137,
+          "governing_combo": "U2",
+          "lower_bound": false,
+          "legacy_display_combo": "U2",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ],
+          "actual_station_sample": {
+            "x_m": 0,
+            "fraction": 0,
+            "local": {
+              "N_compression_kn": 14.980253910804961,
+              "Fy_kn": 46.12722177347702,
+              "Fz_kn": -3.5474837754971804,
+              "Mx_torsion_knm": -1.6876458544713544,
+              "My_knm": -2.538602236194271,
+              "Mz_knm": 28.380486404733755
+            },
+            "section": {
+              "N_compression_kn": 14.980253910804961,
+              "Vy_kn": 46.12722177347702,
+              "Vz_kn": -3.5474837754971804,
+              "T_knm": -1.6876458544713544,
+              "M_major_knm": 28.380486404733755,
+              "M_minor_knm": -2.538602236194271
+            }
+          }
+        },
+        {
+          "member": "BX_N",
+          "section": "UB 254x146x43",
+          "status": "FAIL",
+          "governing_UR": 1.0927477783031445,
+          "governing_combo": "U2",
+          "lower_bound": false,
+          "legacy_display_combo": "U2",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "BZ_W",
+          "section": "UB 254x146x31",
+          "status": "REVIEW",
+          "governing_UR": 0.17627245956839896,
+          "governing_combo": "U2",
+          "lower_bound": false,
+          "legacy_display_combo": "U2",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "BZ_E",
+          "section": "UB 254x146x31",
+          "status": "REVIEW",
+          "governing_UR": 0.18054630908465305,
+          "governing_combo": "U2",
+          "lower_bound": false,
+          "legacy_display_combo": "U2",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "BR_S1",
+          "section": "EA 75x75x8",
+          "status": "REVIEW",
+          "governing_UR": 0.18217112870543398,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U2",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        },
+        {
+          "member": "BR_N1",
+          "section": "EA 75x75x8",
+          "status": "REVIEW",
+          "governing_UR": 0.18217112870543356,
+          "governing_combo": "U1",
+          "lower_bound": false,
+          "legacy_display_combo": "U2",
+          "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+          "available_named_combo": [
+            "U1",
+            "U2"
+          ]
+        }
+      ],
+      "status_counts": {
+        "REVIEW": 8,
+        "FAIL": 2
+      },
+      "critical": {
+        "member": "BX_S",
+        "section": "UB 254x146x43",
+        "status": "FAIL",
+        "governing_UR": 1.0960781024311137,
+        "governing_combo": "U2",
+        "lower_bound": false,
+        "legacy_display_combo": "U2",
+        "legacy_combo_basis": "legacy_display_metric_not_governing_utilization",
+        "available_named_combo": [
+          "U1",
+          "U2"
+        ],
+        "actual_station_sample": {
+          "x_m": 0,
+          "fraction": 0,
+          "local": {
+            "N_compression_kn": 14.980253910804961,
+            "Fy_kn": 46.12722177347702,
+            "Fz_kn": -3.5474837754971804,
+            "Mx_torsion_knm": -1.6876458544713544,
+            "My_knm": -2.538602236194271,
+            "Mz_knm": 28.380486404733755
+          },
+          "section": {
+            "N_compression_kn": 14.980253910804961,
+            "Vy_kn": 46.12722177347702,
+            "Vz_kn": -3.5474837754971804,
+            "T_knm": -1.6876458544713544,
+            "M_major_knm": 28.380486404733755,
+            "M_minor_knm": -2.538602236194271
+          }
+        }
+      },
+      "current_named_reaction": {
+        "port": "P00",
+        "XYZ_m": [
+          0,
+          0,
+          0
+        ],
+        "combo": "U1",
+        "action": {
+          "Fx_kn": 15.888364642059901,
+          "Fy_kn": 54.46549937373504,
+          "Fz_kn": 0.038120547508134185,
+          "Mx_knm": 0.0406155569469373,
+          "My_knm": -5.200792049521389e-19,
+          "Mz_knm": -15.15357898879209
+        },
+        "basis": "support_on_structure"
+      }
+    }
+  ],
+  "failed_single_support": {
+    "input": {
+      "support_type": "Goalpost",
+      "height_m": 0.2,
+      "width_m": 3.0,
+      "post_section": "UC 254x254x89",
+      "beam_section": "SHS 60x60x5",
+      "fy_vertical_kn": 15.0,
+      "fz_friction_kn": 0.0,
+      "fx_lateral_kn": 0.0,
+      "fy_hydrotest_kn": 0.0,
+      "fx_seismic_kn": 0.0,
+      "load_offset_ratio": 0.08,
+      "tpost_eccentric": false,
+      "rotate_post_90": false,
+      "use_knee_brace": false,
+      "brace_offset_m": 0.45,
+      "brace_section": "EA 75x75x8",
+      "pipe_loads": null,
+      "include_self_weight": false,
+      "analysis": {
+        "elastic_modulus_mpa": 205000.0,
+        "poisson_ratio": 0.3,
+        "gravity_m_s2": 9.81,
+        "seismic_z_ratio": 0.3,
+        "hydrotest_basis": "total",
+        "cantilever_deflection_ratio": 150.0,
+        "portal_deflection_ratio": 200.0,
+        "combinations_json": "",
+        "restraint_lengths_json": "",
+        "ltb_profiles_json": "",
+        "section_rotation_json": "",
+        "portal_joint_json": "{\"left\": \"major_pin\", \"right\": \"major_pin\"}"
+      }
+    },
+    "section_Ixx_m4": 5.33e-07,
+    "max_deflection_mm": 18.84061163091086,
+    "hand_deflection_mm": 18.839881966553236,
+    "deflection_limit_mm": 15.0,
+    "deflection_ok": false,
+    "deflection_peak": {
+      "max_mm": 18.84061163091086,
+      "combo": "SLS1: 1.0D + 1.0T + 1.0W",
+      "member": "Beam_2",
+      "station_m": 1.0334815276406015,
+      "node": null,
+      "global_mm": [
+        0.0,
+        -18.84061163091086,
+        0.0
+      ],
+      "basis": "maximum absolute resultant global translation, continuous linear member and nodes"
+    },
+    "support_reactions_sls": [
+      {
+        "node": "N_B1",
+        "action": {
+          "Fx_kn": 0.0,
+          "Fy_kn": 13.80000000000003,
+          "Fz_kn": 0.0,
+          "Mx_knm": 0.0,
+          "My_knm": 0.0,
+          "Mz_knm": 0.0
+        }
+      },
+      {
+        "node": "N_B2",
+        "action": {
+          "Fx_kn": 0.0,
+          "Fy_kn": 1.1999999999999926,
+          "Fz_kn": 0.0,
+          "Mx_knm": 0.0,
+          "My_knm": 0.0,
+          "Mz_knm": 0.0
+        }
+      }
+    ],
+    "sls_vertical_sum_kn": 15.000000000000021,
+    "source": "Existing test_ps_ir_c01 BASE, retained false-pass regression; native actual solve and independent simple-span hand deflection. No design acceptance."
+  }
+}

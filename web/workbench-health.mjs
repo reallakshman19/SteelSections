@@ -1,3 +1,5 @@
+import {inspectRawWorkbench} from "./workbench-raw-contract.mjs";
+import {pipeCustodyIssues} from "./workbench-pipe-custody.mjs";
 // Non-blocking visual preflight over canonical workbench-v2. Graph identity is
 // exact port membership, never geometric coincidence. Solver still owns rank,
 // unilateral response, equilibrium and applicability checks.
@@ -14,6 +16,9 @@ export function inspectWorkbenchHealth(model,{result=null,toleranceM=1e-6}={}){
   function add(severity,code,collection,id,detail,related=[]){
     issues.push({severity,code,collection,id,detail,related});
   }
+  for(const issue of pipeCustodyIssues(model))add("error","PIPE_SOURCE_CUSTODY","interface_loads",issue.id,issue.detail);
+  if(model?.metadata?.pipe_hypothetical_scenario)add("warning","HYPOTHETICAL_SOURCE_STUDY",null,null,"Hypothetical study; NOT original verified source actions. "+model.metadata.pipe_hypothetical_scenario.reason);
+  for(const finding of inspectRawWorkbench(model)){const m=finding.path.match(/^\$\/(members|supports|interface_loads|joint_ports|sleepers|foundations)\/(\d+)\//),collection=m?.[1],id=collection?model[collection]?.[Number(m[2])]?.id:null;add("error","RAW_INPUT_HOLD",collection??null,id,finding.path+": "+finding.detail);}
   const maps={};
   for(const k of Object.keys(label)){
     const rows=Array.isArray(model?.[k])?model[k]:[],m=maps[k]=new Map();
@@ -119,34 +124,58 @@ export function inspectWorkbenchHealth(model,{result=null,toleranceM=1e-6}={}){
     const r=result.result??result;
     if(r.equilibrium_by_combo)for(const [name,e] of Object.entries(r.equilibrium_by_combo))
       if(e.status!=="PASS")add("warning","EQUILIBRIUM_REVIEW",null,null,"Solved combination "+name+" equilibrium is "+String(e.status||"unknown")+".");
-    if(r.analysis_status==="FAIL")add("info","SOLVED_FRAME_FAIL",null,null,"Current solver result includes frame/design FAIL; inspect Results. Preflight is not design acceptance.");
+    if(r.analysis_status==="FAIL")add("info","SOLVED_FRAME_FAIL",null,null,"Current overall screening is FAIL; inspect the separate frame, steel and component statuses. Preflight is not design acceptance.");
   } else add("info","NO_CURRENT_SOLVE",null,null,"No current analysis. Run the solver for rank, convergence, equilibrium and assessed component coverage.");
   const rank={error:0,warning:1,info:2};issues.sort((a,b)=>rank[a.severity]-rank[b.severity]||a.code.localeCompare(b.code)||String(a.id).localeCompare(String(b.id)));
   return {issues,components,counts:{error:issues.filter(i=>i.severity==="error").length,warning:issues.filter(i=>i.severity==="warning").length,info:issues.filter(i=>i.severity==="info").length},basis:"Exact canonical preflight; no solver/stability/qualification claim."};
 }
-export function renderWorkbenchHealth(host,{model,result=null,onSelect=()=>{},onStatus=()=>{}}){
+const healthViews=new WeakMap();
+export function renderWorkbenchHealth(host,{model,result=null,draftPending=false,onSelect=()=>{},onResults=()=>{},onStatus=()=>{}}){
   const doc=host.ownerDocument,e=(tag,text)=>{const o=doc.createElement(tag);if(text!=null)o.textContent=text;return o;};
   const data=inspectWorkbenchHealth(model,{result});
-  const title=e("h4","Visual model health"),summary=e("p",data.counts.error+" input errors · "+data.counts.warning+" warnings · "+data.counts.info+" information · "+data.components.length+" exact frame components");
+  const graph=data.issues.filter(i=>!["EQUILIBRIUM_REVIEW","SOLVED_FRAME_FAIL","NO_CURRENT_SOLVE"].includes(i.code));
+  const gc=k=>graph.filter(i=>i.severity===k).length;
+  const title=e("h4","Visual model health"),summary=e("p",gc("error")+" input errors · "+gc("warning")+" graph warnings · "+gc("info")+" graph information · "+data.components.length+" exact frame components");
   summary.className="wb-health-summary";
   const help=e("p","Preflight is advisory and runs on the current model. Independent coincident ports may be intentional. Select an issue to inspect the actual entity. Solve still owns stability, equilibrium and engineering coverage.");help.className="muted";
+  const saved=healthViews.get(host),v=saved?.model===model?saved:{model,severity:"all",query:"",limit:250};healthViews.set(host,v);
   const filter=e("select");filter.setAttribute("aria-label","Health severity filter");
   for(const [k,name] of [["all","All finding types"],["error","Input errors"],["warning","Warnings"],["info","Information"]])filter.append(new Option(name,k));
-  const list=e("div");list.className="wb-health-list";let limit=250;
-  const render=()=>{list.replaceChildren();const rows=data.issues.filter(i=>filter.value==="all"||i.severity===filter.value);
-    for(const item of rows.slice(0,limit)){
+  filter.value=v.severity;
+  const query=e("input");query.type="search";query.setAttribute("aria-label","Search model health");query.placeholder="ID, issue or related entity";query.value=v.query;
+  const list=e("div");list.className="wb-health-list";
+  const render=()=>{list.replaceChildren();const rows=graph.filter(i=>(filter.value==="all"||i.severity===filter.value)&&[i.id,i.code,i.detail,...(i.related||[])].join(" ").toLowerCase().includes(v.query.toLowerCase()));
+    list.append(e("p",rows.length+" matching graph findings"));
+    for(const item of rows.slice(0,v.limit)){
       const box=e("section");box.className="wb-health-issue wb-health-"+item.severity;
       const heading=e("strong",item.severity.toUpperCase()+" · "+item.code.replaceAll("_"," ")),where=e("div",(label[item.collection]||"Model")+(item.id?" · "+item.id:"")),details=e("p",item.detail);
       box.append(heading,where,details);
-      if(item.id&&item.collection){const b=e("button","Inspect "+item.id);b.type="button";b.className="secondary";b.onclick=()=>onSelect(item.id,item.collection);box.append(b);}
-      if(item.related?.length){const d=e("div","Related: "+item.related.slice(0,10).join(", ")+(item.related.length>10?" …":""));d.className="muted";box.append(d);}
+      box.dataset.healthCode=item.code;box.dataset.healthEntity=item.id||"";
+      if(item.id&&item.collection&&(model[item.collection]||[]).filter(x=>x.id===item.id).length===1){const b=e("button","Inspect "+item.id);b.type="button";b.className="secondary";b.onclick=()=>onSelect(item.id,item.collection);box.append(b);}
+      else if(item.id)box.append(e("p","Entity identity is missing or ambiguous; inspect exact canonical input."));
+      if(item.related?.length){const d=e("div","Related: ");d.className="muted";
+        for(const id of item.related.slice(0,20)){const kinds=Object.keys(label).filter(k=>(model[k]||[]).filter(x=>x.id===id).length===1);
+          if(kinds.length===1){const b=e("button",id);b.type="button";b.className="secondary";b.setAttribute("aria-label","Inspect related "+label[kinds[0]]+" "+id);b.onclick=()=>onSelect(id,kinds[0]);d.append(b);}
+          else d.append(e("span",id+" (ambiguous) "));
+        }
+        if(item.related.length>20)d.append(e("span","…"));box.append(d);
+      }
       list.append(box);
     }
     if(!rows.length)list.append(e("p","No findings of this type. This does not establish solver readiness."));
-    if(rows.length>limit){const more=e("button","Show next 250 findings ("+limit+" of "+rows.length+")");more.type="button";more.onclick=()=>{limit+=250;render();};list.append(more);}
+    if(rows.length>v.limit){const more=e("button","Show next 250 findings ("+v.limit+" of "+rows.length+")");more.type="button";more.onclick=()=>{v.limit+=250;render();};list.append(more);}
   };
-  filter.onchange=()=>{limit=250;render();};render();
-  host.replaceChildren(title,summary,help,filter,list);
+  filter.onchange=()=>{v.severity=filter.value;v.limit=250;render();};query.oninput=()=>{v.query=query.value;v.limit=250;render();};render();
+  const sol=e("section");sol.className="wb-health-issue";
+  sol.append(e("strong","Solved evidence — separate from graph health"));
+  const r=result?.result??result;
+  if(r){
+    sol.append(e("p","Overall "+(r.analysis_status||"NOT_REPORTED")+" · frame "+(r.frame_analysis_status||"NOT_REPORTED")+" · steel "+(r.steel_design?.status||"NOT_REPORTED")+" · components "+(r.component_design?.status||"NOT_REPORTED")));
+    const eq=Object.entries(r.equilibrium_by_combo||{});sol.append(e("p",eq.length?eq.filter(([,v])=>v.status==="PASS").length+"/"+eq.length+" equilibrium combinations PASS":"Equilibrium not reported"));
+    const b=e("button","Review actual governing results");b.type="button";b.onclick=onResults;sol.append(b);
+  }else sol.append(e("p","No current solve. Graph health does not establish stability, equilibrium or capacity."));
+  const pending=e("p",draftPending?"Pending JSON edits are not applied. Health reflects the last canonical model.":"Graph reflects the current canonical model.");pending.className="muted";
+  host.replaceChildren(title,summary,help,pending,filter,query,list,sol);
   onStatus("Preflight: "+data.counts.error+" errors, "+data.counts.warning+" warnings; no changes made.");
   return data;
 }

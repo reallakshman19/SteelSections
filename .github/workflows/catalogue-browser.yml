@@ -21,6 +21,38 @@ on:
       - 'tests/replay_pilot04_shapes.py'
       - 'tests/replay_pilot06_build_calculate.py'
       - 'tests/replay_pilot07_sections.py'
+      - 'tests/replay_civil_ux01_workflow.py'
+      - 'tests/replay_civil_ux01_native_zoom.py'
+      - 'tests/replay_civil_ux02_loads.py'
+      - 'tests/replay_civil_ux03_pipe_reactions.py'
+      - 'tests/replay_civil_ir02_raw_gate.py'
+      - 'tests/replay_civil_ir03_reporting.py'
+      - 'tests/replay_civil_ir03_streamed.py'
+      - 'tests/replay_civil_ir04_desktop.py'
+      - 'tests/test_workbench_ir04_draft_tuple.mjs'
+      - 'tests/ir03_reporting_fixture.py'
+      - 'tests/test_workbench_ir03_reporting.mjs'
+      - 'tests/test_workbench_raw_contract.mjs'
+      - 'tests/replay_civil_ux04_joint_context.py'
+      - 'tests/replay_civil_ux05_connection_detail.py'
+      - 'tests/replay_civil_ux06_review.py'
+      - 'tests/replay_civil_ux07_geometry.py'
+      - 'tests/replay_civil_ux08_site.py'
+      - 'tests/replay_civil_ux09_catalogue_report.py'
+      - 'tests/replay_civil_ux10_matched.py'
+      - 'tests/test_workbench_catalogue_report_s09.mjs'
+      - 'tests/test_workbench_site_detail_s08.mjs'
+      - 'tests/fixtures/site-detail-reference.json'
+      - 'tests/test_workbench_geometry_preview_s07.mjs'
+      - 'tests/test_workbench_result_register_s06.mjs'
+      - 'tests/fixtures/civil-ux06-source-reference.json'
+      - 'tests/test_workbench_connection_detail_s05.mjs'
+      - 'tests/fixtures/connection-detail-reference.json'
+      - 'tests/test_workbench_joint_context_s04.mjs'
+      - 'tests/fixtures/joint-local-axes-reference.json'
+      - 'tests/fixtures/joint-s04-controlled.json'
+      - 'tests/test_workbench_pipe_reactions.mjs'
+      - 'tests/fixtures/pipe-reactions/**'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
@@ -67,8 +99,78 @@ jobs:
         run: python tests/replay_pilot06_build_calculate.py --site _site --evidence evidence/build-calculate
       - name: Replay three source-bound R02 sections and D/H weight scope
         run: python tests/replay_pilot07_sections.py --site _site --evidence evidence/R02-sections
+      - name: Replay Civil UX workflow routing and compact desktop layout
+        run: CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_civil_ux01_workflow.py --site _site --evidence evidence/civil-ux01
+      - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
+        run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
+      - name: Verify graphical draft load application and exact signed six actions
+        run: python tests/replay_civil_ux02_loads.py --site _site --evidence evidence/civil-ux02
+      - name: Verify original pipe result adapters and signed absolute case mapping
+        run: node --test tests/test_workbench_pipe_reactions.mjs
+      - name: Replay actual source reaction import in desktop WASM
+        run: python tests/replay_civil_ux03_pipe_reactions.py --site _site --evidence evidence/civil-ux03
+      - name: Verify selected member-end context and actual upstream axes
+        run: node --test tests/test_workbench_joint_context_s04.mjs
+      - name: Replay real five-ended joint and reviewed release changes
+        run: python tests/replay_civil_ux04_joint_context.py --site _site --evidence evidence/civil-ux04
+      - name: Verify existing signed face and baseplate geometry mapping
+        run: node --test tests/test_workbench_connection_detail_s05.mjs
+      - name: Replay graphical connection and baseplate details with signed demand
+        run: python tests/replay_civil_ux05_connection_detail.py --site _site --evidence evidence/civil-ux05
+      - name: Verify source-bound governing results and missing coverage
+        run: node --test tests/test_workbench_result_register_s06.mjs
+      - name: Replay actual T1 T2 T3 results and failed Single Support in desktop WASM
+        run: python tests/replay_civil_ux06_review.py --site _site --evidence evidence/civil-ux06
+      - name: Verify exact array and assembly custody before Apply
+        run: node --test tests/test_workbench_geometry_preview_s07.mjs
+      - name: Replay actual array, assembly and quick shape previews
+        run: python tests/replay_civil_ux07_geometry.py --site _site --evidence evidence/civil-ux07
+      - name: Verify existing contact geometry and explicit site inputs
+        run: node --test tests/test_workbench_site_detail_s08.mjs
+      - name: Replay actual foundation and sleeper details in desktop WASM
+        run: python tests/replay_civil_ux08_site.py --site _site --evidence evidence/civil-ux08
+      - name: Verify exact catalogue, physical grouping and coverage ranking
+        run: node --test tests/test_workbench_catalogue_report_s09.mjs
+      - name: Replay strict raw input gate and explicit migration
+        run: python tests/replay_civil_ir02_raw_gate.py --site _site --evidence evidence/civil-ir02
+      - name: Replay actual 301-member governing report and invalid MTO
+        run: python tests/replay_civil_ir03_reporting.py --site _site --evidence evidence/civil-ir03
+      - name: Replay actual streamed 1000-member full report
+        run: python tests/replay_civil_ir03_streamed.py --site _site --evidence evidence/civil-ir03-streamed
+      - name: Replay desktop canvas size, resizable dock and keyboard controls
+        run: python tests/replay_civil_ir04_desktop.py --site _site --evidence evidence/civil-ir04
+      - name: Replay actual catalogue, revision restore and source-matched reports
+        run: python tests/replay_civil_ux09_catalogue_report.py --site _site --evidence evidence/civil-ux09
+      - name: Check out exact audited baseline for matched journeys
+        uses: actions/checkout@v4
+        with:
+          ref: 89f4da70e2d19999ef2c243fab11aac55561d85a
+          path: baseline-s10
+      - name: Build audited baseline and compare actual desktop journeys
+        shell: bash
+        run: |
+          git -C baseline-s10 rev-parse HEAD | grep -x 89f4da70e2d19999ef2c243fab11aac55561d85a
+          python baseline-s10/scripts/build_pages.py --runtime runtime --wheels wheels --out _baseline-s10
+          python tests/replay_civil_ux10_matched.py --baseline _baseline-s10 --site _site --evidence evidence/civil-ux10
+          cp _baseline-s10/build-manifest.json evidence/civil-ux10/baseline-build-manifest.json
+          cp _site/build-manifest.json evidence/civil-ux10/candidate-build-manifest.json
+      - name: Retain exact hosted static build manifest
+        run: cp _site/build-manifest.json evidence/candidate-build-manifest.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: desktop-engineering-replay
-          path: evidence
+          path: |
+            evidence
+            !evidence/civil-ux09/**
+            !evidence/civil-ux10/**
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: civil-ux09-exact
+          path: evidence/civil-ux09
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: civil-ux10-exact-matched
+          path: evidence/civil-ux10

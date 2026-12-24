@@ -1,3 +1,4 @@
+import {assertPipeCustodyEdit} from "./workbench-pipe-custody.mjs";
 // Canonical workbench-v2 atomic store: undo/redo, explicit XYZ graph mutations, 2D section arrays, overrides & detach.
 
 const round6 = (v) => Math.round(Number(v) * 1e6) / 1e6;
@@ -365,6 +366,7 @@ export function createWorkbenchStore(initialModel = null) {
     if (["add_member","connect_ports","delete_entity","build_array","move_array_station","add_support"].includes(reason)) {
       draft.grid=deriveWorkbenchGrid(draft);
     }
+    assertPipeCustodyEdit(before,draft,reason);
     pushUndo({ kind: "full", before, after: draft });
     redoStack = [];
     model = draft;
@@ -560,6 +562,8 @@ export function createWorkbenchStore(initialModel = null) {
       const after = { ...before, ...delta, releases_i: nextRi, releases_j: nextRj };
       const entry = { kind: "member", index, before, after,
         previousRevision: model.revision, hadRevision: Object.hasOwn(model, "revision"), nextRevision: nextRevision() };
+      const previewMembers=model.members.slice();previewMembers[index]=after;
+      assertPipeCustodyEdit(model,{...model,members:previewMembers},"update_member");
       const change = applyHistory(entry, true);
       pushUndo(entry);
       redoStack = [];

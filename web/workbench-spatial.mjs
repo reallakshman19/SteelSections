@@ -379,6 +379,18 @@ export function loadForceCue(load,caseId,axes) {
     point:interfaceDatum?add(load.xyz_m,load.eccentricity_xyz_m):load.xyz_m};
 }
 
+/** Case-specific visible applied-action cue; no force arrow is drawn for a
+ * moment-only case, and no signed moment is inferred from components. */
+export function loadActionCue(load,caseId,axes){
+  const a=load?.actions_by_case?.[caseId];if(!a||!axes)return null;
+  const moments=['MX','MY','MZ'].map(k=>a[k]??null);
+  if(moments.some(v=>v!==null&&!Number.isFinite(v)))return null;
+  const force=loadForceCue(load,caseId,axes);
+  if(!force&&!moments.some(v=>v!==null&&v!==0))return null;
+  const interfaceDatum=load.action_reference==="interface"&&finite3(load.eccentricity_xyz_m);
+  return {...(force??{magnitude:0,unit:null,point:interfaceDatum?add(load.xyz_m,load.eccentricity_xyz_m):load.xyz_m}),moments};
+}
+
 export function spatialGlyphs(model, slice = null) {
   const sliced = Boolean(slice?.axis && slice.axis !== "all");
   if (!sliced && GLYPH_COLLECTIONS.reduce((n, kind) => n + (model?.[kind]?.length || 0), 0) > GLYPH_LIMIT) return [];
@@ -560,18 +572,21 @@ export function createSpatialView(host, optsOrOnSelect) {
   const hoverTipBg = el("rect", { x: 0, y: 0, width: 10, height: 22, rx: 4, fill: "#0f172a", "fill-opacity": 0.9, stroke: "#334155", "stroke-width": 1 });
   const hoverTipText = el("text", { x: 7, y: 14.5, "font-size": 11, "font-weight": 600, fill: "#f8fafc" });
   hoverTooltip.append(hoverTipBg, hoverTipText);
+  const geometryGhostLayer=el("g",{"data-layer":"geometry-preview","pointer-events":"none",visibility:"hidden","aria-label":"Draft geometry only, never selectable"});
   const ghostLoadLayer = el("g", { "data-layer": "ghost-load", "pointer-events": "none", visibility: "hidden", "aria-label": "Draft load live preview" });
   const ghostLoadStem = el("line", { stroke: "#d97706", "stroke-width": 1.6, "stroke-dasharray": "4 3" });
   const ghostLoadTarget = el("polygon", { fill: "#fef3c7", stroke: "#d97706", "stroke-width": 1.8 });
   const ghostLoadShaft = el("line", { stroke: "#ea580c", "stroke-width": 2.4, "stroke-dasharray": "5 3", "stroke-linecap": "round" });
   const ghostLoadHead = el("polygon", { fill: "#ea580c" });
   const ghostLoadLabel = el("text", { "font-size": 11.5, "font-weight": 700, fill: "#9a3412", stroke: "#ffffff", "stroke-width": 2.8, "paint-order": "stroke" });
-  ghostLoadLayer.append(ghostLoadStem, ghostLoadTarget, ghostLoadShaft, ghostLoadHead, ghostLoadLabel);
+  const ghostMomentCue=el("circle",{r:9,fill:"none",stroke:"#6d28d9","stroke-width":1.7,"stroke-dasharray":"3 2","data-draft-moment-cue":"",visibility:"hidden"});
+  const ghostMomentText=el("text",{"font-size":10.5,"font-weight":700,fill:"#5b21b6",stroke:"#fff","stroke-width":2.8,"paint-order":"stroke","data-draft-moment-label":"",visibility:"hidden"});
+  ghostLoadLayer.append(ghostLoadStem, ghostLoadTarget, ghostLoadShaft, ghostLoadHead,ghostMomentCue,ghostLoadLabel,ghostMomentText);
   const drawPreviewPill = el("g", { "data-layer": "draw-preview-pill", "pointer-events": "none", visibility: "hidden" });
   const drawPillBg = el("rect", { x: 0, y: 0, width: 10, height: 22, rx: 4, fill: "#0f172a", "fill-opacity": 0.9, stroke: "#38bdf8", "stroke-width": 1 });
   const drawPillText = el("text", { x: 7, y: 14.5, "font-size": 11, "font-weight": 600, fill: "#f8fafc" });
   drawPreviewPill.append(drawPillBg, drawPillText);
-  svg.append(flangeOutlineLayer, overlay, releaseLayer, supportPreviewLayer, ghostLoadLayer, marqueeRect, triadLayer, workplaneNotice, drawPreviewPill, hoverTooltip);
+  svg.append(flangeOutlineLayer, overlay, releaseLayer, supportPreviewLayer, geometryGhostLayer, ghostLoadLayer, marqueeRect, triadLayer, workplaneNotice, drawPreviewPill, hoverTooltip);
   host.replaceChildren(svg);
 
   let currentModel = null;
@@ -608,6 +623,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   let supportPreviewKind = "fixed";
   let analysisResult = null;
   let ghostLoad = null;
+  let geometryPreview=null;
   let axisLock = null;
   let typedLength = "";
   let lastHoverSnap = null;
@@ -644,6 +660,14 @@ export function createSpatialView(host, optsOrOnSelect) {
         if (by > hi1) hi1 = by;
       }
       boundsCache = { lo0, hi0, lo1, hi1 };
+    }
+    if(geometryPreview){
+      let hasPoint=n>0;
+      for(const l of geometryPreview.lines||[])for(const p of [l.a,l.b])if(finite3(p)){
+        const v=projectPoint(p,axes);
+        if(!hasPoint){boundsCache={lo0:v[0],hi0:v[0],lo1:v[1],hi1:v[1]};hasPoint=true;}
+        else{boundsCache.lo0=Math.min(boundsCache.lo0,v[0]);boundsCache.hi0=Math.max(boundsCache.hi0,v[0]);boundsCache.lo1=Math.min(boundsCache.lo1,v[1]);boundsCache.hi1=Math.max(boundsCache.hi1,v[1]);}
+      }
     }
     cachedYaw = yaw;
     cachedPitch = pitch;
@@ -704,8 +728,10 @@ export function createSpatialView(host, optsOrOnSelect) {
         const head=el("polygon",{fill:"#a16207"});
         const text=el("text",{"font-size":"12","font-weight":"600",fill:"#715014",stroke:"#ffffff","stroke-width":"2.8","paint-order":"stroke","pointer-events":"none"});
         const group=el("g",{"data-force-cue":g.id,"pointer-events":"none",visibility:"hidden"});
-        group.append(link,shaft,head,text);node.prepend(group);
-        cue={load,group,link,shaft,head,text};
+        const momentRing=el("circle",{r:8,fill:"none",stroke:"#6d28d9","stroke-width":1.5,"stroke-dasharray":"3 2",visibility:"hidden","data-moment-cue":g.id});
+        const momentLabel=el("text",{"font-size":"11",fill:"#5b21b6",stroke:"#fff","stroke-width":"2.8","paint-order":"stroke","data-moment-label":g.id,visibility:"hidden"});
+        group.append(link,shaft,head,momentRing,text,momentLabel);node.prepend(group);
+        cue={load,group,link,shaft,head,text,momentRing,momentLabel};
       }
       frag.append(node);
       return { ...g, node, shape, cue, yOffset: port ? 0 : support ? 9 : -9, screen: null };
@@ -900,6 +926,14 @@ export function createSpatialView(host, optsOrOnSelect) {
       noticeText.textContent=`Workplane ${workplane.plane} is edge-on — switch workplane or orbit`;
     }
   }
+  function placeLoadLabel(node,x,y,relativeX=0,relativeY=0){
+    const label=node.textContent||"",font=Number(node.getAttribute("font-size"))||11;
+    const approx=label.length*font*.58;
+    const right=x+approx>W-5 && x>W*.45;
+    const px=Math.max(5,Math.min(W-5,x)),py=Math.max(font+3,Math.min(H-4,y));
+    node.setAttribute("text-anchor",right?"end":"start");
+    node.setAttribute("x",(px-relativeX).toFixed(1));node.setAttribute("y",(py-relativeY).toFixed(1));
+  }
   function updateGhostLoad() {
     if (!ghostLoad || !finite3(ghostLoad.xyz_m)) {
       ghostLoadLayer.setAttribute("visibility", "hidden");
@@ -940,6 +974,15 @@ export function createSpatialView(host, optsOrOnSelect) {
       ghostLoadLabel.setAttribute("x", (ax + 8).toFixed(1)); ghostLoadLabel.setAttribute("y", (ay - 8).toFixed(1));
       ghostLoadLabel.textContent = ghostLoad.label || "Draft station";
     }
+    const moments=finite3(ghostLoad.moment_knm)?ghostLoad.moment_knm:[0,0,0];
+    const hasMoment=moments.some(v=>v!==0);
+    ghostMomentCue.setAttribute("visibility",hasMoment?"visible":"hidden");ghostMomentText.setAttribute("visibility",hasMoment?"visible":"hidden");
+    if(hasMoment){ghostMomentCue.setAttribute("cx",ax.toFixed(1));ghostMomentCue.setAttribute("cy",ay.toFixed(1));
+      ghostMomentText.setAttribute("x",(ax+11).toFixed(1));ghostMomentText.setAttribute("y",(ay+15).toFixed(1));
+      const supplied=Array.isArray(ghostLoad.moment_supplied_knm)?ghostLoad.moment_supplied_knm:moments;
+      ghostMomentText.textContent="Input M ("+supplied.map(v=>v===null?"—":Number(v.toPrecision(4))).join(", ")+") kN·m";
+      placeLoadLabel(ghostMomentText,ax+11,ay+15);}
+    placeLoadLabel(ghostLoadLabel,Number(ghostLoadLabel.getAttribute("x")),Number(ghostLoadLabel.getAttribute("y")));
     ghostLoadLayer.setAttribute("visibility", "visible");
   }
   function hideDrawPreviewPill() {
@@ -964,6 +1007,28 @@ export function createSpatialView(host, optsOrOnSelect) {
     drawPreviewPill.setAttribute("transform", `translate(${tx.toFixed(1)},${ty.toFixed(1)})`);
     drawPreviewPill.setAttribute("visibility", "visible");
   }
+  function updateGeometryGhost(){
+    geometryGhostLayer.replaceChildren();
+    if(!geometryPreview){geometryGhostLayer.setAttribute("visibility","hidden");return;}
+    geometryGhostLayer.setAttribute("visibility","visible");
+    const lines=geometryPreview.lines||[],frag=document.createDocumentFragment(),colors={added:"#047b65",changed:"#1469a5",removed:"#b32635",retained:"#64748b"};
+    for(const l of lines.slice(0,1800)){
+      if(!finite3(l.a)||!finite3(l.b))continue;
+      if(sliceFilter.axis!=="all"&&!pointMatchesSlice(l.a,sliceFilter)&&!pointMatchesSlice(l.b,sliceFilter))continue;
+      const a=projectWorldPoint(l.a,lastCamState),b=projectWorldPoint(l.b,lastCamState);
+      const n=el("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:colors[l.change]||colors.retained,"stroke-width":3,"stroke-dasharray":l.change==="removed"?"5 3":"7 3","stroke-opacity":.9,"data-ghost-member":l.id,"data-ghost-change":l.change});
+      const t=el("title");t.textContent=l.id+" · "+l.section+" · draft "+l.change;n.append(t);frag.append(n);
+    }
+    for(const m of (geometryPreview.markers||[]).slice(0,500)){
+      if(!finite3(m.xyz)||!pointMatchesSlice(m.xyz,sliceFilter))continue;
+      const [x,y]=projectWorldPoint(m.xyz,lastCamState);
+      const attrs={fill:m.kind==="load"?"#a16207":"#fff",stroke:"#047b65","stroke-width":1.8,"data-ghost-point":m.id};
+      const mark=m.kind==="support"?el("rect",{x:x-5,y:y-5,width:10,height:10,...attrs}):m.kind==="load"?el("polygon",{points:`${x},${y-5} ${x+5},${y} ${x},${y+5} ${x-5},${y}`,...attrs}):el("circle",{cx:x,cy:y,r:3.5,...attrs});
+      const title=el("title");title.textContent=m.id+" · draft "+(m.kind||"port");mark.append(title);frag.append(mark);
+    }
+    const text=el("text",{x:12,y:18,fill:"#14614f","font-size":12,"font-weight":700,stroke:"#fff","stroke-width":3,"paint-order":"stroke"});text.textContent="DRAFT PREVIEW · "+lines.length+" changed lines"+(lines.length>1800?" (first 1800 drawn)":"");frag.append(text);
+    geometryGhostLayer.append(frag);
+  }
   function updateOverlay() {
     updateWorkplaneGrid();
     updateFlangeOutline();
@@ -972,6 +1037,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     updateTriad();
     updateWorkplaneNotice();
     updateGhostLoad();
+    if(geometryPreview||geometryGhostLayer.childElementCount)updateGeometryGhost();
     if(Object.keys(currentModel?.metadata?.physical_stubs??{}).length||physicalStubLayer.childElementCount)updatePhysicalStubGeometry();
     for (const g of shownGlyphs) {
       const [x, y] = projectWorldPoint(g.xyz, lastCamState);
@@ -986,7 +1052,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       g.shape.setAttribute("stroke", active ? "#dc2626" : g.kind === "joint_ports" ? "#64748b" : g.kind === "supports" ? "#1d4ed8" : "#a16207");
       g.shape.setAttribute("stroke-width", active ? "2.5" : "1.5");
       if(g.cue){
-        const c=g.cue,q=showForceCues?loadForceCue(c.load,loadCase,lastCamState.axes):null;
+        const c=g.cue,q=showForceCues?loadActionCue(c.load,loadCase,lastCamState.axes):null;
         c.group.setAttribute("visibility",q?"visible":"hidden");
         if(q){
           const [px,py]=projectWorldPoint(q.point,lastCamState),tx=px-x,ty=py-sy;
@@ -1001,7 +1067,16 @@ export function createSpatialView(host, optsOrOnSelect) {
           const showLabel=active||selectedKind==="members"&&c.load?.target_id===selectedId||shownGlyphs.length<40;
           c.text.setAttribute("visibility",showLabel?"visible":"hidden");
           c.text.setAttribute("x",lx+6);c.text.setAttribute("y",ly-6);
-          c.text.textContent=`${c.load?.label||g.id} · ${loadCase} ${Number(q.magnitude.toPrecision(4))} kN${q.unit?"":" (normal to view)"}`;
+          c.text.textContent=q.magnitude? `${c.load?.label||g.id} · ${loadCase} ${Number(q.magnitude.toPrecision(4))} kN${q.unit?"":" (normal to view)"}` : `${c.load?.label||g.id} · ${loadCase} moment only`;
+          const hasMoment=q.moments.some(v=>v!==null&&v!==0);
+          c.momentRing.setAttribute("visibility",hasMoment?"visible":"hidden");c.momentLabel.setAttribute("visibility",hasMoment&&showLabel?"visible":"hidden");
+          if(hasMoment){
+            c.momentRing.setAttribute("cx",tx);c.momentRing.setAttribute("cy",ty);
+            c.momentLabel.setAttribute("x",tx+10);c.momentLabel.setAttribute("y",ty+15);
+            c.momentLabel.textContent="Input M ("+q.moments.map(v=>v===null?"—":Number(v.toPrecision(4))).join(", ")+") kN·m";
+            placeLoadLabel(c.momentLabel,x+tx+10,sy+ty+15,x,sy);
+          }
+          placeLoadLabel(c.text,x+lx+6,sy+ly-6,x,sy);
         }
       }
     }
@@ -1021,7 +1096,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     frame = 0;
     const axes = cameraAxes(yaw, pitch);
     const { lo0, hi0, lo1, hi1 } = computeBounds(axes);
-    const baseS = packed.count
+    const baseS = (packed.count||geometryPreview?.lines?.length)
       ? Math.min((W - 46) / Math.max(0.01, hi0 - lo0), (H - 46) / Math.max(0.01, hi1 - lo1))
       : 40;
     const s = zoom * baseS;
@@ -1764,6 +1839,11 @@ export function createSpatialView(host, optsOrOnSelect) {
     },
     setAnalysisResult(result) {
       analysisResult = result || null;
+    },
+    setGeometryPreview(spec){
+      if(!spec&&!geometryPreview)return;
+      geometryPreview=spec||null;boundsCache=null;baseCam=null;
+      queue(false);
     },
     setGhostLoad(spec) {
       ghostLoad = spec || null;

@@ -1,0 +1,3511 @@
+{
+  "source": {
+    "source_archive_sha256": "60f1ad9a0d297fa62fca8e402b410d117ac1626196a005854800f0be6fc36216",
+    "source_workflow": 51423102295,
+    "source_commit": "aaf51cb088cd6ed6d759b5c68b8c09e9d7773731",
+    "models": [
+      {
+        "model": "T1_2Tier_Rack_BS5950",
+        "result_sha256": "c1d1c64114d4dc1ca0002fb5cd37aa61c13cafb2f966824e4c65f5e471fa7e1d",
+        "foundations": [
+          {
+            "id": "F_COMB_0",
+            "type": "n_column_combined",
+            "center_xz_m": [
+              1.6,
+              0.0
+            ],
+            "B_m": 4.8,
+            "L_m": 1.8,
+            "h_m": 0.55,
+            "pedestal_m": 0.52,
+            "pedestal_h_m": 0.4,
+            "support_points": [
+              {
+                "id": "RACK1_S1__SUP_L0",
+                "xyz_m": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "orientation": "floor_post"
+              },
+              {
+                "id": "RACK1_S1__SUP_R0",
+                "xyz_m": [
+                  3.2,
+                  0.0,
+                  0.0
+                ],
+                "orientation": "floor_post"
+              }
+            ],
+            "rebar_layout": null,
+            "q_allow_kpa": 180.0,
+            "soil_k_kn_m3": 30000.0,
+            "overall": "NOT_EVALUATED",
+            "bearing_sls": "REVIEW",
+            "bearing_uls": "NOT_EVALUATED",
+            "cases": {
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.2214884043892524,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.2214884043892524,
+                "force_kn": [
+                  -2.220446049250313e-15,
+                  81.14331239999999,
+                  -5.649887481611081
+                ],
+                "moment_at_underside_knm": [
+                  -30.102028231849594,
+                  0.5558974888264148,
+                  2.842170943040401e-14
+                ],
+                "net_compression_kn": 244.1186724,
+                "q_max": 39.86791279006543,
+                "q_min": 16.641039154379012,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  28.25447597222222,
+                  4.11193712824132e-15,
+                  11.613436817843207
+                ],
+                "corner_pressures": [
+                  16.64103915437901,
+                  16.641039154379015,
+                  39.86791279006543,
+                  39.867912790065425
+                ],
+                "polygon_area_reproduced": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.16430759542181067,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.16430759542181067,
+                "force_kn": [
+                  -6.000000000000005,
+                  53.1433124,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  31.52999999999996
+                ],
+                "net_compression_kn": 216.11867240000004,
+                "q_max": 29.575367175925923,
+                "q_min": 20.452103287037044,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  25.013735231481483,
+                  4.5616319444444375,
+                  0
+                ],
+                "corner_pressures": [
+                  20.452103287037048,
+                  29.57536717592592,
+                  29.57536717592592,
+                  20.452103287037048
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U1": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -5.329070518200751e-15,
+                  113.60063735999998,
+                  -7.909842474255523
+                ],
+                "moment_at_underside_knm": [
+                  -42.14283952458946,
+                  0.7782564843570006,
+                  5.684341886080802e-14
+                ],
+                "net_compression_kn": 341.76614136,
+                "q_max": 55.81507790609162,
+                "q_min": 23.297454816130596,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  39.556266361111106,
+                  8.223874256482641e-15,
+                  16.2588115449805
+                ],
+                "corner_pressures": [
+                  23.2974548161306,
+                  23.297454816130614,
+                  55.81507790609162,
+                  55.8150779060916
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -7.200000000000011,
+                  97.37197487999998,
+                  -6.779864977933297
+                ],
+                "moment_at_underside_knm": [
+                  -36.12243387821951,
+                  0.6670769865917334,
+                  37.835999999999956
+                ],
+                "net_compression_kn": 325.53747888,
+                "q_max": 57.088031459189615,
+                "q_min": 18.267866429699264,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  37.67794894444444,
+                  5.473958333333327,
+                  13.936124181411845
+                ],
+                "corner_pressures": [
+                  18.267866429699264,
+                  29.21578309636592,
+                  57.08803145918961,
+                  46.14011479252295
+                ],
+                "polygon_area_reproduced": true
+              }
+            }
+          },
+          {
+            "id": "F_COMB_1",
+            "type": "n_column_combined",
+            "center_xz_m": [
+              1.6,
+              4.5
+            ],
+            "B_m": 4.8,
+            "L_m": 1.8,
+            "h_m": 0.55,
+            "pedestal_m": 0.52,
+            "pedestal_h_m": 0.4,
+            "support_points": [
+              {
+                "id": "RACK1_S2__SUP_L0",
+                "xyz_m": [
+                  0.0,
+                  0.0,
+                  4.5
+                ],
+                "orientation": "floor_post"
+              },
+              {
+                "id": "RACK1_S2__SUP_R0",
+                "xyz_m": [
+                  3.2,
+                  0.0,
+                  4.5
+                ],
+                "orientation": "floor_post"
+              }
+            ],
+            "rebar_layout": null,
+            "q_allow_kpa": 180.0,
+            "soil_k_kn_m3": 30000.0,
+            "overall": "NOT_EVALUATED",
+            "bearing_sls": "REVIEW",
+            "bearing_uls": "NOT_EVALUATED",
+            "cases": {
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.23614115571769723,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.23614115571769723,
+                "force_kn": [
+                  -1.3322676295501878e-14,
+                  84.22684064999999,
+                  -7.040034519115579
+                ],
+                "moment_at_underside_knm": [
+                  -35.788365066648865,
+                  -1.651326644858779,
+                  -0.5999795999999122
+                ],
+                "net_compression_kn": 247.20220065,
+                "q_max": 42.5054080291855,
+                "q_min": 14.717323602758936,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  28.61136581597222,
+                  -0.08680260416665396,
+                  13.80723960904663
+                ],
+                "corner_pressures": [
+                  14.890928811092245,
+                  14.717323602758938,
+                  42.3318028208522,
+                  42.5054080291855
+                ],
+                "polygon_area_reproduced": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.1658080800861634,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.1658080800861634,
+                "force_kn": [
+                  -6.000000000000168,
+                  56.22684065,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  30.930020400001048
+                ],
+                "net_compression_kn": 219.20220065,
+                "q_max": 29.845454415509412,
+                "q_min": 20.895795734953552,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  25.37062507523148,
+                  4.474829340277929,
+                  0
+                ],
+                "corner_pressures": [
+                  20.895795734953552,
+                  29.84545441550941,
+                  29.84545441550941,
+                  20.895795734953552
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U1": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -1.3322676295501878e-14,
+                  117.91757691000001,
+                  -9.856048326761826
+                ],
+                "moment_at_underside_knm": [
+                  -50.10371109330843,
+                  -2.3118573028022515,
+                  -0.8399714399999141
+                ],
+                "net_compression_kn": 346.08308091000004,
+                "q_max": 59.50757124085972,
+                "q_min": 20.604253043862506,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  40.055912142361116,
+                  -0.12152364583332091,
+                  19.33013545266529
+                ],
+                "corner_pressures": [
+                  20.847300335529148,
+                  20.604253043862506,
+                  59.264523949193084,
+                  59.507571240859725
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -7.2000000000002125,
+                  101.07220878000001,
+                  -8.448041422938694
+                ],
+                "moment_at_underside_knm": [
+                  -42.94603807997862,
+                  -1.981591973830528,
+                  37.116024480001315
+                ],
+                "net_compression_kn": 329.23771278000004,
+                "q_max": 60.044699496133916,
+                "q_min": 16.167734017754974,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  38.10621675694445,
+                  5.369795208333524,
+                  16.56868753085595
+                ],
+                "corner_pressures": [
+                  16.167734017754977,
+                  26.90732443442202,
+                  60.044699496133916,
+                  49.305109079466874
+                ],
+                "polygon_area_reproduced": true
+              }
+            }
+          },
+          {
+            "id": "F_ISO_2_0",
+            "type": "isolated",
+            "center_xz_m": [
+              0.0,
+              10.0
+            ],
+            "B_m": 1.8,
+            "L_m": 1.8,
+            "h_m": 0.45,
+            "pedestal_m": 0.52,
+            "pedestal_h_m": 0.4,
+            "support_points": [
+              {
+                "id": "RACK1_S3__SUP_L0",
+                "xyz_m": [
+                  0.0,
+                  0.0,
+                  10.0
+                ],
+                "orientation": "floor_post"
+              }
+            ],
+            "rebar_layout": null,
+            "q_allow_kpa": 180.0,
+            "soil_k_kn_m3": 30000.0,
+            "overall": "REVIEW",
+            "bearing_sls": "REVIEW",
+            "bearing_uls": "NOT_EVALUATED",
+            "cases": {
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.26827282189837853,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.26827282189837853,
+                "force_kn": [
+                  2.3708574670440523,
+                  41.802811199999994,
+                  -2.65624848295883
+                ],
+                "moment_at_underside_knm": [
+                  -14.097544085596592,
+                  0.014938022133569387,
+                  -4.211521473743721
+                ],
+                "net_compression_kn": 95.4264912,
+                "q_max": 48.28910794170814,
+                "q_min": 10.61613353977334,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  29.452620740740738,
+                  -4.332841022370083,
+                  14.503646178597315
+                ],
+                "corner_pressures": [
+                  19.281815584513502,
+                  10.61613353977334,
+                  39.62342589696797,
+                  48.28910794170813
+                ],
+                "polygon_area_reproduced": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.1599754749071119,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.1599754749071119,
+                "force_kn": [
+                  -1.5347694081265968,
+                  22.907629230723586,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  5.029916320531216
+                ],
+                "net_compression_kn": 76.5313092307236,
+                "q_max": 28.79558548328014,
+                "q_min": 18.445963424573932,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  23.620774453927034,
+                  5.174811029353102,
+                  0
+                ],
+                "corner_pressures": [
+                  18.445963424573932,
+                  28.795585483280135,
+                  28.795585483280135,
+                  18.445963424573932
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U1": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  3.3192004538616717,
+                  58.52393567999997,
+                  -3.718747876142352
+                ],
+                "moment_at_underside_knm": [
+                  -19.73656171983521,
+                  0.020913230986997166,
+                  -5.8961300632412055
+                ],
+                "net_compression_kn": 133.59708768,
+                "q_max": 67.60475111839136,
+                "q_min": 14.8625869556827,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  41.23366903703703,
+                  -6.065977431318112,
+                  20.30510465003622
+                ],
+                "corner_pressures": [
+                  26.994541818318922,
+                  14.862586955682701,
+                  55.47279625575514,
+                  67.60475111839136
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -0.7549710395471942,
+                  44.28915507686829,
+                  -3.1874981795505875
+                ],
+                "moment_at_underside_knm": [
+                  -16.917052902715895,
+                  0.017925626560283264,
+                  4.105424850497125
+                ],
+                "net_compression_kn": 119.36230707686829,
+                "q_max": 58.46828176571348,
+                "q_min": 15.212154701489164,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  36.84021823360132,
+                  4.223688117795396,
+                  17.40437541431676
+                ],
+                "corner_pressures": [
+                  15.212154701489162,
+                  23.659530937079957,
+                  58.46828176571348,
+                  50.02090553012268
+                ],
+                "polygon_area_reproduced": true
+              }
+            }
+          },
+          {
+            "id": "F_ISO_2_1",
+            "type": "isolated",
+            "center_xz_m": [
+              3.2,
+              10.0
+            ],
+            "B_m": 1.8,
+            "L_m": 1.8,
+            "h_m": 0.45,
+            "pedestal_m": 0.52,
+            "pedestal_h_m": 0.4,
+            "support_points": [
+              {
+                "id": "RACK1_S3__SUP_R0",
+                "xyz_m": [
+                  3.2,
+                  0.0,
+                  10.0
+                ],
+                "orientation": "floor_post"
+              }
+            ],
+            "rebar_layout": null,
+            "q_allow_kpa": 180.0,
+            "soil_k_kn_m3": 30000.0,
+            "overall": "REVIEW",
+            "bearing_sls": "REVIEW",
+            "bearing_uls": "NOT_EVALUATED",
+            "cases": {
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.2759962913613724,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.2759962913613724,
+                "force_kn": [
+                  -2.370857467044053,
+                  41.80281119999999,
+                  -2.997566088732121
+                ],
+                "moment_at_underside_knm": [
+                  -15.448842302842,
+                  -0.011386619618268421,
+                  4.211521473743723
+                ],
+                "net_compression_kn": 95.42649119999999,
+                "q_max": 49.67933244504703,
+                "q_min": 9.22590903643444,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  29.452620740740734,
+                  4.332841022370085,
+                  15.893870681936212
+                ],
+                "corner_pressures": [
+                  9.22590903643444,
+                  17.891591081174603,
+                  49.67933244504703,
+                  41.013650400306865
+                ],
+                "polygon_area_reproduced": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.2065157940590288,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.2065157940590288,
+                "force_kn": [
+                  -4.465230591873496,
+                  32.697993169276394,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  10.235501377784761
+                ],
+                "net_compression_kn": 86.32167316927641,
+                "q_max": 37.17284293062519,
+                "q_min": 16.112140507199754,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  26.64249171891247,
+                  10.530351211712716,
+                  0
+                ],
+                "corner_pressures": [
+                  16.112140507199754,
+                  37.17284293062519,
+                  37.17284293062519,
+                  16.112140507199754
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U1": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -3.3192004538616753,
+                  58.52393567999997,
+                  -4.196592524224986
+                ],
+                "moment_at_underside_knm": [
+                  -21.628379223978836,
+                  -0.01594126746557576,
+                  5.8961300632412135
+                ],
+                "net_compression_kn": 133.59708768,
+                "q_max": 69.55106542306588,
+                "q_min": 12.916272651008175,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  41.23366903703703,
+                  6.06597743131812,
+                  22.251418954710736
+                ],
+                "corner_pressures": [
+                  12.916272651008178,
+                  25.048227513644413,
+                  69.5510654230659,
+                  57.41911056042965
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -6.445028960452921,
+                  56.037591803131676,
+                  -3.597079306478541
+                ],
+                "moment_at_underside_knm": [
+                  -18.538610763410396,
+                  -0.013663943541922087,
+                  14.213076387482058
+                ],
+                "net_compression_kn": 131.1107438031317,
+                "q_max": 74.1614303413909,
+                "q_min": 6.771127561776803,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  40.46627895158385,
+                  14.622506571483596,
+                  19.07264481832345
+                ],
+                "corner_pressures": [
+                  6.7711275617768045,
+                  36.016140704744004,
+                  74.1614303413909,
+                  44.9164171984237
+                ],
+                "polygon_area_reproduced": true
+              }
+            }
+          },
+          {
+            "id": "F_ISO_3_0",
+            "type": "isolated",
+            "center_xz_m": [
+              0.0,
+              14.0
+            ],
+            "B_m": 1.8,
+            "L_m": 1.8,
+            "h_m": 0.45,
+            "pedestal_m": 0.52,
+            "pedestal_h_m": 0.4,
+            "support_points": [
+              {
+                "id": "RACK1_S4__SUP_L0",
+                "xyz_m": [
+                  0.0,
+                  0.0,
+                  14.0
+                ],
+                "orientation": "floor_post"
+              }
+            ],
+            "rebar_layout": null,
+            "q_allow_kpa": 180.0,
+            "soil_k_kn_m3": 30000.0,
+            "overall": "REVIEW",
+            "bearing_sls": "REVIEW",
+            "bearing_uls": "NOT_EVALUATED",
+            "cases": {
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.2659838348960104,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.2659838348960104,
+                "force_kn": [
+                  2.3708574670440536,
+                  40.448540699999974,
+                  -2.6586863477758094
+                ],
+                "moment_at_underside_knm": [
+                  -14.10334406966227,
+                  0.01493452739330462,
+                  -4.2115214737437245
+                ],
+                "net_compression_kn": 94.07222069999997,
+                "q_max": 47.87709028128187,
+                "q_min": 10.192181755755144,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  29.03463601851851,
+                  -4.332841022370086,
+                  14.50961324039328
+                ],
+                "corner_pressures": [
+                  18.857863800495316,
+                  10.192181755755142,
+                  39.2114082365417,
+                  47.87709028128187
+                ],
+                "polygon_area_reproduced": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.15765333756143274,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.15765333756143274,
+                "force_kn": [
+                  -1.534769408126591,
+                  21.55335873072359,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  5.0299163205312
+                ],
+                "net_compression_kn": 75.1770387307236,
+                "q_max": 28.377600761057895,
+                "q_min": 18.027978702351728,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  23.20278973170481,
+                  5.174811029353086,
+                  0
+                ],
+                "corner_pressures": [
+                  18.027978702351724,
+                  28.3776007610579,
+                  28.3776007610579,
+                  18.027978702351724
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U1": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  3.3192004538616753,
+                  56.627956979999965,
+                  -3.722160886886126
+                ],
+                "moment_at_underside_knm": [
+                  -19.744681697527156,
+                  0.02090833835062648,
+                  -5.8961300632412135
+                ],
+                "net_compression_kn": 131.70110897999996,
+                "q_max": 67.02792639379462,
+                "q_min": 14.269054458057223,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  40.648490425925914,
+                  -6.06597743131812,
+                  20.31345853655057
+                ],
+                "corner_pressures": [
+                  26.40100932069346,
+                  14.269054458057226,
+                  54.89597153115837,
+                  67.0279263937946
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -0.7549710395471863,
+                  42.6640304768683,
+                  -3.1904236173309677
+                ],
+                "moment_at_underside_knm": [
+                  -16.92401288359471,
+                  0.017921432871965553,
+                  4.105424850497104
+                ],
+                "net_compression_kn": 117.7371824768683,
+                "q_max": 57.97386057320196,
+                "q_min": 14.703412560667362,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  36.33863656693466,
+                  4.2236881177953745,
+                  17.41153588847192
+                ],
+                "corner_pressures": [
+                  14.703412560667363,
+                  23.150788796258116,
+                  57.97386057320196,
+                  49.52648433761121
+                ],
+                "polygon_area_reproduced": true
+              }
+            }
+          },
+          {
+            "id": "F_ISO_3_1",
+            "type": "isolated",
+            "center_xz_m": [
+              3.2,
+              14.0
+            ],
+            "B_m": 1.8,
+            "L_m": 1.8,
+            "h_m": 0.45,
+            "pedestal_m": 0.52,
+            "pedestal_h_m": 0.4,
+            "support_points": [
+              {
+                "id": "RACK1_S4__SUP_R0",
+                "xyz_m": [
+                  3.2,
+                  0.0,
+                  14.0
+                ],
+                "orientation": "floor_post"
+              }
+            ],
+            "rebar_layout": null,
+            "q_allow_kpa": 180.0,
+            "soil_k_kn_m3": 30000.0,
+            "overall": "REVIEW",
+            "bearing_sls": "REVIEW",
+            "bearing_uls": "NOT_EVALUATED",
+            "cases": {
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.2736743034247328,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.2736743034247328,
+                "force_kn": [
+                  -2.370857467044052,
+                  40.44854069999999,
+                  -2.997577079802628
+                ],
+                "moment_at_underside_knm": [
+                  -15.44886844344753,
+                  -0.01139011435853317,
+                  4.211521473743719
+                ],
+                "net_compression_kn": 94.0722207,
+                "q_max": 49.2613746164519,
+                "q_min": 8.807897420585133,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  29.03463601851852,
+                  4.332841022370082,
+                  15.893897575563305
+                ],
+                "corner_pressures": [
+                  8.807897420585132,
+                  17.473579465325297,
+                  49.2613746164519,
+                  40.59569257171174
+                ],
+                "polygon_area_reproduced": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.20419365671334969,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.20419365671334969,
+                "force_kn": [
+                  -4.465230591873491,
+                  31.343722669276392,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  10.235501377784747
+                ],
+                "net_compression_kn": 84.9674026692764,
+                "q_max": 36.75485820840294,
+                "q_min": 15.694155784977545,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  26.224506996690245,
+                  10.5303512117127,
+                  0
+                ],
+                "corner_pressures": [
+                  15.694155784977545,
+                  36.75485820840294,
+                  36.75485820840294,
+                  15.694155784977545
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U1": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -3.3192004538616735,
+                  56.627956979999986,
+                  -4.196607911723685
+                ],
+                "moment_at_underside_knm": [
+                  -21.628415820826554,
+                  -0.01594616010194642,
+                  5.896130063241209
+                ],
+                "net_compression_kn": 131.70110898,
+                "q_max": 68.96592446303266,
+                "q_min": 12.331056388819173,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  40.64849042592592,
+                  6.065977431318115,
+                  22.251456605788633
+                ],
+                "corner_pressures": [
+                  12.33105638881917,
+                  24.463011251455406,
+                  68.96592446303268,
+                  56.833969600396436
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -6.445028960452914,
+                  54.41246720313167,
+                  -3.5970924957631496
+                ],
+                "moment_at_underside_knm": [
+                  -18.538642132137024,
+                  -0.013668137230239798,
+                  14.213076387482038
+                ],
+                "net_compression_kn": 129.48561920313168,
+                "q_max": 73.6598809470767,
+                "q_min": 6.269513622757659,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  39.96469728491718,
+                  14.622506571483576,
+                  19.072677090675946
+                ],
+                "corner_pressures": [
+                  6.269513622757657,
+                  35.51452676572481,
+                  73.6598809470767,
+                  44.41486780410955
+                ],
+                "polygon_area_reproduced": true
+              }
+            }
+          }
+        ],
+        "sleepers": []
+      },
+      {
+        "model": "T2_Mixed_Sleeper_Corridor_EC3",
+        "result_sha256": "74710f9e30725ca8fa65c4a188aff33dae0ea9e59d9687e17f4cd19df042c20f",
+        "foundations": [
+          {
+            "id": "F_GL",
+            "type": "isolated",
+            "center_xz_m": [
+              0.0,
+              0.0
+            ],
+            "B_m": 1.8,
+            "L_m": 1.8,
+            "h_m": 0.5,
+            "pedestal_m": 0.4,
+            "pedestal_h_m": 0.4,
+            "support_points": [
+              {
+                "id": "S_GL",
+                "xyz_m": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "orientation": "floor_post"
+              }
+            ],
+            "rebar_layout": null,
+            "q_allow_kpa": 180.0,
+            "soil_k_kn_m3": 28000.0,
+            "overall": "NOT_EVALUATED",
+            "bearing_sls": "REVIEW",
+            "bearing_uls": "NOT_EVALUATED",
+            "cases": {
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.23616366504049635,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.23616366504049635,
+                "force_kn": [
+                  7.3775484195618555,
+                  29.926503500000003,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  -15.226843785485247
+                ],
+                "net_compression_kn": 86.9745035,
+                "q_max": 42.509459707289345,
+                "q_min": 11.17850541616744,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  26.843982561728392,
+                  -15.665477145560953,
+                  0
+                ],
+                "corner_pressures": [
+                  42.509459707289345,
+                  11.17850541616744,
+                  11.17850541616744,
+                  42.509459707289345
+                ],
+                "polygon_area_reproduced": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.14807674271436122,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.14807674271436122,
+                "force_kn": [
+                  2.498572315002928,
+                  18.01363852680125,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  -3.3890153472642663
+                ],
+                "net_compression_kn": 75.06163852680126,
+                "q_max": 26.65381368858502,
+                "q_min": 19.680531081045384,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  23.167172384815203,
+                  -3.4866413037698205,
+                  0
+                ],
+                "corner_pressures": [
+                  26.653813688585025,
+                  19.68053108104538,
+                  19.68053108104538,
+                  26.653813688585025
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U1": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  10.354036782092344,
+                  41.90077972500001,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  -21.370147868097852
+                ],
+                "net_compression_kn": 118.91557972500001,
+                "q_max": 58.688088256787914,
+                "q_min": 14.716590585804683,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  36.7023394212963,
+                  -21.985748835491616,
+                  0
+                ],
+                "corner_pressures": [
+                  58.68808825678792,
+                  14.716590585804685,
+                  14.716590585804685,
+                  58.68808825678792
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  3.0355726252539528,
+                  24.03148226520188,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  -3.613405210766382
+                ],
+                "net_compression_kn": 101.04628226520188,
+                "q_max": 34.90461922873142,
+                "q_min": 27.469629083121585,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  31.187124155926504,
+                  -3.7174950728049194,
+                  0
+                ],
+                "corner_pressures": [
+                  34.90461922873143,
+                  27.469629083121585,
+                  27.469629083121585,
+                  34.90461922873143
+                ],
+                "polygon_area_reproduced": true
+              }
+            }
+          },
+          {
+            "id": "F_GR",
+            "type": "isolated",
+            "center_xz_m": [
+              4.0,
+              0.0
+            ],
+            "B_m": 1.8,
+            "L_m": 1.8,
+            "h_m": 0.5,
+            "pedestal_m": 0.4,
+            "pedestal_h_m": 0.4,
+            "support_points": [
+              {
+                "id": "S_GR",
+                "xyz_m": [
+                  4.0,
+                  0.0,
+                  0.0
+                ],
+                "orientation": "floor_post"
+              }
+            ],
+            "rebar_layout": null,
+            "q_allow_kpa": 180.0,
+            "soil_k_kn_m3": 28000.0,
+            "overall": "NOT_EVALUATED",
+            "bearing_sls": "REVIEW",
+            "bearing_uls": "NOT_EVALUATED",
+            "cases": {
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.2361636650404964,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.2361636650404964,
+                "force_kn": [
+                  -7.377548419561857,
+                  29.9265035,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  15.22684378548525
+                ],
+                "net_compression_kn": 86.9745035,
+                "q_max": 42.50945970728935,
+                "q_min": 11.178505416167436,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  26.843982561728392,
+                  15.665477145560956,
+                  0
+                ],
+                "corner_pressures": [
+                  11.178505416167436,
+                  42.50945970728935,
+                  42.50945970728935,
+                  11.178505416167436
+                ],
+                "polygon_area_reproduced": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.22793076129646164,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.22793076129646164,
+                "force_kn": [
+                  -6.998572315002935,
+                  21.83936847319875,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  16.212555454469314
+                ],
+                "net_compression_kn": 78.88736847319875,
+                "q_max": 41.027537033363096,
+                "q_min": 7.668369431574395,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  24.347953232468747,
+                  16.679583800894353,
+                  0
+                ],
+                "corner_pressures": [
+                  7.668369431574394,
+                  41.0275370333631,
+                  41.0275370333631,
+                  7.668369431574394
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U1": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -10.354036782092344,
+                  41.90077972500001,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  21.370147868097852
+                ],
+                "net_compression_kn": 118.91557972500001,
+                "q_max": 58.688088256787914,
+                "q_min": 14.716590585804683,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  36.7023394212963,
+                  21.985748835491616,
+                  0
+                ],
+                "corner_pressures": [
+                  14.716590585804685,
+                  58.68808825678792,
+                  58.68808825678792,
+                  14.716590585804685
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -9.785572625253963,
+                  29.77007718479812,
+                  0
+                ],
+                "moment_at_underside_knm": [
+                  0,
+                  0,
+                  22.84871537157395
+                ],
+                "net_compression_kn": 106.78487718479812,
+                "q_max": 56.46520424589854,
+                "q_min": 9.451386608915106,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  32.958295427406824,
+                  23.506908818491716,
+                  0
+                ],
+                "corner_pressures": [
+                  9.451386608915108,
+                  56.46520424589854,
+                  56.46520424589854,
+                  9.451386608915108
+                ],
+                "polygon_area_reproduced": true
+              }
+            }
+          }
+        ],
+        "sleepers": [
+          {
+            "id": "SL_WINK",
+            "type": "ground_winkler_rc",
+            "p1": [
+              0.0,
+              0.0,
+              4.0
+            ],
+            "p2": [
+              4.0,
+              0.0,
+              4.0
+            ],
+            "width_m": 0.45,
+            "depth_m": 0.45,
+            "section": null,
+            "pedestal_stations_m": [],
+            "restraints": null,
+            "rebar": null,
+            "overall": "NOT_EVALUATED",
+            "basis": "ground_winkler_rc decoupled biaxial bending, shear, interface semantics, and non-blended EUROCODE_EN1993_EN1992 check; no coupled soil-structure frame feedback",
+            "cases": {
+              "U1": {
+                "state": "ULS",
+                "status": "NOT_EVALUATED",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": 61.99047523092239,
+                "bearing_ur_sls": null,
+                "max_displacement_m": 0.0024796190092368957,
+                "left_reaction_kn": null,
+                "right_reaction_kn": null,
+                "force_residual_kn": 2.3589058173456579e-07,
+                "moment_residual_knm": 4.3790371506702286e-07,
+                "axial_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "NOT_EVALUATED",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": 61.99047523092239,
+                "bearing_ur_sls": null,
+                "max_displacement_m": 0.0024796190092368957,
+                "left_reaction_kn": null,
+                "right_reaction_kn": null,
+                "force_residual_kn": 2.3589058173456579e-07,
+                "moment_residual_knm": 4.3790371506702286e-07,
+                "axial_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": true
+              },
+              "S1": {
+                "state": "SLS",
+                "status": "NOT_EVALUATED",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": 45.918870541424,
+                "bearing_ur_sls": 0.2869929408839,
+                "max_displacement_m": 0.00183675482165696,
+                "left_reaction_kn": null,
+                "right_reaction_kn": null,
+                "force_residual_kn": 1.7473368529863365e-07,
+                "moment_residual_knm": 3.243731399038552e-07,
+                "axial_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": 45.918870541424,
+                "bearing_ur_sls": 0.2869929408839,
+                "max_displacement_m": 0.00183675482165696,
+                "left_reaction_kn": null,
+                "right_reaction_kn": null,
+                "force_residual_kn": 1.7473368529863365e-07,
+                "moment_residual_knm": 3.243731399038552e-07,
+                "axial_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": false
+              }
+            }
+          },
+          {
+            "id": "SL_PED_RC",
+            "type": "pedestal_rc",
+            "p1": [
+              0.0,
+              0.0,
+              8.0
+            ],
+            "p2": [
+              4.0,
+              0.0,
+              8.0
+            ],
+            "width_m": 0.4,
+            "depth_m": 0.5,
+            "section": null,
+            "pedestal_stations_m": [
+              0.0,
+              4.0
+            ],
+            "restraints": null,
+            "rebar": null,
+            "overall": "NOT_EVALUATED",
+            "basis": "pedestal_rc decoupled biaxial bending, shear, interface semantics, and non-blended EUROCODE_EN1993_EN1992 check; no coupled soil-structure frame feedback",
+            "cases": {
+              "U1": {
+                "state": "ULS",
+                "status": "NOT_EVALUATED",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": null,
+                "bearing_ur_sls": null,
+                "max_displacement_m": null,
+                "left_reaction_kn": 54.27000000000001,
+                "right_reaction_kn": 44.55,
+                "force_residual_kn": -3.552713678800501e-15,
+                "moment_residual_knm": -7.105427357601002e-15,
+                "axial_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "NOT_EVALUATED",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": null,
+                "bearing_ur_sls": null,
+                "max_displacement_m": null,
+                "left_reaction_kn": 48.870000000000005,
+                "right_reaction_kn": 31.950000000000003,
+                "force_residual_kn": -3.552713678800501e-15,
+                "moment_residual_knm": -7.105427357601002e-15,
+                "axial_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": true
+              },
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": null,
+                "bearing_ur_sls": null,
+                "max_displacement_m": null,
+                "left_reaction_kn": 40.2,
+                "right_reaction_kn": 33,
+                "force_residual_kn": 0,
+                "moment_residual_knm": 0,
+                "axial_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": false
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "NOT_EVALUATED",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": null,
+                "bearing_ur_sls": null,
+                "max_displacement_m": null,
+                "left_reaction_kn": 36.6,
+                "right_reaction_kn": 24.6,
+                "force_residual_kn": 0,
+                "moment_residual_knm": 7.105427357601002e-15,
+                "axial_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": true
+              }
+            }
+          },
+          {
+            "id": "SL_PED_STL",
+            "type": "pedestal_steel",
+            "p1": [
+              0.0,
+              0.0,
+              12.0
+            ],
+            "p2": [
+              4.0,
+              0.0,
+              12.0
+            ],
+            "width_m": 0.4,
+            "depth_m": 0.35,
+            "section": "UB 254x146x37",
+            "pedestal_stations_m": [
+              0.0,
+              4.0
+            ],
+            "restraints": null,
+            "rebar": null,
+            "overall": "NOT_EVALUATED",
+            "basis": "pedestal_steel decoupled biaxial bending, shear, interface semantics, and non-blended EUROCODE_EN1993_EN1992 check; no coupled soil-structure frame feedback",
+            "cases": {
+              "U1": {
+                "state": "ULS",
+                "status": "NOT_EVALUATED",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": null,
+                "bearing_ur_sls": null,
+                "max_displacement_m": null,
+                "left_reaction_kn": 29.330019,
+                "right_reaction_kn": 29.330019,
+                "force_residual_kn": -2.886579864025407e-15,
+                "moment_residual_knm": -5.773159728050814e-15,
+                "axial_path": {
+                  "status": "NOT_EVALUATED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "NOT_EVALUATED",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": null,
+                "bearing_ur_sls": null,
+                "max_displacement_m": null,
+                "left_reaction_kn": 29.330019,
+                "right_reaction_kn": 29.330019,
+                "force_residual_kn": -2.886579864025407e-15,
+                "moment_residual_knm": -5.773159728050814e-15,
+                "axial_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": true
+              },
+              "S1": {
+                "state": "SLS",
+                "status": "NOT_EVALUATED",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": null,
+                "bearing_ur_sls": null,
+                "max_displacement_m": null,
+                "left_reaction_kn": 21.72594,
+                "right_reaction_kn": 21.72594,
+                "force_residual_kn": 2.6645352591003757e-15,
+                "moment_residual_knm": 5.329070518200751e-15,
+                "axial_path": {
+                  "status": "NOT_EVALUATED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "NOT_EVALUATED",
+                "local_axes": {
+                  "axial": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "vertical": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "transverse": [
+                    0,
+                    0,
+                    1
+                  ]
+                },
+                "max_pressure_kpa": null,
+                "bearing_ur_sls": null,
+                "max_displacement_m": null,
+                "left_reaction_kn": 21.72594,
+                "right_reaction_kn": 21.72594,
+                "force_residual_kn": 2.6645352591003757e-15,
+                "moment_residual_knm": 5.329070518200751e-15,
+                "axial_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "torsion_path": {
+                  "status": "NOT_REQUIRED",
+                  "reactions": null,
+                  "cut_values": null,
+                  "max_positive": null,
+                  "max_negative": null,
+                  "max_abs": null,
+                  "force_or_torque_residual": null
+                },
+                "other_actions_not_evaluated": true
+              }
+            }
+          }
+        ]
+      },
+      {
+        "model": "T3_Equipment_Combined_Footing_Plate2D_EC3",
+        "result_sha256": "20b748a7b8493c6335cb105f37e0e60c2eeda1b85a8493dc2c5f5caaf11ee489",
+        "foundations": [
+          {
+            "id": "F_SKID_S",
+            "type": "continuous_strip",
+            "center_xz_m": [
+              1.8,
+              0.0
+            ],
+            "B_m": 5.2,
+            "L_m": 1.8,
+            "h_m": 0.6,
+            "pedestal_m": 0.45,
+            "pedestal_h_m": 0.4,
+            "support_points": [
+              {
+                "id": "S_00",
+                "xyz_m": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "orientation": "floor_post"
+              },
+              {
+                "id": "S_10",
+                "xyz_m": [
+                  3.6,
+                  0.0,
+                  0.0
+                ],
+                "orientation": "floor_post"
+              }
+            ],
+            "rebar_layout": null,
+            "q_allow_kpa": 200.0,
+            "soil_k_kn_m3": 28000.0,
+            "overall": "NOT_EVALUATED",
+            "bearing_sls": "REVIEW",
+            "bearing_uls": "NOT_EVALUATED",
+            "cases": {
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.12497289597475073,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.12497289597475073,
+                "force_kn": [
+                  7.105427357601002e-15,
+                  81.44263484197336,
+                  0.05647488519723588
+                ],
+                "moment_at_underside_knm": [
+                  0.11664608067418013,
+                  -3.469446951953614e-17,
+                  7.499999999999957
+                ],
+                "net_compression_kn": 224.90659484197337,
+                "q_max": 24.994579194950145,
+                "q_min": 23.062385514873217,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  24.02848235491168,
+                  0.924556213017746,
+                  -0.0415406270207194
+                ],
+                "corner_pressures": [
+                  23.145466768914655,
+                  24.994579194950145,
+                  24.911497940908706,
+                  23.062385514873217
+                ],
+                "polygon_area_reproduced": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.14639399709754153,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.14639399709754153,
+                "force_kn": [
+                  -6.011640072232537,
+                  48.38639786440834,
+                  -4.943525114802749
+                ],
+                "moment_at_underside_knm": [
+                  -13.465869546247738,
+                  0.48603191332103,
+                  32.337909830515066
+                ],
+                "net_compression_kn": 191.85035786440838,
+                "q_max": 29.278799419508303,
+                "q_min": 11.714866790835366,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  20.496833105171834,
+                  3.986428726641404,
+                  4.795537587695063
+                ],
+                "corner_pressures": [
+                  11.71486679083537,
+                  19.687724244118176,
+                  29.2787994195083,
+                  21.305941966225493
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U1": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  7.105427357601002e-15,
+                  113.69755703666407,
+                  0.07624109501626844
+                ],
+                "moment_at_underside_knm": [
+                  0.15747220891014313,
+                  -1.249000902703301e-16,
+                  10.499999999999972
+                ],
+                "net_compression_kn": 307.37390303666416,
+                "q_max": 34.18955074947463,
+                "q_min": 31.488633660068988,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  32.83909220477181,
+                  1.2943786982248484,
+                  -0.0560798464779712
+                ],
+                "corner_pressures": [
+                  31.600793353024933,
+                  34.18955074947463,
+                  34.077391056518685,
+                  31.48863366006899
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -9.017460108348804,
+                  97.86320157031652,
+                  -7.42375890498371
+                ],
+                "moment_at_underside_knm": [
+                  -20.216301231472737,
+                  0.7290478699815459,
+                  51.13186474577263
+                ],
+                "net_compression_kn": 291.5395475703166,
+                "q_max": 44.650162801045276,
+                "q_min": 17.644612320817227,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  31.147387560931254,
+                  6.303237764518321,
+                  7.199537475595704
+                ],
+                "corner_pressures": [
+                  17.644612320817227,
+                  30.251087849853867,
+                  44.650162801045276,
+                  32.04368727200863
+                ],
+                "polygon_area_reproduced": true
+              }
+            }
+          },
+          {
+            "id": "F_SKID_N",
+            "type": "n_column_combined",
+            "center_xz_m": [
+              1.8,
+              2.4
+            ],
+            "B_m": 5.2,
+            "L_m": 1.8,
+            "h_m": 0.6,
+            "pedestal_m": 0.45,
+            "pedestal_h_m": 0.4,
+            "support_points": [
+              {
+                "id": "S_01",
+                "xyz_m": [
+                  0.0,
+                  0.0,
+                  2.4
+                ],
+                "orientation": "floor_post"
+              },
+              {
+                "id": "S_11",
+                "xyz_m": [
+                  3.6,
+                  0.0,
+                  2.4
+                ],
+                "orientation": "floor_post"
+              }
+            ],
+            "rebar_layout": null,
+            "q_allow_kpa": 200.0,
+            "soil_k_kn_m3": 28000.0,
+            "overall": "NOT_EVALUATED",
+            "bearing_sls": "REVIEW",
+            "bearing_uls": "NOT_EVALUATED",
+            "cases": {
+              "S1": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.12497289597475074,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.12497289597475074,
+                "force_kn": [
+                  5.329070518200751e-15,
+                  81.44263484197336,
+                  -0.056474885197235924
+                ],
+                "moment_at_underside_knm": [
+                  -0.11664608067418025,
+                  -2.0816681711721685e-17,
+                  7.499999999999972
+                ],
+                "net_compression_kn": 224.90659484197337,
+                "q_max": 24.99457919495015,
+                "q_min": 23.062385514873213,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  24.02848235491168,
+                  0.9245562130177477,
+                  0.04154062702071946
+                ],
+                "corner_pressures": [
+                  23.062385514873213,
+                  24.91149794090871,
+                  24.99457919495015,
+                  23.145466768914652
+                ],
+                "polygon_area_reproduced": true
+              },
+              "S2": {
+                "state": "SLS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "REVIEW",
+                  "ur": 0.15610940610037669,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied."
+                },
+                "bearing_ur_sls": 0.15610940610037669,
+                "force_kn": [
+                  -5.988359927767415,
+                  64.49887181953837,
+                  -5.056474885197221
+                ],
+                "moment_at_underside_knm": [
+                  -13.699161707596101,
+                  0.4860319133210309,
+                  33.46209016948468
+                ],
+                "net_compression_kn": 207.96283181953842,
+                "q_max": 31.221881220075336,
+                "q_min": 13.214621305467055,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  22.218251262771197,
+                  4.125011115567638,
+                  4.878618841736503
+                ],
+                "corner_pressures": [
+                  13.214621305467055,
+                  21.46464353660233,
+                  31.22188122007534,
+                  22.971858988940063
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U1": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  8.881784197001252e-15,
+                  113.69755703666405,
+                  -0.0762410950162685
+                ],
+                "moment_at_underside_knm": [
+                  -0.15747220891014335,
+                  -1.1102230246251565e-16,
+                  10.499999999999943
+                ],
+                "net_compression_kn": 307.3739030366641,
+                "q_max": 34.18955074947461,
+                "q_min": 31.488633660068984,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  32.8390922047718,
+                  1.294378698224845,
+                  0.05607984647797127
+                ],
+                "corner_pressures": [
+                  31.488633660068984,
+                  34.07739105651868,
+                  34.18955074947462,
+                  31.600793353024926
+                ],
+                "polygon_area_reproduced": true
+              },
+              "U2": {
+                "state": "ULS",
+                "status": "REVIEW",
+                "contact_status": "EQUILIBRIUM",
+                "bearing": {
+                  "status": "NOT_EVALUATED",
+                  "ur": null,
+                  "basis": "Allowable soil pressure comparison is SLS-only; no factored geotechnical ULS resistance implied.",
+                  "reason": "ULS bearing resistance is outside the scope of an SLS allowable pressure."
+                },
+                "bearing_ur_sls": null,
+                "force_kn": [
+                  -8.982539891651118,
+                  122.0319125030116,
+                  -7.576241095016247
+                ],
+                "moment_at_underside_knm": [
+                  -20.531245649293027,
+                  0.7290478699815468,
+                  52.81813525422703
+                ],
+                "net_compression_kn": 315.7082585030117,
+                "q_max": 47.55232331378962,
+                "q_min": 19.906706280870985,
+                "area_pct": 100,
+                "vertices": [
+                  [
+                    -1,
+                    -1
+                  ],
+                  [
+                    1,
+                    -1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    1
+                  ]
+                ],
+                "coefficients_kpa": [
+                  33.7295147973303,
+                  6.511111347907669,
+                  7.311697168551648
+                ],
+                "corner_pressures": [
+                  19.906706280870985,
+                  32.92892897668633,
+                  47.55232331378962,
+                  34.530100617974284
+                ],
+                "polygon_area_reproduced": true
+              }
+            }
+          }
+        ],
+        "sleepers": []
+      }
+    ]
+  },
+  "boundaries": [
+    {
+      "case": "full",
+      "input": [
+        100.0,
+        0.0,
+        0.0,
+        2.0,
+        2.0
+      ],
+      "source": {
+        "q_max": 25.0,
+        "q_min": 25.0,
+        "area_pct": 100.0,
+        "pressure_coefficients": [
+          25.0,
+          0.0,
+          0.0
+        ],
+        "vertices": [
+          [
+            -1.0,
+            -1.0
+          ],
+          [
+            1.0,
+            -1.0
+          ],
+          [
+            1.0,
+            1.0
+          ],
+          [
+            -1.0,
+            1.0
+          ]
+        ],
+        "residual": 0.0,
+        "status": "EQUILIBRIUM"
+      },
+      "display_pressure_allowed": true
+    },
+    {
+      "case": "partial",
+      "input": [
+        100.0,
+        0.0,
+        40.0,
+        2.0,
+        2.0
+      ],
+      "source": {
+        "q_max": 55.5555555555161,
+        "q_min": 0.0,
+        "area_pct": 90.00000000012784,
+        "pressure_coefficients": [
+          24.691358024717662,
+          30.86419753079844,
+          0.0
+        ],
+        "vertices": [
+          [
+            -0.8000000000025568,
+            -1.0
+          ],
+          [
+            1.0,
+            -1.0
+          ],
+          [
+            1.0,
+            1.0
+          ],
+          [
+            -0.8000000000025569,
+            1.0
+          ]
+        ],
+        "residual": 7.103206911551752e-13,
+        "status": "EQUILIBRIUM"
+      },
+      "display_pressure_allowed": true
+    },
+    {
+      "case": "no_equilibrium",
+      "input": [
+        100.0,
+        0.0,
+        100.0,
+        2.0,
+        2.0
+      ],
+      "source": {
+        "q_max": 9999.0,
+        "q_min": 0.0,
+        "area_pct": 0.0,
+        "pressure_coefficients": [],
+        "vertices": [],
+        "residual": 0.0,
+        "status": "NO_EQUILIBRIUM"
+      },
+      "display_pressure_allowed": false
+    }
+  ],
+  "starter_geometry": [
+    {
+      "pedestal_m": 0.45,
+      "spec": {
+        "count": 4,
+        "diameter_mm": 16.0,
+        "cover_mm": 40.0,
+        "link_mm": 8.0
+      },
+      "bar_centres_mm": [
+        [
+          -169.0,
+          -169.0
+        ],
+        [
+          169.0,
+          -169.0
+        ],
+        [
+          169.0,
+          169.0
+        ],
+        [
+          -169.0,
+          169.0
+        ]
+      ]
+    },
+    {
+      "pedestal_m": 0.45,
+      "spec": {
+        "count": 8,
+        "diameter_mm": 16.0,
+        "cover_mm": 40.0,
+        "link_mm": 8.0
+      },
+      "bar_centres_mm": [
+        [
+          -169.0,
+          -169.0
+        ],
+        [
+          0.0,
+          -169.0
+        ],
+        [
+          169.0,
+          -169.0
+        ],
+        [
+          169.0,
+          0.0
+        ],
+        [
+          169.0,
+          169.0
+        ],
+        [
+          -0.0,
+          169.0
+        ],
+        [
+          -169.0,
+          169.0
+        ],
+        [
+          -169.0,
+          -0.0
+        ]
+      ]
+    },
+    {
+      "pedestal_m": 0.45,
+      "spec": {
+        "count": 12,
+        "diameter_mm": 16.0,
+        "cover_mm": 40.0,
+        "link_mm": 8.0
+      },
+      "bar_centres_mm": [
+        [
+          -169.0,
+          -169.0
+        ],
+        [
+          -56.33333333333333,
+          -169.0
+        ],
+        [
+          56.33333333333334,
+          -169.0
+        ],
+        [
+          169.0,
+          -169.0
+        ],
+        [
+          169.0,
+          -56.33333333333333
+        ],
+        [
+          169.0,
+          56.33333333333334
+        ],
+        [
+          169.0,
+          169.0
+        ],
+        [
+          56.33333333333333,
+          169.0
+        ],
+        [
+          -56.33333333333334,
+          169.0
+        ],
+        [
+          -169.0,
+          169.0
+        ],
+        [
+          -169.0,
+          56.33333333333333
+        ],
+        [
+          -169.0,
+          -56.33333333333334
+        ]
+      ]
+    },
+    {
+      "pedestal_m": 0.52,
+      "spec": {
+        "count": 4,
+        "diameter_mm": 16.0,
+        "cover_mm": 40.0,
+        "link_mm": 8.0
+      },
+      "bar_centres_mm": [
+        [
+          -204.0,
+          -204.0
+        ],
+        [
+          204.0,
+          -204.0
+        ],
+        [
+          204.0,
+          204.0
+        ],
+        [
+          -204.0,
+          204.0
+        ]
+      ]
+    }
+  ]
+}

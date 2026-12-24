@@ -843,3 +843,262 @@ body:has(main.mode-workbench) #code-badge { display:none; }
 .wb-mini-toolbar input { width:auto; max-width:110px; }
 .wb-copy-targets { max-height:10rem; overflow:auto; border:1px solid #b7c8d8; padding:.3rem; }
 .wb-copy-targets label { display:flex; flex-direction:row; align-items:center; gap:.35rem; }
+
+/* S01 workflow-first shell: preserve all existing inspector tools and routing. */
+.wb-workflow-nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:.3rem 0;}
+.wb-workflow-nav button {font-size:11px;line-height:1.25;padding:.38rem .25rem;white-space:normal;min-width:0;}
+.wb-workflow-nav button[aria-pressed=true] {background:#174e7d;color:#fff;border-color:#174e7d;}
+.wb-workflow-tools {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px;align-items:center;min-width:0;}
+.wb-workflow-caption {grid-column:1/-1;color:#365a77;font-size:11px;font-weight:650;}
+.wb-workflow-tools .wb-tools-prev,.wb-workflow-tools .wb-tools-next {font-size:10px;padding:4px;min-width:23px}
+.wb-workflow-tools .wb-hud-nav {display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;min-width:0;gap:4px;margin:0;padding:2px 1px 4px;scrollbar-width:thin;}
+.wb-workflow-tools .wb-hud-nav button {flex:0 0 auto;}
+.wb-workflow-tools .wb-hud-nav button[data-workflow-group]:not([aria-pressed=true]) {background:#e6eef7;}
+.wb-workflow-tools .wb-hud-nav:focus-visible,.wb-workflow-nav button:focus-visible {outline:2px solid #2879a9;outline-offset:1px;}
+/* Long load names/IDs are distinct wrapping lines, not ink over other cells. */
+#workbench-panel .wb-load-table th,#workbench-panel .wb-load-table td {white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:0;}
+#workbench-panel .wb-load-row-name,#workbench-panel .wb-load-row-id {display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.3;}
+#workbench-panel .wb-load-row-id {color:#50677b;margin-top:3px;font-size:10px;}
+#workbench-panel .wb-load-table .wb-load-actions {min-width:0;}
+#workbench-panel .wb-load-table .wb-load-actions button {white-space:normal;overflow-wrap:anywhere;min-width:0;}
+/* The existing tool actions remain visible via bounded scroll with explicit affordance.
+   At desktop zoom, let controls wrap rather than clip off canvas edges. */
+#workbench-panel .wb-stage .wb-tools:not([hidden]) {flex-wrap:wrap;overflow:visible;white-space:normal;}
+#workbench-panel .wb-stage .wb-tools label {white-space:nowrap;}
+#workbench-panel .wb-stage .wb-tools select {max-width:min(165px,100%);}
+#single-inspector .primary-actions {position:sticky;top:0;z-index:4;background:#fff;padding:6px 0;border-bottom:1px solid #d3e0eb;margin:0 0 9px;}
+/* 1440 desktop can afford more of the model; narrow/zoomed views auto-compact
+   the library only via explicit toggle (unchanged semantic state). */
+.wb-desktop-workspace {--hud-width:clamp(330px,30vw,500px);}
+.wb-desktop-workspace:not(.wb-palette-hidden){grid-template-columns:166px minmax(0,1fr) var(--hud-width);}
+.wb-desktop-workspace.wb-hud-hidden:not(.wb-palette-hidden){grid-template-columns:166px minmax(0,1fr);}
+@media (max-width:1155px) {
+  .wb-desktop-workspace {--hud-width:clamp(300px,34vw,420px);}
+  .wb-desktop-workspace:not(.wb-palette-hidden){grid-template-columns:130px minmax(0,1fr) var(--hud-width);}
+  .wb-desktop-workspace.wb-hud-hidden:not(.wb-palette-hidden){grid-template-columns:130px minmax(0,1fr);}
+  .wb-workflow-nav button{font-size:10.5px;}
+}
+
+.wb-tool-strip {display:block;min-width:0;flex:0 0 auto;}
+.wb-tool-scroll {display:none;}
+@media (max-width:1155px),(max-height:730px) {
+  body:has(main.mode-workbench)>header {padding:4px 12px;gap:3px;}
+  body:has(main.mode-workbench)>header h1 {font-size:16px;}
+  body:has(main.mode-workbench)>header p {font-size:10px;line-height:1.2;}
+  body:has(main.mode-workbench) .workspace-modes {gap:4px;}
+  body:has(main.mode-workbench) .workspace-modes button {font-size:11px;padding:4px 8px;}
+  body:has(main.mode-workbench) .header-badges {gap:3px;}
+  body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px;}
+  #workbench-panel .wb-desktop-help {font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #workbench-panel .wb-project-toolbar {flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:thin;margin:2px 0;padding:2px;}
+  #workbench-panel .wb-project-toolbar>* {flex:0 0 auto;}
+  #workbench-panel .wb-project-toolbar [data-wb=solve] {position:sticky;left:0;z-index:3;}
+  #workbench-panel .wb-tool-strip {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px;}
+  #workbench-panel .wb-tool-strip .wb-tool-scroll {display:block;font-size:10px;padding:3px;}
+  #workbench-panel .wb-tool-strip .wb-tools:not([hidden]) {flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:thin;margin:1px 0;padding:2px;}
+  #workbench-panel .wb-stage [data-wb=glyph-help] {font-size:10px;max-height:26px;overflow:auto;}
+  #workbench-panel .wb-stage [data-wb=status] {height:32px;min-height:32px;max-height:32px;flex-basis:32px;font-size:11px;}
+}
+
+/* S02 load inspector: drag a bounded draft station on the same authoritative
+   rail, retain exact numeric entry, and make signed case actions reviewable. */
+.wb-load-register-tools { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:4px 0; }
+.wb-load-register-tools label { display:flex; align-items:center; gap:4px; flex:1 1 150px; min-width:0; font-size:11px; }
+.wb-load-register-tools select { flex:1; min-width:0; max-width:100%; }
+.wb-load-register-tools button { padding:4px 6px; font-size:11px; }
+.wb-load-register-tools small { flex:1 1 100%; font-size:10px; }
+.wb-load-row-actions-detail { display:block; margin-top:3px; font-size:10px; color:#395168; overflow-wrap:anywhere; }
+.wb-load-rail { border:1px solid #c8d9e7; border-radius:5px; padding:3px 6px; margin:5px 0; background:#f7fbff; min-width:0; }
+.wb-load-rail svg { width:100%; height:auto; display:block; cursor:ew-resize; touch-action:none; max-height:110px; }
+.wb-load-rail svg:focus-visible { outline:2px solid #2879a9; outline-offset:1px; }
+.wb-load-rail-caption { display:block; font-size:12px; font-weight:650; color:#174e7d; font-variant-numeric:tabular-nums; }
+.wb-load-rail small { display:block; font-size:10.5px; }
+.wb-live-action-preview { max-width:100%; overflow:auto; background:#f2f7fe; border:1px solid #c8d9e7; border-radius:5px; padding:4px; margin:5px 0; }
+.wb-live-action-preview strong { color:#174e7d; font-size:12px; }
+.wb-live-action-preview small { display:block; margin-top:3px; font-size:10.5px; }
+.wb-action-preview-table { border-collapse:collapse; width:100%; min-width:350px; font-size:10px; font-variant-numeric:tabular-nums; }
+.wb-action-preview-table th,.wb-action-preview-table td { border:1px solid #d0ddea; padding:3px; text-align:right; white-space:normal; overflow-wrap:anywhere; }
+.wb-action-preview-table th:first-child { text-align:left; }
+.wb-action-preview-table thead th { background:#e4eff7; color:#183d5f; }
+
+/* S03 source reaction review remains inside the existing load register. */
+.wb-pipe-import { border:1px solid #c7d8e8;border-radius:6px;padding:.45rem;margin-bottom:.5rem;min-width:0; }
+.wb-pipe-import input[type=file] { max-width:100%; }
+.wb-pipe-import label { display:flex;flex-direction:column;min-width:0;gap:.2rem; }
+.wb-pipe-import select,.wb-pipe-import input:not([type=checkbox]) { width:100%;min-width:0; }
+.wb-pipe-case-row,.wb-pipe-map { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;margin:.4rem 0;min-width:0; }
+.wb-pipe-case-row label:first-child,.wb-pipe-import .wb-pipe-confirm { display:block; }
+.wb-pipe-held { max-height:16rem;overflow:auto;font-size:.78rem; }
+.wb-pipe-import p { overflow-wrap:anywhere; }
+.wb-pipe-map button { grid-column:1/-1; }
+.wb-pipe-preview-card { border:1px solid #c7d8e8;border-radius:5px;margin:.4rem 0;padding:.4rem;min-width:0;overflow-wrap:anywhere; }
+.wb-pipe-preview-card p { margin:.3rem 0;font-size:.78rem; }
+.wb-pipe-preview-table { border-collapse:collapse;width:100%;table-layout:fixed;font-size:11px; }
+.wb-pipe-preview-table th,.wb-pipe-preview-table td { padding:.2rem;border:1px solid #d2deea;overflow-wrap:anywhere;text-align:right; }
+.wb-pipe-preview-table th:first-child { text-align:left;width:25%; }
+.wb-pipe-preview-table thead th { background:#e8f1f9; }
+.wb-pipe-preview-table tbody tr:last-child { background:#e6f0fa;font-weight:700; }
+.wb-pipe-preview-paging { display:flex;gap:.3rem;align-items:center;flex-wrap:wrap; }
+.wb-pipe-import input[type=checkbox] { width:auto;display:inline;vertical-align:middle; }
+
+/* S04: shared topology, six explicit local DOFs, selected member axis and capacity. */
+.wb-joint-dof-grid { border-collapse:collapse;width:100%;table-layout:fixed;font-size:11px;margin:.3rem 0; }
+.wb-joint-dof-grid th,.wb-joint-dof-grid td { border:1px solid #cbd9e6;padding:.24rem;overflow-wrap:anywhere;vertical-align:middle;text-align:center; }
+.wb-joint-dof-grid th { background:#e8f1f9; }
+.wb-joint-topology .wb-joint-dof-grid th:first-child,.wb-joint-batch-preview .wb-joint-dof-grid th:first-child { width:37%; }
+.wb-joint-dof-grid td:first-child { text-align:left; }
+.wb-joint-dof-grid td[data-release-state="Released"] { background:#fff1d5;color:#82500d;font-weight:700; }
+.wb-joint-dof-grid td[data-release-state="Retained"] { background:#edf4fc;color:#20517c; }
+.wb-joint-dof-grid td.wb-joint-dof-changed { background:#fbd58d;color:#593700;font-weight:700; }
+.wb-joint-selected-row td:first-child { box-shadow:inset 3px 0 #e58b18; }
+.wb-joint-topology button { white-space:normal;overflow-wrap:anywhere;font-size:11px;padding:.2rem;width:100%;text-align:left; }
+.wb-joint-local-axis,.wb-joint-support-basis,.wb-joint-batch { border:1px solid #cbd9e6;border-radius:5px;padding:.38rem;margin:.38rem 0;min-width:0;overflow-wrap:anywhere; }
+.wb-joint-local-axis svg { max-width:180px;display:block;margin:auto; }
+.wb-joint-batch-list { max-height:13rem;overflow:auto;display:grid;gap:.3rem; }
+.wb-joint-batch-list label { overflow-wrap:anywhere; }
+.wb-joint-batch-list input[type=checkbox] { width:auto;margin-right:.35rem; }
+.wb-joint-batch-preview { max-width:100%;overflow:auto; }
+.wb-joint-axis-layout { display:grid;grid-template-columns:minmax(80px,160px) minmax(0,1fr);align-items:center;gap:.4rem; }
+.wb-joint-axis-layout svg { min-width:0;width:100%; }
+.wb-hud [data-wb=joint-context] .wb-joint-batch-list label { display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start;flex-wrap:nowrap;text-align:left;gap:.35rem; }
+.wb-hud [data-wb=joint-context] .wb-joint-batch-list label input[type=checkbox] { flex:none;width:auto;margin:.15rem 0 0; }
+.wb-joint-selected-summary { display:grid;gap:.2rem;padding:.35rem;border:1px solid #cbd9e6;border-radius:4px;background:#f0f5fa;overflow-wrap:anywhere; }
+.wb-joint-selected-summary[data-joint-summary-status="FAIL"] { border-color:#a5232a;background:#fce9e7; }
+.wb-joint-selected-summary[data-joint-summary-status="REVIEW"] { border-color:#aa7a2e;background:#fff2d7; }
+@media(max-width:1100px){.wb-joint-axis-layout { grid-template-columns:1fr; }}
+
+/* S05 actual connection-detail drafts, explicit source and signed demand. */
+.wb-connection-demand,.wb-baseplate-detail { border:1px solid #cbd9e6;border-radius:5px;padding:.4rem;margin:.5rem 0;min-width:0;overflow-wrap:anywhere; }
+.wb-connection-demand h4,.wb-baseplate-detail h4 { margin:.25rem 0; }
+.wb-connection-detail-table { border-collapse:collapse;width:100%;table-layout:fixed;font-size:11px;margin:.3rem 0; }
+.wb-connection-detail-table td,.wb-connection-detail-table th { border:1px solid #cedce7;padding:.28rem;text-align:center;overflow-wrap:anywhere; }
+.wb-connection-detail-table th { background:#e8f1f9; }
+.wb-face-tools { display:flex;gap:.35rem;flex-wrap:wrap;margin:.3rem 0; }
+.wb-face-tools select { min-width:0;max-width:100%; }
+[data-face-canvas] [data-geometry-handle] { cursor:grab; }
+[data-face-canvas] [data-geometry-handle]:focus { outline:none;stroke:#e58b18;stroke-width:4; }
+.wb-baseplate-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem; }
+.wb-hud .wb-baseplate-fields label { display:flex;flex-direction:column;min-width:0; }
+.wb-baseplate-fields input,.wb-baseplate-fields select { min-width:0;width:100%; }
+[data-wb=baseplate-detail]:empty { display:none; }
+[data-wb=joint-plate-outline] { margin:.35rem 0;padding:.25rem;border:1px solid #cbd9e6;border-radius:4px; }
+@media(max-width:1100px){.wb-baseplate-fields{grid-template-columns:1fr;}.wb-face-tools{display:grid;}}
+.wb-joint-geometry-grid tr.wb-face-row-selected td { background:#fff1d5; }
+.wb-hud .wb-face-tools > label { display:flex;flex-direction:column;flex:1 1 120px;min-width:0;align-items:stretch;text-align:left;gap:.2rem; }
+.wb-hud .wb-baseplate-detail label.wb-baseplate-confirm { display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:.35rem; }
+.wb-baseplate-confirm input[type=checkbox] { flex:none;width:auto;margin:.15rem 0 0; }
+
+/* S06 source-bound severity register: compact, text and symbol independent of color. */
+.wb-review-summary,.wb-review-register{margin:.4rem 0;padding:.45rem;border:1px solid #cbd9e6;border-radius:.4rem;min-width:0;background:#f8fbfe;color:#173d63}
+.wb-review-chips{display:flex;gap:.25rem;flex-wrap:wrap;margin:.25rem 0}
+.wb-review-chip{display:inline-block;padding:.25rem .4rem;border:1px solid currentColor;border-radius:.3rem;font-size:11px}
+.wb-review-fail,[data-review-category=fail] td:nth-child(2){color:#92262c;background:#fce9e9}
+.wb-review-review,[data-review-category=review] td:nth-child(2){color:#825400;background:#fff2db}
+.wb-review-missing,[data-review-category=missing] td:nth-child(2){color:#455664;background:#e8edf3}
+.wb-review-pass,[data-review-category=pass] td:nth-child(2){color:#05604f;background:#e5f4ed}
+.wb-review-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:.3rem;align-items:end}
+.wb-review-filters label{min-width:0;display:flex;flex-direction:column}
+.wb-review-table-scroll{max-height:15rem;overflow:auto;margin:.25rem 0;max-width:100%}
+.wb-review-table-scroll table{table-layout:fixed;width:100%;max-width:100%}
+.wb-review-table-scroll th:first-child{width:43%}
+.wb-review-table-scroll td,.wb-review-table-scroll th{overflow-wrap:anywhere;white-space:normal;text-align:left}
+.wb-review-select{width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:.18rem .25rem;font-size:11px}
+.wb-review-table-scroll small{display:block;overflow-wrap:anywhere;color:#3e566d}
+.wb-single-review-summary{border:1px solid #a9bdcf;border-radius:.35rem;padding:.45rem;font-size:13px;font-weight:600;color:#173d63;background:#edf4f8}
+.wb-single-review-summary[data-review-status=FAIL]{border-color:#92262c;color:#92262c;background:#fce9e9}
+.wb-single-review-summary[data-review-status=STALE]{border-color:#825400;color:#825400;background:#fff2db}
+
+.metric[data-review-status=FAIL]{border-color:#92262c;background:#fce9e9;color:#92262c}.metric[data-review-status=FAIL] strong{color:#92262c}
+
+.wb-geometry-review{border:1px solid #9fbad0;background:#f8fbfe;color:#173d63;border-radius:5px;padding:.45rem;margin:.45rem 0;min-width:0;overflow-wrap:anywhere}
+.wb-geometry-review h4{margin:.25rem 0}.wb-geometry-review p{margin:.25rem 0;font-size:12px}
+.wb-geometry-review svg{display:block;width:100%;max-width:100%;height:auto;background:#f8fbfe;border-radius:4px}
+.wb-geometry-review select{width:100%;max-width:100%}.wb-geometry-blocks{margin:.3rem 0;padding-left:1.15rem;font-size:12px}
+.wb-geometry-blocks li[data-array-block]{color:#92262c;font-weight:600}
+.wb-geometry-stations{max-height:8rem;overflow:auto;background:#edf4f8;border-radius:4px;padding:.3rem}
+
+.wb-generic-fields > .wb-geometry-review{grid-column:1/-1;width:100%;box-sizing:border-box}
+
+/* S08: source-bound selected foundation/sleeper details. */
+.wb-site-detail{padding:.4rem;border:1px solid #bacddd;border-radius:5px;background:#f8fbfe;color:#183e63;min-width:0;overflow-wrap:anywhere;margin:.35rem 0}
+.wb-site-detail h4{margin:.25rem 0}.wb-site-detail p{font-size:12px;margin:.3rem 0}
+.wb-site-detail select{width:100%;max-width:100%;margin:.2rem 0}
+.wb-site-detail svg{display:block;width:100%;max-width:100%;height:auto;margin:.3rem 0;border-radius:4px}
+.wb-site-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;margin:.3rem 0}
+.wb-site-table td,.wb-site-table th{border:1px solid #cbd9e6;overflow-wrap:anywhere;padding:.25rem;text-align:left}
+.wb-site-table th{background:#e8f1f9}
+.wb-site-status{padding:.4rem;border:1px solid #6b879d;border-radius:4px;font-weight:bold;background:#e8f1f9}
+.wb-site-status[data-site-freshness=STALE],.wb-site-status[data-site-freshness=DRAFT_UNEVALUATED]{background:#fff2db;color:#825400;border-color:#b97816}
+.wb-site-status[data-site-status=FAIL]{background:#fce9e9;color:#92262c;border-color:#92262c}
+.wb-site-status[data-site-status=NOT_EVALUATED]{background:#edf1f5;color:#455664}
+.wb-site-status[data-site-status=REVIEW]{background:#fff2db;color:#825400}
+.wb-site-detail button.secondary{margin:.15rem .1rem;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+[data-wb=foundation-selector] select,[data-wb=sleeper-selector] select{max-width:100%;width:100%}
+
+.wb-site-status[data-site-freshness=STALE],.wb-site-status[data-site-freshness=DRAFT_UNEVALUATED]{background:#fff2db;color:#825400;border-color:#b97816}
+
+/* S09: exact comparison and custody, bounded inside desktop inspector. */
+[data-cat=comparison] { margin:.5rem 0; max-height:34vh; }
+[data-cat=comparison] th,[data-cat=comparison] td { max-width:21rem; white-space:normal; overflow-wrap:anywhere; vertical-align:top; }
+.wb-saved-custody { min-width:0; overflow-wrap:anywhere; font-size:.78rem; }
+[data-wb=saved-list] .saved-row { flex-wrap:wrap; }
+[data-wb=schedule-report] .actions input[type=search] { min-width:0; max-width:100%; flex:1 1 8rem; }
+[data-wb=saved-list] .saved-row > span { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+
+/* Keep solved study rows above the fold across actual desktop font metrics. */
+.wb-study-summary { margin:.25rem 0; line-height:1.25; font-size:.8rem; }
+.wb-study-ranking { display:flex; flex-wrap:wrap; align-items:center; gap:.22rem .6rem; }
+[data-wb="study-editor"] .wb-study-ranking label { margin:0; font-size:.78rem; display:flex; flex-wrap:nowrap; min-width:0; }
+[data-wb="study-editor"] .wb-study-ranking select { width:auto; min-width:0; max-width:11rem; padding:.15rem .3rem; font-size:.78rem; }
+
+/* IR-04 desktop work surface: use the same controls, compact rather than hide.
+   The normal 1440 desktop reserves drawing space; wide/dock remains explicit. */
+body:has(main.mode-workbench)>header {padding:5px 12px;gap:3px}
+body:has(main.mode-workbench)>header h1 {font-size:17px}
+body:has(main.mode-workbench)>header p {font-size:11px;line-height:1.2}
+body:has(main.mode-workbench) .workspace-modes {gap:4px}
+body:has(main.mode-workbench) .workspace-modes button {font-size:11px;padding:4px 8px}
+body:has(main.mode-workbench) .header-badges {gap:4px}
+body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px}
+#workbench-panel .wb-desktop-help {font-size:10.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#workbench-panel .wb-project-toolbar {flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:thin;margin:2px 0;padding:2px;gap:4px}
+#workbench-panel .wb-project-toolbar>* {flex:0 0 auto}
+#workbench-panel .wb-project-toolbar [data-wb=solve] {position:sticky;left:0;z-index:3}
+#workbench-panel .wb-tool-strip {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px}
+#workbench-panel .wb-tool-strip .wb-tool-scroll {display:block;font-size:10px;padding:3px}
+#workbench-panel .wb-tool-strip .wb-tools:not([hidden]) {flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:thin;margin:1px 0;padding:2px}
+#workbench-panel .wb-stage [data-wb=glyph-help] {font-size:10px;max-height:26px;overflow:auto}
+#workbench-panel .wb-stage [data-wb=status] {height:32px;min-height:32px;max-height:32px;flex-basis:32px;font-size:11px}
+.wb-desktop-workspace {--hud-width:var(--ir-hud-manual,clamp(310px,25vw,390px));--ir-palette-width:136px;position:relative}
+.wb-desktop-workspace:not(.wb-palette-hidden){grid-template-columns:var(--ir-palette-width) minmax(0,1fr) var(--hud-width)}
+.wb-desktop-workspace.wb-hud-hidden:not(.wb-palette-hidden){grid-template-columns:var(--ir-palette-width) minmax(0,1fr)}
+.wb-brush-palette{padding:5px}
+.wb-brush-palette .wb-section-brush-card{padding:4px;font-size:10.5px}
+.wb-hud-resize{position:absolute;right:var(--hud-width);top:0;bottom:0;width:8px;cursor:col-resize;z-index:5;touch-action:none;outline-offset:-1px;background:transparent}
+.wb-hud-resize:focus-visible,.wb-hud-resize:hover{background:#84b3d0;outline:2px solid #174e7d}
+.wb-hud-hidden .wb-hud-resize,.wb-hud-wide .wb-hud-resize,.wb-study-hud .wb-hud-resize{display:none}
+.wb-data-dock[hidden]{display:none!important}
+.wb-data-dock{flex:0 0 var(--ir-dock-height,240px);min-height:0;min-width:0;display:flex;flex-direction:column;border:1px solid #b7c8d8;border-radius:5px;background:#fff;margin-top:5px}
+.wb-dock-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 6px;background:#edf4fb;border-bottom:1px solid #c5d6e7}
+.wb-dock-resize{width:100%;height:5px;cursor:row-resize;background:#d4e5f1;touch-action:none}
+.wb-dock-resize:focus-visible,.wb-dock-resize:hover{background:#84b3d0;outline:2px solid #174e7d}
+.wb-dock-body{overflow:auto;min-height:0;min-width:0;padding:4px 8px}
+.wb-dock-body .wb-pipe-map,.wb-dock-body .wb-load-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
+.wb-dock-body .wb-review-table-scroll{max-height:none}
+.wb-action-tuple{display:flex;gap:4px;align-items:end;flex-wrap:wrap;padding:4px;border:1px solid #b7c8d8;border-radius:4px;margin:4px 0;background:#edf4fb}
+.wb-action-tuple label{flex:1 1 14rem;min-width:0}
+.wb-action-tuple input{width:100%;box-sizing:border-box}
+@media(max-width:1155px){.wb-desktop-workspace{--hud-width:var(--ir-hud-manual,clamp(280px,29vw,350px));--ir-palette-width:115px}}
+@media(max-height:700px){.wb-data-dock{flex-basis:var(--ir-dock-height,155px)}}
+#workbench-panel .wb-project-strip{grid-template-columns:minmax(105px,clamp(130px,16vw,220px)) auto minmax(0,1fr) auto}
+.wb-project-context{display:flex;flex-direction:column;justify-content:center;min-width:0;min-height:0;max-height:36px;gap:1px;font-size:10px;border:1px solid #bacbda;border-radius:4px;padding:2px 4px;background:#edf4fb;overflow:hidden}
+.wb-project-context .wb-project-basis{font-size:10px;padding:0;border:0;background:none;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.wb-project-context [data-wb=workspace-state]{font-size:10px;font-weight:650;color:#52677b}
+.wb-project-context [data-state=SOLVED]{color:#086657}
+.wb-project-context [data-state=STALE],.wb-project-context [data-state="RAW DRAFT"]{color:#92262c}
+
+.wb-project-context [data-outcome=FAIL],.wb-project-context [data-state="INPUT HOLD"]{color:#92262c}
+.wb-project-context [data-outcome=REVIEW],.wb-project-context [data-outcome=NOT_EVALUATED]{color:#825400}
+.wb-joint-geometry-grid tr[data-joint-end] td:first-child button{max-width:100%;margin:1px 0;white-space:normal}
+.wb-joint-quick-assess{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:4px 0}
+.wb-joint-quick-assess button{font-size:11px;white-space:normal;overflow-wrap:anywhere;min-width:0}

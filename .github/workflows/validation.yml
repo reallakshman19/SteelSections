@@ -12,6 +12,11 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-native.lock
       - run: python -m pytest -v
+      - name: Full Node and spatial regression
+        shell: bash
+        run: |
+          node --test $(find tests -maxdepth 1 -name '*.mjs' ! -name replay_str02a_spatial.mjs | sort)
+          node tests/replay_str02a_spatial.mjs data/examples/T1_2Tier_Rack_BS5950.json
   published-catalogue-windows-bytes:
     runs-on: windows-latest
     steps:

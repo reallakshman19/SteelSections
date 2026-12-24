@@ -1,0 +1,917 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "revision": 5,
+  "project_id": "WB-01-HYPOTHETICAL",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "BS5950_BS8110_LEGACY",
+  "grade": "S275",
+  "weld_leg_mm": 8,
+  "grid": {
+    "x_stations_m": [
+      0,
+      2
+    ],
+    "y_elevations_m": [
+      0
+    ],
+    "z_stations_m": [
+      0
+    ]
+  },
+  "analysis": {
+    "elastic_modulus_mpa": 205000,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150,
+    "portal_deflection_ratio": 200,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "design_opts": {},
+  "custom_sections": [],
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "GEN-WALL_CANTILEVER-wall",
+      "xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "connection_kind": "rigid",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "spec": "Ideal shared analytical port; no joint capacity declared",
+      "provenance": {
+        "source": "repository_generic_support",
+        "catalogue_revision": "R02",
+        "catalogue_sha256": "ef68f96ef5d128b5ef964d26fc1076e57f8d2d2350c2ebcc0f8191babf3e5b5d",
+        "shape_id": "WALL_CANTILEVER",
+        "source_ref": "GENERIC-R01",
+        "source_title": "SteelSections generic centreline shape definitions R01",
+        "basis": "centreline analytical draft; no connection, anchor, foundation or site restraint qualification",
+        "role": "wall"
+      }
+    },
+    {
+      "id": "GEN-WALL_CANTILEVER-tip",
+      "xyz_m": [
+        2,
+        0,
+        0
+      ],
+      "connection_kind": "rigid",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "spec": "Ideal shared analytical port; no joint capacity declared",
+      "provenance": {
+        "source": "repository_generic_support",
+        "catalogue_revision": "R02",
+        "catalogue_sha256": "ef68f96ef5d128b5ef964d26fc1076e57f8d2d2350c2ebcc0f8191babf3e5b5d",
+        "shape_id": "WALL_CANTILEVER",
+        "source_ref": "GENERIC-R01",
+        "source_title": "SteelSections generic centreline shape definitions R01",
+        "basis": "centreline analytical draft; no connection, anchor, foundation or site restraint qualification",
+        "role": "tip"
+      }
+    }
+  ],
+  "members": [
+    {
+      "id": "GEN-WALL_CANTILEVER-MEM-arm",
+      "ni_port": "GEN-WALL_CANTILEVER-wall",
+      "nj_port": "GEN-WALL_CANTILEVER-tip",
+      "xi_m": 0,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 2,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "UB 203x133x25",
+      "role": "beam",
+      "rotation_deg": 0,
+      "rotated_90": false,
+      "physical_span_id": "GEN-WALL_CANTILEVER-SPAN-arm",
+      "Le_x_m": 4,
+      "Le_y_m": 4,
+      "L_ltb_m": 2,
+      "restraint_directions": {
+        "y": false,
+        "z": false,
+        "ltb": false
+      },
+      "is_cantilever": true,
+      "pinned": false,
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "provenance": {
+        "source": "repository_generic_support",
+        "catalogue_revision": "R02",
+        "catalogue_sha256": "ef68f96ef5d128b5ef964d26fc1076e57f8d2d2350c2ebcc0f8191babf3e5b5d",
+        "shape_id": "WALL_CANTILEVER",
+        "source_ref": "GENERIC-R01",
+        "source_title": "SteelSections generic centreline shape definitions R01",
+        "basis": "centreline analytical draft; no connection, anchor, foundation or site restraint qualification",
+        "section_identity": {
+          "name": "UB 203x133x25",
+          "identity": "locked_catalogue",
+          "reference": "SCI P363 rolled-section properties",
+          "locator": "3628"
+        },
+        "physical_span_m": 2,
+        "restraint_basis": "unverified centreline screening: full physical span, 2L bending where cantilever, no site brace credit"
+      }
+    }
+  ],
+  "supports": [
+    {
+      "id": "GEN-WALL_CANTILEVER-SUP-wall",
+      "port_id": "GEN-WALL_CANTILEVER-wall",
+      "xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "orientation": "wall_bracket",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "HYP-PCD-1c45cdcd-N1",
+      "label": "HYPOTHETICAL · Pipe reaction N1 · ANCHOR",
+      "target_type": "member",
+      "target_id": "GEN-WALL_CANTILEVER-MEM-arm",
+      "xyz_m": [
+        1.499875,
+        0,
+        0
+      ],
+      "station_ratio": 0.7499375,
+      "interface_kind": "anchor",
+      "action_reference": "interface",
+      "eccentricity_xyz_m": [
+        0.1,
+        0.2,
+        0.3
+      ],
+      "actions_by_case": {
+        "HYP_PCD_1c45cdcd_SUS": {
+          "FX": 0,
+          "FY": -0.5666792181749885,
+          "FZ": 0,
+          "MX": 0,
+          "MY": 0,
+          "MZ": -0.566679218174988
+        },
+        "HYP_PCD_1c45cdcd_OPE1": {
+          "FX": 0,
+          "FY": -0.5666792181749885,
+          "FZ": 0,
+          "MX": 0,
+          "MY": 0,
+          "MZ": -0.566679218174988
+        },
+        "HYP_PCD_1c45cdcd_HYD": {
+          "FX": 0,
+          "FY": -0.6000016913383748,
+          "FZ": 0,
+          "MX": 0,
+          "MY": 0,
+          "MZ": -0.6000016913383746
+        }
+      }
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "ULS_PCD_1c45cdcd_HYD": {
+        "HYP_PCD_1c45cdcd_HYD": 1
+      },
+      "ULS_PCD_1c45cdcd_OPE1": {
+        "HYP_PCD_1c45cdcd_OPE1": 1
+      },
+      "ULS_PCD_1c45cdcd_SUS": {
+        "HYP_PCD_1c45cdcd_SUS": 1
+      }
+    },
+    "SLS": {
+      "SLS_PCD_1c45cdcd_HYD": {
+        "HYP_PCD_1c45cdcd_HYD": 1
+      },
+      "SLS_PCD_1c45cdcd_OPE1": {
+        "HYP_PCD_1c45cdcd_OPE1": 1
+      },
+      "SLS_PCD_1c45cdcd_SUS": {
+        "HYP_PCD_1c45cdcd_SUS": 1
+      }
+    }
+  },
+  "metadata": {
+    "include_self_weight": false,
+    "parametric_recipes": [
+      {
+        "schema": "steel-sections/parametric-recipe-v1",
+        "id": "recipe:GEN-WALL_CANTILEVER-MEM-arm",
+        "catalogueSha256": "ef68f96ef5d128b5ef964d26fc1076e57f8d2d2350c2ebcc0f8191babf3e5b5d",
+        "shapeId": "WALL_CANTILEVER",
+        "params": {
+          "L_mm": 2000
+        },
+        "sections": {
+          "beam": "UB 203x133x25"
+        },
+        "originMm": [
+          0,
+          0,
+          0
+        ],
+        "direction": "X+",
+        "restraint": "fixed",
+        "prefix": "GEN-WALL_CANTILEVER",
+        "ids": {
+          "members": [
+            "GEN-WALL_CANTILEVER-MEM-arm"
+          ],
+          "joint_ports": [
+            "GEN-WALL_CANTILEVER-wall",
+            "GEN-WALL_CANTILEVER-tip"
+          ],
+          "supports": [
+            "GEN-WALL_CANTILEVER-SUP-wall"
+          ]
+        },
+        "entities": {
+          "members": [
+            {
+              "id": "GEN-WALL_CANTILEVER-MEM-arm",
+              "ni_port": "GEN-WALL_CANTILEVER-wall",
+              "nj_port": "GEN-WALL_CANTILEVER-tip",
+              "xi_m": 0,
+              "yi_m": 0,
+              "zi_m": 0,
+              "xj_m": 2,
+              "yj_m": 0,
+              "zj_m": 0,
+              "section": "UB 203x133x25",
+              "role": "beam",
+              "rotation_deg": 0,
+              "rotated_90": false,
+              "physical_span_id": "GEN-WALL_CANTILEVER-SPAN-arm",
+              "Le_x_m": 4,
+              "Le_y_m": 4,
+              "L_ltb_m": 2,
+              "restraint_directions": {
+                "y": false,
+                "z": false,
+                "ltb": false
+              },
+              "is_cantilever": true,
+              "pinned": false,
+              "releases_i": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+              ],
+              "releases_j": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+              ],
+              "provenance": {
+                "source": "repository_generic_support",
+                "catalogue_revision": "R02",
+                "catalogue_sha256": "ef68f96ef5d128b5ef964d26fc1076e57f8d2d2350c2ebcc0f8191babf3e5b5d",
+                "shape_id": "WALL_CANTILEVER",
+                "source_ref": "GENERIC-R01",
+                "source_title": "SteelSections generic centreline shape definitions R01",
+                "basis": "centreline analytical draft; no connection, anchor, foundation or site restraint qualification",
+                "section_identity": {
+                  "name": "UB 203x133x25",
+                  "identity": "locked_catalogue",
+                  "reference": "SCI P363 rolled-section properties",
+                  "locator": "3628"
+                },
+                "physical_span_m": 2,
+                "restraint_basis": "unverified centreline screening: full physical span, 2L bending where cantilever, no site brace credit"
+              }
+            }
+          ],
+          "joint_ports": [
+            {
+              "id": "GEN-WALL_CANTILEVER-wall",
+              "xyz_m": [
+                0,
+                0,
+                0
+              ],
+              "connection_kind": "rigid",
+              "releases_6dof": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+              ],
+              "stiffness_6dof": null,
+              "eccentric_offset_xyz_m": [
+                0,
+                0,
+                0
+              ],
+              "spec": "Ideal shared analytical port; no joint capacity declared",
+              "provenance": {
+                "source": "repository_generic_support",
+                "catalogue_revision": "R02",
+                "catalogue_sha256": "ef68f96ef5d128b5ef964d26fc1076e57f8d2d2350c2ebcc0f8191babf3e5b5d",
+                "shape_id": "WALL_CANTILEVER",
+                "source_ref": "GENERIC-R01",
+                "source_title": "SteelSections generic centreline shape definitions R01",
+                "basis": "centreline analytical draft; no connection, anchor, foundation or site restraint qualification",
+                "role": "wall"
+              }
+            },
+            {
+              "id": "GEN-WALL_CANTILEVER-tip",
+              "xyz_m": [
+                2,
+                0,
+                0
+              ],
+              "connection_kind": "rigid",
+              "releases_6dof": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+              ],
+              "stiffness_6dof": null,
+              "eccentric_offset_xyz_m": [
+                0,
+                0,
+                0
+              ],
+              "spec": "Ideal shared analytical port; no joint capacity declared",
+              "provenance": {
+                "source": "repository_generic_support",
+                "catalogue_revision": "R02",
+                "catalogue_sha256": "ef68f96ef5d128b5ef964d26fc1076e57f8d2d2350c2ebcc0f8191babf3e5b5d",
+                "shape_id": "WALL_CANTILEVER",
+                "source_ref": "GENERIC-R01",
+                "source_title": "SteelSections generic centreline shape definitions R01",
+                "basis": "centreline analytical draft; no connection, anchor, foundation or site restraint qualification",
+                "role": "tip"
+              }
+            }
+          ],
+          "supports": [
+            {
+              "id": "GEN-WALL_CANTILEVER-SUP-wall",
+              "port_id": "GEN-WALL_CANTILEVER-wall",
+              "xyz_m": [
+                0,
+                0,
+                0
+              ],
+              "orientation": "wall_bracket",
+              "restraint_6dof": [
+                true,
+                true,
+                true,
+                true,
+                true,
+                true
+              ],
+              "spring_stiffness_6dof": null,
+              "spring_directions": {},
+              "baseplate": {},
+              "foundation_id": null,
+              "sleeper_id": null
+            }
+          ]
+        },
+        "sourceRef": "GENERIC-R01",
+        "linkedHostPortIds": [],
+        "hasExplicitHostLinks": false,
+        "applicability": {},
+        "loadDatumById": {}
+      }
+    ],
+    "pipe_hypothetical_scenario": {
+      "schema": "pcd-hypothetical-v1",
+      "reason": "Synthetic sensitivity test",
+      "source_project": "WB-01",
+      "original_receipts": [
+        {
+          "schema": "pcd-review-v1",
+          "source": {
+            "fileName": "original-pipe-receipt.json",
+            "sha256": "7e59b461974e593cf67181b0f93566ef2730eedff9f466e92f3bf068b43682ca",
+            "format": "JSON",
+            "fingerprint": "1c45cdcd",
+            "exportFreshness": "DONE"
+          },
+          "axes": "zup-x",
+          "sourceAudit": {
+            "eligible": 3,
+            "held": 13,
+            "ignoredNonNodeRows": 0,
+            "heldRows": [
+              {
+                "node": "N2",
+                "case": "SUS",
+                "status": "CALCULATED",
+                "reasons": [
+                  "Incomplete six-action vector (blank is not zero); free/displacement-only node is not a load."
+                ],
+                "rawSupportOnPipe_N_Nmm": null
+              },
+              {
+                "node": "N2",
+                "case": "OPE1",
+                "status": "CALCULATED",
+                "reasons": [
+                  "Incomplete six-action vector (blank is not zero); free/displacement-only node is not a load."
+                ],
+                "rawSupportOnPipe_N_Nmm": null
+              },
+              {
+                "node": "N1",
+                "case": "OPE2",
+                "status": "PARTIAL",
+                "reasons": [
+                  "Source case is not CALCULATED."
+                ],
+                "rawSupportOnPipe_N_Nmm": [
+                  0,
+                  0,
+                  550.017981593295,
+                  0,
+                  -550017.9815932951,
+                  0
+                ]
+              },
+              {
+                "node": "N2",
+                "case": "OPE2",
+                "status": "PARTIAL",
+                "reasons": [
+                  "Source case is not CALCULATED.",
+                  "Incomplete six-action vector (blank is not zero); free/displacement-only node is not a load."
+                ],
+                "rawSupportOnPipe_N_Nmm": null
+              },
+              {
+                "node": "N1",
+                "case": "SUS2",
+                "status": "PARTIAL",
+                "reasons": [
+                  "Source case is not CALCULATED."
+                ],
+                "rawSupportOnPipe_N_Nmm": [
+                  0,
+                  0,
+                  550.017981593295,
+                  0,
+                  -550017.9815932951,
+                  0
+                ]
+              },
+              {
+                "node": "N2",
+                "case": "SUS2",
+                "status": "PARTIAL",
+                "reasons": [
+                  "Source case is not CALCULATED.",
+                  "Incomplete six-action vector (blank is not zero); free/displacement-only node is not a load."
+                ],
+                "rawSupportOnPipe_N_Nmm": null
+              },
+              {
+                "node": "N1",
+                "case": "EXP",
+                "status": "PARTIAL",
+                "reasons": [
+                  "Signed range or unsupported case; not an absolute concurrent action.",
+                  "Source case is not CALCULATED."
+                ],
+                "rawSupportOnPipe_N_Nmm": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "node": "N2",
+                "case": "EXP",
+                "status": "PARTIAL",
+                "reasons": [
+                  "Signed range or unsupported case; not an absolute concurrent action.",
+                  "Source case is not CALCULATED.",
+                  "Incomplete six-action vector (blank is not zero); free/displacement-only node is not a load."
+                ],
+                "rawSupportOnPipe_N_Nmm": null
+              },
+              {
+                "node": "N1",
+                "case": "EXP2",
+                "status": "PARTIAL",
+                "reasons": [
+                  "Signed range or unsupported case; not an absolute concurrent action.",
+                  "Source case is not CALCULATED."
+                ],
+                "rawSupportOnPipe_N_Nmm": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "node": "N2",
+                "case": "EXP2",
+                "status": "PARTIAL",
+                "reasons": [
+                  "Signed range or unsupported case; not an absolute concurrent action.",
+                  "Source case is not CALCULATED.",
+                  "Incomplete six-action vector (blank is not zero); free/displacement-only node is not a load."
+                ],
+                "rawSupportOnPipe_N_Nmm": null
+              },
+              {
+                "node": "N1",
+                "case": "EXP12",
+                "status": "PARTIAL",
+                "reasons": [
+                  "Signed range or unsupported case; not an absolute concurrent action.",
+                  "Source case is not CALCULATED."
+                ],
+                "rawSupportOnPipe_N_Nmm": [
+                  0,
+                  0,
+                  -16.661236581693515,
+                  0,
+                  16661.236581692938,
+                  0
+                ]
+              },
+              {
+                "node": "N2",
+                "case": "EXP12",
+                "status": "PARTIAL",
+                "reasons": [
+                  "Signed range or unsupported case; not an absolute concurrent action.",
+                  "Source case is not CALCULATED.",
+                  "Incomplete six-action vector (blank is not zero); free/displacement-only node is not a load."
+                ],
+                "rawSupportOnPipe_N_Nmm": null
+              },
+              {
+                "node": "N2",
+                "case": "HYD",
+                "status": "CALCULATED",
+                "reasons": [
+                  "Incomplete six-action vector (blank is not zero); free/displacement-only node is not a load."
+                ],
+                "rawSupportOnPipe_N_Nmm": null
+              }
+            ],
+            "eligibleNotMapped": []
+          },
+          "sign": "support-on-pipe reversed once",
+          "sourceUnits": "N, N·mm",
+          "targetUnits": "kN, kN·m",
+          "factorPolicy": "unfactored absolute actions; separate explicit combinations",
+          "steelSelfWeightUnchanged": true,
+          "rows": [
+            {
+              "fingerprint": "1c45cdcd",
+              "node": "N1",
+              "sourceCase": "SUS",
+              "sourceTag": "ANCHOR",
+              "sourceXYZmm": [
+                0,
+                0,
+                0
+              ],
+              "sourceComponentId": null,
+              "sourceLineRef": null,
+              "sourceLine": null,
+              "sourceStatus": "CALCULATED",
+              "sourceBasis": "SUS",
+              "rawSupportOnPipe_N_Nmm": [
+                0,
+                0,
+                566.6792181749885,
+                0,
+                -566679.218174988,
+                0
+              ],
+              "targetCase": "PCD_1c45cdcd_SUS",
+              "loadId": "PCD-1c45cdcd-N1",
+              "targetMember": "GEN-WALL_CANTILEVER-MEM-arm",
+              "reference": "interface",
+              "offset_mm": [
+                100,
+                200,
+                300
+              ],
+              "loadOnSteel_kN_kNm": [
+                0,
+                -0.5666792181749885,
+                0,
+                0,
+                0,
+                -0.566679218174988
+              ],
+              "targetMoment_kNm": [
+                0.17000376545249654,
+                0,
+                -0.6233471399924868
+              ],
+              "targetXYZ_m": [
+                1.499875,
+                0,
+                0
+              ]
+            },
+            {
+              "fingerprint": "1c45cdcd",
+              "node": "N1",
+              "sourceCase": "OPE1",
+              "sourceTag": "ANCHOR",
+              "sourceXYZmm": [
+                0,
+                0,
+                0
+              ],
+              "sourceComponentId": null,
+              "sourceLineRef": null,
+              "sourceLine": null,
+              "sourceStatus": "CALCULATED",
+              "sourceBasis": "OPE1",
+              "rawSupportOnPipe_N_Nmm": [
+                0,
+                0,
+                566.6792181749885,
+                0,
+                -566679.218174988,
+                0
+              ],
+              "targetCase": "PCD_1c45cdcd_OPE1",
+              "loadId": "PCD-1c45cdcd-N1",
+              "targetMember": "GEN-WALL_CANTILEVER-MEM-arm",
+              "reference": "interface",
+              "offset_mm": [
+                100,
+                200,
+                300
+              ],
+              "loadOnSteel_kN_kNm": [
+                0,
+                -0.5666792181749885,
+                0,
+                0,
+                0,
+                -0.566679218174988
+              ],
+              "targetMoment_kNm": [
+                0.17000376545249654,
+                0,
+                -0.6233471399924868
+              ],
+              "targetXYZ_m": [
+                1.499875,
+                0,
+                0
+              ]
+            },
+            {
+              "fingerprint": "1c45cdcd",
+              "node": "N1",
+              "sourceCase": "HYD",
+              "sourceTag": "ANCHOR",
+              "sourceXYZmm": [
+                0,
+                0,
+                0
+              ],
+              "sourceComponentId": null,
+              "sourceLineRef": null,
+              "sourceLine": null,
+              "sourceStatus": "CALCULATED",
+              "sourceBasis": "HYD",
+              "rawSupportOnPipe_N_Nmm": [
+                0,
+                0,
+                600.0016913383748,
+                0,
+                -600001.6913383745,
+                0
+              ],
+              "targetCase": "PCD_1c45cdcd_HYD",
+              "loadId": "PCD-1c45cdcd-N1",
+              "targetMember": "GEN-WALL_CANTILEVER-MEM-arm",
+              "reference": "interface",
+              "offset_mm": [
+                100,
+                200,
+                300
+              ],
+              "loadOnSteel_kN_kNm": [
+                0,
+                -0.6000016913383748,
+                0,
+                0,
+                0,
+                -0.6000016913383746
+              ],
+              "targetMoment_kNm": [
+                0.18000050740151244,
+                0,
+                -0.660001860472212
+              ],
+              "targetXYZ_m": [
+                1.499875,
+                0,
+                0
+              ]
+            }
+          ],
+          "loadSnapshots": [
+            {
+              "id": "PCD-1c45cdcd-N1",
+              "label": "Pipe reaction N1 · ANCHOR",
+              "target_type": "member",
+              "target_id": "GEN-WALL_CANTILEVER-MEM-arm",
+              "xyz_m": [
+                1.499875,
+                0,
+                0
+              ],
+              "station_ratio": 0.7499375,
+              "interface_kind": "anchor",
+              "action_reference": "interface",
+              "eccentricity_xyz_m": [
+                0.1,
+                0.2,
+                0.3
+              ],
+              "actions_by_case": {
+                "PCD_1c45cdcd_SUS": {
+                  "FX": 0,
+                  "FY": -0.5666792181749885,
+                  "FZ": 0,
+                  "MX": 0,
+                  "MY": 0,
+                  "MZ": -0.566679218174988
+                },
+                "PCD_1c45cdcd_OPE1": {
+                  "FX": 0,
+                  "FY": -0.5666792181749885,
+                  "FZ": 0,
+                  "MX": 0,
+                  "MY": 0,
+                  "MZ": -0.566679218174988
+                },
+                "PCD_1c45cdcd_HYD": {
+                  "FX": 0,
+                  "FY": -0.6000016913383748,
+                  "FZ": 0,
+                  "MX": 0,
+                  "MY": 0,
+                  "MZ": -0.6000016913383746
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "original_loads": [
+        {
+          "id": "PCD-1c45cdcd-N1",
+          "label": "Pipe reaction N1 · ANCHOR",
+          "target_type": "member",
+          "target_id": "GEN-WALL_CANTILEVER-MEM-arm",
+          "xyz_m": [
+            1.499875,
+            0,
+            0
+          ],
+          "station_ratio": 0.7499375,
+          "interface_kind": "anchor",
+          "action_reference": "interface",
+          "eccentricity_xyz_m": [
+            0.1,
+            0.2,
+            0.3
+          ],
+          "actions_by_case": {
+            "PCD_1c45cdcd_SUS": {
+              "FX": 0,
+              "FY": -0.5666792181749885,
+              "FZ": 0,
+              "MX": 0,
+              "MY": 0,
+              "MZ": -0.566679218174988
+            },
+            "PCD_1c45cdcd_OPE1": {
+              "FX": 0,
+              "FY": -0.5666792181749885,
+              "FZ": 0,
+              "MX": 0,
+              "MY": 0,
+              "MZ": -0.566679218174988
+            },
+            "PCD_1c45cdcd_HYD": {
+              "FX": 0,
+              "FY": -0.6000016913383748,
+              "FZ": 0,
+              "MX": 0,
+              "MY": 0,
+              "MZ": -0.6000016913383746
+            }
+          }
+        }
+      ],
+      "basis": "Hypothetical manually editable engineering study; NOT original verified source actions."
+    }
+  }
+}
