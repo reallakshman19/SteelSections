@@ -1,6 +1,6 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v61-str58";
+const CACHE_VERSION = "steelsections-static-v62-str59";
 const SHELL_ASSETS = [
   "./index.html",
   "./reference-catalogue.html",
@@ -95,11 +95,28 @@ function isImmutableAsset(pathname) {
   );
 }
 
+// First worker startup can beat clients.claim(). Cache the exact built
+// runtime and content-addressed bundle during installation too, so a warmed
+// offline reload cannot depend on the browser HTTP cache.
+async function warmBuiltRuntime(cache) {
+  try {
+    const cfg=await (await cache.match("./runtime-config.json")).json();
+    if(!cfg.bundleURL)return; // source checkout preview has no built bundle
+    const response=await fetch(new URL("../build-manifest.json",self.location.href),{cache:"no-cache"});
+    if(!response.ok)return;
+    const manifest=await response.json(),bundle=new URL(cfg.bundleURL,self.location.href);
+    const files=Object.keys(manifest).filter(name=>name.startsWith("runtime/")||name.startsWith("wheels/"));
+    const root=new URL("../",self.location.href);
+    const urls=[bundle.href,...files.map(name=>new URL(name,root).href)].filter(url=>new URL(url).origin===self.location.origin);
+    await Promise.allSettled(urls.map(async url=>{if(!(await cache.match(url)))await cache.add(url);}));
+  }catch(_){/* online worker may still hydrate and cache individual assets */}
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
-      .then((cache) => Promise.allSettled(SHELL_ASSETS.map(asset => cache.add(asset))))
+      .then(async cache => {await Promise.allSettled(SHELL_ASSETS.map(asset => cache.add(asset)));await warmBuiltRuntime(cache);})
       .then(() => self.skipWaiting())
   );
 });
@@ -127,7 +144,7 @@ self.addEventListener("fetch", (event) => {
         const hit = await cache.match(request);
         if (hit) return hit;
         const resp = await fetch(request);
-        if (resp && resp.ok) cache.put(request, resp.clone());
+        if (resp && resp.ok) {try {await cache.put(request, resp.clone());} catch (_) {/* quota must not prevent online solve */}}
         return resp;
       })
     );
@@ -139,7 +156,7 @@ self.addEventListener("fetch", (event) => {
       .then(async (resp) => {
         if (resp && resp.ok) {
           const cache = await caches.open(CACHE_VERSION);
-          cache.put(request, resp.clone());
+          try {await cache.put(request, resp.clone());} catch (_) {/* online response remains usable */}
         }
         return resp;
       })

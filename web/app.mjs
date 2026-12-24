@@ -101,6 +101,7 @@ let activeMode = "single";
 let workbenchStore;
 let workbenchPanel;
 let engineReady = false;
+let swReady=Promise.resolve(false),engineEpoch=0;
 let svgAutoSolve = true;
 let svgSelectedTarget = null;
 let svgWeldDraft = null;
@@ -131,20 +132,25 @@ function updateCodeBadge() {
   }
 }
 
-function registerServiceWorker() {
-  const swEl = $("sw-status");
-  if (!("serviceWorker" in navigator)) {
-    if (swEl) swEl.textContent = "Offline cache: unavailable";
-    return;
-  }
-  navigator.serviceWorker
-    .register(new URL("sw.js", import.meta.url))
-    .then(() => {
-      if (swEl) swEl.textContent = "Offline cache: active (sw.js)";
-    })
-    .catch(() => {
-      if (swEl) swEl.textContent = "Offline cache: skipped";
-    });
+async function registerServiceWorker() {
+  const swEl=$("sw-status");
+  if(!("serviceWorker" in navigator)){if(swEl)swEl.textContent="Offline cache: unavailable";return false;}
+  try {
+    await navigator.serviceWorker.register(new URL("sw.js",import.meta.url));
+    if(!navigator.serviceWorker.controller){
+      if(swEl)swEl.textContent="Offline cache: preparing…";
+      await new Promise(resolve=>{
+        let timer;
+        const done=()=>{clearTimeout(timer);navigator.serviceWorker.removeEventListener("controllerchange",done);resolve();};
+        timer=setTimeout(done,15000);
+        navigator.serviceWorker.addEventListener("controllerchange",done);
+        if(navigator.serviceWorker.controller)done();
+      });
+    }
+    const controlled=!!navigator.serviceWorker.controller;
+    if(swEl)swEl.textContent=controlled?"Offline cache: active (sw.js)":"Offline cache: still preparing";
+    return controlled;
+  }catch(_){if(swEl)swEl.textContent="Offline cache: skipped";return false;}
 }
 
 function model() {
@@ -362,7 +368,7 @@ function call(kind, payload, onProgress) {
 }
 
 function cancelActive(reason = "Cancelled by user") {
-  revision++;
+  revision++;engineEpoch++;
   engineReady = false;
   worker?.terminate();
   worker = undefined;
@@ -373,49 +379,37 @@ function cancelActive(reason = "Cancelled by user") {
   $("status").textContent = "Cancelled";
 }
 
-async function start() {
+function start() {
   if (ready) return ready;
-  const response = await fetch(new URL("runtime-config.json", import.meta.url), { cache: "no-cache" });
-  if (!response.ok) throw Error(`Solver configuration unavailable (HTTP ${response.status}).`);
-  const config = await response.json();
-  if (config.bundleURL !== null && (typeof config.bundleURL !== "string" || !config.bundleURL)) {
-    throw Error("Solver configuration lacks an explicit bundle selection.");
-  }
-  worker = new Worker(new URL("analysis-worker.mjs", import.meta.url), { type: "module" });
-  worker.onmessage = ({ data }) => {
-    const p = pending.get(data.id);
-    if (!p) return;
-    if (data.kind === "progress") {
-      p.onProgress?.(data.phase);
-      return;
-    }
-    pending.delete(data.id);
-    data.kind === "error" ? p.reject(Error(data.message)) : p.resolve(data.answer ?? data);
-  };
-  worker.onerror = (e) => {
-    for (const p of pending.values()) p.reject(Error(e.message));
-    pending.clear();
-    ready = undefined;
-  };
-  $("engine").textContent = "Loading real PyNite…";
-  const url = (x) => new URL(x, import.meta.url).href;
-  ready = call("init", {
-    pyodideModule: url(config.pyodideModule),
-    indexURL: url(config.indexURL),
-    sourceBaseURL: url(config.sourceBaseURL),
-    bundleURL: config.bundleURL ? url(config.bundleURL) : null,
-    wheelURLs: config.wheelURLs.map(url),
-  })
-    .then(() => {
-      engineReady = true;
-      $("engine").textContent = "PyNite ready";
-      refreshSvgModeller();
-    })
-    .catch((e) => {
-      engineReady = false;
-      ready = undefined;
-      throw e;
-    });
+  const epoch=++engineEpoch;
+  const attempt=(async()=>{
+    // Register/claim once before immutable worker requests. The bounded SW
+    // wait still permits ordinary online use in browsers without control.
+    await swReady;
+    if(epoch!==engineEpoch)throw Error("Cancelled by user");
+    const response=await fetch(new URL("runtime-config.json",import.meta.url),{cache:"no-cache"});
+    if(!response.ok)throw Error(`Solver configuration unavailable (HTTP ${response.status}).`);
+    const config=await response.json();
+    if(epoch!==engineEpoch)throw Error("Cancelled by user");
+    if(config.bundleURL!==null&&(typeof config.bundleURL!=="string"||!config.bundleURL))throw Error("Solver configuration lacks an explicit bundle selection.");
+    worker=new Worker(new URL("analysis-worker.mjs",import.meta.url),{type:"module"});
+    worker.onmessage=({data})=>{
+      if(epoch!==engineEpoch)return;
+      const p=pending.get(data.id);if(!p)return;
+      if(data.kind==="progress"){p.onProgress?.(data.phase);return;}
+      pending.delete(data.id);data.kind==="error"?p.reject(Error(data.message)):p.resolve(data.answer??data);
+    };
+    worker.onerror=e=>{
+      if(epoch!==engineEpoch)return;
+      for(const p of pending.values())p.reject(Error(e.message));pending.clear();ready=undefined;
+    };
+    $("engine").textContent="Loading real PyNite…";
+    const url=x=>new URL(x,import.meta.url).href;
+    await call("init",{pyodideModule:url(config.pyodideModule),indexURL:url(config.indexURL),sourceBaseURL:url(config.sourceBaseURL),bundleURL:config.bundleURL?url(config.bundleURL):null,wheelURLs:config.wheelURLs.map(url)});
+    if(epoch!==engineEpoch)throw Error("Cancelled by user");
+    engineReady=true;$("engine").textContent="PyNite ready";refreshSvgModeller();
+  })();
+  ready=attempt.catch(e=>{if(epoch===engineEpoch){engineReady=false;ready=undefined;}throw e;});
   return ready;
 }
 
@@ -1061,7 +1055,7 @@ $("batch").onclick = async () => {
   }
 };
 
-registerServiceWorker();
+swReady=registerServiceWorker();
 loadCatalogueAndStorage();
 start().catch(e => { $("engine").textContent = `Solver unavailable: ${e.message || e}`; });
 
