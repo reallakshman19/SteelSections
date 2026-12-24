@@ -49,7 +49,17 @@ The candidate's independent displaced-geometry moment residual is 8.1908 kNm
 against 0.0106193 kNm tolerance despite algebraic convergence and force balance.
 No qualification, pass label or solver/default change is inferred.
 Exact STAAD section library edition, algorithm and licensed execution need separate
-reconciliation. The independent mesh diagnostic is not the published model.
+reconciliation. The independent mesh diagnostic is not the published model. Fixed 2/4/8
+subdivisions per original member yielded 196.320991 / 196.321462 / 196.321485 mm,
+while physical residual remained 8.160088 / 8.152021 / 8.149967 kNm with the
+same 0.01061934 kNm tolerance. Refinement does not resolve this discrepancy.
+An independent Hermite interpolation of saved node DOFs and signed source actions
+recomputed displaced moment residual 8.193505 kNm (reported 8.190801 kNm).
+This falsifies a reporting-only error and coarse mesh as sole explanations.
+[Bentley analysis theory](https://docs.bentley.com/LiveContent/web/STAAD.Pro-v2026.0.1/Help/en/topics/Commands_TechRef/r-stpst_PDelta_Analysis_Options.html)
+distinguishes iterative load-vector PDELTA SMALLDELTA from K+Kg; the latter
+is the current SteelSections family. Exact original parity requires actual STAAD
+table properties and like-for-like methods; do not tune displacement or tolerances.
 
 ## B2: enclosed building, 18 joints/26 W14X873 members
 
@@ -77,6 +87,17 @@ physical floor weights. No code coefficient calculated, no automatic force
 application, no diaphragm stiffness inferred. Actual concrete/rigid-diaphragm
 frame analysis remains **unsupported**; no steel surrogate.
 
+## Local browser evidence
+
+Actual offline browser import (13 source rows, undo/redo and re-import) and
+native solver agreed on B1 linear and P-Delta canonical input identities; max
+absolute node drift 1.06e-14. Three downloaded STAAD input files (B1 linear,
+B1 configured linear snapshot and B2 linear) matched native export bytes exactly.
+B3's reviewed floor preview was exercised through Environmental Loads > Seismic
+mass & actions with actual 3-floor values; signed forces matched and disclaimer
+remained visible. Zero uncaught browser page errors. This is not licensed STAAD
+or engineering acceptance.
+
 ## Reproduction
 
 Install native locked requirements, supply the pinned CSV separately, and run:
@@ -87,6 +108,7 @@ AISC_BENCHMARK_CSV=/path/aisc-v16.csv node --test tests/test_aisc_benchmark_sect
 PYTHONPATH=. python tests/bentley_b1_reference.py --csv /path/aisc-v16.csv --out /private/evidence/B1
 PYTHONPATH=. python tests/bentley_b2_b3_reference.py --csv /path/aisc-v16.csv --out /private/evidence
 PYTHONPATH=. python tests/bentley_b1_mesh_diagnostic.py --csv /path/aisc-v16.csv --out /private/evidence/B1-mesh
+python tests/bentley_b1_physical_moment_diagnostic.py --model /private/evidence/B1/b1-p_delta-model.json --result /private/evidence/B1/b1-p_delta-result.json --out /private/evidence/B1/b1-physical-moment-audit.json
 # Build static site with existing pinned assets; require Playwright Chromium.
 PYTHONPATH=. python tests/replay_aisc_benchmark_browser.py --site /path/site --csv /path/aisc-v16.csv --b1 /private/evidence/B1 --evidence /private/evidence/browser
 ```

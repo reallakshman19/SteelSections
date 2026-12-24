@@ -77,6 +77,7 @@ try:
     # Reveal the actual environmental workspace via the application's menu.
     panel=page.locator('[data-floor-distribution="panel"]')
     page.locator('[data-ux-stage="loads"]').click();page.locator('[data-hud="environmental-loads-box"]').click()
+    q("env-seismic-tab").click()
     panel.locator("summary").click()
     floor=lambda k:page.locator('[data-floor-distribution="'+k+'"]')
     floor("base").fill("388.55625");floor("exponent").fill("1.35");floor("direction").select_option("+X")
