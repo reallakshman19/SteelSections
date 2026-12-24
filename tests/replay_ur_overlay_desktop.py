@@ -131,11 +131,23 @@ try:
    for v in [layer,side_layer]:expect(v).to_have_attribute("data-result-identity",envelope["input_sha256"])
    q("slice-axis").select_option("all");q("dual-toggle").click()
    # A real section edit and Undo must not resurrect obsolete results.
-   first_id=labels.first.get_attribute("data-ur-label-member");labels.first.locator("rect").click()
+   # Linked array station members intentionally reject ordinary section
+   # reassignment. Select a detached/standalone member for a real edit;
+   # prove the model changed before testing result invalidation.
+   detached={a["id"] for a in before.get("array_instances",[]) if a.get("detached")}
+   editable=next(m for m in before["members"] if not m.get("provenance",{}).get("array_instance_id") or m["provenance"]["array_instance_id"] in detached)
+   first_id=editable["id"]
+   q("entity-kind").select_option("members");q("entity-id").fill(first_id);q("find-entity").click()
+   expect(q("selection")).to_contain_text(first_id)
    sect=q("mini-toolbar").get_by_label("Quick assign section");old=sect.input_value()
-   different=next(v for v in sect.locator("option").evaluate_all("ns=>ns.map(n=>n.value)") if v and v!=old)
-   sect.select_option(different);expect(layer).to_have_count(0);expect(q("heat-svg")).to_be_disabled()
-   q("undo").click();expect(layer).to_have_count(0);expect(q("heat-png")).to_be_disabled()
+   assert old==editable["section"]
+   values=sect.locator("option").evaluate_all("ns=>ns.map(n=>n.value)")
+   different=next(v for v in values if v and v!=old and v.split()[0]==old.split()[0])
+   sect.select_option(different);expect(q("status")).to_contain_text("Assigned "+different)
+   assert next(m for m in model()["members"] if m["id"]==first_id)["section"]==different
+   expect(layer).to_have_count(0);expect(q("heat-svg")).to_be_disabled()
+   q("undo").click();assert next(m for m in model()["members"] if m["id"]==first_id)["section"]==old
+   expect(layer).to_have_count(0);expect(q("heat-png")).to_be_disabled()
    # Reopening an identical geometry still invalidates prior analysis; every
    # label and color is removed before another solver run.
    q("file").set_input_files(path);expect(q("status")).to_contain_text("Draft model loaded");expect(labels).to_have_count(0);expect(layer).to_have_count(0)
