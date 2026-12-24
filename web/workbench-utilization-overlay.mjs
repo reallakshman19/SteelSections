@@ -136,13 +136,14 @@ export function scopedMemberHeatDatum(result,id,{combo="",metric="governing"}={}
  const knownFailures=names.filter(n=>map[n]?.Status==="FAIL");
  if(!assessed.length)return {...base,fail:knownFailures.length>0,hardFailure:knownFailures.length>0,status:knownFailures.length?"FAIL":"NOT_EVALUATED",style:knownFailures.length?"hard":"missing",label:knownFailures.length?"FAIL / N/E":"N/E",warning:"Selected family has no meaningful reported ratio; any known member check failure is retained."};
  const governing=assessed.reduce((a,b)=>b.ratio>a.ratio?b:a);
- const ratio=governing.ratio,incomplete=assessed.length<names.length,lower=incomplete||assessed.some(v=>v.check["Gov. UR is lower bound"]===true),knownFail=knownFailures.length>0,fail=knownFail||ratio>1;
- return {...base,code:governing.check.code??base.code,combo:governing.name,ratio,rawRatio:ratio,lowerBound:lower,status:fail?"FAIL":"REVIEW",review:!fail,fail,hardFailure:false,
+ const ratio=governing.ratio,incomplete=assessed.length<names.length,lower=incomplete||assessed.some(v=>(v.check.metric_lower_bounds?.[field]??v.check["Gov. UR is lower bound"])===true),knownFail=knownFailures.length>0,fail=knownFail||ratio>1;
+ const source=governing.check.method_checks?.[metric==="d2"?"D2":metric==="h1"?"H1":""]??governing.check;
+ return {...base,code:source.code??base.code,combo:governing.name,ratio,rawRatio:ratio,lowerBound:lower,status:fail?"FAIL":"REVIEW",review:!fail,fail,hardFailure:false,
    style:fail?(ratio>1?"u5":"hard"):urBin(ratio)+"-review",
    label:(knownFail&&ratio<=1?"! ":"")+(lower?"≥":"")+shortRatio(ratio)+(fail?"":"*"),
    sourcePath:base.sourcePath+"."+governing.name+"."+field,
-   scope:(governing.check.scope??title)+" (source returned; not a separate design approval)",
-   warning:(knownFail?"Known member check failure in selected scope (not necessarily this ratio). ":"")+(incomplete?"Some selected combinations lack a meaningful family ratio; shown maximum is a lower bound. ":"")+(lower&&!incomplete?"Source records a sampled lower bound. ":"")+"Family ratio taken from original reported value, which may be source-rounded. No missing term is inferred."};
+   scope:(source.scope??title)+" (source returned; not a separate design approval)",
+   warning:(governing.check["Review warnings"]?governing.check["Review warnings"]+" ":"")+(knownFail?"Known member check failure in selected scope (not necessarily this ratio). ":"")+(incomplete?"Some selected combinations lack a meaningful family ratio; shown maximum is a lower bound. ":"")+(lower&&!incomplete?"Source records a sampled lower bound. ":"")+"Family ratio taken from original reported value, which may be source-rounded. No missing term is inferred."};
 }
 export const UR_FILTERS=[["all","All entities"],["fail","Known failure"],["high","Above threshold + failures"],["missing","N/E + failures"],["review","Review + failures"]];
 export function heatFilterMatches(d,filter,threshold=.9){

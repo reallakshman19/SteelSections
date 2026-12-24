@@ -96,3 +96,13 @@ test("US H1 sampled source lower bound and D2 case scope are distinct",()=>{
  assert.equal(scopedMemberHeatDatum(t,"M",{metric:"d2",combo:"U1"}).ratio,.2);
  assert.equal(scopedMemberHeatDatum(t,"M",{metric:"d2",combo:"U2"}).ratio,null);
 });
+
+test("D2 independent from H1 in named case, shared failure retained",()=>{
+ const result={steel_design:{code_basis:"AISC360_ASCE7_ACI318",members:{M:{Status:"FAIL","Gov. UR":160/135,"Gov. Combo":"ULS-T",case_checks:{"ULS-C":{Status:"REVIEW","Gov. UR":.045,"H1 Interaction UR":.045,"Gov. UR is lower bound":true},"ULS-T":{Status:"FAIL","Gov. UR":160/135,"D2 Tension UR":160/135,"H1 Interaction UR":.08,"Gov. UR is lower bound":true,metric_lower_bounds:{"D2 Tension UR":false,"H1 Interaction UR":true},method_checks:{D2:{code:"AISC D2"},H1:{code:"AISC H1"}},"Review warnings":"Reconcile tensile capacity"}}}}},combination_factors:{ULS:{"ULS-C":{},"ULS-T":{}}}};
+ const d=scopedMemberHeatDatum(result,"M",{combo:"ULS-T",metric:"d2"});
+ assert.equal(d.status,"FAIL");assert.equal(d.ratio,160/135);assert.equal(d.lowerBound,false);assert.equal(d.code,"AISC D2");
+ const h=scopedMemberHeatDatum(result,"M",{combo:"ULS-T",metric:"h1"});
+ assert.equal(h.status,"FAIL");assert.equal(h.ratio,.08);assert.equal(h.lowerBound,true);assert.equal(h.code,"AISC H1");assert.match(h.warning,/Reconcile tensile capacity/);
+ const c=scopedMemberHeatDatum(result,"M",{combo:"ULS-C",metric:"h1"});
+ assert.equal(c.status,"REVIEW");assert.equal(c.ratio,.045);assert.equal(c.lowerBound,true);
+});

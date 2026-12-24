@@ -202,6 +202,52 @@ def main():
   assert math.isclose(float(label.get_attribute('data-ur-value')),150/135,abs_tol=1e-6)
   page.screenshot(path=str(a.evidence/'AISC-h1-off-quarter-heat.png'))
   off_receipt={'quarter_only_ur':120/135,'actual_lower_bound_ur':oo['Gov. UR'],'governing_station_m':case2['Gov. station_m'],'reactions_kn':[50,30],'native_cuts':len(cuts),'status':oo['Status'],'engineering_control_only':True}
+  # Cross-combination dispatch falsifier. D2 binding is imported with
+  # the loadable fixture; the actual UI creates the separate H1 receipt.
+  q('file').set_input_files(Path(__file__).parent/'fixtures/us-d2-h1-case-dispatch.json')
+  expect(q('status')).to_contain_text('Draft model loaded')
+  if q('method').input_value()!='p_delta':q('method').select_option('p_delta')
+  if not settings.is_visible():page.locator('[data-hud="settings-box"]').click()
+  bind=settings.locator('[data-us-benchmark="h-binding"]')
+  if not bind.get_by_label('H1 model member ID').is_visible():
+   settings.get_by_text('Bind project-reviewed H1 capacities to a 3D member',exact=True).click()
+  bind.get_by_label('H1 model member ID').fill('M');bind.get_by_label('H1 current ULS combination').select_option('ULS-C')
+  for name,value in [('H1 available compression (kN)','1000'),('H1 available tension (kN)','1000'),('H1 available major bending (kN·m)','100'),('H1 available minor bending (kN·m)','100'),('H1 section and material reference','TEST ONLY: elastic carrier'),('H1 available capacity reference','TEST ONLY: declared strengths'),('H1 project Chapter C basis reference','TEST ONLY: PDelta transport')]:
+   bind.get_by_label(name,exact=True).fill(value)
+  bind.get_by_label('H1 project scope and source confirmed').check();bind.get_by_role('button',name='Bind H1 capacity record').click()
+  expect(q('status')).to_contain_text('Stored project-declared H1 binding',timeout=120000)
+  q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q('download-result').click()
+  d.value.save_as(a.evidence/'us-d2-h1-case-dispatch.json')
+  dual=json.loads((a.evidence/'us-d2-h1-case-dispatch.json').read_text())['result']
+  u=dual['steel_design']['members']['M'];cc=u['case_checks']
+  assert u['Status']=='FAIL' and u['Gov. Combo']=='ULS-T' and not u['engineering_qualified']
+  assert math.isclose(u['Gov. UR'],160/135,abs_tol=1e-7)
+  assert math.isclose(cc['ULS-C']['H1 Interaction UR'],.045,abs_tol=1e-7)
+  assert math.isclose(cc['ULS-T']['D2 Tension UR'],160/135,abs_tol=1e-7)
+  assert cc['ULS-T']['method_checks']['H1']['Status']=='NOT_EVALUATED'
+  assert all(v['status']=='PASS' for v in dual['equilibrium_by_combo'].values())
+  # Exact previously retained native PDelta result, whose finite residual
+  # already satisfies the independent 1e-7 action-scaled equilibrium bound.
+  # Separate signed hand statics from cross-runtime parity; do not round or
+  # change solver convergence. Initial browser artifact 17765641167 matched
+  # these native reactions exactly (failed only the inconsistent absolute gate).
+  refs={'ULS-C':(90,89.99999830550993),'ULS-T':(-160,-159.99999048649735)}
+  reaction_receipt={}
+  for cname,(hand,native) in refs.items():
+   fx=dual['reactions']['A']['ULS_combos'][cname]['Fx_kn']
+   assert math.isclose(fx,native,rel_tol=0,abs_tol=1e-10),(cname,fx,native)
+   assert abs(fx-hand)<=abs(hand)*1e-7,(cname,fx,hand)
+   assert dual['equilibrium_by_combo'][cname]['force_norm_kn']<=abs(hand)*1e-7
+   reaction_receipt[cname]={'hand_kn':hand,'native_kn':native,'actual_kn':fx,'absolute_residual_kn':abs(fx-hand),'native_parity_abs_kn':abs(fx-native)}
+  q('canvas-result-overlay').select_option('utilization_heat');q('canvas-ur-labels').select_option('all')
+  q('heat-legend').get_by_label('Heat map measure',exact=True).select_option('d2')
+  q('heat-legend').get_by_label('Heat map case',exact=True).select_option('ULS-T')
+  label=q('canvas').locator('[data-ur-label-member="M"]');expect(label).to_be_visible(timeout=20000)
+  expect(label).to_have_attribute('data-ur-status','FAIL')
+  assert math.isclose(float(label.get_attribute('data-ur-value')),160/135,abs_tol=1e-7)
+  page.screenshot(path=str(a.evidence/'AISC-D2-H1-dispatch.png'))
+  dispatch_receipt={'status':u['Status'],'governing_case':u['Gov. Combo'],'D2_tension_ur':cc['ULS-T']['D2 Tension UR'],'H1_compression_ur':cc['ULS-C']['H1 Interaction UR'],'reactions_kn':[90,-160],'reaction_receipt':reaction_receipt,'all_equilibrium':True,'engineering_control_only':True}
   # Manufacturer geometry-only catalogue is visible under the explicit US
   # profile, not the legacy default list. Exact selection changes no loads.
   q('file').set_input_files(Path(__file__).parent/'fixtures/us-source-reference-cantilever.json')
@@ -232,7 +278,7 @@ def main():
   assert all(v['status']=='PASS' for v in geom['equilibrium_by_combo'].values())
   us_geom_receipt={'selected':name,'available_geometry_rows':8,'legacy_rows':98,'service_tip_mm':dd,'hand_tip_mm':hand,'status':'NOT_EVALUATED','all_equilibrium':True}
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'us_manufacturer_geometry_control':us_geom_receipt,'oman_adoption_control':{'status':oa['status'],'references':oa['references'],'reaction_unchanged':True,'member_status':oman['steel_design']['members']['M']['Status']},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'d2_h1_case_dispatch':dispatch_receipt,'us_manufacturer_geometry_control':us_geom_receipt,'oman_adoption_control':{'status':oa['status'],'references':oa['references'],'reaction_unchanged':True,'member_status':oman['steel_design']['members']['M']['Status']},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()
