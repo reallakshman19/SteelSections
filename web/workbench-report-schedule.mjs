@@ -1,3 +1,4 @@
+import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 import {resultReviewRows,resolveFullResultEnvelope} from "./workbench-results-explorer.mjs";
 import {inspectRawWorkbench} from "./workbench-raw-contract.mjs";
 import {pipeCustodyIssues} from "./workbench-pipe-custody.mjs";
@@ -28,6 +29,7 @@ function resolveSection(model, locked, custom, key) {
       return {record:null,identity:"Unresolved published binding",source:"Published versioned identity must match the model binding",binding:digest};
     return {record:row,identity:"Published supplement "+publishedRevision(key),source:[row.source,row.source_line,row.elastic_reference_only?row.grade_scope:null].filter(Boolean).join(" · "),binding:digest};
   }
+  if(embedded&&isAiscReference(key))return {record:embedded,identity:"AISC v16 elastic reference — source-bound project row",source:embedded.source_line,binding:embedded.source_row_sha256};
   if(embedded) return {record:embedded,identity:"Embedded custom — unverified",source:"Model custom_sections; "+(embedded.source_line||"no source locator declared")};
   if(row&&!row.published_supplement) return {record:row,identity:"Locked catalogue",source:row.source};
   return {record:null,identity:"Unresolved section",source:"Not present in the model or loaded locked catalogue"};

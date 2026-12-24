@@ -5,6 +5,7 @@ let initialized = false;
 const sourcePaths = [
   "core/__init__.py",
   "core/analysis_settings.py",
+  "core/aisc_benchmark_sections.py",
   "core/anchor_group.py",
   "core/auto_sizer.py",
   "core/batch_designer.py",
@@ -68,6 +69,7 @@ const sourcePaths = [
   "core/workbench_sleeper.py",
   "core/spatial_axes.py",
   "data/anchors_eta_catalog.json",
+  "data/aisc_benchmark_manifest.json",
   "data/bs_sections_catalog.csv",
   "data/materials_catalog.json",
   "data/published_supplement_r01.json",

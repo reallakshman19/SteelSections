@@ -1,3 +1,4 @@
+import {mountFloorDistribution} from "./environmental-floor-distribution.mjs";
 import {environmentalBasisState,ENVIRONMENTAL_META_KEY,parsePhysicalMagnitude} from "./environmental-code-profile.mjs";
 import {planMassRegister,planProjectSeismic,applyProjectSeismic,removeProjectSeismic,environmentalSeismicIssues,SEISMIC_RECEIPT_KEY} from "./environmental-seismic.mjs";
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
@@ -33,6 +34,7 @@ export function mountEnvironmentalSeismic(host,{getModel,getSections,getSelected
  const controls=el("div");controls.className="actions";const pv=button("preview","Preview mass and signed inertia"),apply=button("apply","Apply reviewed seismic batch"),reload=button("reload","Reload / discard draft"),combos=button("combinations","Review explicit combinations");controls.append(pv,apply,reload,combos);
  const pre=el("pre");pre.dataset.seismic="preview-record";pre.className="wb-env-preview";pre.hidden=true;const receipts=el("div");receipts.dataset.seismic="batches";
  host.replaceChildren(title,scope,source,state,el("h5","1. Physical mass census"),steelControls,selectedLabel,massFields,el("h5","Attached mass register"),pointForm,useCanvas,append,discardPoint,pointTable,el("h5","2. Signed static action"),directionFields,controls,pre,receipts);
+ mountFloorDistribution(host);
  function invalidate(){dirty=true;preview=null;pre.hidden=true;review.checked=false;apply.disabled=true;state.textContent=base===getModel()?"Draft changed; preview before applying.":"HOLD: current model changed; reload draft.";}
  function renderSelected(){selectedLabel.textContent=selected.length?selected.length+" included steel members: "+selected.join(", "):"No frame steel selected. Review exclusion before preview.";}
  function targets(){target.replaceChildren(new Option("Choose exact target",""),...(typ.value==="member"?(base.members??[]).filter(m=>m.role!=="sleeper"):typ.value==="port"?(base.joint_ports??[]):[]).map(m=>new Option(m.id,m.id)));station.disabled=typ.value!=="member";}

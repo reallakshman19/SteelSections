@@ -30,6 +30,9 @@ def _resolve_sections(obj: dict) -> tuple[dict, list[str]]:
     names = []
     for item in custom:
         sec = validate_custom_section(item)
+        from core.aisc_benchmark_sections import is_aisc_reference
+        if is_aisc_reference(sec.name):
+            raise ValueError("AISC benchmark W-profiles are Workbench elastic-reference only; Single Support design is not qualified.")
         sec_db[sec.name] = sec
         names.append(sec.name)
     return sec_db, [f"Contains USER_SUPPLIED_UNVERIFIED custom section(s): {', '.join(names)}"]

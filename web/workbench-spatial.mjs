@@ -1,3 +1,4 @@
+import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 import {COMPONENT_MODES,componentLink} from "./workbench-component-overlay.mjs";
 import {SIGNED_MODES,SIGNED_STYLES,signedColorBin,signedSourceLink} from "./workbench-signed-heatmap.mjs";
 import {reportedURMetric,criticalURRows,urPaintLayers,urResultLink,UR_STYLES,UR_DEFAULT_BANDS,UR_METRICS,validateURBands,validateURRange} from "./workbench-ur-heatmap.mjs";
@@ -173,7 +174,7 @@ export function workplaneGridSegments(plane = "XZ", offsetM = 0, bounds3d = null
 export function memberFlangeSegments(member, dims = null) {
   if (!member || member.rotated_90 || !dims ||
     !["UB","UC"].includes(dims.family) || dims.sectionName!==member.section ||
-    dims.faceBasis!=="rolled-symmetric-centreline" || dims.source!=="repository-catalogue" ||
+    !(dims.faceBasis==="rolled-symmetric-centreline"&&dims.source==="repository-catalogue" || isAiscReference(member.section)&&dims.faceBasis==="aisc-v16-elastic-centreline"&&dims.source==="pinned-project-aisc") ||
     !Number.isFinite(dims.h_mm) || dims.h_mm<=0 || !Number.isFinite(dims.b_mm) || dims.b_mm<=0) return [];
   const a = [member.xi_m, member.yi_m, member.zi_m];
   const b = [member.xj_m, member.yj_m, member.zj_m];

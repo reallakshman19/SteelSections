@@ -111,6 +111,9 @@ def washer_diameter_m(bolt_dia: str, override_mm: float | None = None) -> tuple[
 def validate_custom_section(raw: dict) -> BSSection:
     """Parse and validate a user-supplied custom section against geometric invariants."""
     name = str(raw.get("name", "")).strip()
+    from core.aisc_benchmark_sections import is_aisc_reference, validate_aisc_reference
+    if is_aisc_reference(name):
+        return validate_aisc_reference(raw)
     st = str(raw.get("section_type", "")).strip().upper()
     if not name or st not in {"UC", "UB", "PFC", "SHS", "RHS", "CHS", "EA"}:
         raise ValueError("Custom section requires valid name and family (UC/UB/PFC/SHS/RHS/CHS/EA)")
