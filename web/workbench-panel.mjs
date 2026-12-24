@@ -1,3 +1,5 @@
+import {mountEnvironmentalWind} from "./workbench-environmental-wind.mjs";
+import {environmentalWindIssues} from "./environmental-wind.mjs";
 import {mountEnvironmentalLoads} from "./workbench-environmental-loads.mjs";
 import {inspectRawWorkbench,assertRawWorkbench,previewRawRepair,applyRawRepair} from "./workbench-raw-contract.mjs";
 import { planPortMove, planSectionReassignment, adjacentFamilySection, planMemberSplit, planBatchMemberReleases, planBatchMemberRotation, selectSimilarMembers, planCopyJointReleases, planBayBracing } from "./workbench-canvas-geometry.mjs";
@@ -139,8 +141,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="project-settings" class="wb-inspector"></div>
   </details>
   <details data-wb="environmental-loads-box">
-    <summary>Environmental loads · wind and seismic basis</summary>
+    <summary>Environmental loads · wind and seismic</summary>
+    <div class="actions wb-env-tabs" role="group" aria-label="Environmental load tools"><button type="button" class="secondary" data-wb="env-basis-tab" aria-pressed="true">Project basis</button><button type="button" class="secondary" data-wb="env-wind-tab" aria-pressed="false">Wind actions</button></div>
     <div data-wb="environmental-loads" class="wb-inspector"></div>
+    <div data-wb="environmental-wind" class="wb-inspector" hidden></div>
   </details>
   <details data-wb="bulk-load-box">
     <summary>Pipe-load register · import reactions / paste Excel / CSV</summary>
@@ -1416,7 +1420,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const result=workbenchResultBody(current),qhead=q("result-headline");
     const revisionLabel=result?"Current result · model revision "+rev:
       lastSolvedRevision!==null?"STALE — previous solved revision "+lastSolvedRevision+"; current model revision "+rev+". Previous calculations removed from this review; re-solve.":"No current analysis; solve this model.";
-    qhead.textContent=result?"Overall screening: "+(result.analysis_status||"NOT_REPORTED")+" · frame "+(result.frame_analysis_status||"NOT_REPORTED")+" · component "+(result.component_design?.status||"NOT_EVALUATED")+" — not design qualification.":revisionLabel;
+    qhead.textContent=result?"Overall screening: "+(result.analysis_status||"NOT_REPORTED")+" · frame "+(result.frame_analysis_status||"NOT_REPORTED")+" · component "+(result.component_design?.status||"NOT_EVALUATED")+" — not design qualification."+(result.environmental_assessment?" · Project-input wind only; no code qualification.":""):revisionLabel;
     renderResultsExplorer(q("results-explorer"),{
       model:store.getModel(),result:current,selectedId,selectedKind,revisionLabel,
       onSelect:(id,kind)=>handleSelection(id,kind),onStatus:state,
@@ -2059,6 +2063,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };
     if (r.analysis_status) addRow("Overall screening", r.analysis_status + " — not design qualification");
     if (r.frame_analysis_status) addRow("Frame analysis status", r.frame_analysis_status);
+    if(r.environmental_assessment)addRow("Environmental scope",r.environmental_assessment.basis);
     const componentsStatus=r.component_design_status??r.component_design?.status;
     if (componentsStatus) addRow("Component screening status", componentsStatus);
     const eqEntries = Object.entries(r.equilibrium_by_combo || {});
@@ -2489,6 +2494,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     try{
     const m = canonicalSnapshot();
     assertRawWorkbench(m);
+    const windIssues=environmentalWindIssues(m,{requireCombinations:true});if(windIssues.length)throw Error(windIssues[0].detail);
     clearAnalysis();
     const token = rev;
     state("Analysing…");
@@ -3023,6 +3029,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(()=>pipeImport.refresh());
   const environmentalLoads=mountEnvironmentalLoads(q("environmental-loads"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});
   store.subscribe(()=>environmentalLoads.refresh());
+  const environmentalWind=mountEnvironmentalWind(q("environmental-wind"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}});
+  store.subscribe(()=>environmentalWind.refresh());
+  const showEnvironmentalTool=wind=>{q("environmental-loads").hidden=wind;q("environmental-wind").hidden=!wind;q("env-basis-tab").setAttribute("aria-pressed",String(!wind));q("env-wind-tab").setAttribute("aria-pressed",String(wind));hudBody.scrollTop=0;};
+  q("env-basis-tab").onclick=()=>showEnvironmentalTool(false);q("env-wind-tab").onclick=()=>showEnvironmentalTool(true);
   renderBulkLoadRegister(q("bulk-load-register"),{model:store.getModel(),getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,onSelect:id=>handleSelection(id,"interface_loads")});
   refreshContextEditors();
   refreshSavedWorkbenches().catch(e => { q("storage-status").textContent=`Saved-list read failed: ${e.message || e}`; q("export-storage-recovery").hidden=false; });

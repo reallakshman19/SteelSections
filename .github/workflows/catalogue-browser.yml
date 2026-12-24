@@ -30,6 +30,9 @@ on:
       - 'tests/replay_civil_ir03_streamed.py'
       - 'tests/replay_civil_ir04_desktop.py'
       - 'tests/replay_environmental_ws01.py'
+      - 'tests/replay_environmental_ws02.py'
+      - 'tests/test_environmental_wind_ws02.mjs'
+      - 'tests/fixtures/wind_ws02_fixtures.mjs'
       - 'tests/test_environmental_code_profile.mjs'
       - 'tests/test_workbench_ir04_draft_tuple.mjs'
       - 'tests/ir03_reporting_fixture.py'
@@ -145,6 +148,10 @@ jobs:
         run: node --test tests/test_environmental_code_profile.mjs
       - name: Replay environmental basis preview, review, save/reopen and solver parity
         run: python tests/replay_environmental_ws01.py --site _site --evidence evidence/environmental-ws01
+      - name: Verify direct steel wind projection, quadrature and receipt custody
+        run: node --test tests/test_environmental_wind_ws02.mjs
+      - name: Replay actual generated wind, explicit combinations and analytical cantilever
+        run: python tests/replay_environmental_ws02.py --site _site --evidence evidence/environmental-ws02
       - name: Replay actual catalogue, revision restore and source-matched reports
         run: python tests/replay_civil_ux09_catalogue_report.py --site _site --evidence evidence/civil-ux09
       - name: Check out exact audited baseline for matched journeys

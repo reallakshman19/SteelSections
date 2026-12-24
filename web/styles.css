@@ -1119,3 +1119,12 @@ body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px}
 [data-wb="environmental-loads"] .wb-env-confirm input { flex:none; width:auto; margin-top:.18rem; }
 [data-wb="environmental-loads"] .wb-env-preview { white-space:pre-wrap; overflow-wrap:anywhere; max-height:18rem; overflow:auto; }
 [data-wb="environmental-loads"] [data-env="state"] { font-weight:600; overflow-wrap:anywhere; }
+
+[data-wb="environmental-wind"] { margin-top:.7rem; border-top:1px solid var(--border,#a5b6c8);padding-top:.5rem; }
+[data-wb="environmental-wind"] .wb-env-confirm { display:flex; flex-direction:row; align-items:flex-start; gap:.35rem; margin:.4rem 0; }
+[data-wb="environmental-wind"] .wb-env-confirm input { flex:none;width:auto; }
+[data-wb="environmental-wind"] .wb-env-preview { white-space:pre-wrap; overflow-wrap:anywhere; max-height:18rem; overflow:auto; }
+[data-wb="environmental-wind"] [data-wind="state"] { font-weight:600;overflow-wrap:anywhere; }
+[data-wb="environmental-loads-box"] [hidden] { display:none !important; }
+.wb-env-tabs { margin:.35rem 0 .45rem;gap:.3rem }
+.wb-env-tabs button[aria-pressed="true"] { background:#164d83;color:white;border-color:#164d83; }
