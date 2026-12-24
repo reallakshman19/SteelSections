@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {buildWorkbenchSchedules,createWorkbenchReportHTML,matchingWorkbenchResult} from '../web/workbench-report-schedule.mjs';
-import {resultReviewRows,resolveFullResultEnvelope} from '../web/workbench-results-explorer.mjs';
+import {resultReviewRows,resolveFullResultEnvelope,workbenchResultBody,resultOverlayModes} from '../web/workbench-results-explorer.mjs';
 import {parseSectionCatalogue} from '../web/db-catalog.mjs';
 const base=()=>JSON.parse(readFileSync(new URL('./fixtures/pipe-reactions/reviewed-wall-model.json',import.meta.url)));
 const db=parseSectionCatalogue(readFileSync(new URL('../data/bs_sections_catalog.csv',import.meta.url),'utf8'));
@@ -31,7 +31,9 @@ test('F04 report contains entire governing and exception inventories at 301, 600
 test('streamed export hydrates complete result only after verifying blob SHA and input identity',async()=>{
  const payload={input_sha256:'fixture',hashes:{canonical_sha256:'fixture'},result:{steel_design:{members:{last:{Status:'FAIL'}}}}};
  const body=JSON.stringify(payload),blob=new Blob([body],{type:'application/json'}),raw={input_sha256:'fixture',hashes:payload.hashes,result:{steel_design:{member_count:1}},resultExport:{blob,bytes:blob.size,sha256:createHash('sha256').update(body).digest('hex')}};
+ assert.equal(workbenchResultBody(raw),raw.result);
  const full=await resolveFullResultEnvelope(raw);assert.deepEqual(full,payload);
+ assert.equal(workbenchResultBody(raw),full.result);assert.deepEqual(resultOverlayModes(workbenchResultBody(raw)),resultOverlayModes(payload.result));
  const bad={...raw,resultExport:{...raw.resultExport,sha256:'f'.repeat(64)}};await assert.rejects(resolveFullResultEnvelope(bad),/SHA-256/);
  const mismatch={...raw,input_sha256:'other'};await assert.rejects(resolveFullResultEnvelope(mismatch),/exact solved input/);
 });

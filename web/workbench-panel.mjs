@@ -1,3 +1,4 @@
+import {annotationIdentity,annotatedSVG,annotatedPNG} from "./workbench-overlay-export.mjs";
 import {COMPONENT_MODES,COMPONENT_METRICS,componentCaseGroup,componentSourceIdentity,componentCaption,componentLink,buildComponentView} from "./workbench-component-overlay.mjs";
 import {SIGNED_MODES,SIGNED_STYLES,signedMetrics,namedResultCombos,buildSignedView,signedSampleIdentity,signedSampleCaption,signedSourceLink,signedLegend} from "./workbench-signed-heatmap.mjs";
 import {UR_METRICS,UR_DEFAULT_BANDS,UR_STYLES,validateURBands,validateURRange,urLegend,reportedURMetric,availableURMetrics,criticalURRows,urResultLink,urLabel} from "./workbench-ur-heatmap.mjs";
@@ -371,6 +372,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <fieldset><legend>Independent label groups</legend><label><input type="checkbox" data-wb="overlay-group-model" checked> Model</label><label><input type="checkbox" data-wb="overlay-group-restraints" checked> Restraints / releases</label><label><input type="checkbox" data-wb="overlay-group-loads" checked> Loads</label><label><input type="checkbox" data-wb="overlay-group-sources" checked> Environmental sources</label><label><input type="checkbox" data-wb="overlay-group-connections" checked> Joint IDs</label><label><input type="checkbox" data-wb="overlay-group-results" checked> Reported result labels</label></fieldset>
       <fieldset data-wb="ur-options" hidden><legend>UR display only</legend><label>Blue ≤ <input type="number" data-wb="ur-band-0" aria-label="Blue upper UR band" step=".01" value=".5"></label><label>Teal ≤ <input type="number" data-wb="ur-band-1" aria-label="Teal upper UR band" step=".01" value=".8"></label><label>Yellow ≤ <input type="number" data-wb="ur-band-2" aria-label="Yellow upper UR band" step=".01" value=".95"></label><p class="muted">Orange ≤ 1; red &gt; 1. Engineering status is unchanged.</p><label>Display window <select data-wb="ur-range" aria-label="UR display window"><option value="auto">Auto</option><option value="fixed">Fixed range</option></select></label><label>From <input data-wb="ur-min" type="number" step="any" min="0" value="0" aria-label="UR display minimum"></label><label>To <input data-wb="ur-max" type="number" step="any" min="0" value="1" aria-label="UR display maximum"></label><p class="muted">Outside window is grey; engineering failure / review patterns retained. Exact values are never clipped.</p></fieldset>
       <fieldset data-wb="signed-options" hidden><legend>Sample display only</legend><label>Display scale <select data-wb="signed-scale" aria-label="Signed display scale"><option value="auto">Auto max magnitude</option><option value="fixed">Fixed max magnitude</option></select></label><label>Fixed maximum <input type="number" min="0" step="any" value="1" data-wb="signed-max" aria-label="Signed display maximum"></label><label><input type="checkbox" data-wb="signed-absolute"> Absolute color scale (labels remain signed)</label><p class="muted">Only returned samples. Fixed scales clip color bins, never reported signed values.</p></fieldset>
+      <fieldset><legend>Annotated view export</legend><label>Canvas appearance <select data-wb="canvas-theme" aria-label="Canvas appearance"><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Export viewport <select data-wb="annotation-viewport" aria-label="Annotation viewport"><option value="primary">Main canvas</option><option value="secondary">Secondary canvas (when split)</option></select></label><div class="wb-ur-nav"><button type="button" class="secondary" data-wb="annotation-svg">Export SVG</button><button type="button" class="secondary" data-wb="annotation-png">Export PNG</button></div><p class="muted">Current visible canvas, exact metadata and legend; PNG at 2×. No model changes.</p></fieldset>
       <label>Arrow range <select data-wb="overlay-range" aria-label="Reaction arrow range"><option value="auto">Auto</option><option value="fixed">Fixed max kN</option></select></label><label>Max kN <input data-wb="overlay-range-max" aria-label="Reaction arrow maximum kN" type="number" min="0" step="any" placeholder="Positive kN"></label>
       <p class="muted">Overview shows representative labels; select for complete fields. Fixed arrow range clips visual lengths only; numeric heatmap ranges follow quantitative result layers.</p>
     </div></details>
@@ -1166,6 +1168,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let urMetric="Gov. UR",urBands=[...UR_DEFAULT_BANDS],urWindow=null,urRows=new Map(),urCritical=[];
   let signedState=null,signedMetric=null,signedMode="auto",signedMax=null,signedAbsolute=false,signedCases=[],signedResultRef=null,signedEnvelope="minmax",signedDirection="structure",activeSignedKey=null;
   let componentState=null,componentMetric=null,componentMode=null,activeComponentKey=null;
+  // One bounded snapshot per result family. Cache by immutable model & solved
+  // result identity plus display options, never by entity ID alone.
+  const overlayCache=new Map();let overlayAnalysisBody=null;
+  function cachedOverlay(family,model,result,key,build){
+    const prior=overlayCache.get(family);if(prior?.model===model&&prior.result===result&&prior.key===key)return prior.value;
+    const value=build();overlayCache.set(family,{model,result,key,value});return value;
+  }
   function currentComponentRow(key){
     if(!COMPONENT_MODES.includes(overlaySelection.mode)||currentResultModel!==store.getModel()||jsonEdited||lastSolvedRevision!==rev)return null;
     return componentState?.byKey.get(key)??null;
@@ -1216,7 +1225,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("component-metric").replaceChildren(...metrics.map(([k,l])=>new Option(l,k)));q("component-metric").value=componentMetric;
     const group=componentCaseGroup(config.mode,componentMetric);
     q("overlay-combo-wrap").hidden=!group;
-    componentState=buildComponentView(store.getModel(),config.result??body,{mode:config.mode,metric:componentMetric,caseId:group&&config.group===group?config.combo:null,bands:urBands});
+    const opts={mode:config.mode,metric:componentMetric,caseId:group&&config.group===group?config.combo:null,bands:urBands};
+    componentState=cachedOverlay("component",store.getModel(),config.result??body,JSON.stringify(opts),()=>buildComponentView(store.getModel(),config.result??body,opts));
     if(!componentState?.byKey.has(activeComponentKey))activeComponentKey=null;
     const shown=componentState.rows.filter(r=>r.anchor).length;
     q("overlay-notice").textContent="Current solved revision "+rev+" · "+shown+"/"+componentState.rows.length+" component source markers · no cross-family capacity comparison";
@@ -1286,7 +1296,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const title=document.createElement("legend");title.textContent="Named ULS combinations in envelope";list.append(title);q("signed-case-details").querySelector("summary").textContent="ULS cases ("+signedCases.length+")";
     if(config.mode==="station-envelope")for(const name of available){const wrap=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.checked=signedCases.includes(name);input.dataset.signedCase=name;input.onchange=()=>{signedCases=available.filter(c=>Array.from(list.querySelectorAll("input")).some(i=>i.dataset.signedCase===c&&i.checked));legendFilter=null;applyOverlayLayer(overlaySelection);};wrap.append(input,document.createTextNode(name));list.append(wrap);}
     q("signed-max").disabled=signedMode!=="fixed";
-    signedState=buildSignedView(store.getModel(),result,{mode:config.mode,group:config.group,caseId:config.combo,component:signedMetric,caseIds:signedCases,envelope:signedEnvelope,direction:signedDirection,scaleMode:signedMode,scaleMax:signedMax,absolute:signedAbsolute});
+    const opts={mode:config.mode,group:config.group,caseId:config.combo,component:signedMetric,caseIds:signedCases,envelope:signedEnvelope,direction:signedDirection,scaleMode:signedMode,scaleMax:signedMax,absolute:signedAbsolute};
+    signedState=cachedOverlay("signed",store.getModel(),result,JSON.stringify(opts),()=>buildSignedView(store.getModel(),result,opts));
     if(!signedState?.byKey.has(activeSignedKey))activeSignedKey=null;
     if(config.mode==="station-envelope"&&!signedCases.length)q("overlay-notice").textContent="Select named ULS cases for sampled envelope";
   }
@@ -1379,6 +1390,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(config.mode!==last.mode||config.result!==last.result)legendFilter=null;
     overlaySelection=config;
     const body=workbenchResultBody(currentResultModel===store.getModel()&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null);
+    if(!body)overlayCache.clear();
+    if(body!==overlayAnalysisBody){overlayAnalysisBody=body;view.setAnalysisResult(body);view2.setAnalysisResult(body);}
     const modes=resultOverlayModes(body);
     const select=q("overlay-mode");select.replaceChildren(...modes.map(([v,l])=>new Option(l,v)));select.value=config.mode;
     const combos=resultOverlayCombinations(body,config.mode),comb=q("overlay-combo");
@@ -1394,8 +1407,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const available=availableURMetrics(config.result??body);if(!available.some(([k])=>k===urMetric))urMetric="Gov. UR";
       q("ur-metric").replaceChildren(...available.map(([v,l])=>new Option(l,v)));q("ur-metric").value=urMetric;
       q("ur-min").disabled=q("ur-range").value!=="fixed";q("ur-max").disabled=q("ur-range").value!=="fixed";
-      urRows=new Map((store.getModel().members??[]).map(m=>[m.id,reportedURMetric(config.result??body,m.id,urMetric,urBands)]));
-      urCritical=criticalURRows(store.getModel(),config.result??body,urMetric,urBands);
+      const ur=cachedOverlay("ur",store.getModel(),config.result??body,JSON.stringify([urMetric,urBands]),()=>({rows:new Map((store.getModel().members??[]).map(m=>[m.id,reportedURMetric(config.result??body,m.id,urMetric,urBands)])),critical:criticalURRows(store.getModel(),config.result??body,urMetric,urBands)}));urRows=ur.rows;urCritical=ur.critical;
       const i=urCritical.findIndex(r=>r.id===selectedId);q("ur-count").textContent=(i>=0?(i+1)+"/":"")+urCritical.length+" critical";
       q("ur-prev").disabled=q("ur-next").disabled=!urCritical.length;
     }else{urRows=new Map();urCritical=[];}
@@ -3033,6 +3045,36 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   });
   q("staad-download").onclick=()=>{if(staadCurrent()&&q("staad-ack").checked)staadDownload(new Blob([staadPreview.reply.std_text],{type:"text/plain;charset=utf-8"}),"SteelSections-frame.std");};
   q("staad-map").onclick=()=>{if(staadCurrent()&&q("staad-ack").checked)staadDownload(new Blob([JSON.stringify(staadPreview.reply.mapping,null,2)],{type:"application/json"}),"SteelSections-STAAD-map.json");};
+  let annotationBusy=false;
+  q("canvas-theme").onchange=()=>{const theme=q("canvas-theme").value;view.setCanvasTheme(theme);view2.setCanvasTheme(theme);};
+  async function exportAnnotation(format){
+    if(annotationBusy)return;
+    annotationBusy=true;try{
+      const secondary=q("annotation-viewport").value==="secondary";
+      if(secondary&&!secondaryEnabled)throw Error("Enable Split Ortho View or select the main canvas.");
+      const v=secondary?view2:view,model=store.getModel(),token=rev,config=overlaySelection,raw=currentResult,
+        solved=!!raw&&currentResultModel===model&&!jsonEdited&&lastSolvedRevision===rev;
+      const draft=jsonEdited||q("tool").value!=="select"||q("canvas").querySelector(".wb-svg-label-draft")!==null;
+      const modelDigest=await workbenchSnapshotDigest(model);
+      const inputDigest=solved?raw.input_sha256:null;
+      let resultDigest=null;
+      if(solved){if(raw.resultExport)resultDigest=raw.resultExport.sha256;else{const bytes=new TextEncoder().encode(JSON.stringify(raw));resultDigest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");}}
+      if(token!==rev||model!==store.getModel()||config!==overlaySelection||raw!==currentResult)throw Error("View or revision changed while identifying the snapshot. Export again.");
+      const svg=v.flushSnapshot(),cam=v.getCamera(),slice=v.getSlice(),theme=q("canvas-theme").value,legend=q("overlay-legend");
+      const entries=Array.from(legend.querySelectorAll("button")).map(btn=>{const path=svg.querySelector('[data-result-kind="'+btn.dataset.overlayLegend+'"]'),style=path?getComputedStyle(path):null;return {label:btn.getAttribute("aria-label")||btn.textContent+(btn.title&&btn.title!==btn.textContent?" · "+btn.title:""),color:style?.stroke??btn.style.borderColor,dash:style?.strokeDasharray??"none"};});
+      for(const note of legend.querySelectorAll(".wb-ur-legend-note"))entries.push({label:note.textContent,color:null});
+      if(!entries.length&&!legend.hidden&&legend.textContent.trim())entries.push({label:legend.textContent,color:null});
+      const metric=config.mode==="ur"?urMetric:SIGNED_MODES.includes(config.mode)?q("signed-metric").selectedOptions[0]?.textContent:COMPONENT_MODES.includes(config.mode)?q("component-metric").selectedOptions[0]?.textContent:null;
+      const caseLabel=["ur","utilization"].includes(config.mode)?"Reported governing combination per member; not a concurrent case":config.mode==="station-envelope"?"Explicit ULS: "+signedCases.join(", "):config.mode==="baseplate"&&componentMetric==="governing"?"Reported governing case per baseplate":COMPONENT_MODES.includes(config.mode)&&!componentCaseGroup(config.mode,componentMetric)?null:config.group&&config.combo?config.group+" "+config.combo:null;
+      const scaleLabel=SIGNED_MODES.includes(config.mode)?(signedAbsolute?"Absolute colors; signed labels":"Signed colors")+" · "+signedMode+" max "+(signedState?.scale?.maxAbs??"N/R"):config.mode==="ur"?"UR bands "+urBands.join(", ")+" · "+(urWindow?"fixed "+urWindow.join(" to "):"auto"):config.mode==="deflection"?config.scale+"×":config.mode==="reactions"?("force arrows · "+(fixedArrowMax()??"auto")+" kN"):null;
+      const meta=annotationIdentity({projectId:model.project_id,revision:rev,modelDigest,inputDigest,resultDigest,resultCurrent:solved,mode:config.mode,metric,caseLabel,scaleLabel,slice:slice.axis==="all"?"All":slice.axis+" · "+JSON.stringify(slice),view:(secondary?"Secondary":"Main")+" yaw "+cam.yaw+"°, pitch "+cam.pitch+"°, zoom "+Number(cam.zoom.toPrecision(6))+" · pan "+cam.pan.map(x=>Number(x.toPrecision(5))).join(", "),theme,pendingDraft:draft,labels:{...currentLabelConfig(),enabled:q("input-labels").checked},legendFilter});
+      if(config.mode!=="off"&&meta.state!=="CURRENT SOLVED RESULT")throw Error("Current result layer has draft or unverified identity. Finish or cancel the draft, or choose Result layer Off to export a model view.");
+      const snap=annotatedSVG(svg,meta,{legend:meta.mode==="off"?[]:entries});
+      const blob=format==="png"?await annotatedPNG(snap):new Blob([snap.text],{type:"image/svg+xml;charset=utf-8"});
+      staadDownload(blob,"SteelSections-view-r"+token+"."+format);state("Exported annotated "+format.toUpperCase()+" · "+meta.state+".");
+    }finally{annotationBusy=false;}
+  }
+  q("annotation-svg").onclick=run(()=>exportAnnotation("svg"));q("annotation-png").onclick=run(()=>exportAnnotation("png"));
   q("staad-results").onclick=()=>{if(staadCurrent()&&q("staad-ack").checked&&matchingResult())staadDownload(currentResult.resultExport?.blob??new Blob([JSON.stringify(currentResult)],{type:"application/json"}),"SteelSections-reference-results.json");};
   q("save").onclick = run(() => exportWorkbenchModel(canonicalSnapshot()));
   q("export-storage-recovery").onclick = q("save").onclick;

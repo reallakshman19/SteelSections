@@ -56,18 +56,26 @@ export function annotatedSVG(svg,meta,{legend=[],background=null}={}){
  const font=12,lineHeight=17,max=Math.max(30,Math.floor((W-30)/(font*.59)));
  const info=annotationLines(meta).flatMap(line=>wrapAnnotation(line,max));
  // One legend entry per line, including exact interval and sign/range.
- const legendRows=legend.flatMap(row=>wrapAnnotation(row.label,max-5).map((label,i)=>({label,color:i===0?row.color:null})));
+ const allLabels=Array.from(svg.querySelectorAll('[data-layer="interactive-input-labels"] [data-overlay-field]'));const visibleLabels=allLabels.filter(e=>w.getComputedStyle(e).visibility==="visible"&&w.getComputedStyle(e).display!=="none");
+ const sources=visibleLabels.map((e,i)=>({number:i+1,entity:e.dataset.overlayEntity,field:e.dataset.overlayField,case_id:e.dataset.overlayCase||null,component:e.dataset.overlayComponent||null,sample_key:e.dataset.overlaySample||null,exact_label:e.getAttribute("aria-label")||""}));
+ const legendRows=legend.flatMap(row=>wrapAnnotation(row.label,max-5).map((label,i)=>({label,color:i===0?row.color:null,dash:row.dash})));
+ if(sources.length){legendRows.push({label:"Visible source register (numbered canvas labels)",color:null,heading:true});for(const row of sources)for(const line of wrapAnnotation("#"+row.number+" · "+row.entity+" · "+row.exact_label,max-5))legendRows.push({label:line,color:null});}
  const top=14+info.length*lineHeight,bottom=legendRows.length?18+legendRows.length*lineHeight:8,height=top+H+bottom;
  const out=elem(doc,"svg",{xmlns:NS,viewBox:`0 0 ${W} ${height}`,width:W,height,role:"img","aria-label":"SteelSections annotated structural view"});
- out.append(elem(doc,"title",{},meta.project_id+" annotated structural view"),elem(doc,"metadata",{"data-schema":meta.schema},JSON.stringify({...meta,legend})),elem(doc,"rect",{x:0,y:0,width:W,height,fill:paint}));
+ out.append(elem(doc,"title",{},meta.project_id+" annotated structural view"),elem(doc,"metadata",{"data-schema":meta.schema},JSON.stringify({...meta,legend,visible_sources:sources})),elem(doc,"rect",{x:0,y:0,width:W,height,fill:paint}));
  info.forEach((s,i)=>out.append(elem(doc,"text",{x:12,y:14+i*lineHeight,fill:i===0?ink:muted,"font-family":"Arial, sans-serif","font-size":font,"font-weight":i===0?"bold":"normal"},s)));
  const clone=svg.cloneNode(true);inlinePaint(svg,clone);
  clone.setAttribute("x","0");clone.setAttribute("y",String(top));clone.setAttribute("width",String(W));clone.setAttribute("height",String(H));clone.setAttribute("overflow","hidden");clone.removeAttribute("tabindex");clone.removeAttribute("touch-action");
- clone.style.removeProperty("display");out.append(clone);
+ clone.style.removeProperty("display");
+ const copyLabels=Array.from(clone.querySelectorAll('[data-layer="interactive-input-labels"] [data-overlay-field]'));
+ // Number visible labels only, preserving their exact title and data attributes
+ // and adding the full entity/case/value register in both SVG/PNG.
+ for(const row of sources){const i=visibleLabels[row.number-1],index=allLabels.indexOf(i),text=copyLabels[index]?.querySelector("text");if(!text)continue;const original=text.textContent;const caption="#"+row.number+" "+original;const size=parseFloat(text.style.fontSize)||11;text.style.fontSize=(size*Math.max(.78,original.length/(caption.length||1)))+"px";text.textContent=caption;}
+ out.append(clone);
  for(let i=0;i<legendRows.length;i++){
   const r=legendRows[i],y=top+H+13+i*lineHeight;
-  if(r.color)out.append(elem(doc,"line",{x1:12,x2:30,y1:y-4,y2:y-4,stroke:r.color,"stroke-width":3}));
-  out.append(elem(doc,"text",{x:37,y,fill:ink,"font-family":"Arial, sans-serif","font-size":font},r.label));
+  if(r.color)out.append(elem(doc,"line",{x1:12,x2:30,y1:y-4,y2:y-4,stroke:r.color,"stroke-width":3,"stroke-dasharray":r.dash??"none"}));
+  out.append(elem(doc,"text",{x:37,y,fill:ink,"font-family":"Arial, sans-serif","font-size":font,"font-weight":r.heading?"bold":"normal"},r.label));
  }
  return {text:new XMLSerializer().serializeToString(out),width:W,height,metadata:meta};
 }
