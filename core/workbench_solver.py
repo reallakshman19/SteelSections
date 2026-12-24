@@ -264,7 +264,7 @@ def _evaluate_steel_members(
             checks[m_name] = {"Status":"NOT_EVALUATED","Gov. UR":None,"reason":"Published elastic-reference carrier; section resistance not qualified"}
             unassessed += 1
             continue
-        out = fn(sec, m_res, grade)
+        out = fn(sec, m_res, grade, capture_case_checks=True)
         checks[m_name] = out
         ur = float(out.get("Gov. UR", 0.0))
         max_ur = max(max_ur, ur)

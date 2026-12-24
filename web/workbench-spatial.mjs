@@ -1,7 +1,7 @@
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
-import { memberHeatDatum, UR_STYLES, placeHeatLabels, heatTitle } from "./workbench-utilization-overlay.mjs";
+import { memberHeatDatum, scopedMemberHeatDatum, heatFilterMatches, UR_STYLES, placeHeatLabels, heatTitle } from "./workbench-utilization-overlay.mjs";
 const NS = "http://www.w3.org/2000/svg";
 const V = (x, y, z) => [x, y, z];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -1046,7 +1046,24 @@ export function createSpatialView(host, optsOrOnSelect) {
     // their exact world midpoint, rebuilt independently so text stays readable.
     const font=Math.min(28,Math.max(12,11.5/Math.max(.25,Math.abs(svg.getScreenCTM()?.a||1))));
     const candidates=heatCandidates.map(c=>{const [x,y]=projectWorldPoint(c.point,lastCamState);return {x,y,datum:c.datum};});
-    const placed=placeHeatLabels(candidates,{width:W,height:H,font,mode:resultOverlay.labelMode,selectedIds:selectedKind==="members"?[...selectedIds]:[]});
+    const obstacles=[];
+    const reserve=(node,offsetX=0,offsetY=0)=>{
+      if(!node||node.getAttribute("visibility")==="hidden"||!node.textContent)return;
+      const x=Number(node.getAttribute("x"))+offsetX,y=Number(node.getAttribute("y"))+offsetY;
+      const f=Number(node.getAttribute("font-size"))||12,w=node.textContent.length*f*.68;
+      if(Number.isFinite(x)&&Number.isFinite(y))obstacles.push({x,y:y-f,w,h:1.3*f});
+    };
+    for(const g of shownGlyphs){
+      if(g.screen&&g.cue?.group.getAttribute("visibility")!=="hidden"){
+        reserve(g.cue?.text,...g.screen);reserve(g.cue?.momentLabel,...g.screen);
+      }
+    }
+    // Dimension annotations can be positioned with transforms; reserve their
+    // actual SVG bounding box only when visible, and never rebuild geometry.
+    for(const t of authorDimensions.querySelectorAll("text")){
+      try{const b=t.getBBox();if(b.width>0&&b.height>0)obstacles.push({x:b.x,y:b.y,w:b.width,h:b.height});}catch{}
+    }
+    const placed=placeHeatLabels(candidates,{width:W,height:H,font,mode:resultOverlay.labelMode,selectedIds:selectedKind==="members"?[...selectedIds]:[],obstacles});
     const focused=heatLabelsLayer.contains(document.activeElement)?document.activeElement.getAttribute("data-ur-label-member"):null;
     const frag=document.createDocumentFragment();
     for(const c of placed.labels){
@@ -1241,8 +1258,8 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(resultOverlay.mode==="utilization") rpaths[resultOverlay.utilization.get(id)??"missing"].push(seg);
         else if(resultOverlay.mode==="utilization_heat"){
           const d=resultOverlay.utilization.get(id);
-          rpaths[d?.style??"missing"].push(seg);
-          if(primary[i]&&d)heatCandidates.push({datum:d,point:[(coords[b]+coords[b+3])/2,(coords[b+1]+coords[b+4])/2,(coords[b+2]+coords[b+5])/2]});
+          if(d&&heatFilterMatches(d,resultOverlay.heatFilter)){rpaths[d.style].push(seg);
+          if(primary[i])heatCandidates.push({datum:d,point:[(coords[b]+coords[b+3])/2,(coords[b+1]+coords[b+4])/2,(coords[b+2]+coords[b+5])/2]});}
         }
         else if(resultOverlay.mode==="deflection"){
           const move=resultOverlay.deflected.get(id);
@@ -1751,13 +1768,13 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(dropResultLayer()){baseCam=null;queue(false);}
         return false;
       }
-      const {mode,combo,group,result,scale=1,labelMode="priority",sourceIdentity=null}=next;
-      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.labelMode===labelMode&&resultOverlay.sourceIdentity===sourceIdentity)return true;
-      const out={mode,combo,group,result,scale,labelMode,sourceIdentity};
+      const {mode,combo,group,result,scale=1,labelMode="priority",sourceIdentity=null,heatMetric="governing",heatCombo="",heatFilter="all"}=next;
+      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.labelMode===labelMode&&resultOverlay.sourceIdentity===sourceIdentity&&resultOverlay.heatMetric===heatMetric&&resultOverlay.heatCombo===heatCombo&&resultOverlay.heatFilter===heatFilter)return true;
+      const out={mode,combo,group,result,scale,labelMode,sourceIdentity,heatMetric,heatCombo,heatFilter};
       if(mode==="utilization"){
         out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
       }else if(mode==="utilization_heat"&&result.steel_design?.members){
-        out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,memberHeatDatum(result,m.id)]));
+        out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,scopedMemberHeatDatum(result,m.id,{combo:heatCombo,metric:heatMetric})]));
       }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
         out.deflected=new Map();
         for(const m of currentModel.members||[]){

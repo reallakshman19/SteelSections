@@ -346,6 +346,7 @@ def evaluate_member_combos_ec3(
     member_data: dict,
     grade: str = "S275",
     use_exact_m_factors: bool = True,
+    *, capture_case_checks: bool = False,
 ) -> dict:
     """Evaluate every concurrent ULS combo per EN 1993-1-1 and return the governing check."""
     combo_map = member_data.get("combo_forces")
@@ -353,14 +354,21 @@ def evaluate_member_combos_ec3(
         return check_member_ec3(sec, member_data, grade=grade, use_exact_m_factors=use_exact_m_factors)
     best_chk = None
     all_warnings = set()
+    case_checks = {}
+    if capture_case_checks:
+        from core.workbench_check_receipt import compact_case_check
     for cname, c_forces in combo_map.items():
         merged = {**member_data, **c_forces, "combo": cname}
         chk = check_member_ec3(sec, merged, grade=grade, use_exact_m_factors=use_exact_m_factors)
+        if capture_case_checks:
+            case_checks[cname] = compact_case_check(chk)
         if chk.get("Review warnings"):
             all_warnings.update(chk["Review warnings"].split("; "))
         if best_chk is None or chk["Gov. UR"] > best_chk["Gov. UR"]:
             best_chk = chk
     best_chk["Review warnings"] = "; ".join(sorted(all_warnings))
+    if capture_case_checks:
+        best_chk["case_checks"] = case_checks
     return best_chk
 
 

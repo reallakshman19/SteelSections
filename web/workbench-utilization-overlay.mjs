@@ -55,7 +55,7 @@ export function heatTitle(d){return [d.id,d.code,d.status,d.ratio===null?"No com
  * Candidate is an actual projected member midpoint. Label location may move;
  * anchor never moves and the leader points back to it. No visibility inference.
  */
-export function placeHeatLabels(candidates,{width,height,font=13,mode="priority",selectedIds=[],limit}={}){
+export function placeHeatLabels(candidates,{width,height,font=13,mode="priority",selectedIds=[],limit,obstacles=[]}={}){
   const selected=new Set(selectedIds);
   const cap=limit??(mode==="all"?150:60);
   const visible=candidates.filter(c=>finite(c.x)&&finite(c.y)&&c.x>=0&&c.x<=width&&c.y>=0&&c.y<=height);
@@ -71,7 +71,7 @@ export function placeHeatLabels(candidates,{width,height,font=13,mode="priority"
     if(c.datum.ratio!==null)return ordinary++<10;
     return unknown++<5;
   });
-  const labels=[],rects=[],pad=3;
+  const labels=[],rects=obstacles.filter(b=>[b.x,b.y,b.w,b.h].every(finite)&&b.w>0&&b.h>0).slice(0,500),pad=3;
   const gap=font*.45,hh=font*1.3;
   function overlaps(b){return rects.some(a=>b.x<a.x+a.w+pad&&b.x+b.w+pad>a.x&&b.y<a.y+a.h+pad&&b.y+b.h+pad>a.y);}
   for(const c of eligible){
@@ -94,4 +94,60 @@ export function placeHeatLabels(candidates,{width,height,font=13,mode="priority"
   const shown=new Set(labels.map(c=>c.datum.id));
   return {labels,visible:visible.length,eligible:eligible.length,omitted:visible.length-labels.length,
     failedOmitted:visible.filter(c=>c.datum.fail&&!shown.has(c.datum.id)).length};
+}
+
+// Family-specific ratios are source fields, not new computed capacity equations.
+export const UR_METRICS=Object.freeze([
+ ["governing","Governing member UR",null],
+ ["shear","Reported shear UR","Shear UR"],
+ ["torsion","Reported torsion UR","Torsion UR"],
+ ["local","Reported local interaction UR","Local UR"],
+ ["buckling","Reported buckling interaction UR","Buckling UR"],
+ ["amplified","Reported amplified interaction UR","Amplified interaction UR"]
+]);
+export function heatScopes(result){
+ const actual=Object.keys(result?.combination_factors?.ULS??{});
+ const members=Object.values(result?.steel_design?.members??{});
+ const combos=actual.filter(name=>members.some(m=>m.case_checks&&Object.hasOwn(m.case_checks,name)));
+ const metrics=UR_METRICS.filter(([key,,field])=>key==="governing"||combos.some(name=>members.some(m=>finite(m.case_checks?.[name]?.[field]))));
+ return {combos,metrics};
+}
+export function scopedMemberHeatDatum(result,id,{combo="",metric="governing"}={}){
+ if(!combo&&metric==="governing")return memberHeatDatum(result,id);
+ const r=result?.steel_design?.members?.[id];
+ const code=result?.steel_design?.code_basis??null;
+ const map=r?.case_checks??{};
+ const available=Object.keys(result?.combination_factors?.ULS??{});
+ const names=combo?(available.includes(combo)?[combo]:[]):available;
+ const base={id,code,combo:combo||null,ratio:null,rawRatio:null,status:"NOT_EVALUATED",lowerBound:false,hardFailure:false,fail:false,review:false,style:"missing",label:"N/E",
+   scope:"Non-governing case or family not assessed; no envelope substituted",sourcePath:"result.steel_design.members."+id+".case_checks",warning:null};
+ if(metric==="governing"){
+  const c=names.length===1&&Object.hasOwn(map,combo)?map[combo]:null;
+  if(!c)return base;
+  const projected=memberHeatDatum({steel_design:{code_basis:code,members:{[id]:c}}},id);
+  return {...projected,combo,scope:"Actual concurrent ULS member check; not overall envelope or design approval",sourcePath:base.sourcePath+"."+combo};
+ }
+ const def=UR_METRICS.find(([key])=>key===metric);
+ if(!def||!def[2])return base;
+ const [,title,field]=def;
+ const assessed=names.flatMap(n=>Object.hasOwn(map,n)&&finite(map[n][field])&&map[n][field]>=0?[{name:n,ratio:map[n][field],check:map[n]}]:[]);
+ const knownFailures=names.filter(n=>map[n]?.Status==="FAIL");
+ if(!assessed.length)return {...base,fail:knownFailures.length>0,hardFailure:knownFailures.length>0,status:knownFailures.length?"FAIL":"NOT_EVALUATED",style:knownFailures.length?"hard":"missing",label:knownFailures.length?"FAIL / N/E":"N/E",warning:"Selected family has no meaningful reported ratio; any known member check failure is retained."};
+ const governing=assessed.reduce((a,b)=>b.ratio>a.ratio?b:a);
+ const ratio=governing.ratio,incomplete=assessed.length<names.length,knownFail=knownFailures.length>0,fail=knownFail||ratio>1;
+ return {...base,combo:governing.name,ratio,rawRatio:ratio,lowerBound:incomplete,status:fail?"FAIL":"REVIEW",review:!fail,fail,hardFailure:false,
+   style:fail?(ratio>1?"u5":"hard"):urBin(ratio)+"-review",
+   label:(knownFail&&ratio<=1?"! ":"")+(incomplete?"≥":"")+shortRatio(ratio)+(fail?"":"*"),
+   sourcePath:base.sourcePath+"."+governing.name+"."+field,
+   scope:title+" (source returned; not a separate design approval)",
+   warning:(knownFail?"Known member check failure in selected scope (not necessarily this ratio). ":"")+(incomplete?"Some selected combinations lack a meaningful family ratio; shown maximum is a lower bound. ":"")+"Family ratio taken from original reported value, which may be source-rounded. No missing term is inferred."};
+}
+export const UR_FILTERS=[["all","All members"],["fail","Known failure"],["high","≥0.75 + failures"],["missing","N/E + failures"],["review","Review + failures"]];
+export function heatFilterMatches(d,filter){
+ if(filter==="all"||d.fail)return true;
+ if(filter==="fail")return false;
+ if(filter==="high")return d.ratio!==null&&d.ratio>=.75;
+ if(filter==="missing")return d.ratio===null;
+ if(filter==="review")return d.review||d.status==="REVIEW";
+ return false;
 }

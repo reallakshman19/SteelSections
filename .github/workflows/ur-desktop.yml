@@ -2,6 +2,10 @@ name: Utilization overlay desktop
 on:
   pull_request:
     paths:
+      - 'core/workbench_check_receipt.py'
+      - 'core/workbench_solver.py'
+      - 'core/bs5950_check.py'
+      - 'core/eurocode_check.py'
       - 'web/workbench-utilization-overlay.mjs'
       - 'web/workbench-results-explorer.mjs'
       - 'web/workbench-spatial.mjs'

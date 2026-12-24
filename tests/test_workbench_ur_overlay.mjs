@@ -57,3 +57,33 @@ test("deterministic collision layout bounded, selected/fail priority and outside
  const p=placeHeatLabels(candidates,{...options,mode:"priority"});assert.ok(p.labels.length<=12);
  assert.equal(placeHeatLabels(candidates,{...options,mode:"off"}).labels.length,0);
 });
+
+import {heatScopes,scopedMemberHeatDatum,heatFilterMatches} from "../web/workbench-utilization-overlay.mjs";
+test("named case does not reuse original envelope and explicit missing is N/E",()=>{
+ const result={combination_factors:{ULS:{U1:{D:1},U2:{D:2},U3:{D:3}}},steel_design:{code_basis:"BS",members:{M:{
+ Status:"FAIL","Gov. UR":1.2,"Gov. Combo":"U2",case_checks:{
+ U1:{Status:"REVIEW","Gov. UR":.4,"Gov. Combo":"U1","Shear UR":.2,"Local UR":.4},
+ U2:{Status:"FAIL","Gov. UR":1.2,"Gov. Combo":"U2","Shear UR":.1,"Local UR":1.2},
+ U3:{Status:"REVIEW","Gov. UR":.8,"Gov. Combo":"U3","Shear UR":.7}
+ }},N:{Status:"REVIEW","Gov. UR":.9,"Gov. Combo":"U1"}}}};
+ const scopes=heatScopes(result);assert.deepEqual(scopes.combos,["U1","U2","U3"]);
+ assert.deepEqual(scopes.metrics.map(x=>x[0]),["governing","shear","local"]);
+ assert.equal(scopedMemberHeatDatum(result,"M",{combo:"U1"}).ratio,.4);
+ assert.equal(scopedMemberHeatDatum(result,"M",{combo:"U2"}).ratio,1.2);
+ assert.equal(scopedMemberHeatDatum(result,"M",{combo:"unknown"}).ratio,null);
+ assert.equal(scopedMemberHeatDatum(result,"N",{combo:"U1"}).ratio,null);
+ assert.equal(scopedMemberHeatDatum(result,"N",{metric:"shear"}).ratio,null);
+ const shear=scopedMemberHeatDatum(result,"M",{metric:"shear"});assert.equal(shear.ratio,.7);assert.equal(shear.combo,"U3");assert.equal(shear.fail,true);
+ assert.match(shear.label,/^! /);assert.match(shear.warning,/not necessarily this ratio/);
+ const local=scopedMemberHeatDatum(result,"M",{metric:"local"});assert.equal(local.ratio,1.2);assert.equal(local.lowerBound,true);assert.match(local.label,/≥/);
+ assert.equal(scopedMemberHeatDatum(result,"M",{combo:"U3",metric:"local"}).ratio,null);
+ assert.equal(scopedMemberHeatDatum(result,"M",{combo:"U1",metric:"torsion"}).ratio,null);
+ for(const f of ["fail","high","review","missing"])assert.equal(heatFilterMatches(shear,f),true);
+ assert.equal(heatFilterMatches(scopedMemberHeatDatum(result,"M",{combo:"U1"}),"high"),false);
+});
+test("obstacle boxes prevent labels colliding with existing load text",()=>{
+ const m=memberHeatDatum({steel_design:{members:{M:{Status:"REVIEW","Gov. UR":.4}}}},"M");
+ const obstacle={x:102,y:70,w:45,h:32};const r=placeHeatLabels([{x:100,y:100,datum:m}],{width:300,height:200,font:13,mode:"all",obstacles:[obstacle]});
+ assert.equal(r.labels.length,1);const b=r.labels[0].rect;
+ assert.ok(b.x>=obstacle.x+obstacle.w||obstacle.x>=b.x+b.w||b.y>=obstacle.y+obstacle.h||obstacle.y>=b.y+b.h);
+});
