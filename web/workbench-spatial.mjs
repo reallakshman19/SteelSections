@@ -1,6 +1,7 @@
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
+import { memberHeatDatum, UR_STYLES, placeHeatLabels, heatTitle } from "./workbench-utilization-overlay.mjs";
 const NS = "http://www.w3.org/2000/svg";
 const V = (x, y, z) => [x, y, z];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -486,21 +487,28 @@ export function createSpatialView(host, optsOrOnSelect) {
   const resultLayer=el("g",{"data-layer":"result-overlay","pointer-events":"none"});
   let resultOverlay=null;
   let resultPaths={};
+  let heatCandidates=[];
+  const heatLabelsLayer=el("g",{"data-layer":"utilization-labels","aria-label":"Current governing member utilization labels"});
+  const heatCountLayer=el("text",{"data-layer":"utilization-label-count","pointer-events":"none",x:8,y:H-8,fill:"#26384a","font-weight":"600","paint-order":"stroke",stroke:"#fff","stroke-width":"3","visibility":"hidden"});
+  function removeHeatLabels(){heatCandidates=[];heatLabelsLayer.replaceChildren();heatCountLayer.textContent="";heatCountLayer.setAttribute("visibility","hidden");}
+
   function initResultLayer(mode){
     resultLayer.replaceChildren();
-    resultPaths={};
-    paths[4].setAttribute("stroke",mode==="utilization"?"#81bce8":colors.selected);
-    paths[4].setAttribute("stroke-width",mode==="utilization"?"7":"4");
+    resultPaths={};removeHeatLabels();
+    const utilizationMode=mode==="utilization"||mode==="utilization_heat";
+    paths[4].setAttribute("stroke",utilizationMode?"#81bce8":colors.selected);
+    paths[4].setAttribute("stroke-width",utilizationMode?"7":"4");
     if(mode==="off"){resultLayer.remove();return;}
-    resultLayer.setAttribute("aria-label", mode==="deflection"?"Exaggerated displaced nodal chords; not interior bending shape":
+    resultLayer.setAttribute("data-overlay-mode",mode);
+    resultLayer.setAttribute("aria-label", mode==="utilization_heat"?"Fixed-scale governing member utilization heat map; scope not design approval":mode==="deflection"?"Exaggerated displaced nodal chords; not interior bending shape":
       mode==="reactions"?"Signed global support force arrows":"Member utilization and review status");
-    const styles=mode==="utilization"?UTILIZATION_KEYS:mode==="deflection"?
+    const styles=mode==="utilization_heat"?UR_STYLES:mode==="utilization"?UTILIZATION_KEYS:mode==="deflection"?
       {deflection:{stroke:"#6e41a5",dash:"5 4"}}:{reactions:{stroke:"#2058a5",dash:"none"}};
     for(const [k,v]of Object.entries(styles)){
-      const path=el("path",{fill:"none",stroke:v.stroke,"stroke-dasharray":v.dash,"stroke-width":"2.8","data-result-kind":k});
+      const path=el("path",{fill:"none",stroke:v.stroke,"stroke-dasharray":v.dash,"stroke-width":mode==="utilization_heat"?"3.2":"2.8","data-result-kind":k,...(mode==="utilization_heat"?{"vector-effect":"non-scaling-stroke"}:{})});
       resultPaths[k]=path;resultLayer.append(path);
     }
-    if(mode==="utilization")viewportGroup.append(resultLayer);else viewportGroup.insertBefore(resultLayer,paths[4]);
+    if(utilizationMode)viewportGroup.append(resultLayer);else viewportGroup.insertBefore(resultLayer,paths[4]);
   }
   function dropResultLayer(){
     if(resultOverlay){resultOverlay=null;initResultLayer("off");return true;}
@@ -520,7 +528,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   const glyphLayer = el("g", { "data-layer": "entity-glyphs", "aria-label": "Canonical support, joint port and load location markers" });
   const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
   const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
-  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing);
+  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing,heatLabelsLayer,heatCountLayer);
   const releaseLayer = el("g", { "data-layer": "release-markers", "pointer-events": "none", "aria-label": "Member end bending releases" });
   const flangeOutlineLayer = el("g", { "data-layer": "flange-outline", "pointer-events": "none", visibility: "hidden", "aria-label": "Member flange orientation outline" });
   const flangeOutlinePath = el("path", { fill: "none", stroke: "#475569", "stroke-width": 1, "stroke-opacity": 0.65 });
@@ -1029,6 +1037,40 @@ export function createSpatialView(host, optsOrOnSelect) {
     const text=el("text",{x:12,y:18,fill:"#14614f","font-size":12,"font-weight":700,stroke:"#fff","stroke-width":3,"paint-order":"stroke"});text.textContent="DRAFT PREVIEW · "+lines.length+" changed lines"+(lines.length>1800?" (first 1800 drawn)":"");frag.append(text);
     geometryGhostLayer.append(frag);
   }
+  function renderHeatLabels(){
+    if(resultOverlay?.mode!=="utilization_heat"||resultOverlay.labelMode==="off"){
+      if(heatLabelsLayer.childElementCount)heatLabelsLayer.replaceChildren();
+      heatCountLayer.setAttribute("visibility","hidden");return;
+    }
+    // Fast pan/zoom transforms the previously rendered paths; labels follow
+    // their exact world midpoint, rebuilt independently so text stays readable.
+    const font=Math.min(28,Math.max(12,11.5/Math.max(.25,Math.abs(svg.getScreenCTM()?.a||1))));
+    const candidates=heatCandidates.map(c=>{const [x,y]=projectWorldPoint(c.point,lastCamState);return {x,y,datum:c.datum};});
+    const placed=placeHeatLabels(candidates,{width:W,height:H,font,mode:resultOverlay.labelMode,selectedIds:selectedKind==="members"?[...selectedIds]:[]});
+    const focused=heatLabelsLayer.contains(document.activeElement)?document.activeElement.getAttribute("data-ur-label-member"):null;
+    const frag=document.createDocumentFragment();
+    for(const c of placed.labels){
+      const {rect:r,datum:d}=c;
+      const group=el("g",{"data-ur-label-member":d.id,"data-ur-value":d.ratio===null?"":String(d.ratio),"data-ur-status":d.status,
+        "aria-label":heatTitle(d),role:"button",tabindex:toolMode==="select"?"0":"-1","pointer-events":toolMode==="select"?"auto":"none"});
+      const title=el("title");title.textContent=heatTitle(d);group.append(title);
+      const x=Math.min(Math.max(c.x,r.x),r.x+r.w),y=Math.min(Math.max(c.y,r.y),r.y+r.h);
+      group.append(el("line",{x1:c.x.toFixed(2),y1:c.y.toFixed(2),x2:x.toFixed(2),y2:y.toFixed(2),stroke:UR_STYLES[d.style].stroke,"stroke-width":"1","pointer-events":"none","vector-effect":"non-scaling-stroke"}));
+      group.append(el("rect",{x:r.x,y:r.y,width:r.w,height:r.h,rx:3,fill:"#fff","fill-opacity":".94",stroke:c.selected?"#1768a6":UR_STYLES[d.style].stroke,"stroke-width":c.selected?"1.7":"0.7","vector-effect":"non-scaling-stroke"}));
+      const t=el("text",{x:r.x+r.w/2,y:r.y+r.h*.73,"text-anchor":"middle","font-size":font,"font-weight":c.selected||d.fail?"700":"600",fill:"#182c3e","pointer-events":"none"});t.textContent=d.label;group.append(t);
+      const choose=()=>{if(toolMode!=="select"||resultOverlay?.mode!=="utilization_heat"||!resultOverlay.utilization.has(d.id))return;setSelection(d.id,"members");onSelect(d.id,"members");};
+      group.addEventListener("pointerdown",e=>{if(toolMode==="select"&&e.button===0&&!e.shiftKey)e.stopPropagation();});
+      group.addEventListener("pointerup",e=>{if(toolMode==="select"&&e.button===0&&!e.shiftKey)e.stopPropagation();});
+      group.addEventListener("click",e=>{if(e.button===0&&!e.shiftKey){e.stopPropagation();choose();}});
+      group.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();choose();}});
+      frag.append(group);
+    }
+    heatLabelsLayer.replaceChildren(frag);
+    if(focused){const active=[...heatLabelsLayer.children].find(n=>n.getAttribute("data-ur-label-member")===focused);active?.focus?.({preventScroll:true});}
+    heatCountLayer.setAttribute("font-size",font);
+    heatCountLayer.setAttribute("visibility","visible");heatCountLayer.textContent=placed.labels.length+" / "+placed.visible+" visible member midpoints labelled"+(placed.failedOmitted?" · "+placed.failedOmitted+" failed labels omitted; inspect register":"");
+    heatCountLayer.setAttribute("data-visible",String(placed.visible));heatCountLayer.setAttribute("data-labelled",String(placed.labels.length));heatCountLayer.setAttribute("data-failed-omitted",String(placed.failedOmitted));
+  }
   function updateOverlay() {
     updateWorkplaneGrid();
     updateFlangeOutline();
@@ -1080,6 +1122,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         }
       }
     }
+    renderHeatLabels();
     if (pendingStart) {
       const [sx, sy] = projectWorldPoint(pendingStart.xyz, lastCamState);
       startRing.setAttribute("cx", sx.toFixed(1));
@@ -1160,6 +1203,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     const d3 = [];
     const d4 = [];
     const rpaths=resultOverlay?Object.fromEntries(Object.keys(resultPaths).map(k=>[k,[]])):null;
+    heatCandidates=[];
     const useQuantized = interacting && !precise && n > 600;
     const overviewSimplify = n > 1200;
 
@@ -1195,6 +1239,11 @@ export function createSpatialView(host, optsOrOnSelect) {
       if(resultOverlay&&k>=2&&packed.kindList[ei]==="members"){
         const id=idList[ei];
         if(resultOverlay.mode==="utilization") rpaths[resultOverlay.utilization.get(id)??"missing"].push(seg);
+        else if(resultOverlay.mode==="utilization_heat"){
+          const d=resultOverlay.utilization.get(id);
+          rpaths[d?.style??"missing"].push(seg);
+          if(primary[i]&&d)heatCandidates.push({datum:d,point:[(coords[b]+coords[b+3])/2,(coords[b+1]+coords[b+4])/2,(coords[b+2]+coords[b+5])/2]});
+        }
         else if(resultOverlay.mode==="deflection"){
           const move=resultOverlay.deflected.get(id);
           if(move){
@@ -1702,11 +1751,13 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(dropResultLayer()){baseCam=null;queue(false);}
         return false;
       }
-      const {mode,combo,group,result,scale=1}=next;
-      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale)return true;
-      const out={mode,combo,group,result,scale};
+      const {mode,combo,group,result,scale=1,labelMode="priority",sourceIdentity=null}=next;
+      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.labelMode===labelMode&&resultOverlay.sourceIdentity===sourceIdentity)return true;
+      const out={mode,combo,group,result,scale,labelMode,sourceIdentity};
       if(mode==="utilization"){
         out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
+      }else if(mode==="utilization_heat"&&result.steel_design?.members){
+        out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,memberHeatDatum(result,m.id)]));
       }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
         out.deflected=new Map();
         for(const m of currentModel.members||[]){
@@ -1726,7 +1777,9 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(dropResultLayer()){baseCam=null;queue(false);}
         return false;
       }
-      resultOverlay=out;initResultLayer(mode);baseCam=null;queue(false);
+      resultOverlay=out;initResultLayer(mode);
+      if(sourceIdentity)resultLayer.setAttribute("data-result-identity",sourceIdentity);else resultLayer.removeAttribute("data-result-identity");
+      baseCam=null;queue(false);
       return true;
     },
     setLoadCase(caseId, show = true) {

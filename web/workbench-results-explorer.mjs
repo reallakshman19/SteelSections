@@ -1,4 +1,5 @@
 import {jointMemberAxes} from "./workbench-joint-editor.mjs";
+import {UR_BINS} from "./workbench-utilization-overlay.mjs";
 const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
 const finite=Number.isFinite;
 export const ACTION_STATIONS = [
@@ -156,29 +157,34 @@ function plotSamples(rows,component) {
 }
 function comboOptions(result){return ["ULS","SLS"].flatMap(group=>Object.keys(result?.combination_factors?.[group]||{}).map(combo=>({group,combo})));}
 export function renderResultsExplorer(host,{
-  model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},
+  model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},canvasControls=null,
 }={}) {
   const full=raw?.resultExport?detailedEnvelopes.get(raw):null;
   const result=workbenchResultBody(full??raw);
   if(!result){
     states.delete(host);
+    if(canvasControls){canvasControls.mode.replaceChildren(new Option("Model","off"));canvasControls.mode.disabled=true;canvasControls.labels.disabled=true;canvasControls.legend.hidden=true;}
     host.replaceChildren(text("p","No current frame result. "+(revisionLabel||"Solve this model to explore member actions, reactions and displacement.")));
     onOverlay({mode:"off"});return false;
   }
   let s=states.get(host);
-  if(!s||s.result!==result||s.model!==model)s={result,model,mode:"off",comboByMember:new Map(),force:0,overlayIndex:0,reactionIndex:0,reactionDirection:"structure",scale:1,reviewSeverity:"all",reviewScope:"all",reviewSearch:"",reviewLimit:50,reviewSort:"severity"};
+  if(!s||s.result!==result||s.model!==model)s={result,model,mode:"off",labelMode:"priority",comboByMember:new Map(),force:0,overlayIndex:0,reactionIndex:0,reactionDirection:"structure",scale:1,reviewSeverity:"all",reviewScope:"all",reviewSearch:"",reviewLimit:50,reviewSort:"severity"};
   states.set(host,s);
   const comboList=comboOptions(result);
   const slsOptions=comboList.filter(x=>x.group==="SLS");
   const overlayCombos=s.mode==="deflection"?slsOptions:comboList;
   const chosenOverlay=overlayCombos[s.overlayIndex]||overlayCombos[0];
   function emit(){
-    onOverlay(s.mode==="off"?{mode:"off"}:{mode:s.mode,combo:chosenOverlay?.combo,group:chosenOverlay?.group,result,model,scale:s.scale});
+    const identity=raw?.input_sha256??raw?.hashes?.canonical_sha256??null;
+    // Heat mode is governing assessed member result only. Do not accidentally
+    // label it with the first reaction/displacement combination.
+    const isHeat=s.mode==="utilization_heat"||s.mode==="utilization";
+    onOverlay(s.mode==="off"?{mode:"off"}:{mode:s.mode,combo:isHeat?null:chosenOverlay?.combo,group:isHeat?null:chosenOverlay?.group,result,model,scale:s.scale,labelMode:s.labelMode,sourceIdentity:identity});
   }
   const repeat=()=>{
     const active=document.activeElement;
     const focused=host.contains(active)?active.getAttribute("aria-label"):null;
-    renderResultsExplorer(host,{model,result:raw,selectedId,selectedKind,revisionLabel,onSelect,onSelectJoint,onOverlay,onStatus});
+    renderResultsExplorer(host,{model,result:raw,selectedId,selectedKind,revisionLabel,onSelect,onSelectJoint,onOverlay,onStatus,canvasControls});
     if(focused)Array.from(host.querySelectorAll("select")).find(x=>x.getAttribute("aria-label")===focused)?.focus({preventScroll:true});
   };
   const pieces=[text("h3","Visual results explorer")];
@@ -249,10 +255,28 @@ export function renderResultsExplorer(host,{
   pieces.push(text("p",`Frame displacement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm limit${typeof result.defl_ok==="boolean"?(result.defl_ok?" · within limit":" · exceeds limit"):""}${result.deflection_peak?.combo?" · "+result.deflection_peak.combo:""}. No design approval inferred.`));
   if(finite(result.weight_kg))pieces.push(text("p","Reported steel weight basis: "+format(result.weight_kg)+" kg."));
   const modes=[["off","Off"]];
-  if(result.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"]);
+  if(result.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization_heat","Member utilization heat map"],["utilization","Member utilization / review status"]);
   if(result.reactions&&comboList.length)modes.push(["reactions","Signed global reaction force arrows"]);
   if(result.node_displacements_all&&slsOptions.length)modes.push(["deflection","SLS deflected nodal chords"]);
+  if(!modes.some(([key])=>key===s.mode))s.mode="off";
   pieces.push(selectOf("Result overlay",modes,s.mode,v=>{s.mode=v;s.overlayIndex=0;repeat();}));
+  const labelChoices=[["priority","Selected + top 10 / failures"],["all","All visible (bounded)"],["off","Off"]];
+  const createHeatLegend=()=>{const legend=text("div","");legend.className="wb-heat-legend-items";
+    for(const item of UR_BINS){const row=text("span",item.label);row.className="wb-heat-swatch";row.style.setProperty("--ur-colour",item.stroke);legend.append(row);}
+    const scope=text("span","* / dashed = review or lower bound · red FAIL = known failure · gray N/E = not evaluated");scope.className="wb-heat-scope";legend.append(scope);
+    const note=text("span","Governing assessed member UR · fixed scale · not design approval");note.className="wb-heat-scope";legend.append(note);return legend;};
+  if(canvasControls){const {mode,labels,legend}=canvasControls;
+    mode.replaceChildren(...modes.map(([v,l])=>new Option(v==="off"?"Model":v==="utilization_heat"?"UR heat map":v==="utilization"?"UR status":v==="deflection"?"Displacement":"Reactions",v)));
+    mode.value=s.mode;mode.disabled=modes.length<=1;
+    mode.onchange=()=>{s.mode=mode.value;s.overlayIndex=0;repeat();};
+    labels.replaceChildren(...labelChoices.map(([v,l])=>new Option(l,v)));labels.value=s.labelMode;labels.disabled=s.mode!=="utilization_heat";
+    labels.onchange=()=>{s.labelMode=labels.value;repeat();};
+    legend.hidden=s.mode!=="utilization_heat";legend.replaceChildren();if(!legend.hidden)legend.append(createHeatLegend());
+  }
+  if(s.mode==="utilization_heat"){
+    pieces.push(selectOf("Utilization labels",labelChoices,s.labelMode,v=>{s.labelMode=v;repeat();}),createHeatLegend(),
+      text("p","Whole physical member coloured by its reported governing assessed UR. Selected named action combinations are not capacity combinations. Missing or bounded scope remains explicitly marked. No stationwise interpolation."));
+  }
   if(s.mode==="utilization"){
     const legend=text("ul","");legend.setAttribute("aria-label","Utilization line legend");
     for(const [key,item]of Object.entries(UTILIZATION_KEYS)){const row=text("li",item.symbol+" "+item.label+" · "+({fail:"long dash",review:"short dash",pass:"solid line",missing:"dash-dot"})[key]);legend.append(row);}
