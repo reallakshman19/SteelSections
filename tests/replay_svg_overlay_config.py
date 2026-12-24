@@ -17,7 +17,8 @@ try:
   page.context.set_offline(True);initial=raw();m=initial["members"][0];load=initial["interface_loads"][0]
   def pick(kind,id):
    q("entity-kind").select_option(kind);q("entity-id").fill(id);q("find-entity").click()
-  pick("members",m["id"]);q("overlay-preset").select_option("model");expect(q("input-labels")).to_be_checked()
+  pick("members",m["id"]);expect(q("overlay-preset")).to_be_hidden();normal=q("canvas").locator("svg").bounding_box();assert normal["height"]>=520,normal
+  q("overlay-toggle").click();expect(q("overlay-preset")).to_be_visible();expect(q("overlay-toggle")).to_have_attribute("aria-expanded","true");q("overlay-preset").select_option("model");expect(q("input-labels")).to_be_checked()
   expect(layer().locator('[data-overlay-field="section"]')).to_have_count(1)
   q("overlay-settings").locator("summary").click();q("overlay-group-model").uncheck()
   expect(layer().locator('[data-overlay-field="section"]')).to_have_count(0)
@@ -54,9 +55,11 @@ try:
   q("overlay-settings").locator("summary").click();q("overlay-range").select_option("fixed");q("overlay-range-max").fill("5");q("overlay-range-max").press("Tab");expect(q("overlay-legend")).to_contain_text("fixed 0–5 kN")
   q("overlay-settings").locator("summary").click()
   assert raw()==initial
+  q("overlay-toggle").click();expect(q("overlay-mode")).to_be_hidden();expect(q("overlay-toggle")).to_have_attribute("aria-expanded","false");assert q("canvas").locator('[data-result-kind="reactions"]').count()==1
+  q("overlay-toggle").click();expect(q("overlay-mode")).to_have_value("reactions")
   q("overlay-preset").select_option("model");pick("members",m["id"]);layer().locator('[data-overlay-field="rotation_deg"]').click();q("edit-rot").fill("15");q("apply-edit").click()
   expect(q("overlay-mode")).to_have_value("off");expect(q("canvas").locator('[data-layer="result-overlay"]')).to_have_count(0)
   assert not errors,errors
-  (a.evidence/"receipt.json").write_text(json.dumps({"presets":True,"independent_groups":True,"visible_limit":len(boxes),"nonoverlapping":True,"font":13,"critical_requires_current_result":True,"one_result_layer":True,"legend_filter":True,"exact_sls_combo_and_scale":True,"reverse_result_mode_sync":True,"fixed_arrow_range":True,"view_only_nonmutation":True,"stale_result_removed":True,"offline":True,"page_errors":errors},indent=2))
+  (a.evidence/"receipt.json").write_text(json.dumps({"presets":True,"collapsed_normal_canvas_px":normal["height"],"collapse_preserves_overlay":True,"independent_groups":True,"visible_limit":len(boxes),"nonoverlapping":True,"font":13,"critical_requires_current_result":True,"one_result_layer":True,"legend_filter":True,"exact_sls_combo_and_scale":True,"reverse_result_mode_sync":True,"fixed_arrow_range":True,"view_only_nonmutation":True,"stale_result_removed":True,"offline":True,"page_errors":errors},indent=2))
   print("OV04 overlay config browser PASS");b.close()
 finally:s.shutdown()

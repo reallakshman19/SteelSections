@@ -105,6 +105,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <button data-wb="minus" type="button">Zoom −</button>
     <button data-wb="dual-toggle" type="button" class="secondary">Split Ortho View</button>
     <button data-wb="view-actions" type="button" class="secondary" aria-haspopup="menu">View actions</button>
+    <button data-wb="overlay-toggle" type="button" class="secondary" aria-expanded="false" aria-controls="wb-overlay-controls" title="Show or hide overlay controls; display choices remain active">Overlays ▾</button>
     <label>Shared slice <select data-wb="slice-axis"><option value="all">All</option><option value="Z">Z station</option><option value="Y">Y elev</option><option value="X">X grid</option></select></label>
     <select data-wb="slice-station" aria-label="Shared slice station" disabled><option value="">—</option></select>
     <label>Load arrows <select data-wb="load-case"><option value="">Off</option></select></label>
@@ -350,7 +351,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const projectContext=document.createElement("div");projectContext.className="wb-project-context";
   const projectStatus=document.createElement("span");projectStatus.dataset.wb="workspace-state";projectStatus.setAttribute("role","status");
   projectContext.append(q("project-basis"),projectStatus);projectStrip.prepend(projectContext);host.append(projectStrip);
-  const overlayBar=document.createElement("div");overlayBar.className="wb-overlay-bar";
+  const overlayBar=document.createElement("div");overlayBar.className="wb-overlay-bar";overlayBar.id="wb-overlay-controls";overlayBar.hidden=true;
+  q("overlay-toggle").onclick=()=>{const show=overlayBar.hidden;overlayBar.hidden=!show;q("overlay-toggle").setAttribute("aria-expanded",String(show));q("overlay-toggle").textContent=show?"Overlays ▴":"Overlays ▾";if(!show)q("overlay-settings").open=false;};
   overlayBar.innerHTML=`<div class="wb-overlay-main">
     <label>Overlay preset <select data-wb="overlay-preset" aria-label="Overlay preset"><option value="custom">Custom</option><option value="model">Model</option><option value="loads">Loads</option><option value="strength">Strength</option><option value="service">Serviceability</option><option value="connections">Connections</option></select></label>
     <label>Result layer <select data-wb="overlay-mode" aria-label="Canvas result layer"><option value="off">Off</option></select></label>
