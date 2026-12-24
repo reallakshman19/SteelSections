@@ -1,3 +1,4 @@
+import {componentCaption} from "./workbench-component-overlay.mjs";
 import {signedSampleCaption} from "./workbench-signed-heatmap.mjs";
 import {urLabel} from "./workbench-ur-heatmap.mjs";
 import {environmentalWindIssues} from "./environmental-wind.mjs";
@@ -109,6 +110,7 @@ export function modelOverlayLabels(model,kind,id){
   return rows.length===1?fieldsFor(model,kind,rows[0]).map(f=>linkFor(rows[0],kind,f)).filter(Boolean):[];
 }
 export function labelCaption(link,preview=undefined) {
+  if(link.componentRow)return componentCaption(link.componentRow)+" · read only";
   if(link.resultRow)return urLabel(link.resultRow)+" · read only";
   if(link.signedRow)return signedSampleCaption(link.signedRow)+" · read only";
   const value=preview===undefined?link.value:preview;
@@ -122,6 +124,7 @@ export function targetForControl(model,id,control,kind="members") {
 // Preserve the signed numeric value and unit in the visible compact caption;
 // the accessible label and title still contain the complete unrounded value.
 export function compactLabelCaption(link,preview=undefined,max=34){
+  if(link.componentRow){const r=link.componentRow,v=r.value===null?(r.unit?"N/R":""):String(Number(r.value.toPrecision(6)))+" "+(r.unit??"");const tail=" "+v+" · "+(r.mode==="joint-face"?r.caseId:r.status),head=(r.end?r.id+"/"+r.end+" ":"")+r.metric,room=Math.max(5,max-tail.length);return (head.length>room?head.slice(0,room-1)+"…":head)+tail;}
   if(link.signedRow){const r=link.signedRow,v=r.value===null?"N/R":String(Number(r.value.toPrecision(6)));const tail=" "+v+" "+r.unit+" · "+r.caseId+(r.station!==undefined?" x"+Number(r.station.toPrecision(5)):"");const room=Math.max(4,max-tail.length);return (r.metric.length>room?r.metric.slice(0,room-1)+"…":r.metric)+tail;}
   if(link.resultRow){const r=link.resultRow,v=r.value===null?"N/R":(r.lowerBound?"≥":"")+String(Number(r.value.toPrecision(6)));const tail=" "+v+" · "+r.status,room=Math.max(5,max-tail.length);return (r.metric.length>room?r.metric.slice(0,room-1)+"…":r.metric)+tail;}
   const full=labelCaption(link,preview);

@@ -160,9 +160,14 @@ export function resultOverlayModes(result){
  if(result?.node_displacements_all&&comboOptions(result).some(x=>x.group==="SLS"))modes.push(["deflection","SLS deflected nodal chords"],["displacement","SLS signed nodal values"]);
  if(result?.members&&comboOptions(result).some(x=>x.group==="ULS"))modes.push(["station","ULS signed cut samples"],["station-envelope","ULS sampled scalar envelope"]);
  if(result?.reactions&&comboOptions(result).length)modes.push(["reaction-values","Signed support port values"]);
+ const cd=result?.component_design;
+ if(cd?.connections&&Object.keys(cd.connections).length)modes.push(["baseplate","Baseplate checks"]);
+ if(cd?.foundations&&Object.keys(cd.foundations).length)modes.push(["foundation","Foundation checks"]);
+ if(cd?.sleepers&&Object.keys(cd.sleepers).length)modes.push(["sleeper","Sleeper checks"]);
+ if(cd?.joint_connections)modes.push(["joint-status","Joint member-end checks"],["joint-face","Joint signed face actions"]);
  return modes;
 }
-export function resultOverlayCombinations(result,mode){return comboOptions(result).filter(x=>["deflection","displacement"].includes(mode)?x.group==="SLS":["station","station-envelope"].includes(mode)?x.group==="ULS":true);}
+export function resultOverlayCombinations(result,mode){return comboOptions(result).filter(x=>["deflection","displacement","foundation","sleeper"].includes(mode)?x.group==="SLS":["station","station-envelope","baseplate","joint-status","joint-face"].includes(mode)?x.group==="ULS":true);}
 // Both inspector and canvas toolbar use this same authoritative state.
 export function setResultExplorerOverlay(host,{mode,group,combo,scale}={}){
  const s=states.get(host);if(!s||!resultOverlayModes(s.result).some(([k])=>k===mode))return false;
@@ -284,6 +289,7 @@ export function renderResultsExplorer(host,{
     }else if(s.mode==="reactions")pieces.push(text("p","Arrow directions follow forces on the structure (kN); lengths scaled to the largest returned support force in this combination. Moments are listed, not drawn."));
     else pieces.push(text("p","Use the canvas Overlays controls for exact metric, signed/absolute display scale and source labels. Cut samples and node/port values are discrete returned quantities."));
   }
+  if(["baseplate","foundation","sleeper","joint-status","joint-face"].includes(s.mode))pieces.push(text("p","Select the exact component metric and case from the canvas Overlays controls. Status and reported check scopes are separate; no joint or foundation approval is inferred."));
   if(s.mode==="station-envelope")pieces.push(text("p","Scalar envelope across explicitly selected named ULS cases in the canvas toolbar. Returned sample extrema are not a concurrent vector or continuous extrema."));
   const member = selectedKind==="members"&&(model?.members||[]).find(m=>m.id===selectedId);
   const body=own(result.members,selectedId);
