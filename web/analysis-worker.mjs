@@ -21,6 +21,7 @@ const sourcePaths = [
   "core/engineering_db.py",
   "core/environmental_wind_contract.py",
   "core/environmental_seismic_contract.py",
+  "core/environmental_external_contract.py",
   "core/eta_group.py",
   "core/eta_reference.py",
   "core/eurocode_check.py",

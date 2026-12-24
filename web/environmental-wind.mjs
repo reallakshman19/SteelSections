@@ -3,6 +3,7 @@
 // It preserves global force/moment and linear consistent nodal actions for a
 // uniform line force; local shear diagrams are discrete, not continuous UDL.
 // No code coefficients or pressure derived from wind speed.
+import {externalPairPermits} from "./environmental-external-actions.mjs";
 import {environmentalBasisState,ENVIRONMENTAL_META_KEY} from "./environmental-code-profile.mjs";
 import {jointMemberAxes} from "./workbench-joint-editor.mjs";
 export const WIND_RECEIPT_KEY="environmental_wind_receipts";
@@ -131,6 +132,7 @@ export function environmentalWindIssues(model,{requireCombinations=false}={}){
     if(selected.length>1)fail("different wind directions must not be summed");
     if(selected.length){const c=selected[0],level=cases.get(c);if(factors[c]<=0)fail("wind direction is already signed; use a positive reviewed factor");
      if(Object.entries(factors).some(([k,v])=>k.startsWith("PCD_")&&finite(v)&&v!==0))fail("pipe reaction plus direct wind requires separate reviewed transfer gate");
+     if(Object.entries(factors).some(([k,v])=>k.startsWith("ENVR_")&&finite(v)&&v!==0&&!externalPairPermits(model,k,c,factors)))fail("external support actions plus direct steel wind require reviewed exact pairing");
      if(level==="SERVICE"&&group!=="SLS")fail("service pressure must not be applied as ULS without approved conversion");
      if(level==="STRENGTH"&&(group!=="ULS"||factors[c]!==1))fail("strength pressure requires unity ULS factor, not SLS");
      coverage.get(c).add(group);

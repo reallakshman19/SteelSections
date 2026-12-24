@@ -4,6 +4,7 @@ No numerical solver changes; reject stale/unreconciled environmental actions bef
 from __future__ import annotations
 import math,re
 from core.bs_sections import BS_SECTIONS
+from core.environmental_external_contract import external_pair_permits
 
 META="environmental_wind_receipts"
 SCHEMA="steel-sections/project-wind-side-action/v1"
@@ -140,6 +141,7 @@ def environmental_wind_errors(raw,*,require_combinations=True):
                     if selected:
                         case=selected[0];factor=factors[case];check(factor>0,"wind direction already signed; use positive reviewed factor")
                         check(not any(str(k).startswith("PCD_") and num(v) and v!=0 for k,v in factors.items()),"pipe reaction plus direct wind requires separate reviewed transfer gate")
+                        check(not any(str(k).startswith("ENVR_") and num(v) and v!=0 and not external_pair_permits(raw,k,case,factors) for k,v in factors.items()),"external support actions plus steel wind require reviewed exact pairing")
                         coverage[case].add(g)
                         check(cases[case]!="SERVICE" or g=="SLS","service pressure must not be applied as ULS without approved conversion")
                         check(cases[case]!="STRENGTH" or g=="ULS" and factor==1,"strength pressure requires unity ULS factor, not SLS")
