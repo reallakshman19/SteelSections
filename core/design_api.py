@@ -82,6 +82,11 @@ def design_json(payload):
     if command=="us_h_check":
         from core.us_interaction import h1_interaction
         return json.dumps(h1_interaction(**obj["input"]),allow_nan=False)
+    if command=="us_g2_prepare_binding":
+        from core.us_g2_binding import prepare_g2_binding
+        from core.workbench_schema import ProjectModel
+        model=ProjectModel.from_dict(obj["model"])
+        return json.dumps(prepare_g2_binding(model,obj["member_id"],obj["case_id"],**obj["input"]),allow_nan=False)
     if command=="us_h_prepare_binding":
         from core.us_h_binding import prepare_h_binding
         from core.workbench_schema import ProjectModel,validate_solve_ready

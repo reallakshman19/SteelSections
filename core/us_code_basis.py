@@ -155,9 +155,18 @@ def evaluate_us_steel(model,member_results,sections,convergence=None,*,clause_tr
                     "reason":"Bounded member tension review only; all connection limit states and general stability remain unqualified."}
         checks[mid]=_combine_d2_h1(d,h,m) if h is not None else d
         if checks[mid]["Gov. UR"] is not None: urs.append(checks[mid]["Gov. UR"])
+    from core.us_g2_binding import bound_g2_member_review
+    gb=model.design_opts.get("us_g2_bindings",{})
+    if isinstance(gb,dict) and gb:
+        gbasis=basis or model_basis_sha(model)
+        for mid,m in member_results.items():
+            gcases=bound_g2_member_review(model,mid,m,sections,convergence or {},gbasis)
+            if gcases is not None:
+                checks[mid]=_combine_g2(checks[mid],gcases,m)
+        urs=[v["Gov. UR"] for v in checks.values() if v.get("Gov. UR") is not None]
     return {"status":"FAIL" if any(v["Status"]=="FAIL" for v in checks.values()) else "NOT_EVALUATED",
             "code_basis":US_CODE,"grade":model.grade,"members":checks,"max_ur":max(urs,default=None),
-            "reason":"Bounded case-specific D2 tension and/or project-declared H1 sampled screen; no overall AISC compliance."}
+            "reason":"Bounded case-specific D2, project-declared H1 sampled and/or G2 major-web shear screen; no overall AISC compliance."}
 
 
 def _combine_d2_h1(d,h,m):
@@ -208,3 +217,43 @@ def _combine_d2_h1(d,h,m):
             "code":"AISC 360-22 D2/D3 and H1 bounded review","case_checks":cases,
             "combo_checks":d["combo_checks"],"h1_case_checks":h["case_checks"],
             "basis_conflict_cases":conflicts,"engineering_qualified":False,"reason":reason}
+
+
+def _combine_g2(previous,gcases,member):
+    """Preserve independent D2/H1 failure, lower-bound and trace custody."""
+    result=dict(previous)
+    prev_cases=previous.get("case_checks",{})
+    hcases=previous.get("h1_case_checks",{})
+    if not hcases and previous.get("code","").startswith("AISC 360-22 H1"):
+        hcases=prev_cases
+    cases={}
+    for name in member["combo_forces"]:
+        old=prev_cases.get(name,{})
+        g=gcases.get(name,{})
+        evaluated=[v for v in (old,g) if v.get("Gov. UR") is not None]
+        winner=max(evaluated,key=lambda v:v["Gov. UR"],default=None)
+        row={**old,**(winner or {})}
+        row["Gov. Combo"]=name
+        row["Gov. UR"]=winner["Gov. UR"] if winner else None
+        row["Status"]="FAIL" if any(v.get("Status")=="FAIL" for v in (old,g)) else "REVIEW" if winner else "NOT_EVALUATED"
+        methods=dict(old.get("method_checks",{}))
+        if not methods and old.get("Gov. UR") is not None:
+            key="H1" if "H1 Interaction UR" in old else "D2" if "D2 Tension UR" in old else "PREVIOUS"
+            methods[key]=old
+        methods["G2"]=g
+        row["method_checks"]=methods
+        row["G2 Major Shear UR"]=g.get("G2 Major Shear UR")
+        lower=dict(old.get("metric_lower_bounds",{}));lower["G2 Major Shear UR"]=False
+        if "H1 Interaction UR" in old:lower.setdefault("H1 Interaction UR",True)
+        if "D2 Tension UR" in old:lower.setdefault("D2 Tension UR",False)
+        row["metric_lower_bounds"]=lower
+        row["Gov. UR is lower bound"]=any(v.get("Gov. UR is lower bound") is True for v in evaluated)
+        cases[name]=row
+    assessed=[v for v in cases.values() if v.get("Gov. UR") is not None]
+    gov=max(assessed,key=lambda v:v["Gov. UR"],default=None)
+    result.update({"case_checks":cases,"g2_case_checks":gcases,"h1_case_checks":hcases,
+                   "Status":"FAIL" if previous["Status"]=="FAIL" or any(v["Status"]=="FAIL" for v in cases.values()) else "REVIEW" if gov else "NOT_EVALUATED",
+                   "Gov. UR":gov["Gov. UR"] if gov else None,"Gov. Combo":gov["Gov. Combo"] if gov else None,
+                   "Gov. UR is lower bound":any(v.get("Gov. UR is lower bound") is True for v in assessed),
+                   "engineering_qualified":False,"reason":"Independent bounded D2/H1/G2 checks; not combined or whole-member design."})
+    return result

@@ -10,7 +10,7 @@ from core.us_interaction import h1_interaction
 import math
 
 def model_basis_sha(model):
-    opts={k:v for k,v in model.design_opts.items() if k!="us_h_bindings"}
+    opts={k:v for k,v in model.design_opts.items() if k not in ("us_h_bindings","us_g2_bindings")}
     return compute_model_hashes(replace(model,design_opts=opts))["canonical_sha256"]
 
 def _prepare_h_binding(model,member_id,case_id,basis,*,axial_compression_kn,axial_tension_kn,major_available_knm,minor_available_knm,section_reference,capacity_reference,chapter_c_reference,confirmed):

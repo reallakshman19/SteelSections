@@ -554,6 +554,14 @@ def solve_workbench_v2(
                 f_env, q_moms, stations = fast_member_combo_actions(m, cname, rot90)
                 stability_axial[m_name][cname] = physical_axial_segments(m, cname)
                 c_rec: dict[str, Any] = {**f_env, **q_moms, "signed_station_actions": stations}
+                # Only explicit G2-bound US cases need the signed extrema pair.
+                g2 = model.design_opts.get("us_g2_bindings", {})
+                g2_member = g2.get(m_name, {}) if isinstance(g2, dict) else {}
+                if (model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(g2_member, dict)
+                        and cname in g2_member):
+                    axis = "Fz" if rot90 else "Fy"
+                    lo, hi = float(m.min_shear(axis, cname)), float(m.max_shear(axis, cname))
+                    c_rec["section_major_shear_extrema"] = {"min_kn": -hi if rot90 else lo, "max_kn": -lo if rot90 else hi}
                 # Only H1-bound US cases need the supplementary sampled cuts;
                 # do not expand legacy diagram/stability/force result contracts.
                 h1 = model.design_opts.get("us_h_bindings", {})

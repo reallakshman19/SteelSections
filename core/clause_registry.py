@@ -22,7 +22,7 @@ PROFILES={
 DEFINITIONS={
  "UK_LEGACY":(("BS.SHEAR","MEMBER.SHEAR","4.2.3","BS 5950-1:2000"),),
  "EUROCODE":(("EC.SHEAR","MEMBER.SHEAR","6.2.6","EN 1993-1-1"),),
- "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22")),
+ "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22")),
 }
 # These are broad outstanding mechanism families, not assertions of applicability.
 MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
@@ -33,7 +33,7 @@ MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION"
 _GROUPS={
  "tension":("us_tension_benchmarks_r01.json",("US.D2.YIELD","US.D2.RUPTURE")),
  "flexure":("us_flexure_benchmarks_r01.json",()),
- "eg":("us_eg_benchmarks_r01.json",()),
+ "eg":("us_eg_benchmarks_r01.json",("US.G2.MAJOR",)),
  "h":("us_h_benchmarks_r01.json",("US.H1",)),
  "f3-f6-e4":("us_f3_f6_e4_benchmarks_r01.json",()),
  "aci-breakout":("us_aci_breakout_benchmarks_r01.json",()),
@@ -58,7 +58,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 
@@ -191,6 +191,21 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     steps=(step("axial_ratio","Axial demand / available",g["p_ratio"],"1",ids[0],ids[3]),step("major_ratio","Major moment / available",g["mx_ratio"],"1",ids[1],ids[4]),step("minor_ratio","Minor moment / available",g["my_ratio"],"1",ids[2],ids[5]),step("ur","Concurrent H1 interaction",g["ur"],"1",*ids))
                     emit(mid,cname,"US.H1",status=h["Status"],applicability="IN_SCOPE",ur=g["ur"],input_ids=ids,steps=steps,lower=True,station=station,clause=g["clause"],reason=h.get("scope"),source={"class":h["source_class"],"reference":h["capacity_reference"],"sample_count":h["station_count"]})
                 else:emit(mid,cname,"US.H1",reason=h.get("reason") or "No converged case-specific H1 receipt")
+                g=design.get("g2_case_checks",{}).get(cname,{})
+                if g.get("G2 Major Shear UR") is not None:
+                    c=g["check"];b=g["source_binding"];bounds=g["signed_major_shear_kn"]
+                    lo=make_input(mid,"FEA_ACTION","G2.min_Vy_kn","Minimum signed major-web section shear",bounds["min"],"kN","NATIVE_SECTION_EXTREMA",cname)
+                    hi=make_input(mid,"FEA_ACTION","G2.max_Vy_kn","Maximum signed major-web section shear",bounds["max"],"kN","NATIVE_SECTION_EXTREMA",cname)
+                    d=make_input(mid,"DERIVED_SECTION","G2.solved_d_mm","Actual solved depth (declared source matched)",g["solved_depth_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname,b["section_reference"])
+                    t=make_input(mid,"DERIVED_SECTION","G2.solved_tw_mm","Actual solved web thickness (declared source matched)",g["solved_web_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname,b["section_reference"])
+                    fy=make_input(mid,"G2_BINDING","fy_mpa","Yield strength",b["fy_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"])
+                    e=make_input(mid,"G2_BINDING","e_mpa","Analysis elastic modulus",b["e_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"])
+                    htw=make_input(mid,"G2_BINDING","h_tw","Web slenderness used",c["web_ratio"],"1",c["web_ratio_basis"],cname,b["clear_web_reference"])
+                    phi=make_input(mid,"CODE_FACTOR","G2.phi."+c["clauses"][0],"LRFD resistance factor",c["phi"],"1","EXISTING_CODE_FORMULA")
+                    ids=(lo,hi,d,t,fy,e,htw,phi)
+                    steps=(step("demand","Maximum absolute signed major-web shear",c["demand_kn"],"kN",lo,hi),step("web_limit_a","G2.1(a) slenderness limit",c["g21a_limit"],"1",e,fy,htw),step("web_limit_b","Cv1=1 slenderness limit",c["g21b_cv1_limit"],"1",e,fy,htw),step("shear_area","Web shear area",c["shear_area_mm2"],"mm²",d,t),step("nominal","Nominal shear resistance",c["nominal_kn"],"kN",d,t,fy),step("resistance","LRFD available resistance",c["available_kn"],"kN",d,t,fy,phi),step("ur","Demand / available resistance",c["ur"],"1",*ids))
+                    emit(mid,cname,"US.G2.MAJOR",status=g["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":c["demand_kn"],"unit":"kN"},resistance={"value":c["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=c["clauses"][0],reason=g["scope"],source={"class":g["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"web_ratio_reference":b["clear_web_reference"]})
+                else:emit(mid,cname,"US.G2.MAJOR",reason=g.get("reason") or "No current source-declared G2 major-web binding")
             else:
                 raw=legacy_trace.get(mid,{}).get(cname)
                 cid=DEFINITIONS[package][0][0]

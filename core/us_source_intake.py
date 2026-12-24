@@ -86,6 +86,7 @@ REVIEWED={
  "US.D2.YIELD":("D2-1","16.1-32"),
  "US.D2.RUPTURE":("D2-2 / D3-1","16.1-33"),
  "US.H1":("H1-1a / H1-1b; H1.2","16.1-82–83"),
+ "US.G2.MAJOR":("G2.1(a)/(b), Cv1=1 only","16.1-75–76"),
 }
 def source_register(package):
     if package!="US_DEVELOPMENT": return {"sources":[],"obligation_requirements":{},"reviewed_formulae":{}}

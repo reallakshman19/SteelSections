@@ -160,6 +160,38 @@ def main():
   assert edited["status"]=="REVIEW"
   assert next(c for c in rs if c["check_id"]=="US.H1" and c["combo_id"]=="ULS-C")["evaluation"]=="NOT_EVALUATED"
   check("resolve_uses_new_net_area_and_h1_stale")
+  # Actual source geometry and published demand transferred through an explicit custom project declaration.
+  q("file").set_input_files(FIX/"us-g2-major-control.json");expect(q("status")).to_contain_text("Draft model loaded")
+  if q("method").input_value()!="linear":q("method").select_option("linear")
+  hud("settings-box");settings.get_by_text("Bind AISC G2 major-web shear to a 3D member",exact=True).click()
+  g2=settings.locator('[data-us-benchmark="g2-binding"]');g2.get_by_label("G2 model member ID").fill("M")
+  g2.get_by_label("G2 current ULS combination").select_option("G2-ULS")
+  g2.get_by_label("G2 source branch").select_option("W_MAJOR_G2_1A")
+  g2.get_by_role("button",name="Use current custom section geometry and analysis E").click()
+  expect(g2.get_by_role("status")).to_contain_text("Actual model geometry and E copied")
+  for label,value in [("G2 source yield strength (MPa)",str(50*6.894757293168361)),("G2 clear h/tw (optional G2.1a)","50.1"),("G2 clear web source (if declared)","Nucor PDF p66 W24x62"),("G2 actual rolled section product reference","Nucor pp66–67 TEST project geometry"),("G2 material grade / properties reference","AISC G.1B 50 ksi / 29000 ksi TEST")]:g2.get_by_label(label,exact=True).fill(value)
+  g2.get_by_label("G2 project scope and source confirmed").check();g2.get_by_role("button",name="Bind G2 shear record").click()
+  expect(q("status")).to_contain_text("Stored project-declared G2 binding",timeout=120000)
+  ga=solve("US-G2-actual");gr=next(x for x in ga["clause_registry"]["receipts"] if x["check_id"]=="US.G2.MAJOR")
+  assert gr["status"]=="REVIEW" and gr["clause"]=="G2.1(a)" and abs(gr["resistance"]["value"]/(306*4.4482216152605)-1)<.001
+  assert math.isclose(gr["demand"]["value"],290*4.4482216152605,abs_tol=1e-6)
+  check("actual_source_bound_G2_signed_shear")
+  q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")
+  q("heat-legend").get_by_label("Heat map case",exact=True).select_option("G2-ULS")
+  q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.G2.MAJOR")
+  gl=q("canvas").locator('[data-ur-label-member="M"]');expect(gl).to_be_visible(timeout=20000);expect(gl).to_have_attribute("data-ur-receipt",gr["receipt_id"])
+  assert math.isclose(float(gl.get_attribute("data-ur-value")),gr["utilization"],abs_tol=1e-12)
+  gl.click();gg=q("results-explorer").locator('[data-clause-check="US.G2.MAJOR"][data-clause-case="G2-ULS"]')
+  expect(gg).to_have_attribute("data-clause-linked","true")
+  expect(q("results-explorer").locator('button[data-clause-input-field="G2.min_Vy_kn"][data-clause-input]')).to_have_attribute("aria-pressed","true")
+  page.screenshot(path=str(a.evidence/"G2-source-bound-clause-heat.png"))
+  check("G2_exact_heat_and_reverse_source_link")
+  changed=json.loads(q("json").input_value());changed["interface_loads"][0]["actions_by_case"]["L"]["FY"]*=1.1
+  changed_path=a.evidence/"G2-stale-reimport.json";changed_path.write_text(json.dumps(changed,indent=2))
+  q("file").set_input_files(changed_path);expect(q("status")).to_contain_text("Draft model loaded")
+  stale_g2=solve("US-G2-stale");sg=next(x for x in stale_g2["clause_registry"]["receipts"] if x["check_id"]=="US.G2.MAJOR")
+  assert sg["evaluation"]=="NOT_EVALUATED" and sg["utilization"] is None and "stale" in sg["reason"]
+  check("G2_source_binding_stale_after_load_change")
   # Existing physical gravity model for independent legacy shear witnesses.
   q("file").set_input_files(FIX/"us01-workbench-control.json");expect(q("status")).to_contain_text("Draft model loaded")
   if q("method").input_value()!="linear":q("method").select_option("linear")
