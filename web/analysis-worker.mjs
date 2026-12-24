@@ -46,6 +46,7 @@ const sourcePaths = [
   "core/report_generator.py",
   "core/signed_actions.py",
   "core/solve_api.py",
+  "core/staad_export.py",
   "core/starter_bars.py",
   "core/strip_actions.py",
   "core/svg_schematic.py",

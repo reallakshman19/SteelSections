@@ -72,10 +72,30 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <button type="button" data-wb="solve">Solve workbench</button>
     <button type="button" data-wb="cancel" class="secondary">Cancel</button>
     <button type="button" data-wb="save">Export JSON</button>
+    <button type="button" data-wb="staad-open" class="secondary">Export STAAD (.std)</button>
     <span class="wb-project-basis" data-wb="project-basis" role="status"></span>
     <button type="button" data-wb="undo" class="secondary" disabled>Undo</button>
     <button type="button" data-wb="redo" class="secondary" disabled>Redo</button>
   </div>
+  <details data-wb="staad-panel" class="wb-inspector">
+    <summary>STAAD.Pro analytical export · configurable</summary>
+    <p>Frame input only. No STAAD run or code design verification. Configure the output and review any limitations before download.</p>
+    <div class="wb-tools">
+      <label>Scope <select data-wb="staad-scope"><option value="frame">Frame + loads + combinations (linear)</option><option value="geometry">Geometry, properties and restraints only</option></select></label>
+      <label>Second-order source <select data-wb="staad-method"><option value="linear_snapshot">Linear snapshot with warning</option><option value="linear_only">Require linear source</option></select></label>
+      <label>Directional springs <select data-wb="staad-springs"><option value="bilateral_snapshot">Bilateral snapshot with warning</option><option value="preserve">Require bilateral source</option></select></label>
+      <label>Numeric precision <select data-wb="staad-precision"><option value="roundtrip">Full roundtrip</option><option value="engineering">Engineering (12 significant figures)</option></select></label>
+      <label><input type="checkbox" data-wb="staad-print" checked> Include STAAD reactions / forces / displacement print commands</label>
+    </div>
+    <div class="wb-tools"><button type="button" data-wb="staad-preview">Preview export</button><button type="button" data-wb="staad-close" class="secondary">Close</button></div>
+    <p data-wb="staad-status" role="status" aria-live="polite">No preview.</p>
+    <pre data-wb="staad-review" style="white-space:pre-wrap"></pre>
+    <div data-wb="staad-downloads" hidden>
+      <label><input type="checkbox" data-wb="staad-ack"> I reviewed the export scope, warnings and any differences.</label>
+      <div class="wb-tools"><button type="button" data-wb="staad-download" disabled>Download .std</button><button type="button" data-wb="staad-map" disabled>Download reconciliation map (.json)</button><button type="button" data-wb="staad-results" disabled>Download matching SteelSections results (.json)</button></div>
+      <details><summary>Command file preview (first 80 lines)</summary><pre data-wb="staad-text"></pre></details>
+    </div>
+  </details>
   <div class="wb-tools" data-wb="view-tools">
     <label>View <select data-wb="view"><option>iso</option><option>rear_iso</option><option>front</option><option>back</option><option>left</option><option>right</option><option>top</option><option>bottom</option></select></label>
     <button data-wb="fit" type="button">Fit</button>
@@ -343,7 +363,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const resize=document.createElement("div");resize.className="wb-hud-resize";resize.tabIndex=0;resize.setAttribute("role","separator");resize.setAttribute("aria-label","Resize context inspector");resize.setAttribute("aria-orientation","vertical");workspace.append(resize);
   const dockResize=dock.querySelector(".wb-dock-resize");
   let dockedBox=null,dockedOriginalIndex=-1;
-  const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","environmental-loads-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box"]);
+  const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","environmental-loads-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box","staad-panel"]);
   function setDock(open){
     if(dockedBox){const index=dockedOriginalIndex;hudBody.insertBefore(dockedBox,hudBody.children[index]??null);dockedBox=null;dockedOriginalIndex=-1;}
     if(open&&dockable.has(activeHudKey)){const box=q(activeHudKey);dockedOriginalIndex=Array.from(hudBody.children).indexOf(box);dockedBox=box;dockBody.append(box);dock.querySelector('[data-wb="dock-caption"]').textContent=box.querySelector("summary")?.textContent||"Engineering data";}
@@ -372,7 +392,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     ["loads","Loads",[["member-loads-box","Loads"],["bulk-load-box","Load register"],["environmental-loads-box","Environmental loads"],["physical-stub-box","Physical stub"]]],
     ["connections","Connections",[["joint-context-box","Connections"],["joint-box","Weld / bolt capacity"],["foundation-rebar-box","Foundations"],["sleeper-box","Sleepers"]]],
     ["analyze","Analyze",[["health-box","Model health"],["study-box","H/L study"]]],
-    ["review","Review & report",[["results-box","Results"],["schedule-report-box","MTO / Report"]]]
+    ["review","Review & report",[["results-box","Results"],["schedule-report-box","MTO / Report"],["staad-panel","STAAD export"]]]
   ];
   const sections=workflow.flatMap(([,,items])=>items);
   const groupByPanel=new Map(workflow.flatMap(([id,label,items])=>items.map(([key])=>[key,{id,label}])));
@@ -2336,6 +2356,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(({ model, reason, memberChange, canUndo, canRedo }) => {
     siteDraft=null;clearGeometryPreviews();
     rev++;
+    if(activeHudKey==="staad-panel")invalidateStaad("Model or analysis changed; preview again.");
     studyPanel?.markChanged();
     closeContextMenu();
     q("undo").disabled = !canUndo;
@@ -2541,6 +2562,76 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     cancel("Cancelled by user");
     state("Analysis cancelled; ready for edit or fresh solve.");
   };
+  // Independent STAAD input exporter: preview never applies model edits or changes solver defaults.
+  let staadPreview=null,staadBusy=false,staadReturnHud="results-box";
+  function invalidateStaad(message="Preview required."){
+    staadPreview=null;q("staad-downloads").hidden=true;q("staad-ack").checked=false;
+    q("staad-download").disabled=q("staad-map").disabled=q("staad-results").disabled=true;
+    q("staad-review").textContent=q("staad-text").textContent="";q("staad-status").textContent=message;
+  }
+  function staadConfig(){
+    return {scope:q("staad-scope").value,source_method:q("staad-method").value,
+      unilateral:q("staad-springs").value,precision:q("staad-precision").value,print_results:q("staad-print").checked};
+  }
+  function staadCurrent(){
+    if(!staadPreview||staadPreview.token!==rev||jsonEdited||JSON.stringify(staadConfig())!==staadPreview.config){
+      invalidateStaad("Model or options changed; preview again.");return false;
+    }
+    return true;
+  }
+  function staadDownload(blob,name){
+    const href=URL.createObjectURL(blob),a=document.createElement("a");a.href=href;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(href),2000);
+  }
+  function matchingResult(){
+    return !!(staadPreview?.reply.mapping.reconciliation.comparison_eligible&&currentResult&&currentResultModel&&lastSolvedRevision===rev&&currentResult.input_sha256===staadPreview.reply.mapping.source_input_sha256);
+  }
+  function refreshStaadButtons(){
+    const allowed=!!staadPreview&&q("staad-ack").checked;
+    q("staad-download").disabled=q("staad-map").disabled=!allowed;
+    q("staad-results").disabled=!allowed||!matchingResult();
+  }
+  q("staad-open").onclick=()=>{if(activeHudKey!=="staad-panel")staadReturnHud=activeHudKey;showHud("staad-panel");invalidateStaad();};
+  q("staad-close").onclick=()=>{invalidateStaad();showHud(staadReturnHud);};
+  for(const name of ["staad-scope","staad-method","staad-springs","staad-precision","staad-print"])
+    q(name).onchange=()=>invalidateStaad("Options changed; preview again.");
+  q("staad-ack").onchange=()=>{if(staadCurrent())refreshStaadButtons();};
+  q("staad-preview").onclick=run(async()=>{
+    if(staadBusy||workbenchSolving||studyPanel?.isRunning())throw Error("Finish the current analysis or study before requesting a STAAD export.");
+    if(jsonEdited)throw Error("Apply or discard pending JSON edits before export preview.");
+    invalidateStaad("Preparing analytical input…");staadBusy=true;
+    const token=rev,options=staadConfig(),config=JSON.stringify(options);
+    try{
+      const m=canonicalSnapshot();assertRawWorkbench(m);
+      await start();
+      const reply=await call("design",{payload:{command:"workbench_staad_export",workbench:m,options}},phase=>{
+        if(token===rev)q("staad-status").textContent=phase;
+      });
+      if(token!==rev||config!==JSON.stringify(staadConfig())||activeHudKey!=="staad-panel"){invalidateStaad("Model or export options changed; preview again.");return;}
+      if(reply?.schema!=="steel-sections/staad-frame-export/v1"||typeof reply.std_text!=="string"||!reply.mapping)throw Error("Invalid STAAD export response.");
+      // Verify the emitted bytes before enabling download. Result JSON is a
+      // separate existing actual solve artifact bound to the identical hash.
+      const bytes=new TextEncoder().encode(reply.std_text);
+      const sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
+      if(sha!==reply.mapping.std_sha256||token!==rev)throw Error("STAAD export checksum or revision mismatch.");
+      staadPreview={token,config,reply};
+      const mp=reply.mapping;
+      q("staad-review").textContent=[
+        mp.status+" · "+mp.external_validation,
+        mp.nodes.length+" joints · "+mp.members.length+" members · "+mp.supports.length+" support records",
+        mp.primary_cases.length+" primary cases · "+mp.combinations.length+" combinations",
+        ...mp.configuration_differences,...mp.warnings,
+        "Omitted inactive markers: "+mp.omitted.inactive_ports.length+"; separate foundations: "+mp.omitted.foundations.length+"; sleepers: "+mp.omitted.sleepers.length+"; sleeper load rows: "+mp.omitted.sleeper_loads.length,
+        "Source model SHA-256: "+mp.source_input_sha256,
+        "STD SHA-256: "+mp.std_sha256
+      ].join("\n");
+      q("staad-text").textContent=reply.std_text.split(/\r?\n/).slice(0,80).join("\n");
+      q("staad-status").textContent=matchingResult()?"Preview ready; identical existing SteelSections results available for reconciliation.":"Preview ready; matching results not available or configuration differs. Solve separately for comparison.";
+      q("staad-downloads").hidden=false;refreshStaadButtons();
+    }catch(e){invalidateStaad(String(e.message||e));throw e;}finally{staadBusy=false;}
+  });
+  q("staad-download").onclick=()=>{if(staadCurrent()&&q("staad-ack").checked)staadDownload(new Blob([staadPreview.reply.std_text],{type:"text/plain;charset=utf-8"}),"SteelSections-frame.std");};
+  q("staad-map").onclick=()=>{if(staadCurrent()&&q("staad-ack").checked)staadDownload(new Blob([JSON.stringify(staadPreview.reply.mapping,null,2)],{type:"application/json"}),"SteelSections-STAAD-map.json");};
+  q("staad-results").onclick=()=>{if(staadCurrent()&&q("staad-ack").checked&&matchingResult())staadDownload(currentResult.resultExport?.blob??new Blob([JSON.stringify(currentResult)],{type:"application/json"}),"SteelSections-reference-results.json");};
   q("save").onclick = run(() => exportWorkbenchModel(canonicalSnapshot()));
   q("export-storage-recovery").onclick = q("save").onclick;
   q("undo").onclick = () => {

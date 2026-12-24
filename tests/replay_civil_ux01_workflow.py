@@ -1,4 +1,4 @@
-"""Real desktop workflow routes all 22 panels without mutating the model."""
+"""Real desktop workflow routes all 23 panels without mutating the model."""
 import argparse, functools, http.server, json, os, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -8,7 +8,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*args): pass
 s=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Quiet,directory=a.site.resolve()))
 threading.Thread(target=s.serve_forever,daemon=True).start()
-groups={"project":["settings-box","local-box"],"model":["inspector-box","create-member-box","attach-box","generic-shape-box","support-templates-box","assembly-library-box","arrays-box","section-catalogue-box"],"loads":["member-loads-box","bulk-load-box","environmental-loads-box","physical-stub-box"],"connections":["joint-context-box","joint-box","foundation-rebar-box","sleeper-box"],"analyze":["health-box","study-box"],"review":["results-box","schedule-report-box"]}
+groups={"project":["settings-box","local-box"],"model":["inspector-box","create-member-box","attach-box","generic-shape-box","support-templates-box","assembly-library-box","arrays-box","section-catalogue-box"],"loads":["member-loads-box","bulk-load-box","environmental-loads-box","physical-stub-box"],"connections":["joint-context-box","joint-box","foundation-rebar-box","sleeper-box"],"analyze":["health-box","study-box"],"review":["results-box","schedule-report-box","staad-panel"]}
 checks=[];errors=[]
 try:
  with sync_playwright() as pw:
