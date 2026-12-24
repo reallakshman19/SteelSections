@@ -56,6 +56,8 @@ on:
       - 'tests/replay_us01_desktop.py'
       - 'tests/fixtures/us01-workbench-control.json'
       - 'data/us_tension_benchmarks_r01.json'
+      - 'data/us_flexure_benchmarks_r01.json'
+      - 'web/us-flexure-panel.mjs'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:

@@ -29,21 +29,37 @@ def main():
   model=json.loads(q('json').input_value());assert model['code_basis']=='AISC360_ASCE7_ACI318' and model['load_combinations']==before['load_combinations'];assert model['members']==before['members']
   page.locator('[data-hud="settings-box"]').click() if not settings.is_visible() else None
   settings.get_by_text('AISC 360-22 tension benchmarks (D2/D3)',exact=True).click()
-  picker=settings.get_by_label('AISC published tension benchmark');expect(picker.locator('option')).to_have_count(4,timeout=120000)
+  tension=settings.locator('details').filter(has=settings.get_by_text('AISC 360-22 tension benchmarks (D2/D3)',exact=True));picker=tension.get_by_label('AISC published tension benchmark');expect(picker.locator('option')).to_have_count(4,timeout=120000)
   checks=[]
   for cid in ('D.1','D.2','D.3','D.6'):
    for m in ('LRFD','ASD'):
     picker.select_option(cid);settings.get_by_label('AISC tension design method',exact=True).select_option(m)
     settings.get_by_role('button',name='Load AISC benchmark').click()
     settings.get_by_role('button',name='Check AISC tension').click()
-    result=settings.locator('pre');expect(result).to_contain_text('"engineering_qualified": false',timeout=120000)
+    result=tension.locator('pre');expect(result).to_contain_text('"engineering_qualified": false',timeout=120000)
     r=json.loads(result.inner_text());assert r['reference']['id']==cid and r['current']['method']==m
     assert max(r['reference']['error_pct'].values())<1
     checks.append(r)
   page.screenshot(path=str(a.evidence/'AISC-tension.png'))
   settings.get_by_label('Tension demand (kN)',exact=True).fill('999999')
-  settings.get_by_role('button',name='Check AISC tension').click();expect(settings.locator('pre')).to_contain_text('"status": "FAIL"',timeout=120000)
-  assert json.loads(settings.locator('pre').inner_text())['reference'] is None
+  settings.get_by_role('button',name='Check AISC tension').click();expect(tension.locator('pre')).to_contain_text('"status": "FAIL"',timeout=120000)
+  assert json.loads(tension.locator('pre').inner_text())['reference'] is None
+  settings.get_by_text('AISC 360-22 compact I-shape flexure benchmarks (F2)',exact=True).click()
+  flex=settings.locator('details').filter(has=settings.get_by_text('AISC 360-22 compact I-shape flexure benchmarks (F2)',exact=True))
+  pick=flex.get_by_label('AISC published flexure benchmark');expect(pick.locator('option')).to_have_count(3,timeout=120000)
+  flex_checks=[]
+  for cid,regime in [('F.1-1B','YIELDING'),('F.1-2B','INELASTIC_LTB'),('F.1-3B','ELASTIC_LTB')]:
+   for m in ('LRFD','ASD'):
+    pick.select_option(cid);flex.get_by_label('AISC flexure design method').select_option(m)
+    flex.get_by_role('button',name='Load AISC flexure benchmark').click();flex.get_by_role('button',name='Check AISC flexure').click()
+    pre=flex.locator('pre');expect(pre).to_contain_text('"engineering_qualified": false',timeout=120000)
+    rr=json.loads(pre.inner_text());assert rr['reference']['id']==cid and rr['current']['method']==m and rr['current']['regime']==regime
+    assert rr['reference']['available_error_pct']<1;flex_checks.append(rr)
+  page.screenshot(path=str(a.evidence/'AISC-flexure.png'))
+  flex.get_by_label('Flexural demand (kN·m)',exact=True).fill('999999');flex.get_by_role('button',name='Check AISC flexure').click()
+  expect(flex.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(flex.locator('pre').inner_text())['reference'] is None
+  flex.get_by_label('Compact doubly symmetric I-shape and brace basis confirmed').uncheck();flex.get_by_role('button',name='Check AISC flexure').click()
+  expect(flex.get_by_role('status')).to_contain_text('Explicitly verify compact');expect(flex.locator('pre')).to_be_empty()
   q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
   with page.expect_download() as d:q('download-result').click()
   d.value.save_as(a.evidence/'us01-analysis.json');r=json.loads((a.evidence/'us01-analysis.json').read_text())['result']
@@ -51,7 +67,7 @@ def main():
   assert math.isclose(r['reactions']['A']['ULS_combos']['US-ULS']['Fy_kn'],44.,abs_tol=1e-7) and math.isclose(r['reactions']['A']['SLS_combos']['US-SERVICE']['Fy_kn'],30.,abs_tol=1e-7)
   assert all(v['status']=='PASS' for v in r['equilibrium_by_combo'].values())
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()
