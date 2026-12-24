@@ -95,6 +95,15 @@ def main():
   expect(register.locator('button[data-clause-input-field="an_mm2"][data-clause-input]')).to_have_attribute("aria-pressed","true")
   page.screenshot(path=str(a.evidence/"Clause-heat-label-reverse-link.png"))
   check("heat_label_opens_exact_receipt")
+  # A passing gross-yielding check must never inherit the status of the
+  # distinct net-rupture failure. Independent badge points to exact receipt.
+  q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.D2.YIELD")
+  expect(label).to_have_attribute("data-ur-status","REVIEW")
+  assert math.isclose(float(label.get_attribute("data-ur-value")),next(c for c in r["receipts"] if c["check_id"]=="US.D2.YIELD" and c["combo_id"]=="ULS-T")["utilization"],abs_tol=1e-12)
+  badge=q("canvas").locator('[data-other-clause-failure-member="M"]');expect(badge).to_be_visible(timeout=20000)
+  label.click();expect(gross).to_have_attribute("data-clause-linked","true")
+  badge.click();expect(net).to_have_attribute("data-clause-linked","true")
+  check("separate_clause_review_and_other_failure_badge")
   # Linked reference workspace uses current independent source values and
   # existing worker calculation, never overwriting the active project model.
   register.get_by_role("button",name="Open tension loadable benchmarks",exact=True).click()

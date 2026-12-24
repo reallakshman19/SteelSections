@@ -52,6 +52,13 @@ def benchmark_groups(package):
                     "validation_status":"LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN"})
     return tuple(out)
 
+@lru_cache(maxsize=4)
+def evaluator_sources(package):
+    files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
+           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py")}.get(package,())
+    root=Path(__file__).resolve().parent
+    return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
+
 def _key(*parts):
     return json.dumps(parts,separators=(",",":"),ensure_ascii=True)
 
@@ -78,6 +85,10 @@ def scope_obligations(model,result,profile,identity):
         # Group unresolved mechanism families per entity instead of duplicating
         # the same screen/source metadata for every family on large models.
         summary={k:existing[k] for k in ("status","code_basis","screen_tier","basis","reason") if isinstance(existing.get(k),str)}
+        # Existing scoped aggregate only; not invented component-clause UR.
+        if _finite(existing.get("gov_ur")):summary["reported_gov_ur"]=_number(existing["gov_ur"])
+        case=existing.get("detail",{}).get("Gov. Combo") if isinstance(existing.get("detail"),dict) else None
+        if isinstance(case,str):summary["reported_gov_combo"]=case
         out.append({"obligation_id":_key(identity,profile["id"],kind,id),"entity_kind":kind,"entity_id":id,
                     "mechanism_ids":list(mechanisms),"applicability":"UNKNOWN","evaluation":"NOT_EVALUATED","status":"NOT_EVALUATED",
                     "source_status":"CLAUSE_MAPPING_AND_APPLICABILITY_PENDING","existing_screen":summary,
@@ -108,11 +119,11 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                         "code":profile["editions"]["steel"],"method":"NOT_EVALUATED","validation":"UNVERIFIED_SCOPE","source_status":"SOURCE_OR_ADAPTER_PENDING"} for m in MISSING[package])
     defmap={d["check_id"]:d for d in definitions}
     inputs={};receipts=[]
-    def make_input(mid,owner,field,label,value,unit,source,case=None,ref=None):
+    def make_input(mid,owner,field,label,value,unit,source,case=None,ref=None,entity_kind="members"):
         # Shared physical or declared fields have the same ID across exact cases;
         # case-scoped actions and H1 bindings have different IDs.
-        iid=_key(owner,mid,field,case)
-        val={"input_id":iid,"owner_kind":owner,"owner_id":mid,"field":field,"label":label,"value":value,
+        iid=_key(entity_kind,owner,mid,field,case)
+        val={"input_id":iid,"entity_kind":entity_kind,"owner_kind":owner,"owner_id":mid,"field":field,"label":label,"value":value,
              "unit":unit,"source_class":source,"case_id":case,"source_ref":ref,"editable":False}
         if iid in inputs and inputs[iid]!=val:
             raise ValueError("Clause input identity collision: "+iid)
@@ -197,7 +208,7 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
             r["reason"]=(r.get("reason") or "")+" Same-case D2/H1 capacity or sample basis requires reconciliation; neither method erases a known failure."
     groups=benchmark_groups(package)
     for d in definitions:d["benchmark_group_ids"]=[g["group_id"] for g in groups if d["check_id"] in g["linked_check_ids"]]
-    manifest={"profile":profile,"definitions":definitions,"benchmark_groups":groups}
+    manifest={"profile":profile,"definitions":definitions,"benchmark_groups":groups,"evaluator_source_sha256":evaluator_sources(package)}
 
     return {"schema":SCHEMA,"input_sha256":identity,**manifest,
             "manifest_sha256":hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest(),

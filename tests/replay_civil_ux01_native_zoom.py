@@ -181,6 +181,7 @@ try:
                 assert shear.count()==1
                 select=shear.locator("button");select.scroll_into_view_if_needed();select.focus();select.press("Enter")
                 assert shear.get_attribute("data-clause-linked")=="true"
+                assert shear.locator("button").evaluate("b=>document.activeElement===b")
                 assert clause.locator('[data-clause-input][data-clause-input-field="section"]').get_attribute("aria-pressed")=="true"
                 assert json.loads(q("json").input_value())==model
                 cd=page.evaluate("()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],width:document.querySelector('[data-clause-register]').getBoundingClientRect().width})")

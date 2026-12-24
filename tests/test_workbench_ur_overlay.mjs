@@ -116,11 +116,23 @@ test("dynamic clause heat uses exact scoped receipt and retains independent fail
  const d=scopedMemberHeatDatum(result,"M",{combo:"T",metric:"clause:US.D2.RUPTURE",registry});
  assert.equal(d.ratio,registry.receipts[0].utilization);assert.equal(d.receiptId,"net-t");assert.equal(d.status,"FAIL");assert.equal(d.lowerBound,false);
  const g=scopedMemberHeatDatum(result,"M",{combo:"T",metric:"clause:US.D2.YIELD",registry});
- assert.equal(g.ratio,.161);assert.equal(g.status,"FAIL");assert.match(g.label,/^!/);
+ assert.equal(g.ratio,.161);assert.equal(g.status,"REVIEW");assert.equal(g.overallFailure,true);assert.equal(g.otherFailureReceiptId,"net-t");assert.equal(g.fail,false);
  const c=scopedMemberHeatDatum(result,"M",{combo:"C",metric:"clause:US.D2.RUPTURE",registry});
  assert.equal(c.status,"NOT_EVALUATED");assert.equal(c.ratio,null);
  const envelope=scopedMemberHeatDatum(result,"M",{metric:"clause:US.D2.RUPTURE",registry});
  assert.equal(envelope.lowerBound,true);
  const noRegistry=scopedMemberHeatDatum(result,"M",{combo:"T",metric:"clause:US.D2.RUPTURE"});
- assert.equal(noRegistry.ratio,null);assert.equal(noRegistry.status,"FAIL");
+ assert.equal(noRegistry.ratio,null);assert.equal(noRegistry.status,"NOT_EVALUATED");assert.equal(noRegistry.overallFailure,true);
+});
+
+test("H1 heat menu family stable across reversed sample-branch receipts",()=>{
+ const result={steel_design:{members:{M:{case_checks:{A:{Status:"REVIEW"},B:{Status:"REVIEW"}}}}},combination_factors:{ULS:{A:{},B:{}}}};
+ const h=(id,combo,clause,ur)=>({receipt_id:id,entity_kind:"members",entity_id:"M",check_id:"US.H1",evaluation:"EVALUATED",combo_id:combo,clause,code:"AISC 360-22",mechanism_id:"MEMBER.INTERACTION",utilization:ur,status:"REVIEW",ratio_kind:"SAMPLED_LOWER_BOUND"});
+ const def={check_id:"US.H1",clause:"H1",code:"AISC 360-22",mechanism_id:"MEMBER.INTERACTION"},a=h("a","A","H1-1a",.8),b=h("b","B","H1-1b",.3);
+ for(const receipts of [[a,b],[b,a]]){
+  const registry={schema:"steel-sections/clauses/1",definitions:[def],receipts};
+  const option=heatScopes(result,registry).metrics.find(m=>m[0]==="clause:US.H1");
+  assert.equal(option[1],"AISC 360-22 H1 · MEMBER.INTERACTION");
+  const d=scopedMemberHeatDatum(result,"M",{combo:"A",metric:"clause:US.H1",registry});assert.equal(d.receiptId,"a");assert.match(d.scope,/H1-1a/);
+ }
 });

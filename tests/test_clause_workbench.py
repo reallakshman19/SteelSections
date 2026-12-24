@@ -119,3 +119,43 @@ def test_actual_mixed_component_obligations_are_not_code_passes():
             if actual: assert all(o["existing_screen"]["status"]==actual["status"] for o in checks)
     assert not any(o["status"]=="PASS" for o in scope)
     assert len({o["obligation_id"] for o in scope})==len(scope)
+
+@pytest.mark.parametrize(("profile","expected_common","expected_specific"),[
+ ("BS5950_BS8110_LEGACY","clause_registry.py","bs5950_check.py"),
+ ("EUROCODE_EN1993_EN1992","clause_registry.py","eurocode_check.py"),
+ ("AISC360_ASCE7_ACI318","clause_registry.py","us_code_basis.py")])
+def test_exact_evaluator_custody(profile,expected_common,expected_specific):
+    from core.clause_registry import evaluator_sources
+    import hashlib
+    model=replace(read("us01-workbench-control.json"),code_basis=profile)
+    r=build_clause_registry(model,{"combination_factors":{"ULS":{"X":{}}}}, {}, {},"pinned")
+    hashes=r["evaluator_source_sha256"]
+    root=Path(__file__).parents[1]/"core"
+    for file in (expected_common,expected_specific):assert hashes[file]==hashlib.sha256((root/file).read_bytes()).hexdigest()
+    assert hashes==evaluator_sources(PROFILES[profile]["id"])
+
+@pytest.mark.parametrize("mutation",[
+ {"section_product_verified":False},{"net_area_reference":""},{"ag_mm2":32000},
+ {"an_mm2":3500},{"U":1.1},{"fy_mpa":500},
+])
+def test_invalid_declared_d2_binding_retains_unevaluated_obligation(mutation):
+    m=read("us-d2-h1-case-dispatch.json")
+    b={**m.design_opts["us_tension_bindings"]["M"],**mutation}
+    m=replace(m,design_opts={**m.design_opts,"us_tension_bindings":{"M":b}})
+    out=run(m);reg=out["clause_registry"]
+    for cid in ("US.D2.YIELD","US.D2.RUPTURE"):
+        result=row(reg,cid,"ULS-T")
+        assert result["status"]=="NOT_EVALUATED" and result["utilization"] is None
+        assert not result["input_ids"]
+    assert all(v["status"]=="PASS" for v in out["result"]["equilibrium_by_combo"].values())
+
+@pytest.mark.parametrize("mutation",[
+ {"aisc":"360-16"},{"asce":"7-16"},{"aci":"318-25"},
+ {"method":"ASD"},{"adoption_reference":"UNKNOWN_PROFILE"},{"jurisdiction":""},
+])
+def test_edition_or_basis_mismatch_not_accepted_as_other_package(mutation):
+    from core.us_code_basis import us_basis_gaps
+    m=read("us-d2-h1-case-dispatch.json")
+    m=replace(m,design_opts={**m.design_opts,"us_code_basis":{**m.design_opts["us_code_basis"],**mutation}})
+    assert us_basis_gaps(m)
+    with pytest.raises(ValueError): run(m)

@@ -62,12 +62,12 @@ export function placeHeatLabels(candidates,{width,height,font=13,mode="priority"
   if(mode==="off")return {labels:[],visible:visible.length,eligible:0,omitted:0,failedOmitted:0};
   const byRatio=(a,b)=>(b.datum.ratio??-1)-(a.datum.ratio??-1)||a.datum.id.localeCompare(b.datum.id);
   const order=visible.slice().sort((a,b)=>{
-    const rank=c=>selected.has(c.datum.id)?0:c.datum.fail?1:c.datum.ratio!==null?2:3;
+    const rank=c=>selected.has(c.datum.id)?0:(c.datum.fail||c.datum.overallFailure)?1:c.datum.ratio!==null?2:3;
     return rank(a)-rank(b)||byRatio(a,b);
   });
   let ordinary=0,unknown=0;
   const eligible=mode==="all"?order:order.filter(c=>{
-    if(selected.has(c.datum.id)||c.datum.fail)return true;
+    if(selected.has(c.datum.id)||c.datum.fail||c.datum.overallFailure)return true;
     if(c.datum.ratio!==null)return ordinary++<10;
     return unknown++<5;
   });
@@ -93,7 +93,7 @@ export function placeHeatLabels(candidates,{width,height,font=13,mode="priority"
   }
   const shown=new Set(labels.map(c=>c.datum.id));
   return {labels,visible:visible.length,eligible:eligible.length,omitted:visible.length-labels.length,
-    failedOmitted:visible.filter(c=>c.datum.fail&&!shown.has(c.datum.id)).length};
+    failedOmitted:visible.filter(c=>(c.datum.fail||c.datum.overallFailure)&&!shown.has(c.datum.id)).length};
 }
 
 // Family-specific ratios are source fields, not new computed capacity equations.
@@ -111,15 +111,19 @@ const clauseIndexCache=new WeakMap();
 function clauseHeatIndex(registry){
  if(!registry||registry.schema!=="steel-sections/clauses/1")return null;
  if(clauseIndexCache.has(registry))return clauseIndexCache.get(registry);
- const members=new Map(),metrics=new Map();
+ const members=new Map(),metrics=new Map(),defs=new Map((registry.definitions??[]).map(d=>[d.check_id,d]));
  for(const r of registry.receipts??[]){
   if(r.entity_kind!=="members")continue;
   const perMember=members.get(r.entity_id)??new Map();members.set(r.entity_id,perMember);
   const rows=perMember.get(r.check_id)??new Map();perMember.set(r.check_id,rows);
   if(rows.has(r.combo_id))throw Error("Duplicate clause heat receipt");
   rows.set(r.combo_id,r);
-  if(r.evaluation==="EVALUATED"&&finite(r.utilization)&&r.utilization>=0)
-   metrics.set(r.check_id,["clause:"+r.check_id,(r.code??"")+" "+(r.clause??r.check_id)+" · "+r.mechanism_id]);
+  if(r.evaluation==="EVALUATED"&&finite(r.utilization)&&r.utilization>=0){
+   const d=defs.get(r.check_id);
+   // Stable registered family wording; the branch H1-1a/-1b belongs to the
+   // exact case receipt, never the last examined receipt's menu caption.
+   metrics.set(r.check_id,["clause:"+r.check_id,(d?.code??r.code??"")+" "+(d?.clause??r.check_id)+" · "+(d?.mechanism_id??r.mechanism_id)]);
+  }
  }
  const idx={members,metrics};clauseIndexCache.set(registry,idx);return idx;
 }
@@ -129,23 +133,31 @@ export function heatScopes(result,registry=null){
  const combos=actual.filter(name=>members.some(m=>m.case_checks&&Object.hasOwn(m.case_checks,name)));
  const metrics=UR_METRICS.filter(([key,,field])=>key==="governing"||combos.some(name=>members.some(m=>finite(m.case_checks?.[name]?.[field]))));
  const indexed=clauseHeatIndex(registry);
- return {combos,metrics:[...metrics,...(indexed?indexed.metrics.values():[])]};
+ return {combos,metrics:[...metrics,...(indexed?[...indexed.metrics.values()].sort((a,b)=>a[0].localeCompare(b[0])):[])]};
 }
 function clauseHeatDatum(result,id,{combo,metric,registry}){
  const names=Object.keys(result?.combination_factors?.ULS??{}).filter(k=>!combo||k===combo);
  const base={id,code:result?.steel_design?.code_basis??null,combo:combo||null,ratio:null,rawRatio:null,status:"NOT_EVALUATED",lowerBound:false,hardFailure:false,fail:false,review:false,style:"missing",label:"N/E",scope:"Exact clause receipt, not complete design",sourcePath:"clause_registry.receipts",warning:null,receiptId:null};
  const all=result?.steel_design?.members?.[id]?.case_checks??{};
- const rows=clauseHeatIndex(registry)?.members.get(id)?.get(metric.slice(7))??new Map();
+ const family=clauseHeatIndex(registry)?.members.get(id)??new Map(),cid=metric.slice(7);
+ const rows=family.get(cid)??new Map();
  const actual=names.map(k=>rows.get(k)).filter(r=>r?.evaluation==="EVALUATED"&&finite(r.utilization)&&r.utilization>=0);
- const fail=names.some(k=>all[k]?.Status==="FAIL"||rows.get(k)?.status==="FAIL");
- if(!actual.length)return {...base,fail,hardFailure:fail,status:fail?"FAIL":"NOT_EVALUATED",style:fail?"hard":"missing",label:fail?"FAIL / N/E":"N/E",warning:"Selected clause has no assessed ratio; existing known failures retained."};
+ const ownFail=names.some(k=>rows.get(k)?.status==="FAIL");
+ const otherRows=[...family.entries()].filter(([check])=>check!==cid).flatMap(([,cases])=>names.map(k=>cases.get(k)).filter(r=>r?.status==="FAIL"));
+ const knownAny=names.some(k=>all[k]?.Status==="FAIL")||ownFail||otherRows.length>0;
+ const otherFailureReceipt=otherRows.reduce((a,b)=>!a||(b.utilization??-1)>(a.utilization??-1)?b:a,null);
+ const otherFailureReceiptId=otherFailureReceipt?.receipt_id??null;
+ const otherFailureLabel=otherFailureReceipt?otherFailureReceipt.clause+" · "+otherFailureReceipt.combo_id:"A separate reported member check";
+ const otherWarning=knownAny&&!ownFail?otherFailureLabel+" failed; selected clause status is unchanged. ":"";
+ if(!actual.length)return {...base,fail:ownFail,overallFailure:knownAny&&!ownFail,otherFailureReceiptId,otherFailureLabel,hardFailure:ownFail,status:ownFail?"FAIL":"NOT_EVALUATED",style:ownFail?"hard":"missing",label:ownFail?"FAIL / N/E":"N/E",warning:otherWarning+"Selected clause has no assessed ratio."};
  const g=actual.reduce((a,b)=>b.utilization>a.utilization?b:a);
- const ratio=g.utilization,lower=actual.length!==names.length||actual.some(r=>r.ratio_kind==="SAMPLED_LOWER_BOUND"),knownFail=fail||ratio>1;
- const review=!knownFail;
- return {...base,code:g.code,combo:g.combo_id,ratio,rawRatio:ratio,receiptId:g.receipt_id,lowerBound:lower,status:knownFail?"FAIL":"REVIEW",review,fail:knownFail,
-   style:knownFail?(ratio>1?"u5":"hard"):urBin(ratio)+"-review",
-   label:(knownFail&&ratio<=1?"! ":"")+(lower?"≥":"")+shortRatio(ratio)+(knownFail?"":"*"),
-   sourcePath:"clause_registry.receipts["+g.receipt_id+"]",scope:"Exact "+g.clause+" · "+g.mechanism_id+" · "+g.validation,warning:(knownFail&&ratio<=1?"Known failure in another check in selected scope. ":"")+(lower?"Lower bound or incomplete selected case coverage. ":"")+(g.reason??"")};
+ const ratio=g.utilization,lower=actual.length!==names.length||actual.some(r=>r.ratio_kind==="SAMPLED_LOWER_BOUND"),fail=ownFail||ratio>1;
+ const review=!fail;
+ return {...base,code:g.code,combo:g.combo_id,ratio,rawRatio:ratio,receiptId:g.receipt_id,lowerBound:lower,status:fail?"FAIL":"REVIEW",review,fail,
+   overallFailure:knownAny&&!fail,otherFailureReceiptId,otherFailureLabel,
+   style:fail?(ratio>1?"u5":"hard"):urBin(ratio)+"-review",
+   label:(lower?"≥":"")+shortRatio(ratio)+(fail?"":"*"),
+   sourcePath:"clause_registry.receipts["+g.receipt_id+"]",scope:"Exact "+g.clause+" · "+g.mechanism_id+" · "+g.validation,warning:otherWarning+(lower?"Lower bound or incomplete selected case coverage. ":"")+(g.reason??"")};
 }
 export function scopedMemberHeatDatum(result,id,{combo="",metric="governing",registry=null}={}){
  if(metric.startsWith("clause:"))return clauseHeatDatum(result,id,{combo,metric,registry});
@@ -181,7 +193,7 @@ export function scopedMemberHeatDatum(result,id,{combo="",metric="governing",reg
 }
 export const UR_FILTERS=[["all","All entities"],["fail","Known failure"],["high","Above threshold + failures"],["missing","N/E + failures"],["review","Review + failures"]];
 export function heatFilterMatches(d,filter,threshold=.9){
- if(filter==="all"||d.fail)return true;
+ if(filter==="all"||d.fail||d.overallFailure)return true;
  if(filter==="fail")return false;
  if(filter==="high")return d.ratio!==null&&d.ratio>=threshold;
  if(filter==="missing")return d.ratio===null;

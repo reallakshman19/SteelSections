@@ -303,7 +303,9 @@ export function renderResultsExplorer(host,{
     const makePage=(count)=>{const old=scoped.querySelector("table");if(old)old.remove();const next=scoped.querySelector("button[data-more-heat]");next?.remove();
       const table=text("table",""),hdr=table.createTHead().insertRow();for(const title of ["Entity","Reported UR","Status","Actual case"])hdr.append(text("th",title));const tb=table.createTBody();
       for(const d of ordered.slice(0,count)){const row=tb.insertRow(),button=text("button",d.id);button.type="button";button.className="secondary";button.onclick=()=>{if(d.combo)s.comboByMember.set(d.selectId??d.id,d.combo);if(d.receiptId){s.clause??={};s.clause.identity=cenv.input_sha256;s.clause.selectedEntity=d.id;s.clause.selection={kind:"receipt",id:d.receiptId};}if(d.kind==="joint_end")onSelectJoint(d.selectId,d.end);else onSelect(d.selectId??d.id,d.kind??"members");};
-        row.insertCell().append(button);row.insertCell().textContent=d.label;row.insertCell().textContent=d.status;row.insertCell().textContent=d.combo??"Not reported";}
+        row.insertCell().append(button);row.insertCell().textContent=d.label;const statusCell=row.insertCell();statusCell.textContent=d.status;
+        if(d.overallFailure){const other=text("button","! Another check failed");other.type="button";other.className="secondary";other.title=d.otherFailureLabel??"Another known member failure";other.onclick=()=>{if(d.otherFailureReceiptId){s.clause??={};s.clause.identity=cenv.input_sha256;s.clause.selectedEntity=d.id;s.clause.selection={kind:"receipt",id:d.otherFailureReceiptId};}onSelect(d.id,"members");};statusCell.append(other);}
+        row.insertCell().textContent=d.combo??"Not reported";}
       scoped.append(table);if(ordered.length>count){const more=text("button","Show next 50");more.type="button";more.dataset.moreHeat="1";more.onclick=()=>makePage(count+50);scoped.append(more);}};
     makePage(50);pieces.push(scoped);
   }
@@ -396,9 +398,10 @@ export function renderResultsExplorer(host,{
   s.clause??={};
   const clauseEnvelope=full??raw;
   if(clauseFocus&&s.clause.focusToken!==clauseFocus.token&&clauseEnvelope?.clause_registry?.input_sha256===clauseEnvelope?.input_sha256){
-    const found=clauseFocus.receiptId?(clauseEnvelope.clause_registry.receipts??[]).find(x=>x.receipt_id===clauseFocus.receiptId&&x.entity_id===clauseFocus.memberId):Object.values(clauseEnvelope.clause_registry.inputs??{}).find(x=>x.owner_id===clauseFocus.memberId&&x.owner_kind===clauseFocus.owner&&x.field===clauseFocus.field);
+    const found=clauseFocus.receiptId?(clauseEnvelope.clause_registry.receipts??[]).find(x=>x.receipt_id===clauseFocus.receiptId&&x.entity_id===clauseFocus.memberId):Object.values(clauseEnvelope.clause_registry.inputs??{}).find(x=>x.entity_kind===selectedKind&&x.owner_id===clauseFocus.memberId&&x.owner_kind===clauseFocus.owner&&x.field===clauseFocus.field);
     s.clause.identity=clauseEnvelope.input_sha256;s.clause.selectedEntity=selectedId;s.clause.focusToken=clauseFocus.token;
     s.clause.selection=found?clauseFocus.receiptId?{kind:"receipt",id:found.receipt_id}:{kind:"input",id:found.input_id}:null;
+    if(found)s.clause.pendingFocus=clauseFocus.receiptId?["clauseReceiptSelect",found.receipt_id]:["clauseInput",found.input_id];
     s.clause.relatedOnly=false;
     if(!found)onStatus("No verified dependency for this field in the current result.");
   }

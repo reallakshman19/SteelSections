@@ -2010,7 +2010,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function syncInspectorClauseHighlights(){
     const valid=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev;
     for(const b of q("inspector")?.querySelectorAll("[data-clause-form-field]")??[]){
-      const active=!!valid&&clauseInputSelection.some(x=>x.owner_id===selectedId&&x.owner_kind===b.dataset.clauseFormOwner&&x.field===b.dataset.clauseFormField);
+      const active=!!valid&&clauseInputSelection.some(x=>x.entity_kind===selectedKind&&x.owner_id===selectedId&&x.owner_kind===b.dataset.clauseFormOwner&&x.field===b.dataset.clauseFormField);
       b.classList.toggle("clause-linked",active);b.setAttribute("aria-pressed",String(active));
     }
   }
