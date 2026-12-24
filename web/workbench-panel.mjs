@@ -1,3 +1,4 @@
+import {LABEL_GROUPS,OVERLAY_PRESETS,normalizeLabelConfig} from "./workbench-overlay-config.mjs";
 import {resolveOverlayTarget,targetForControl} from "./workbench-overlay-links.mjs";
 import {renderEnvironmentalFactorStaging,renderEnvironmentalResultReview} from "./workbench-environmental-review.mjs";
 import {appendCombinationReview} from "./environmental-combination-review.mjs";
@@ -27,7 +28,7 @@ import { renderBulkLoadRegister } from "./workbench-bulk-load-register.mjs";
 import { renderPipeReactionImport } from "./workbench-pipe-reactions.mjs";
 import { actualActionCases, stageSeparateCaseFactors, stagePipeCaseFactors } from "./workbench-combination-register.mjs";
 import { renderWorkbenchHealth } from "./workbench-health.mjs";
-import { renderResultsExplorer,workbenchResultBody,utilizationFor } from "./workbench-results-explorer.mjs";
+import { renderResultsExplorer,workbenchResultBody,utilizationFor,resultOverlayModes,resultOverlayCombinations,setResultExplorerOverlay,UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
 import {stageArrayGeometry,renderArrayReview,geometryDiff,renderGeometryDiagram} from "./workbench-geometry-preview.mjs";
 import { renderAssemblyLibrary } from "./workbench-assembly-library.mjs";
 import { renderScheduleReport, canonicalWorkbenchJSON, workbenchSnapshotDigest } from "./workbench-report-schedule.mjs";
@@ -349,7 +350,23 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const projectContext=document.createElement("div");projectContext.className="wb-project-context";
   const projectStatus=document.createElement("span");projectStatus.dataset.wb="workspace-state";projectStatus.setAttribute("role","status");
   projectContext.append(q("project-basis"),projectStatus);projectStrip.prepend(projectContext);host.append(projectStrip);
-  stage.append(toolStrip(q("view-tools"),"view controls"),toolStrip(toolBar,"model tools"),q("draw-tools"),q("mini-toolbar"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
+  const overlayBar=document.createElement("div");overlayBar.className="wb-overlay-bar";
+  overlayBar.innerHTML=`<div class="wb-overlay-main">
+    <label>Overlay preset <select data-wb="overlay-preset" aria-label="Overlay preset"><option value="custom">Custom</option><option value="model">Model</option><option value="loads">Loads</option><option value="strength">Strength</option><option value="service">Serviceability</option><option value="connections">Connections</option></select></label>
+    <label>Result layer <select data-wb="overlay-mode" aria-label="Canvas result layer"><option value="off">Off</option></select></label>
+    <label data-wb="overlay-combo-wrap" hidden>Combo <select data-wb="overlay-combo" aria-label="Canvas overlay combination"></select></label>
+    <label data-wb="overlay-scale-wrap" hidden>Scale <select data-wb="overlay-scale" aria-label="Canvas displacement scale"><option value="1">1×</option><option value="10">10×</option><option value="50">50×</option><option value="100">100×</option></select></label>
+    <details data-wb="overlay-settings" class="wb-overlay-settings"><summary>Labels &amp; filters</summary><div class="wb-overlay-settings-panel">
+      <label>Scope <select data-wb="overlay-scope" aria-label="Label scope"><option value="selected">Selected</option><option value="visible">Visible overview</option><option value="critical">Reported critical</option></select></label>
+      <label>Font <select data-wb="overlay-font" aria-label="Label font size"><option value="9">Small</option><option value="11" selected>Normal</option><option value="13">Large</option></select></label>
+      <label>Density <select data-wb="overlay-density" aria-label="Label density limit"><option value="24">Sparse (24)</option><option value="48" selected>Normal (48)</option><option value="72">Dense (72)</option></select></label>
+      <fieldset><legend>Independent label groups</legend><label><input type="checkbox" data-wb="overlay-group-model" checked> Model</label><label><input type="checkbox" data-wb="overlay-group-restraints" checked> Restraints / releases</label><label><input type="checkbox" data-wb="overlay-group-loads" checked> Loads</label><label><input type="checkbox" data-wb="overlay-group-sources" checked> Environmental sources</label><label><input type="checkbox" data-wb="overlay-group-connections" checked> Joint IDs</label></fieldset>
+      <label>Arrow range <select data-wb="overlay-range" aria-label="Reaction arrow range"><option value="auto">Auto</option><option value="fixed">Fixed max kN</option></select></label><label>Max kN <input data-wb="overlay-range-max" aria-label="Reaction arrow maximum kN" type="number" min="0" step="any" placeholder="Positive kN"></label>
+      <p class="muted">Overview shows representative labels; select for complete fields. Fixed arrow range clips visual lengths only; numeric heatmap ranges follow quantitative result layers.</p>
+    </div></details>
+    <span data-wb="overlay-notice" class="wb-overlay-notice" role="status">Solve for result layers</span>
+  </div><div class="wb-overlay-legend" data-wb="overlay-legend" aria-label="Canvas result legend" hidden></div>`;
+  stage.append(toolStrip(q("view-tools"),"view controls"),toolStrip(toolBar,"model tools"),overlayBar,q("draw-tools"),q("mini-toolbar"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
   for(const node of nodes) if(node.tagName==="DETAILS") hudBody.append(node);
   for(const node of nodes) if(node.classList.contains("wb-status-bar")) node.remove();
   const restore=document.createElement("button");
@@ -1093,6 +1110,64 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     onWorkplaneClick: handleWorkplaneAction,onSectionDrop:handleSectionDrop,onPortMove:handlePortMove,onMemberPoint:handleMemberPoint,
   });
 
+  let overlaySelection={mode:"off"},legendFilter=null;
+  const fixedArrowMax=()=>{const n=Number(q("overlay-range-max").value);return q("overlay-range").value==="fixed"&&Number.isFinite(n)&&n>0?n:null;};
+  const comboKey=({group,combo})=>JSON.stringify([group,combo]);
+  function currentLabelConfig(){
+    return normalizeLabelConfig({groups:LABEL_GROUPS.filter(g=>q("overlay-group-"+g).checked),scope:q("overlay-scope").value,font:Number(q("overlay-font").value),density:Number(q("overlay-density").value)});
+  }
+  function applyLabelConfig(custom=true){
+    if(custom)q("overlay-preset").value="custom";
+    const config=currentLabelConfig();view.setLabelConfig(config);view2.setLabelConfig(config);
+  }
+  function syncOverlayToolbar(config){
+    const last=overlaySelection;
+    if(config.mode!==last.mode||config.result!==last.result)legendFilter=null;
+    overlaySelection=config;
+    const body=workbenchResultBody(currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null);
+    const modes=resultOverlayModes(body);
+    const select=q("overlay-mode");select.replaceChildren(...modes.map(([v,l])=>new Option(l,v)));select.value=config.mode;
+    const combos=resultOverlayCombinations(body,config.mode),comb=q("overlay-combo");
+    comb.replaceChildren(...combos.map(v=>new Option(v.group+" · "+v.combo,comboKey(v))));
+    if(config.group&&config.combo)comb.value=comboKey(config);
+    q("overlay-combo-wrap").hidden=!["reactions","deflection"].includes(config.mode);
+    q("overlay-scale-wrap").hidden=config.mode!=="deflection";q("overlay-scale").value=String(config.scale??1);
+    q("overlay-range").disabled=config.mode!=="reactions";q("overlay-range-max").disabled=config.mode!=="reactions"||q("overlay-range").value!=="fixed";
+    q("overlay-notice").textContent=body?"Current solved revision "+rev:"No current result · solve first";
+    const legend=q("overlay-legend");legend.replaceChildren();
+    if(config.mode==="utilization"){
+      for(const [key,item]of Object.entries(UTILIZATION_KEYS)){
+        const b=document.createElement("button");b.type="button";b.className="secondary";b.dataset.overlayLegend=key;b.textContent=item.symbol+" "+item.label;
+        b.style.borderColor=item.stroke;b.setAttribute("aria-pressed",String(legendFilter===key));b.title="Show only this result category; geometry remains visible";
+        b.onclick=()=>{legendFilter=legendFilter===key?null:key;applyOverlayLayer(overlaySelection);};legend.append(b);
+      }
+    }else if(config.mode==="reactions")legend.textContent="Signed support-on-structure force arrows · kN · "+(fixedArrowMax()!=null?"fixed 0–"+fixedArrowMax()+" kN (above max clipped)":q("overlay-range").value==="fixed"?"auto until positive fixed max supplied":"auto range")+" · moments not drawn";
+    else if(config.mode==="deflection")legend.textContent="Displaced nodal chords · "+(config.scale??1)+"× · not recovered interior bending";
+    legend.hidden=config.mode==="off";
+  }
+  function applyOverlayLayer(config){
+    syncOverlayToolbar(config);
+    const layer={...config,statusFilter:legendFilter,reactionMax:fixedArrowMax()};view.setResultOverlay(layer);view2.setResultOverlay(layer);
+  }
+  function requestCanvasOverlay(mode,group=null,combo=null,scale=null){
+    // Update existing inspector state, not a second independent result mode.
+    refreshResultExplorer();
+    const ok=setResultExplorerOverlay(q("results-explorer"),{mode,group,combo,scale});
+    if(ok)refreshResultExplorer();
+    else q("overlay-notice").textContent=mode==="off"?"No current result":"Mode unavailable for the current result · solve or review";
+  }
+  for(const key of ["scope","font","density",...LABEL_GROUPS.map(g=>"group-"+g)])q("overlay-"+key).addEventListener("change",()=>applyLabelConfig());
+  q("overlay-preset").addEventListener("change",()=>{
+    const p=OVERLAY_PRESETS[q("overlay-preset").value];if(!p)return;
+    for(const g of LABEL_GROUPS)q("overlay-group-"+g).checked=p.groups.includes(g);
+    q("overlay-scope").value=p.scope;q("input-labels").checked=true;q("input-labels").dispatchEvent(new Event("change"));
+    applyLabelConfig(false);requestCanvasOverlay(p.mode);
+    if(q("overlay-preset").value==="connections")q("overlay-notice").textContent="Joint IDs/restraints · component result overlays not yet available";
+  });
+  q("overlay-mode").addEventListener("change",()=>{const mode=q("overlay-mode").value;q("overlay-preset").value="custom";requestCanvasOverlay(mode);});
+  q("overlay-combo").addEventListener("change",()=>{const [g,c]=JSON.parse(q("overlay-combo").value);requestCanvasOverlay(overlaySelection.mode,g,c);});
+  q("overlay-scale").addEventListener("change",()=>requestCanvasOverlay(overlaySelection.mode,overlaySelection.group,overlaySelection.combo,Number(q("overlay-scale").value)));
+  for(const key of ["overlay-range","overlay-range-max"])q(key).addEventListener("change",()=>applyOverlayLayer(overlaySelection));
   for (const [canvas, viewport] of [[q("canvas"), view], [q("canvas2"), view2]]) {
     canvas.addEventListener("pointerenter",()=>{activeViewport=viewport;});
     canvas.addEventListener("pointermove",()=>{activeViewport=viewport;});
@@ -1493,7 +1568,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         jointContextSelection={memberId:id,end,portId:end==="i"?m.ni_port:m.nj_port};
         showHud("joint-context-box");
       },
-      onOverlay:config=>{view.setResultOverlay(config);if(secondaryEnabled)view2.setResultOverlay(config);}
+      onOverlay:applyOverlayLayer
     });
   }
   function renderHealthCurrent(announce=false){

@@ -1,4 +1,5 @@
-import {modelOverlayLabels,labelIdentity,labelCaption,compactLabelCaption} from "./workbench-overlay-links.mjs";
+import {normalizeLabelConfig,filterLabelLinks,placeOverlayLabels} from "./workbench-overlay-config.mjs";
+import {modelOverlayLabels,overviewOverlayLabels,labelIdentity,labelCaption,compactLabelCaption} from "./workbench-overlay-links.mjs";
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
@@ -524,25 +525,63 @@ export function createSpatialView(host, optsOrOnSelect) {
   const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
   overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing);
   const labelLayer=el("g",{"data-layer":"interactive-input-labels","aria-label":"Selected entity input shortcuts"});
-  overlay.append(labelLayer);
+  const labelLeaderLayer=el("g",{"data-layer":"input-label-leaders","pointer-events":"none"});
+  overlay.append(labelLeaderLayer,labelLayer);
   let labelsEnabled=false, labelNodes=[], labelSignature="", labelHighlight=null;
   const labelPreviews=new Map();
   let cachedLabelModel=null,cachedLabelKind=null,cachedLabelId=null,cachedLabelLinks=[];
+  let labelConfig=normalizeLabelConfig();
+  function labelAnchor(kind,row){
+    if(kind==="members")return [(row.xi_m+row.xj_m)/2,(row.yi_m+row.yj_m)/2,(row.zi_m+row.zj_m)/2];
+    return row.xyz_m;
+  }
+  function labelVisible(kind,row){
+    return kind==="members"?packed.idToIdx.has(entityKey("members",row.id)):finite3(row.xyz_m)&&pointMatchesSlice(row.xyz_m,sliceFilter);
+  }
   function updateInputLabels(){
     const picked=findSpatialEntity(currentModel,selectedId,selectedKind);
-    const visibleEntity=picked&&(selectedKind==="members"?selectedIds.size===1&&packed.idToIdx.has(entityKey("members",selectedId)):Array.isArray(picked.entity.xyz_m)&&pointMatchesSlice(picked.entity.xyz_m,sliceFilter));
-    const enabled=labelsEnabled&&(toolMode==="select"||toolMode==="move-port"&&selectedKind==="joint_ports")&&visibleEntity&&lastCamState;
-    if(enabled&&(cachedLabelModel!==currentModel||cachedLabelKind!==selectedKind||cachedLabelId!==selectedId)){
-      cachedLabelModel=currentModel;cachedLabelKind=selectedKind;cachedLabelId=selectedId;cachedLabelLinks=modelOverlayLabels(currentModel,selectedKind,selectedId);
+    const enabled=labelsEnabled&&lastCamState&&(toolMode==="select"||toolMode==="move-port"&&selectedKind==="joint_ports");
+    let candidates=[];
+    const validCritical=row=>analysisResult&&["fail","review"].includes(utilizationFor(analysisResult,row.id).category);
+    const anchorFor=(kind,row)=>{
+      if(!labelVisible(kind,row))return null;
+      const center=labelAnchor(kind,row);if(!finite3(center))return null;
+      const xy=projectWorldPoint(center,lastCamState);return xy[0]>=0&&xy[0]<=W&&xy[1]>=0&&xy[1]<=H?xy:null;
+    };
+    if(enabled&&picked&&(selectedKind!=="members"||selectedIds.size===1)&&
+      (labelConfig.scope!=="critical"||selectedKind==="members"&&validCritical(picked.entity))){
+      const xy=anchorFor(selectedKind,picked.entity);
+      if(xy){
+        if(cachedLabelModel!==currentModel||cachedLabelKind!==selectedKind||cachedLabelId!==selectedId){
+          cachedLabelModel=currentModel;cachedLabelKind=selectedKind;cachedLabelId=selectedId;cachedLabelLinks=modelOverlayLabels(currentModel,selectedKind,selectedId);
+        }
+        candidates.push(...filterLabelLinks(cachedLabelLinks,labelConfig).map(link=>({link,anchor:xy})));
+      }
     }
-    const links=enabled?cachedLabelLinks:[];
+    if(enabled&&toolMode==="select"&&labelConfig.scope!=="selected"){
+      const kinds=labelConfig.scope==="critical"?["members"]:["members","joint_ports","supports","interface_loads"];
+      for(const kind of kinds){
+        if(candidates.length>=labelConfig.density*3)break;
+        const rows=currentModel?.[kind]??[],counts=new Map();
+        for(const row of rows)counts.set(row.id,(counts.get(row.id)??0)+1);
+        for(const row of rows){
+          if(candidates.length>=labelConfig.density*3)break;
+          if(counts.get(row.id)!==1||kind===selectedKind&&row.id===selectedId||labelConfig.scope==="critical"&&!validCritical(row))continue;
+          const xy=anchorFor(kind,row);if(!xy)continue;
+          candidates.push(...filterLabelLinks(overviewOverlayLabels(currentModel,kind,row),labelConfig,true).map(link=>({link,anchor:xy,overview:true})));
+        }
+      }
+    }
+    const placed=placeOverlayLabels(candidates,W,H,labelConfig.font,labelConfig.density);
+    const links=placed.map(p=>p.link);
     const signature=JSON.stringify(links.map(link=>[labelIdentity(link.target),link.value,link.field.caption,link.field.readOnly,link.field.unit,link.route]));
     if(signature!==labelSignature){
       labelSignature=signature;
       labelNodes=links.map(link=>{
         const group=el("g",{"class":"wb-svg-input-label",role:"button",tabindex:"0","data-overlay-field":link.target.field,"data-overlay-entity":link.target.id,"data-overlay-case":link.target.caseId??"","data-overlay-component":link.target.component??"","data-overlay-station":link.target.station??"","aria-label":labelCaption(link)});
-        const rect=el("rect",{rx:4,ry:4,height:20,width:220});
-        const caption=el("text",{x:7,y:14,"font-size":11});
+        const leader=el("line",{"class":"wb-overlay-leader","pointer-events":"none","stroke":"#71869b","stroke-width":".8","stroke-dasharray":"2 2"});
+        const rect=el("rect",{rx:4,ry:4});
+        const caption=el("text",{x:7});
         const title=el("title",{});group.append(rect,caption,title);
         group.addEventListener("pointerdown",e=>e.stopPropagation());
         group.addEventListener("pointerup",e=>e.stopPropagation());
@@ -552,24 +591,24 @@ export function createSpatialView(host, optsOrOnSelect) {
         group.addEventListener("pointerleave",()=>onLabelHover(null));
         group.addEventListener("focus",()=>onLabelHover(link.target));
         group.addEventListener("blur",()=>onLabelHover(null));
-        return {link,group,caption,title};
+        return {link,group,leader,rect,caption,title};
       });
       labelLayer.replaceChildren(...labelNodes.map(n=>n.group));
+      labelLeaderLayer.replaceChildren(...labelNodes.map(n=>n.leader));
     }
-    if(!links.length)return;
-    const m=links[0].entity;
-    const center=selectedKind==="members"?[(m.xi_m+m.xj_m)/2,(m.yi_m+m.yj_m)/2,(m.zi_m+m.zj_m)/2]:m.xyz_m;
-    if(!center.every(Number.isFinite)){labelLayer.setAttribute("visibility","hidden");return;}
-    const [x,y]=projectWorldPoint(center,lastCamState);
-    const visible=x>=0&&x<=W&&y>=0&&y<=H;
-    labelLayer.setAttribute("visibility",visible?"visible":"hidden");
-    if(!visible)return;
-    const rows=Math.min(labelNodes.length,Math.floor((H-12)/23));
-    const columns=Math.ceil(labelNodes.length/rows),bx=Math.max(5,Math.min(W-columns*225-5,x+14)),by=Math.max(5,Math.min(H-rows*23-5,y-35));
+    labelLayer.setAttribute("visibility",links.length?"visible":"hidden");
+    labelLayer.setAttribute("data-label-count",String(links.length));
+    labelLayer.setAttribute("data-label-scope",labelConfig.scope);
     labelNodes.forEach((n,i)=>{
-      n.group.setAttribute("transform",`translate(${(bx+Math.floor(i/rows)*225).toFixed(1)},${(by+(i%rows)*23).toFixed(1)})`);
+      const p=placed[i];n.group.setAttribute("transform",`translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
+      n.rect.setAttribute("width",p.w);n.rect.setAttribute("height",p.h);
+      const dx=p.anchor[0]-p.x,dy=p.anchor[1]-p.y;
+      n.leader.setAttribute("visibility",p.overview?"visible":"hidden");
+      n.leader.setAttribute("x1",p.anchor[0]);n.leader.setAttribute("y1",p.anchor[1]);
+      n.leader.setAttribute("x2",p.x+Math.max(0,Math.min(p.w,dx)));n.leader.setAttribute("y2",p.y+Math.max(0,Math.min(p.h,dy)));
+      n.caption.setAttribute("font-size",labelConfig.font);n.caption.setAttribute("y",labelConfig.font+3);
       const key=labelIdentity(n.link.target),preview=labelPreviews.get(key);
-      const full=labelCaption(n.link,preview);n.title.textContent=full;n.group.setAttribute("aria-label",full);n.caption.textContent=compactLabelCaption(n.link,preview);
+      const full=labelCaption(n.link,preview);n.title.textContent=full;n.group.setAttribute("aria-label",full);n.caption.textContent=compactLabelCaption(n.link,preview,Math.max(18,Math.floor(p.w/(labelConfig.font*.60))));
       n.group.classList.toggle("wb-svg-label-active",key===labelHighlight);
       n.group.classList.toggle("wb-svg-label-draft",preview!==undefined);
     });
@@ -1248,7 +1287,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       else d3.push(seg);
       if(resultOverlay&&k>=2&&packed.kindList[ei]==="members"){
         const id=idList[ei];
-        if(resultOverlay.mode==="utilization") rpaths[resultOverlay.utilization.get(id)??"missing"].push(seg);
+        if(resultOverlay.mode==="utilization"){const category=resultOverlay.utilization.get(id)??"missing";if(!resultOverlay.statusFilter||category===resultOverlay.statusFilter)rpaths[category].push(seg);}
         else if(resultOverlay.mode==="deflection"){
           const move=resultOverlay.deflected.get(id);
           if(move){
@@ -1269,7 +1308,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(x<0||x>W||y<0||y>H)continue;
         const dx=dot(force,axes.right),dy=-dot(force,axes.up),norm=Math.hypot(dx,dy);
         if(norm<=r.max*1e-9)continue; // normal-to-view or zero force; no invented direction
-        const length=47*norm/r.max, u=dx/norm,v=dy/norm,tx=x+u*length,ty=y+v*length;
+        const length=47*Math.min(1,norm/(r.reactionMax??r.max)), u=dx/norm,v=dy/norm,tx=x+u*length,ty=y+v*length;
         const h=Math.min(6,length*.4);
         const points=[[x,y],[tx,ty],[tx-h*u+h*.55*v,ty-h*v-h*.55*u],[tx-h*u-h*.55*v,ty-h*v+h*.55*u]].map(p=>p.map(z=>z.toFixed(1)).join(","));
         rpaths.reactions.push(`M${points[0]}L${points[1]}L${points[2]}M${points[1]}L${points[3]}`);
@@ -1754,6 +1793,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       if(removed){baseCam=null;queue(false);}
       return true;
     },
+    setLabelConfig(config) {labelConfig=normalizeLabelConfig(config);updateInputLabels();},
     setInputLabels(enabled) {labelsEnabled=Boolean(enabled);labelPreviews.clear();labelHighlight=null;updateInputLabels();},
     setLabelHighlight(target) {labelHighlight=target?labelIdentity(target):null;for(const n of labelNodes)n.group.classList.toggle("wb-svg-label-active",labelIdentity(n.link.target)===labelHighlight);},
     setLabelPreview(target,value) {if(target){const key=labelIdentity(target);if(value===undefined)labelPreviews.delete(key);else labelPreviews.set(key,value);updateInputLabels();}},
@@ -1764,8 +1804,10 @@ export function createSpatialView(host, optsOrOnSelect) {
         return false;
       }
       const {mode,combo,group,result,scale=1}=next;
-      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale)return true;
-      const out={mode,combo,group,result,scale};
+      const statusFilter=mode==="utilization"&&Object.hasOwn(UTILIZATION_KEYS,next.statusFilter)?next.statusFilter:null;
+      const reactionMax=mode==="reactions"&&Number.isFinite(next.reactionMax)&&next.reactionMax>0?next.reactionMax:null;
+      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.statusFilter===statusFilter&&resultOverlay.reactionMax===reactionMax)return true;
+      const out={mode,combo,group,result,scale,statusFilter,reactionMax};
       if(mode==="utilization"){
         out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
       }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
@@ -1900,6 +1942,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     },
     setAnalysisResult(result) {
       analysisResult = result || null;
+      if(labelsEnabled&&labelConfig.scope==="critical")updateInputLabels();
     },
     setGeometryPreview(spec){
       if(!spec&&!geometryPreview)return;
