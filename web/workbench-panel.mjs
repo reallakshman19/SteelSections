@@ -1,3 +1,5 @@
+import {mountEnvironmentalSeismic} from "./workbench-environmental-seismic.mjs";
+import {environmentalSeismicIssues} from "./environmental-seismic.mjs";
 import {mountEnvironmentalWind} from "./workbench-environmental-wind.mjs";
 import {environmentalWindIssues} from "./environmental-wind.mjs";
 import {mountEnvironmentalLoads} from "./workbench-environmental-loads.mjs";
@@ -142,9 +144,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </details>
   <details data-wb="environmental-loads-box">
     <summary>Environmental loads · wind and seismic</summary>
-    <div class="actions wb-env-tabs" role="group" aria-label="Environmental load tools"><button type="button" class="secondary" data-wb="env-basis-tab" aria-pressed="true">Project basis</button><button type="button" class="secondary" data-wb="env-wind-tab" aria-pressed="false">Wind actions</button></div>
+    <div class="actions wb-env-tabs" role="group" aria-label="Environmental load tools"><button type="button" class="secondary" data-wb="env-basis-tab" aria-pressed="true">Project basis</button><button type="button" class="secondary" data-wb="env-wind-tab" aria-pressed="false">Wind actions</button><button type="button" class="secondary" data-wb="env-seismic-tab" aria-pressed="false">Seismic mass &amp; actions</button></div>
     <div data-wb="environmental-loads" class="wb-inspector"></div>
     <div data-wb="environmental-wind" class="wb-inspector" hidden></div>
+    <div data-wb="environmental-seismic" class="wb-inspector" hidden></div>
   </details>
   <details data-wb="bulk-load-box">
     <summary>Pipe-load register · import reactions / paste Excel / CSV</summary>
@@ -2495,6 +2498,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const m = canonicalSnapshot();
     assertRawWorkbench(m);
     const windIssues=environmentalWindIssues(m,{requireCombinations:true});if(windIssues.length)throw Error(windIssues[0].detail);
+    const seismicIssues=environmentalSeismicIssues(m,{requireCombinations:true});if(seismicIssues.length)throw Error(seismicIssues[0].detail);
     clearAnalysis();
     const token = rev;
     state("Analysing…");
@@ -3031,8 +3035,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(()=>environmentalLoads.refresh());
   const environmentalWind=mountEnvironmentalWind(q("environmental-wind"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}});
   store.subscribe(()=>environmentalWind.refresh());
-  const showEnvironmentalTool=wind=>{q("environmental-loads").hidden=wind;q("environmental-wind").hidden=!wind;q("env-basis-tab").setAttribute("aria-pressed",String(!wind));q("env-wind-tab").setAttribute("aria-pressed",String(wind));hudBody.scrollTop=0;};
-  q("env-basis-tab").onclick=()=>showEnvironmentalTool(false);q("env-wind-tab").onclick=()=>showEnvironmentalTool(true);
+  const environmentalSeismic=mountEnvironmentalSeismic(q("environmental-seismic"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}});
+  store.subscribe(()=>environmentalSeismic.refresh());
+  const showEnvironmentalTool=tool=>{for(const [key,panel] of [["basis","environmental-loads"],["wind","environmental-wind"],["seismic","environmental-seismic"]]){q(panel).hidden=tool!==key;q("env-"+key+"-tab").setAttribute("aria-pressed",String(tool===key));}hudBody.scrollTop=0;};
+  for(const key of ["basis","wind","seismic"])q("env-"+key+"-tab").onclick=()=>showEnvironmentalTool(key);
   renderBulkLoadRegister(q("bulk-load-register"),{model:store.getModel(),getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,onSelect:id=>handleSelection(id,"interface_loads")});
   refreshContextEditors();
   refreshSavedWorkbenches().catch(e => { q("storage-status").textContent=`Saved-list read failed: ${e.message || e}`; q("export-storage-recovery").hidden=false; });

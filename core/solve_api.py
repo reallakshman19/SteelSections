@@ -99,6 +99,8 @@ def _workbench_result(obj, sections=None):
     model = ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
     if model.metadata.get("environmental_wind_receipts") and obj.get("analysis_method") not in (None,"linear"):
         raise ValueError("Environmental wind HOLD: P2 wind witness is linear only")
+    if model.metadata.get("environmental_seismic_receipts") and obj.get("analysis_method") not in (None,"linear"):
+        raise ValueError("Environmental seismic HOLD: static inertia witness is linear only")
     solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"))
     result = _workbench_screening_report(solved)
     if model.metadata.get("environmental_wind_receipts"):
@@ -106,6 +108,13 @@ def _workbench_result(obj, sections=None):
         # or internal solver verdicts. Project input is not code qualification.
         original = result.get("analysis_status","NOT_REPORTED")
         result = {**result, "environmental_assessment": {"status":"PROJECT_INPUT_WIND_SCREENING_ONLY", "basis":"Reviewed side-only centreline pressure, composite Gauss point-action representation; end-face and aerodynamic torsion excluded; local diagrams discrete; no code or dynamic qualification.", "original_screening_status":original, "cases":[r["case_name"] for r in model.metadata["environmental_wind_receipts"]]}, **({"analysis_status":"REVIEW"} if original=="PASS" else {})}
+    if model.metadata.get("environmental_seismic_receipts"):
+        prior = result.get("environmental_assessment")
+        original = prior["original_screening_status"] if prior else result.get("analysis_status","NOT_REPORTED")
+        seismic = {"status":"PROJECT_INPUT_STATIC_SEISMIC_SCREENING_ONLY", "basis":"Reviewed physical mass register and signed equivalent-static acceleration; mass-centre eccentric moments transported once; no response spectrum, modal or code qualification.", "original_screening_status":original, "cases":[r["case_name"] for r in model.metadata["environmental_seismic_receipts"]]}
+        if prior:
+            seismic = {"status":"PROJECT_INPUT_WIND_AND_STATIC_SEISMIC_SCREENING_ONLY","original_screening_status":original,"wind":prior,"seismic":seismic,"cases":prior["cases"]+seismic["cases"]}
+        result = {**result,"environmental_assessment":seismic,**({"analysis_status":"REVIEW"} if original=="PASS" else {})}
     hashes = compute_model_hashes(model)
     from core.published_supplement import bindings,workbench_names
     published=bindings(workbench_names(model))
