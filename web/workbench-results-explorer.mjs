@@ -1,5 +1,6 @@
 import {jointMemberAxes} from "./workbench-joint-editor.mjs";
 import {UR_BINS,UR_FILTERS,heatFilterMatches,heatScopes,scopedMemberHeatDatum} from "./workbench-utilization-overlay.mjs";
+import {HEAT_SCOPES,componentScopeOptions,componentHeatData} from "./workbench-component-heat.mjs";
 const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
 const finite=Number.isFinite;
 export const ACTION_STATIONS = [
@@ -163,17 +164,19 @@ export function renderResultsExplorer(host,{
   const result=workbenchResultBody(full??raw);
   if(!result){
     states.delete(host);
-    if(canvasControls){canvasControls.mode.replaceChildren(new Option("Model","off"));canvasControls.mode.disabled=true;canvasControls.labels.disabled=true;canvasControls.legend.hidden=true;}
+    if(canvasControls){canvasControls.mode.replaceChildren(new Option("Model","off"));canvasControls.mode.disabled=true;canvasControls.labels.disabled=true;canvasControls.legend.hidden=true;if(canvasControls.svg)canvasControls.svg.disabled=true;if(canvasControls.png)canvasControls.png.disabled=true;}
     host.replaceChildren(text("p","No current frame result. "+(revisionLabel||"Solve this model to explore member actions, reactions and displacement.")));
     onOverlay({mode:"off"});return false;
   }
   let s=states.get(host);
-  if(!s||s.result!==result||s.model!==model)s={result,model,mode:"off",labelMode:"priority",heatCombo:"",heatMetric:"governing",heatFilter:"all",comboByMember:new Map(),force:0,overlayIndex:0,reactionIndex:0,reactionDirection:"structure",scale:1,reviewSeverity:"all",reviewScope:"all",reviewSearch:"",reviewLimit:50,reviewSort:"severity"};
+  if(!s||s.result!==result||s.model!==model)s={result,model,mode:"off",labelMode:"priority",heatScope:"steel",heatCombo:"",heatMetric:"governing",heatFilter:"all",comboByMember:new Map(),force:0,overlayIndex:0,reactionIndex:0,reactionDirection:"structure",scale:1,reviewSeverity:"all",reviewScope:"all",reviewSearch:"",reviewLimit:50,reviewSort:"severity"};
   states.set(host,s);
   const comboList=comboOptions(result);
-  const scopes=heatScopes(result);
+  if(!HEAT_SCOPES.some(v=>v[0]===s.heatScope))s.heatScope="steel";
+  let scopes=s.heatScope==="steel"?heatScopes(result):componentScopeOptions(model,result,s.heatScope,s.heatMetric);
+  if(!scopes.metrics.some(v=>v[0]===s.heatMetric))s.heatMetric=scopes.metrics[0]?.[0]??"governing";
+  if(s.heatScope!=="steel")scopes=componentScopeOptions(model,result,s.heatScope,s.heatMetric);
   if(s.heatCombo&&!scopes.combos.includes(s.heatCombo))s.heatCombo="";
-  if(!scopes.metrics.some(v=>v[0]===s.heatMetric))s.heatMetric="governing";
   if(!UR_FILTERS.some(v=>v[0]===s.heatFilter))s.heatFilter="all";
   const slsOptions=comboList.filter(x=>x.group==="SLS");
   const overlayCombos=s.mode==="deflection"?slsOptions:comboList;
@@ -183,7 +186,7 @@ export function renderResultsExplorer(host,{
     // Heat mode is governing assessed member result only. Do not accidentally
     // label it with the first reaction/displacement combination.
     const isHeat=s.mode==="utilization_heat"||s.mode==="utilization";
-    onOverlay(s.mode==="off"?{mode:"off"}:{mode:s.mode,combo:isHeat?null:chosenOverlay?.combo,group:isHeat?null:chosenOverlay?.group,result,model,scale:s.scale,labelMode:s.labelMode,sourceIdentity:identity,heatCombo:s.heatCombo,heatMetric:s.heatMetric,heatFilter:s.heatFilter});
+    onOverlay(s.mode==="off"?{mode:"off"}:{mode:s.mode,combo:isHeat?null:chosenOverlay?.combo,group:isHeat?null:chosenOverlay?.group,result,model,scale:s.scale,labelMode:s.labelMode,sourceIdentity:identity,heatCombo:s.heatCombo,heatMetric:s.heatMetric,heatFilter:s.heatFilter,heatScope:s.heatScope});
   }
   const repeat=()=>{
     const active=document.activeElement;
@@ -259,39 +262,42 @@ export function renderResultsExplorer(host,{
   pieces.push(text("p",`Frame displacement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm limit${typeof result.defl_ok==="boolean"?(result.defl_ok?" · within limit":" · exceeds limit"):""}${result.deflection_peak?.combo?" · "+result.deflection_peak.combo:""}. No design approval inferred.`));
   if(finite(result.weight_kg))pieces.push(text("p","Reported steel weight basis: "+format(result.weight_kg)+" kg."));
   const modes=[["off","Off"]];
-  if(result.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization_heat","Member utilization heat map"],["utilization","Member utilization / review status"]);
+  if(!previewOnly&&(result.steel_design?.members||result.component_design))modes.push(["utilization_heat","Utilization heat map"]);
+  if(result.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"]);
   if(result.reactions&&comboList.length)modes.push(["reactions","Signed global reaction force arrows"]);
   if(result.node_displacements_all&&slsOptions.length)modes.push(["deflection","SLS deflected nodal chords"]);
   if(!modes.some(([key])=>key===s.mode))s.mode="off";
   pieces.push(selectOf("Result overlay",modes,s.mode,v=>{s.mode=v;s.overlayIndex=0;repeat();}));
   const labelChoices=[["priority","Selected + top 10 / failures"],["all","All visible (bounded)"],["off","Off"]];
   const metricName=scopes.metrics.find(v=>v[0]===s.heatMetric)?.[1]??"Governing member UR";
-  const heatData=s.mode==="utilization_heat"?(model.members??[]).map(m=>scopedMemberHeatDatum(result,m.id,{combo:s.heatCombo,metric:s.heatMetric})):[];
+  const heatData=s.mode==="utilization_heat"?(s.heatScope==="steel"?(model.members??[]).map(m=>scopedMemberHeatDatum(result,m.id,{combo:s.heatCombo,metric:s.heatMetric})):componentHeatData(model,result,s.heatScope,{combo:s.heatCombo,metric:s.heatMetric})):[];
   const filteredHeat=heatData.filter(d=>heatFilterMatches(d,s.heatFilter));
   const heatSettings=()=>{const div=text("div","");div.className="wb-heat-selectors";
-    div.append(selectOf("Heat map case",[["","Governing envelope"],...scopes.combos.map(n=>[n,n])],s.heatCombo,v=>{s.heatCombo=v;s.comboByMember.clear();repeat();}),
+    div.append(selectOf("Heat map scope",HEAT_SCOPES,s.heatScope,v=>{s.heatScope=v;s.heatMetric="governing";s.heatCombo="";s.comboByMember.clear();repeat();}),
+      selectOf("Heat map case",[["","Governing envelope"],...scopes.combos.map(n=>[n,n])],s.heatCombo,v=>{s.heatCombo=v;s.comboByMember.clear();repeat();}),
       selectOf("Heat map measure",scopes.metrics.map(([k,l])=>[k,l]),s.heatMetric,v=>{s.heatMetric=v;s.comboByMember.clear();repeat();}),
       selectOf("Heat map filter",UR_FILTERS,s.heatFilter,v=>{s.heatFilter=v;repeat();}));return div;};
   const createHeatLegend=()=>{const legend=text("div","");legend.className="wb-heat-legend-items";
     for(const item of UR_BINS){const row=text("span",item.label);row.className="wb-heat-swatch";row.style.setProperty("--ur-colour",item.stroke);legend.append(row);}
     const scope=text("span","* / dashed = review · ≥ lower bound · red FAIL / ! = known member failure · gray N/E");scope.className="wb-heat-scope";legend.append(scope);
-    const note=text("span",(s.heatCombo||"Envelope")+" · "+metricName+" · "+filteredHeat.length+"/"+heatData.length+" members highlighted · not design approval");note.className="wb-heat-scope";legend.append(note);return legend;};
+    const note=text("span",(HEAT_SCOPES.find(v=>v[0]===s.heatScope)?.[1]??"") +" · "+(s.heatCombo||"Envelope")+" · "+metricName+" · "+filteredHeat.length+"/"+heatData.length+" members highlighted · not design approval");note.className="wb-heat-scope";legend.append(note);return legend;};
   if(canvasControls){const {mode,labels,legend}=canvasControls;
     mode.replaceChildren(...modes.map(([v,l])=>new Option(v==="off"?"Model":v==="utilization_heat"?"UR heat map":v==="utilization"?"UR status":v==="deflection"?"Displacement":"Reactions",v)));
     mode.value=s.mode;mode.disabled=modes.length<=1;
     mode.onchange=()=>{s.mode=mode.value;s.overlayIndex=0;repeat();};
     labels.replaceChildren(...labelChoices.map(([v,l])=>new Option(l,v)));labels.value=s.labelMode;labels.disabled=s.mode!=="utilization_heat";
     labels.onchange=()=>{s.labelMode=labels.value;repeat();};
+    if(canvasControls.svg)canvasControls.svg.disabled=s.mode!=="utilization_heat"||!raw?.input_sha256;if(canvasControls.png)canvasControls.png.disabled=s.mode!=="utilization_heat"||!raw?.input_sha256;
     legend.hidden=s.mode!=="utilization_heat";legend.replaceChildren();if(!legend.hidden)legend.append(heatSettings(),createHeatLegend());
   }
   if(s.mode==="utilization_heat"){
     pieces.push(selectOf("Utilization labels",labelChoices,s.labelMode,v=>{s.labelMode=v;repeat();}),createHeatLegend(),
-      text("p","Whole physical member coloured by its actual reported check, not interpolated stationwise. Named cases and family ratios require exact per-case receipts. ! = reported member failure, which may be another term. Gray = withheld; filtered members retain geometry."));
+      text("p","Steel lines, joint markers and component footprints display only the selected scope’s actual returned check; no cross-family capacity equivalence or interpolation. Named cases require exact receipts. ! = known failure, which may be another term in the selected scope. Gray = withheld; filtered geometry retained."));
     const scoped=text("details","");scoped.append(text("summary","Ranked scoped heat-map results"));
     const ordered=filteredHeat.slice().sort((a,b)=>Number(b.fail)-Number(a.fail)||(b.ratio??-1)-(a.ratio??-1)||a.id.localeCompare(b.id));
     const makePage=(count)=>{const old=scoped.querySelector("table");if(old)old.remove();const next=scoped.querySelector("button[data-more-heat]");next?.remove();
       const table=text("table",""),hdr=table.createTHead().insertRow();for(const title of ["Member","Reported UR","Status","Actual case"])hdr.append(text("th",title));const tb=table.createTBody();
-      for(const d of ordered.slice(0,count)){const row=tb.insertRow(),button=text("button",d.id);button.type="button";button.className="secondary";button.onclick=()=>{if(d.combo)s.comboByMember.set(d.id,d.combo);onSelect(d.id,"members");};
+      for(const d of ordered.slice(0,count)){const row=tb.insertRow(),button=text("button",d.id);button.type="button";button.className="secondary";button.onclick=()=>{if(d.combo)s.comboByMember.set(d.selectId??d.id,d.combo);if(d.kind==="joint_end")onSelectJoint(d.selectId,d.end);else onSelect(d.selectId??d.id,d.kind??"members");};
         row.insertCell().append(button);row.insertCell().textContent=d.label;row.insertCell().textContent=d.status;row.insertCell().textContent=d.combo??"Not reported";}
       scoped.append(table);if(ordered.length>count){const more=text("button","Show next 50");more.type="button";more.dataset.moreHeat="1";more.onclick=()=>makePage(count+50);scoped.append(more);}};
     makePage(50);pieces.push(scoped);
@@ -308,6 +314,10 @@ export function renderResultsExplorer(host,{
       pieces.push(text("p","Dashed displaced end-to-end chords; this is not the recovered interior bending shape. Selected node translations are available below in mm."));
     }else pieces.push(text("p","Arrow directions follow forces on the structure (kN); lengths scaled to the largest returned support force in this combination. Moments are listed, not drawn."));
   }
+  if(s.mode==="utilization_heat"&&s.heatScope!=="steel"&&selectedId){
+    const selected=heatData.filter(d=>(d.selectId??d.id)===selectedId&&(d.kind===selectedKind||d.kind==="joint_end"&&selectedKind==="members"));
+    for(const d of selected)pieces.push(text("p",d.id+" · "+d.label+" · "+d.scope+" · "+(d.combo??"case not reported")+" · "+d.warning));
+  }
   const member = selectedKind==="members"&&(model?.members||[]).find(m=>m.id===selectedId);
   const body=own(result.members,selectedId);
   if(member){
@@ -315,7 +325,7 @@ export function renderResultsExplorer(host,{
     const selectedHeading=text("h4","Member "+selectedId+" · "+member.section);selectedHeading.dataset.reviewSelected=selectedId;pieces.push(selectedHeading);
     pieces.push(text("p",`${UTILIZATION_KEYS[u.category].symbol} ${u.status} · Governing UR ${u.lowerBound?"≥ ":""}${format(u.ur)}${u.combo?" · "+u.combo:" · governing combination not reported"}`));
     if(u.warning)pieces.push(text("p",u.warning));
-    const selectedHeat=s.mode==="utilization_heat"?scopedMemberHeatDatum(result,selectedId,{combo:s.heatCombo,metric:s.heatMetric}):null;
+    const selectedHeat=s.mode==="utilization_heat"&&s.heatScope==="steel"?scopedMemberHeatDatum(result,selectedId,{combo:s.heatCombo,metric:s.heatMetric}):null;
     if(selectedHeat)pieces.push(text("p","Selected heat-map check: "+selectedHeat.label+" · "+selectedHeat.scope+" · "+(selectedHeat.combo||"case not reported")+(selectedHeat.warning?" · "+selectedHeat.warning:"")));
     const source=sourceSteelDetails(result,selectedId);
     if(source.length){

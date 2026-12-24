@@ -1,0 +1,90 @@
+// Distinct component receipt scopes. Never reuse a member UR or infer capacity
+// from reaction/demand, nor display a mixed geotech/structural ratio as concrete.
+import {urBin} from "./workbench-utilization-overlay.mjs";
+const finite=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
+const textStatus=v=>typeof v==="string"?v:"NOT_EVALUATED";
+const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
+export const HEAT_SCOPES=[
+ ["steel","Steel members"],["baseplates","Baseplate / anchors"],
+ ["joints","Internal member-end connections"],["footing_bearing","Foundation SLS bearing"],
+ ["footing_rc","Foundation RC structural screens"],["sleepers","Sleepers (explicit family)"]
+];
+const RC_METRICS=[["flexure","Reported concrete flexure UR","Flexure UR"],["shear","Reported concrete shear UR","Shear UR"],["punching","Reported concrete punching UR","Punching UR"],["pedestal","Reported pedestal UR","Pedestal UR"]];
+const SL_METRICS=[["bearing","SLS soil bearing"],["sliding","Reported sliding check"],["rc_flexure","RC flexural screen"],["rc_shear","RC shear screen"],["steel","Steel sleeper screen"]];
+export function componentScopeOptions(model,result,scope,metric){
+ const factors=result?.combination_factors??{};
+ if(scope==="baseplates")return {metrics:[["governing","Returned combined baseplate/anchor check"]],combos:[]};
+ if(scope==="joints")return {metrics:[["governing","Explicit joint case check"]],combos:Object.keys(factors.ULS??{})};
+ if(scope==="footing_bearing")return {metrics:[["bearing","SLS allowable bearing ratio"]],combos:Object.keys(factors.SLS??{})};
+ if(scope==="footing_rc")return {metrics:RC_METRICS,combos:[]};
+ if(scope==="sleepers")return {metrics:SL_METRICS,combos:Object.keys((metric==="bearing"||metric==="sliding"?factors.SLS:factors.ULS)??{})};
+ return {metrics:[],combos:[]};
+}
+function datum({id,kind,selectId=id,end=null,code,scope,source,status="NOT_EVALUATED",ratio=null,combo=null,lower=false,warning="",knownFail=false,anchor}){
+ status=textStatus(status);ratio=finite(ratio)?ratio:null;
+ const fail=knownFail||status==="FAIL"||ratio!==null&&ratio>1;
+ const hard=fail&&ratio===null;const review=ratio!==null&&!fail;
+ let label=ratio===null?(fail?"FAIL":"N/E"):(fail&&ratio<=1?"! ":"")+(lower?"≥":"")+String(urBin(Number(ratio.toPrecision(3)))!==urBin(ratio)?ratio:Number(ratio.toPrecision(3)))+(review?"*":"");
+ return {id,kind,selectId,end,code,scope,sourcePath:source,status:fail?"FAIL":ratio===null?"NOT_EVALUATED":"REVIEW",ratio,rawRatio:ratio,combo,lowerBound:lower,
+  fail,review,hardFailure:hard,style:fail?(ratio!==null&&ratio>1?"u5":"hard"):ratio===null?"missing":urBin(ratio)+"-review",label,warning,anchor};
+}
+function selectMax(cases,names,getRatio,getStatus,acceptPartial=false){
+ const values=names.flatMap(n=>{const c=own(cases,n),s=getStatus(c),u=getRatio(c);
+   return finite(u)&&(["REVIEW","PASS","FAIL"].includes(s)||acceptPartial&&s==="NOT_EVALUATED")?[{name:n,u,s}]:[];});
+ const peak=values.reduce((a,b)=>!a||b.u>a.u?b:a,null);
+ const knownFail=names.some(n=>getStatus(own(cases,n))==="FAIL");
+ return {ratio:peak?.u??null,combo:peak?.name??null,status:knownFail?"FAIL":peak?"REVIEW":"NOT_EVALUATED",knownFail,
+  lower:Boolean(peak&&(values.length<names.length||values.some(v=>v.s==="NOT_EVALUATED")))};
+}
+const memberPoint=(m,end)=>end==="i"?[m.xi_m,m.yi_m,m.zi_m]:[m.xj_m,m.yj_m,m.zj_m];
+export function componentHeatData(model,result,scope,{combo="",metric="governing"}={}){
+ const c=result?.component_design??{},code=model.code_basis??result?.steel_design?.code_basis??null,all=[];
+ const ul=Object.keys(result?.combination_factors?.ULS??{}),sl=Object.keys(result?.combination_factors?.SLS??{});
+ const named=names=>combo?(names.includes(combo)?[combo]:[]):names;
+ if(scope==="baseplates"){
+  for(const s of model.supports??[]){
+   const r=own(c.connections,s.id),status=textStatus(r?.status),valid=["REVIEW","PASS","FAIL"].includes(status);
+   all.push(datum({id:s.id,kind:"supports",code,scope:"Reported baseplate / anchor combined screen",source:"component_design.connections."+s.id,
+    status,ratio:valid?r?.gov_ur:null,combo:r?.detail?.["Gov. Combo"]??null,anchor:s.xyz_m,
+    warning:r?.reason??r?.advisory??"Physical host or baseplate resistance not evaluated; support restraint is not capacity."}));
+  }
+ }else if(scope==="joints"){
+  const supports=new Set((model.supports??[]).map(s=>s.port_id)),inc=new Map(),members=new Map((model.members??[]).map(m=>[m.id,m]));
+  for(const m of members.values())for(const end of ["i","j"]){const p=end==="i"?m.ni_port:m.nj_port;if(!inc.has(p))inc.set(p,[]);inc.get(p).push({m,end});}
+  const reported=c.joint_connections?.checks??[];
+  for(const [port,ends] of inc)if(!supports.has(port)&&ends.length>=2)for(const {m,end} of ends){
+   const matches=reported.filter(q=>q.member_id===m.id&&q.end===end),r=matches.length===1?matches[0]:null;
+   const q=selectMax(r?.cases,named(ul),v=>v?.ur,v=>textStatus(v?.status));
+   all.push(datum({id:m.id+" / "+end,kind:"joint_end",selectId:m.id,end,code,scope:"Isolated explicit internal member-end connection check",source:"component_design.joint_connections.checks/"+m.id+"/"+end,
+    ...q,knownFail:q.knownFail||(!combo&&r?.status==="FAIL"),warning:r?.reason??"Unconfigured or partial connection resistance is not inferred.",anchor:memberPoint(m,end)}));
+  }
+ }else if(scope==="footing_bearing"||scope==="footing_rc"){
+  for(const f of model.foundations??[]){
+   const row=own(c.foundations,f.id),base={id:f.id,kind:"foundations",code,anchor:null,source:"component_design.foundations."+f.id};
+   if(scope==="footing_bearing"){
+    const q=selectMax(row?.cases,named(sl),v=>v?.state==="SLS"?v?.bearing?.ur:null,v=>v?.state==="SLS"?textStatus(v?.bearing?.status):"NOT_EVALUATED");
+    all.push(datum({...base,...q,scope:"SLS allowable soil bearing only, not structural concrete or ULS geotechnical strength",warning:row?.bearing_basis??"Explicit SLS allowable and equilibrated contact required."}));
+   }else{
+    const struct=row?.structural_design,field=RC_METRICS.find(x=>x[0]===metric)?.[2],status=textStatus(struct?.status??struct?.Status);
+    // Legacy combined foundation screens can contain demand-based placeholder
+    // flexure = 1 with missing installed bars. Do not expose it as resistance.
+    const valid=field&&["REVIEW","PASS","FAIL"].includes(status)&&!struct?.coverage_gaps?.length;
+    const u=valid?struct[field]:null;
+    all.push(datum({...base,status,ratio:u,scope:"Reported RC "+(field??"selected limit state")+"; not soil bearing",source:base.source+".structural_design."+field,
+      warning:struct?.reason??((Array.isArray(struct?.coverage_gaps)?struct.coverage_gaps.join("; "):"")||"Concrete screen is bounded; only explicitly covered structural resistance is shown.")}));
+   }
+  }
+ }else if(scope==="sleepers"){
+  for(const s of model.sleepers??[]){
+   const r=own(c.sleepers,s.id),names=named(metric==="bearing"||metric==="sliding"?sl:ul),cases=r?.cases;
+   let q;
+   if(metric==="bearing")q=selectMax(cases,names,v=>v?.state==="SLS"?v?.bearing_ur_sls:null,v=>v?.state==="SLS"&&finite(v?.bearing_ur_sls)?"REVIEW":"NOT_EVALUATED");
+   else if(metric==="sliding")q=selectMax(cases,names,v=>v?.sliding_ur,v=>textStatus(v?.sliding_status));
+   else if(metric==="rc_flexure"||metric==="rc_shear")q=selectMax(cases,names,v=>v?.rc_check?.[metric==="rc_flexure"?"flexure_ur":"shear_ur"],v=>textStatus(v?.rc_check?.status),true);
+   else q=selectMax(cases,names,v=>v?.steel_screen?.gov_ur,v=>textStatus(v?.steel_screen?.status)); 
+   all.push(datum({id:s.id,kind:"sleepers",code,scope:"Sleeper "+(SL_METRICS.find(x=>x[0]===metric)?.[1]??"selected check")+" only",source:"component_design.sleepers."+s.id+".cases",...q,
+    warning:r?.basis??"Sleeper selected family not evaluated; no shadow resistance or undefined zero."}));
+  }
+ }
+ return all;
+}

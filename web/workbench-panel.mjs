@@ -18,6 +18,7 @@ import { renderPipeReactionImport } from "./workbench-pipe-reactions.mjs";
 import { actualActionCases, stageSeparateCaseFactors, stagePipeCaseFactors } from "./workbench-combination-register.mjs";
 import { renderWorkbenchHealth } from "./workbench-health.mjs";
 import { renderResultsExplorer,workbenchResultBody,utilizationFor } from "./workbench-results-explorer.mjs";
+import {heatExportSource,heatExportPng} from "./workbench-heat-export.mjs";
 import {stageArrayGeometry,renderArrayReview,geometryDiff,renderGeometryDiagram} from "./workbench-geometry-preview.mjs";
 import { renderAssemblyLibrary } from "./workbench-assembly-library.mjs";
 import { renderScheduleReport, canonicalWorkbenchJSON, workbenchSnapshotDigest } from "./workbench-report-schedule.mjs";
@@ -71,6 +72,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <label>View <select data-wb="view"><option>iso</option><option>rear_iso</option><option>front</option><option>back</option><option>left</option><option>right</option><option>top</option><option>bottom</option></select></label>
     <label>Result <select data-wb="canvas-result-overlay" aria-label="Canvas result overlay" disabled><option value="off">Model</option></select></label>
     <label>Labels <select data-wb="canvas-ur-labels" aria-label="Canvas utilization labels" disabled><option value="priority">Selected + top 10</option><option value="all">All visible</option><option value="off">Off</option></select></label>
+    <button data-wb="heat-svg" type="button" disabled class="secondary" aria-label="Export utilization view SVG">UR SVG</button><button data-wb="heat-png" type="button" disabled class="secondary" aria-label="Export utilization view PNG">UR PNG</button>
     <button data-wb="fit" type="button">Fit</button>
     <button data-wb="plus" type="button">Zoom +</button>
     <button data-wb="minus" type="button">Zoom −</button>
@@ -1002,7 +1004,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     return Number.isFinite(h_mm) && h_mm > 0 && Number.isFinite(b_mm) && b_mm > 0
       ? {h_mm,b_mm,family:row.section_type,sectionName:name,faceBasis:"rolled-symmetric-centreline",source:"repository-catalogue"} : null;
   };
+  function handleHeatPoint(d){
+    if(d.kind==="joint_end"){
+      const m=store.getModel().members.find(v=>v.id===d.selectId);
+      if(!m||!["i","j"].includes(d.end))return;
+      handleSelection(m.id,"members");jointContextSelection={memberId:m.id,end:d.end,portId:d.end==="i"?m.ni_port:m.nj_port};showHud("joint-context-box");
+    }
+  }
   const view = createSpatialView(q("canvas"), {
+    onResultSelect:handleHeatPoint,
     onSelect: handleSelection,
     onMultiSelect: handleMultiSelect,
     onContext: menuForView,
@@ -1016,6 +1026,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   });
 
   const view2 = createSpatialView(q("canvas2"), {
+    onResultSelect:handleHeatPoint,
     yaw: 0,
     pitch: 90,
     width: 480,
@@ -1417,7 +1428,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     qhead.textContent=result?"Overall screening: "+(result.analysis_status||"NOT_REPORTED")+" · frame "+(result.frame_analysis_status||"NOT_REPORTED")+" · component "+(result.component_design?.status||"NOT_EVALUATED")+" — not design qualification.":revisionLabel;
     renderResultsExplorer(q("results-explorer"),{
       model:store.getModel(),result:current,selectedId,selectedKind,revisionLabel,
-      canvasControls:{mode:q("canvas-result-overlay"),labels:q("canvas-ur-labels"),legend:q("heat-legend")},
+      canvasControls:{mode:q("canvas-result-overlay"),labels:q("canvas-ur-labels"),legend:q("heat-legend"),svg:q("heat-svg"),png:q("heat-png")},
       onSelect:(id,kind)=>handleSelection(id,kind),onStatus:state,
       onSelectJoint:(id,end)=>{
         const m=store.getModel().members.find(v=>v.id===id);
@@ -2400,6 +2411,19 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     studyPanel?.markChanged();
     resetResult();refreshWorkspaceState();
   };
+  async function saveHeatView(format){
+    if(!currentResult||!currentResultModel||jsonEdited||lastSolvedRevision!==rev)throw Error("Solve the current model before exporting a utilization overlay.");
+    const token=rev,receipt=currentResult,identity=receipt.input_sha256;
+    const snapshot=view.getHeatExport();
+    const source=heatExportSource(snapshot,store.getModel(),identity,rev);
+    const blob=format==="png"?await heatExportPng(source):new Blob([source.source],{type:"image/svg+xml;charset=utf-8"});
+    if(token!==rev||receipt!==currentResult||jsonEdited)throw Error("Result changed during export; no stale view delivered.");
+    const link=document.createElement("a"),url=URL.createObjectURL(blob);
+    link.href=url;link.download="SteelSections-utilization-"+identity.slice(0,8)+"."+format;
+    link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    state("Current scoped utilization "+format.toUpperCase()+" exported with fixed legend and exact model identity.");
+  }
+  q("heat-svg").onclick=run(()=>saveHeatView("svg"));q("heat-png").onclick=run(()=>saveHeatView("png"));
   q("show-raw").onclick = () => {
     if (currentResult) q("result").textContent = JSON.stringify(currentResult,null,2);
     q("show-raw").hidden = true;
