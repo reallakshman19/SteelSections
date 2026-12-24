@@ -76,6 +76,21 @@ def main():
   expect(eg.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(eg.locator('pre').inner_text())['reference'] is None
   eg.get_by_label('E3/G scope confirmed').uncheck();eg.get_by_role('button',name='Check AISC compression/shear').click()
   expect(eg.get_by_role('status')).to_contain_text('Explicit scope confirmation');expect(eg.locator('pre')).to_be_empty()
+  settings.get_by_text('AISC 360-22 combined axial and biaxial bending (H1)',exact=True).click()
+  hp=settings.locator('[data-us-benchmark="h"]');pk=hp.get_by_label('AISC published H1 benchmark');expect(pk.locator('option')).to_have_count(3,timeout=120000)
+  h_checks=[]
+  for cid,clause in [('H.1B','H1-1a'),('H.3','H1-1b'),('H.4','H1-1b')]:
+   for m in ('LRFD','ASD'):
+    pk.select_option(cid);hp.get_by_label('H1 design method').select_option(m)
+    hp.get_by_role('button',name='Load H1 benchmark').click();hp.get_by_role('button',name='Check H1 interaction').click()
+    expect(hp.locator('pre')).to_contain_text('"engineering_qualified": false',timeout=120000)
+    rr=json.loads(hp.locator('pre').inner_text());assert rr['reference']['id']==cid and rr['current']['method']==m and rr['current']['clause']==clause and rr['reference']['ur_error_pct']<.5
+    h_checks.append(rr)
+  page.screenshot(path=str(a.evidence/'AISC-interaction.png'))
+  hp.get_by_label('Major moment (kN·m)',exact=True).fill('999999');hp.get_by_role('button',name='Check H1 interaction').click()
+  expect(hp.get_by_role('status')).to_contain_text('Confirm H1 applicability');expect(hp.locator('pre')).to_be_empty()
+  hp.get_by_label('H1 capacity and second-order basis confirmed').check();hp.get_by_role('button',name='Check H1 interaction').click()
+  expect(hp.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(hp.locator('pre').inner_text())['reference'] is None
   q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
   with page.expect_download() as d:q('download-result').click()
   d.value.save_as(a.evidence/'us01-analysis.json');r=json.loads((a.evidence/'us01-analysis.json').read_text())['result']
@@ -83,7 +98,7 @@ def main():
   assert math.isclose(r['reactions']['A']['ULS_combos']['US-ULS']['Fy_kn'],44.,abs_tol=1e-7) and math.isclose(r['reactions']['A']['SLS_combos']['US-SERVICE']['Fy_kn'],30.,abs_tol=1e-7)
   assert all(v['status']=='PASS' for v in r['equilibrium_by_combo'].values())
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()

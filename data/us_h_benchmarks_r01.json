@@ -1,0 +1,6 @@
+{"schema":"steel-sections/us-h-benchmarks/1","source":"AISC v16.0 Companion Vol. 1, H.1B (H-4–5), H.3 (H-8–11), H.4 (H-12–15)","source_url":"https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf","scope":"Published method-specific available strengths and final source demands; independent interaction only. H.4 published amplified moments already include Appendix 8 second-order terms, never amplified again.",
+"cases":[
+{"id":"H.1B","axial_kind":"compression","clause":"H1-1a","expected":{"LRFD":{"P":400,"Mx":250,"My":80,"Pc":1130,"Mcx":642,"Mcy":311,"ur":0.929},"ASD":{"P":267,"Mx":167,"My":53.3,"Pc":750,"Mcx":427,"Mcy":207,"ur":0.933}}},
+{"id":"H.3","axial_kind":"tension","clause":"H1-1b","expected":{"LRFD":{"P":174,"Mx":192,"My":67.6,"Pc":1080,"Mcx":492,"Mcy":168,"ur":0.873},"ASD":{"P":116,"Mx":128,"My":45.1,"Pc":719,"Mcx":328,"Mcy":112,"ur":0.874}}},
+{"id":"H.4","axial_kind":"compression","clause":"H1-1b","expected":{"LRFD":{"P":30,"Mx":91.8,"My":13.1,"Pc":253,"Mcx":137,"Mcy":52.5,"ur":0.979},"ASD":{"P":20,"Mx":61.2,"My":8.72,"Pc":168,"Mcx":91,"Mcy":34.9,"ur":0.982}}}
+]}
