@@ -175,6 +175,8 @@ try:
     # service-worker cache, not only through online module fetches.
     page.wait_for_function("navigator.serviceWorker.controller !== null",timeout=60000)
     assert page.evaluate("async () => !!(await caches.match(new URL('workbench-pipe-custody.mjs', location.href)))")
+    assert page.evaluate("""async()=>{const cfg=await (await fetch('runtime-config.json')).json();
+      return !!cfg.bundleURL && !!(await caches.match(new URL(cfg.bundleURL,location.href)));}"""), "Exact solver bundle absent from service worker cache"
     page.context.set_offline(True);page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='3D Workbench',exact=True).click()
     page.wait_for_function("document.querySelector('#engine').textContent.includes('PyNite ready')",timeout=120000)

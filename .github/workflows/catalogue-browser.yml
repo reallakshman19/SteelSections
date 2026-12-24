@@ -22,6 +22,8 @@ on:
       - 'tests/replay_pilot06_build_calculate.py'
       - 'tests/replay_pilot07_sections.py'
       - 'tests/replay_civil_ux01_workflow.py'
+      - 'tests/replay_shear_frame_browser.py'
+      - 'tests/fixtures/shear-frame-cantilever.json'
       - 'tests/replay_svg_overlay_links.py'
       - 'tests/replay_svg_model_labels.py'
       - 'tests/replay_civil_ux01_native_zoom.py'
@@ -180,6 +182,12 @@ jobs:
           (cd evidence/svg-overlay-native-zoom && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Replay Civil UX workflow routing and compact desktop layout
         run: CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_civil_ux01_workflow.py --site _site --evidence evidence/civil-ux01
+      - name: Verify optional shear-flexible frame and stale-result handling offline
+        run: |
+          python tests/replay_shear_frame_browser.py --site _site --evidence evidence/shear-frame
+          cp _site/build-manifest.json evidence/shear-frame/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/shear-frame/commit-tree.txt
+          (cd evidence/shear-frame && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
         run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
       - name: Verify graphical draft load application and exact signed six actions

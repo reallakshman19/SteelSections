@@ -61,6 +61,7 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
 export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = () => {}, getSections = () => [], getReportSections = getSections, getSectionStatus = () => "" }) {
   const q = (id) => host.querySelector(`[data-wb="${id}"]`);
   const store = createWorkbenchStore(createEmptyWorkbench());
+  let shearReceipt=null,shearBusy=false,shearEpoch=0,shearInputRev=-1;
 
   host.innerHTML = `<h3>3D structural workbench (XYZ)</h3>
   <p class="wb-desktop-help">Click to select · Shift+click or Alt+drag multi-select · drag to orbit · Shift+drag to pan · wheel to zoom · right-click for actions</p>
@@ -84,6 +85,20 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <button type="button" data-wb="undo" class="secondary" disabled>Undo</button>
     <button type="button" data-wb="redo" class="secondary" disabled>Redo</button>
   </div>
+  <details data-wb="shear-panel" class="wb-inspector">
+    <summary>Shear-flexible XY frame · experimental comparison</summary>
+    <p data-wb="shear-status" class="wb-health-summary" role="status" aria-live="polite">No comparison.</p>
+    <p>XY plane and principal axes only. No 3D stability or design checks. Releases, directional springs and coupled foundations are unsupported. The two-step reference may fail physical balance.</p>
+    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">Linear Timoshenko (shear flexible)</option><option value="two_step_reference">Two-step small/large delta reference</option><option value="corotational">Corotational equilibrium (meshed)</option></select></label>
+    <label>Named combination <select data-wb="shear-combination"><option value="">Select explicit combination</option></select></label>
+    <label>Mesh subdivisions <select data-wb="shear-subdivisions"><option>1</option><option selected>2</option><option>4</option><option>8</option><option>16</option></select> (corotational only; loads at actual stations)</label>
+    <p>Supply effective areas in mm² with a source. No missing area is guessed.</p>
+    <label><input data-wb="shear-aisc" type="checkbox"> Use reviewed Bentley gross web d×tw for source-bound AISC W major-plane bending (not minor-axis)</label>
+    <details data-wb="shear-manual"><summary>Manual section area overrides (reviewed source)</summary><div data-wb="shear-area-rows"></div></details>
+    <div class="wb-tools"><button type="button" data-wb="shear-refresh" class="secondary">Refresh model inputs</button><button type="button" data-wb="shear-run">Run comparison</button><button type="button" data-wb="shear-download" disabled>Download comparison JSON</button></div>
+    <pre data-wb="shear-summary" style="white-space:pre-wrap"></pre>
+    <label>Inspect joint <select data-wb="shear-node"><option value="">Select result joint</option></select></label><pre data-wb="shear-node-result" style="white-space:pre-wrap"></pre>
+  </details>
   <details data-wb="staad-panel" class="wb-inspector">
     <summary>STAAD.Pro analytical export · configurable</summary>
     <p>Frame input only. No STAAD run or code design verification. Configure the output and review any limitations before download.</p>
@@ -398,7 +413,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const resize=document.createElement("div");resize.className="wb-hud-resize";resize.tabIndex=0;resize.setAttribute("role","separator");resize.setAttribute("aria-label","Resize context inspector");resize.setAttribute("aria-orientation","vertical");workspace.append(resize);
   const dockResize=dock.querySelector(".wb-dock-resize");
   let dockedBox=null,dockedOriginalIndex=-1;
-  const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","environmental-loads-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box","staad-panel"]);
+  const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","environmental-loads-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box","staad-panel","shear-panel"]);
   function setDock(open){
     if(dockedBox){const index=dockedOriginalIndex;hudBody.insertBefore(dockedBox,hudBody.children[index]??null);dockedBox=null;dockedOriginalIndex=-1;}
     if(open&&dockable.has(activeHudKey)){const box=q(activeHudKey);dockedOriginalIndex=Array.from(hudBody.children).indexOf(box);dockedBox=box;dockBody.append(box);dock.querySelector('[data-wb="dock-caption"]').textContent=box.querySelector("summary")?.textContent||"Engineering data";}
@@ -426,7 +441,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     ["model","Model",[["inspector-box","Geometry / Section"],["create-member-box","New member"],["attach-box","Attach member"],["generic-shape-box","Quick shape"],["support-templates-box","Support templates"],["assembly-library-box","Assemblies"],["arrays-box","Arrays"],["section-catalogue-box","Catalogue"]]],
     ["loads","Loads",[["member-loads-box","Loads"],["bulk-load-box","Load register"],["environmental-loads-box","Environmental loads"],["physical-stub-box","Physical stub"]]],
     ["connections","Connections",[["joint-context-box","Connections"],["joint-box","Weld / bolt capacity"],["foundation-rebar-box","Foundations"],["sleeper-box","Sleepers"]]],
-    ["analyze","Analyze",[["health-box","Model health"],["study-box","H/L study"]]],
+    ["analyze","Analyze",[["health-box","Model health"],["study-box","H/L study"],["shear-panel","Shear-flexible comparison"]]],
     ["review","Review & report",[["results-box","Results"],["schedule-report-box","MTO / Report"],["staad-panel","STAAD export"]]]
   ];
   const sections=workflow.flatMap(([,,items])=>items);
@@ -477,6 +492,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const priorHudKey=activeHudKey;
     if(priorHudKey!==key&&dockedBox)setDock(false);
     activeHudKey=key;dockButton.disabled=!dockable.has(key);
+    if(key==="shear-panel"&&priorHudKey!==key)refreshShearInputs();
     if(priorHudKey!==key&&["foundation-rebar-box","sleeper-box"].includes(priorHudKey))siteDraft=null;
     if(priorHudKey!==key&&(geometryPreviews.has(priorHudKey)||geometryPreviews.has(key))){
       const p=geometryPreviews.get(key),spec=p?.model===store.getModel()&&!jsonEdited?p.spec:null;
@@ -486,7 +502,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const spec=key==="member-loads-box"?memberLoadPreviewSpec:null;
       view.setGhostLoad(spec);if(secondaryEnabled)view2.setGhostLoad(spec);
     }
-    lookup.hidden=key==="support-templates-box"||key==="generic-shape-box"||key==="study-box"||key==="environmental-loads-box";
+    lookup.hidden=key==="support-templates-box"||key==="generic-shape-box"||key==="study-box"||key==="environmental-loads-box"||key==="shear-panel";
     hud.classList.toggle("wb-quick-card",key==="generic-shape-box"||key==="study-box");
     workspace.classList.toggle("wb-study-hud",key==="study-box");
     for(const child of Array.from(hudBody.children)){
@@ -2797,6 +2813,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(({ model, reason, memberChange, canUndo, canRedo }) => {
     siteDraft=null;clearGeometryPreviews();
     rev++;
+    invalidateShear("Model or analysis changed; refresh and run again.");
+    if(activeHudKey==="shear-panel")refreshShearInputs();
     if(activeHudKey==="staad-panel")invalidateStaad("Model or analysis changed; preview again.");
     studyPanel?.markChanged();
     closeContextMenu();
@@ -2913,6 +2931,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("json").oninput = () => {
     siteDraft=null;clearGeometryPreviews();
     jsonEdited = true;
+    invalidateShear("Canonical JSON draft changed; apply or discard before comparing.");
     refreshWorkspaceState();updateSavedComparison();
     clearAnalysis();
     state("Model edited; update view and re-solve.");
@@ -2967,7 +2986,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   });
   q("solve").onclick = run(async () => {
     if(studyPanel?.isRunning())throw Error("Finish or cancel the H/L study before solving the current model.");
-    if(workbenchSolving)throw Error("Current model solve is already running.");
+    if(workbenchSolving||shearBusy)throw Error("Current model solve is already running.");
     workbenchSolving=true;
     try{
     const m = canonicalSnapshot();
@@ -3000,9 +3019,94 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   });
   q("cancel").onclick = () => {
     studyPanel?.cancel({terminate:false});
+    invalidateShear("Comparison cancelled.");
     clearAnalysis();
     cancel("Cancelled by user");
     state("Analysis cancelled; ready for edit or fresh solve.");
+  };
+  // Separate opt-in comparison; never replaces currentResult or canonical model.
+  function invalidateShear(message="Run comparison again."){
+    shearReceipt=null;shearEpoch++;
+    q("shear-download").disabled=true;q("shear-summary").textContent="";
+    q("shear-node").replaceChildren(new Option("Select result joint",""));
+    q("shear-node-result").textContent="";q("shear-status").textContent=message;
+  }
+  function refreshShearInputs(){
+    const m=store.getModel(), combo=q("shear-combination"), sameRevision=shearInputRev===rev, prior=sameRevision?combo.value:"";
+    if(!sameRevision)q("shear-aisc").checked=false;
+    shearInputRev=rev;
+    const names=Object.keys({...m.load_combinations?.ULS,...m.load_combinations?.SLS});
+    combo.replaceChildren(new Option("Select explicit combination",""),...names.map(n=>new Option(n,n)));
+    if(names.includes(prior))combo.value=prior;
+    const parent=q("shear-area-rows"), old=new Map(Array.from(parent.querySelectorAll("[data-shear-section]")).map(row=>[row.dataset.shearSection,
+      Array.from(row.querySelectorAll("input"),v=>v.value)]));
+    parent.replaceChildren();
+    const sections=Array.from(new Set((m.members||[]).map(v=>v.section))).sort();
+    if(!sameRevision)q("shear-manual").open=sections.some(n=>!isAiscReference(n));
+    for(const name of sections){
+      const row=document.createElement("fieldset");row.dataset.shearSection=name;
+      const title=document.createElement("legend");title.textContent=name;row.append(title);
+      for(const [idx,label] of ["Major-plane effective area (mm²)","Minor-plane effective area (mm²)","Source / reviewed basis"].entries()){
+        const l=document.createElement("label");l.textContent=label+" ";
+        const inp=document.createElement("input");inp.type=idx===2?"text":"number";
+        if(idx<2){inp.min="0";inp.step="any";}
+        inp.value=sameRevision?(old.get(name)?.[idx]||""):"";inp.addEventListener("input",()=>invalidateShear("Effective area changed; run again."));l.append(inp);row.append(l);
+      } parent.append(row);
+    }
+    invalidateShear(names.length?"Select a named combination and source area basis.":"Create explicit ULS/SLS combinations first.");
+  }
+  function shearOptions(){
+    const rows={};
+    for(const row of q("shear-area-rows").querySelectorAll("[data-shear-section]")){
+      const [major,minor,source]=Array.from(row.querySelectorAll("input"),v=>v.value);
+      if(major||minor||source)Object.defineProperty(rows,row.dataset.shearSection,{value:{
+        major_mm2:major===""?null:Number(major),minor_mm2:minor===""?null:Number(minor),source},enumerable:true});
+    }
+    return {method:q("shear-method").value,combination:q("shear-combination").value,
+      subdivisions:Number(q("shear-subdivisions").value),use_aisc_gross_web:q("shear-aisc").checked,shear_areas:rows};
+  }
+  q("shear-refresh").onclick=()=>refreshShearInputs();
+  for(const k of ["shear-method","shear-combination","shear-subdivisions","shear-aisc"])q(k).onchange=()=>invalidateShear("Options changed; run again.");
+  q("shear-run").onclick=run(async()=>{
+    if(shearBusy||workbenchSolving||studyPanel?.isRunning()||staadBusy)throw Error("Finish the other analysis/export first.");
+    if(jsonEdited)throw Error("Apply or discard pending JSON edits before comparison.");
+    const m=canonicalSnapshot();assertRawWorkbench(m);
+    const token=rev,options=shearOptions(),config=JSON.stringify(options);
+    if(!options.combination)throw Error("Select an explicit named combination.");
+    invalidateShear("Running candidate comparison…");
+    const epoch=shearEpoch;shearBusy=true;
+    try{
+      await start();
+      const reply=await call("design",{payload:{command:"workbench_shear_frame",workbench:m,options}},phase=>{
+        if(token===rev)q("shear-status").textContent=phase;
+      });
+      if(token!==rev||epoch!==shearEpoch||config!==JSON.stringify(shearOptions())||jsonEdited){invalidateShear("Model or options changed; run again.");return;}
+      if(reply.schema!=="steel-sections/shear-frame-candidate/v1"||reply.status!=="REVIEW_ONLY")throw Error("Invalid comparison response");
+      shearReceipt={reply,token,config};
+      const ds=Object.entries(reply.node_displacements_m_rad);
+      ds.sort((a,b)=>Math.hypot(...b[1].slice(0,2))-Math.hypot(...a[1].slice(0,2)));
+      const vmax=ds[0];
+      q("shear-status").textContent="REVIEW ONLY · physical equilibrium "+reply.equilibrium.status+" · max translation "+(Math.hypot(...vmax[1].slice(0,2))*1000).toFixed(3)+" mm · legacy analysis unchanged";
+      q("shear-summary").textContent=[reply.scope,reply.method+" · "+reply.convergence.status,
+        "Largest translation: "+(Math.hypot(...vmax[1].slice(0,2))*1000).toFixed(5)+" mm · joint "+vmax[0],
+        "Signed equilibrium residual FX, FY, MZ: "+reply.equilibrium.residual_fx_fy_mz.map(v=>v.toExponential(4)).join(", "),
+        "Basis: "+reply.equilibrium.basis,
+        "Tolerances: "+reply.equilibrium.tolerance_fx_fy_mz.map(v=>v.toExponential(4)).join(", "),
+        ...(reply.convergence.mesh_nodes?["Mesh: "+reply.convergence.mesh_nodes+" nodes · "+reply.convergence.mesh_elements+" elements"]:[]),
+        "Input SHA-256: "+reply.input_sha256].join("\n");
+      q("shear-node").replaceChildren(...Object.keys(reply.node_displacements_m_rad).map(n=>new Option(n,n)));
+      q("shear-node").value=vmax[0];q("shear-node").onchange();
+      q("shear-download").disabled=false;
+    }catch(e){invalidateShear(String(e.message||e));throw e;}finally{shearBusy=false;}
+  });
+  q("shear-node").onchange=()=>{
+    if(!shearReceipt)return;
+    const v=shearReceipt.reply.node_displacements_m_rad[q("shear-node").value];
+    q("shear-node-result").textContent=v?"UX "+(v[0]*1000).toFixed(6)+" mm · UY "+(v[1]*1000).toFixed(6)+" mm · RZ "+v[2].toExponential(7)+" rad":"";
+  };
+  q("shear-download").onclick=()=>{
+    if(!shearReceipt||shearReceipt.token!==rev||jsonEdited||shearReceipt.config!==JSON.stringify(shearOptions())){invalidateShear("Stale comparison; run again.");return;}
+    staadDownload(new Blob([JSON.stringify(shearReceipt.reply,null,2)],{type:"application/json"}),"SteelSections-shear-frame-comparison.json");
   };
   // Independent STAAD input exporter: preview never applies model edits or changes solver defaults.
   let staadPreview=null,staadBusy=false,staadReturnHud="results-box";
@@ -3038,7 +3142,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q(name).onchange=()=>invalidateStaad("Options changed; preview again.");
   q("staad-ack").onchange=()=>{if(staadCurrent())refreshStaadButtons();};
   q("staad-preview").onclick=run(async()=>{
-    if(staadBusy||workbenchSolving||studyPanel?.isRunning())throw Error("Finish the current analysis or study before requesting a STAAD export.");
+    if(staadBusy||workbenchSolving||shearBusy||studyPanel?.isRunning())throw Error("Finish the current analysis or study before requesting a STAAD export.");
     if(jsonEdited)throw Error("Apply or discard pending JSON edits before export preview.");
     invalidateStaad("Preparing analytical input…");staadBusy=true;
     const token=rev,options=staadConfig(),config=JSON.stringify(options);
