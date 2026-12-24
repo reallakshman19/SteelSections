@@ -1,3 +1,4 @@
+import { mountUSTensionPanel } from "./us-tension-panel.mjs";
 import {inspectRawWorkbench,assertRawWorkbench,previewRawRepair,applyRawRepair} from "./workbench-raw-contract.mjs";
 import { planPortMove, planSectionReassignment, adjacentFamilySection, planMemberSplit, planBatchMemberReleases, planBatchMemberRotation, selectSimilarMembers, planCopyJointReleases, planBayBracing } from "./workbench-canvas-geometry.mjs";
 import { readGenericSupportShapes, generateGenericSupportShape } from "./generic-support-shapes.mjs";
@@ -1325,8 +1326,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function renderProjectSettings(model){
     const host=q("project-settings"),fields=ui("div");fields.className="wb-entity-fields";
     const hint=ui("p","Project choices are explicit. Changing code does not replace saved material properties, connection resistance or other inputs. Review separately; applying changes invalidates results.");hint.className="muted";
-    const code=inputField(fields,"Design basis",{options:[["BS5950_BS8110_LEGACY","BS 5950 / BS 8110"],["EUROCODE_EN1993_EN1992","EN 1993 / EN 1992"]],value:model.code_basis});
-    const grade=inputField(fields,"Steel grade",{options:[["S275","S275"],["S355","S355"]],value:model.grade});
+    const US="AISC360_ASCE7_ACI318";
+    const code=inputField(fields,"Design basis",{options:[["BS5950_BS8110_LEGACY","BS 5950 / BS 8110"],["EUROCODE_EN1993_EN1992","EN 1993 / EN 1992"],[US,"US code development: AISC 360-22 / ASCE 7-22 / ACI 318-19"]],value:model.code_basis});
+    const oldGrades=[["S275","S275"],["S355","S355"]];
+    const usGrades=["PROJECT_UNVERIFIED","ASTM A36","ASTM A992","ASTM A572 Gr.50","ASTM A500 Gr.C"].map(x=>[x,x]);
+    const grade=inputField(fields,"Steel grade",{options:[["","Select grade"],...(model.code_basis===US?usGrades:oldGrades)],value:model.grade});
+    const usPanel=ui("div");usPanel.className="wb-entity-fields";
+    const prevUS=model.design_opts?.us_code_basis??{};
+    usPanel.append(ui("p","US code development only: 360-22 / 7-22 / 318-19 coordinated reference basis; current LRFD workbench. Confirm jurisdiction and combination source. Full ASCE and ACI and AISC beyond bounded tension are NOT_EVALUATED. Existing geometry is not automatically an ASTM/AISC product."));
+    const jurisdiction=inputField(usPanel,"US jurisdiction / project design basis",{value:prevUS.jurisdiction??""});
+    const comboReference=inputField(usPanel,"US load combination reference",{value:prevUS.combination_reference??""});
+    fields.append(usPanel);
     const propertyDefs=[["elastic_modulus_mpa","Elastic modulus (MPa)"],["poisson_ratio","Poisson ratio"],["gravity_m_s2","Gravity (m/s²)"],["cantilever_deflection_ratio","Cantilever L / δ limit"],["portal_deflection_ratio","Portal L / δ limit"]];
     const properties=Object.fromEntries(propertyDefs.map(([key,label])=>[key,inputField(fields,label,{type:"number",value:model.analysis?.[key]??""})]));
     const weight=inputField(fields,"Include self-weight",{options:[["yes","Yes"],["no","No"]],value:model.metadata?.include_self_weight===false?"no":"yes"});
@@ -1379,7 +1389,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
     comboWrap.append(staging,table);
     const add=ui("button","Add combination factor");add.type="button";add.className="secondary";add.onclick=()=>addRow();comboWrap.append(add);
-    const update=()=>comboWrap.hidden=combinationMode.value!=="explicit";combinationMode.onchange=update;update();
+    const update=()=>{comboWrap.hidden=combinationMode.value!=="explicit";usPanel.hidden=code.value!==US;};
+    combinationMode.onchange=update;
+    code.onchange=()=>{const g=grade.value;grade.replaceChildren(...[["","Select grade"],...(code.value===US?usGrades:oldGrades)].map(([v,l])=>new Option(l,v)));grade.value=g;if(code.value===US){combinationMode.value="explicit";}update();};
+    update();
     const apply=ui("button","Apply project settings");apply.type="button";
     apply.onclick=()=>{try{
       if(store.getModel()!==model)throw Error("Model changed; reopen project settings.");
@@ -1402,9 +1415,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }
       const next=structuredClone(model);next.code_basis=code.value;next.grade=grade.value;next.analysis={...next.analysis,...values};
       next.metadata={...next.metadata,include_self_weight:weight.value==="yes"};next.load_combinations=combos;
+      if(code.value===US){
+        if(!combos||!jurisdiction.value.trim()||!comboReference.value.trim())throw Error("US development requires explicit project load combinations, jurisdiction and combination reference.");
+        next.design_opts={...next.design_opts,us_code_basis:{aisc:"360-22",asce:"7-22",aci:"318-19",method:"LRFD",jurisdiction:jurisdiction.value.trim(),combination_reference:comboReference.value.trim()}};
+        if(next.analysis.combinations_json?.trim())throw Error("Review and clear legacy analysis.combinations_json in the explicit model before selecting US code.");
+      }
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
+    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);}
   }
   function refreshResultExplorer(){
     const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;

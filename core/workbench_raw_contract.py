@@ -10,7 +10,7 @@ import math
 
 SCHEMA="steel-sections/workbench-v2"
 AXES={"X":"transverse","Y":"vertical","Z":"longitudinal"}
-CODES={"BS5950_BS8110_LEGACY","EUROCODE_EN1993_EN1992","AISC360_ACI318_GULF"}
+CODES={"BS5950_BS8110_LEGACY","EUROCODE_EN1993_EN1992","AISC360_ACI318_GULF","AISC360_ASCE7_ACI318"}
 
 
 def _number(value):
@@ -78,6 +78,8 @@ def raw_contract_errors(raw):
         from core.engineering_db import MATERIALS_CATALOG
         grades=MATERIALS_CATALOG["bases"].get(code,{}).get("steel_grades",{})
         if grades and grade not in grades:error("$/grade","grade must belong to the declared code basis catalogue")
+        from core.us_code_basis import US_CODE, GRADES
+        if code==US_CODE and grade not in GRADES:error("$/grade","grade must be an explicit US material designation or PROJECT_UNVERIFIED")
     if "load_combinations" not in raw:error("$/load_combinations","explicit combination basis required (null selects visible legacy named cases)")
     else:combos(raw["load_combinations"],"$/load_combinations")
     fields(raw,"$",optional=("weld_leg_mm","revision"))
