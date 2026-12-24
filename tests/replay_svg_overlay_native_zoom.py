@@ -43,6 +43,15 @@ try:
     dims=page.evaluate("""()=>({inner:[innerWidth,innerHeight],dpr:devicePixelRatio,canvas:document.querySelector('[data-wb=canvas] svg').getBoundingClientRect().toJSON()})""")
     assert dims["canvas"]["width"]>100 and dims["canvas"]["height"]>100
     if records:assert dims["inner"][0]<records[-1]["inner"][0]
+    if z==1.5:
+     # Compact horizontal strips must not clip the actual settings popover.
+     expect(q("overlay-scroll-right")).to_be_visible();q("overlay-settings").locator("summary").click()
+     popup=q("overlay-settings").locator(".wb-overlay-settings-panel");expect(popup).to_be_visible();pb=popup.bounding_box();sb=page.locator(".wb-stage").bounding_box()
+     assert pb["x"]>=sb["x"]-1 and pb["x"]+pb["width"]<=sb["x"]+sb["width"]+1 and pb["y"]+pb["height"]<=sb["y"]+sb["height"]+2,(pb,sb)
+     assert popup.evaluate("(e)=>{const b=e.getBoundingClientRect();return e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}")
+     q("overlay-scope").select_option("selected");q("overlay-settings").locator("summary").click()
+     legend=q("overlay-legend").locator('[data-overlay-legend="positive3"]');legend.click();expect(legend).to_have_attribute("aria-pressed","true");legend.click()
+     expect(svg.locator('[data-overlay-field="result_component"][data-overlay-entity="M1"][data-component-end="j"]')).to_have_count(1)
     page.screenshot(path=str(a.evidence/f"overlay-{round(z*100)}.png"));records.append({"zoom":got,**dims,"exact_Fu":expected})
    if not a.renumber_only:zoom(1);page.wait_for_function("(v)=>Math.abs(devicePixelRatio-v)<.025",arg=base)
    assert raw()==original

@@ -357,7 +357,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   projectContext.append(q("project-basis"),projectStatus);projectStrip.prepend(projectContext);host.append(projectStrip);
   const overlayBar=document.createElement("div");overlayBar.className="wb-overlay-bar";overlayBar.id="wb-overlay-controls";overlayBar.hidden=true;
   q("overlay-toggle").onclick=()=>{const show=overlayBar.hidden;overlayBar.hidden=!show;q("overlay-toggle").setAttribute("aria-expanded",String(show));q("overlay-toggle").textContent=show?"Overlays ▴":"Overlays ▾";if(!show){q("overlay-settings").open=false;q("signed-case-details").open=false;}};
-  overlayBar.innerHTML=`<div class="wb-overlay-main">
+  overlayBar.innerHTML=`<div class="wb-overlay-strip"><button type="button" class="secondary wb-overlay-scroll" data-wb="overlay-scroll-left" aria-label="Scroll overlay controls left">◀</button><div class="wb-overlay-main">
     <label>Overlay preset <select data-wb="overlay-preset" aria-label="Overlay preset"><option value="custom">Custom</option><option value="model">Model</option><option value="loads">Loads</option><option value="strength">Strength</option><option value="strength-ur">Strength · numeric UR</option><option value="service">Serviceability</option><option value="actions">Actions · station</option><option value="service-values">Service · nodal values</option><option value="support-values">Support · signed values</option><option value="connections">Connections · model</option><option value="connection-results">Connections · results</option></select></label>
     <label>Result layer <select data-wb="overlay-mode" aria-label="Canvas result layer"><option value="off">Off</option></select></label>
     <label data-wb="component-metric-wrap" hidden>Component metric <select data-wb="component-metric" aria-label="Component result metric"></select></label><label data-wb="signed-metric-wrap" hidden>Metric <select data-wb="signed-metric" aria-label="Signed result metric"></select></label><label data-wb="signed-direction-wrap" hidden>Direction <select data-wb="signed-direction" aria-label="Signed reaction direction"><option value="structure">Support on structure</option><option value="support">Load on support</option></select></label>
@@ -377,7 +377,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <p class="muted">Overview shows representative labels; select for complete fields. Fixed arrow range clips visual lengths only; numeric heatmap ranges follow quantitative result layers.</p>
     </div></details>
     <span data-wb="overlay-notice" class="wb-overlay-notice" role="status">Solve for result layers</span>
-  </div><div class="wb-overlay-legend" data-wb="overlay-legend" aria-label="Canvas result legend" hidden></div>`;
+  </div><button type="button" class="secondary wb-overlay-scroll" data-wb="overlay-scroll-right" aria-label="Scroll overlay controls right">▶</button></div><div class="wb-overlay-legend" data-wb="overlay-legend" aria-label="Canvas result legend" hidden></div>`;
   stage.append(toolStrip(q("view-tools"),"view controls"),toolStrip(toolBar,"model tools"),overlayBar,q("draw-tools"),q("mini-toolbar"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
   for(const node of nodes) if(node.tagName==="DETAILS") hudBody.append(node);
   for(const node of nodes) if(node.classList.contains("wb-status-bar")) node.remove();
@@ -1158,11 +1158,18 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     panel.style.maxWidth=Math.max(100,sb.width-8)+"px";
     const w=panel.getBoundingClientRect().width;
     const left=Math.max(sb.left+4,Math.min(ab.right-w,sb.right-w-4));
-    panel.style.left=(left-ab.left)+"px";panel.style.right="auto";
-    panel.style.maxHeight=Math.max(100,Math.min(550,sb.bottom-ab.bottom-5))+"px";
+    const fixed=getComputedStyle(panel).position==="fixed";
+    panel.style.left=(fixed?left:left-ab.left)+"px";panel.style.right="auto";
+    const top=fixed&&sb.bottom-ab.bottom<110?sb.top+4:ab.bottom;
+    panel.style.top=fixed?top+"px":"";
+    panel.style.maxHeight=Math.max(100,Math.min(550,sb.bottom-top-5))+"px";
   }
   for(const k of ["overlay-settings","signed-case-details"])q(k).addEventListener("toggle",()=>fitOverlayPopover(q(k)));
   const refitOverlayPopovers=()=>{for(const k of ["overlay-settings","signed-case-details"])fitOverlayPopover(q(k));};
+  const overlayMain=overlayBar.querySelector(".wb-overlay-main");
+  q("overlay-scroll-left").onclick=()=>overlayMain.scrollBy({left:-Math.max(120,overlayMain.clientWidth*.7),behavior:"smooth"});
+  q("overlay-scroll-right").onclick=()=>overlayMain.scrollBy({left:Math.max(120,overlayMain.clientWidth*.7),behavior:"smooth"});
+  overlayMain.addEventListener("scroll",refitOverlayPopovers,{passive:true});
   if(typeof ResizeObserver==="function"){const ro=new ResizeObserver(refitOverlayPopovers);ro.observe(stage);}
   let overlaySelection={mode:"off"},legendFilter=null;
   let urMetric="Gov. UR",urBands=[...UR_DEFAULT_BANDS],urWindow=null,urRows=new Map(),urCritical=[];

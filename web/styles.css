@@ -1216,3 +1216,19 @@ body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px}
 .wb-stage svg[data-wb-canvas-theme="dark"] [stroke="#6e41a5"] { stroke:#c0a6ff; }
 .wb-stage svg[data-wb-canvas-theme="dark"] text:not(.wb-svg-input-label text) { paint-order:stroke;stroke:#182b3e;stroke-width:2.2px;stroke-linejoin:round;fill:#dce9f7; }
 .wb-stage svg[data-wb-canvas-theme="dark"] .wb-svg-input-label text { fill:#193e62;stroke:none; }
+
+
+/* Keep high-zoom canvas usable: controls/legend scroll in two compact
+   strips instead of consuming multiple rows of the structural viewport. */
+.wb-overlay-strip { min-width:0; }
+.wb-overlay-scroll { display:none; }
+@media(max-width:1155px),(max-height:730px) {
+  .wb-overlay-strip { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:3px; align-items:center; }
+  .wb-overlay-scroll { display:block; font-size:10px; padding:3px; }
+  .wb-overlay-main { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; min-width:0; padding:1px 0; }
+  .wb-overlay-main > * { flex:0 0 auto; }
+  .wb-overlay-notice { white-space:nowrap; }
+  .wb-overlay-legend { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; white-space:nowrap; }
+  .wb-overlay-legend > * { flex:0 0 auto; }
+  .wb-overlay-settings-panel { position:fixed; }
+}

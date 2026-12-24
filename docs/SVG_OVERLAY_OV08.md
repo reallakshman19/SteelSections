@@ -3,6 +3,8 @@
 ## Root cause and performance
 The prior 1002-node / 1666-member streamed solver response exposed only a preview until the user explicitly loaded the SHA-verified full JSON. Results Explorer correctly received the full object, but the canvas toolbar independently read the preview and exposed **Off only**. This was reproduced in actual offline Chromium. workbenchResultBody now uses the existing authenticated full envelope cache; both callers use the same exact result and model revision. No live data is inferred from an incomplete preview. The 64 MiB bound remains unchanged.
 
+At the narrow 960×600 CSS viewport, expanded overlay controls originally reduced the structural canvas to 57.47 px. Compact horizontal control and legend strips preserve 142.03 px at the same settings, while the stage-clamped fixed popover remains accessible. Actual native tab zoom is independently gated.
+
 The result review register and reported overlay view snapshots are cached by exact immutable canonical model, solved-result identity, and display options. Result-only label views do not enumerate irrelevant model fields; entity counts are cached per model. Result data are not mutated. The render measurement is actual performance.now() around canvas draw; interaction measures a view change through the next repaint. Label density remains capped, collision/clipping checks and original desktop gate remain. The browser test retains 24 samples/size and explicitly checks p95 ≤200 ms draw / ≤250 ms interaction (screening budget, not a device-performance guarantee). Baseline comparison is performed locally when --baseline is supplied; hosted independently validates the known mass/resultants and four signed equilibrium cases at each size.
 
 ## Export
