@@ -164,9 +164,17 @@ def evaluate_us_steel(model,member_results,sections,convergence=None,*,clause_tr
             if gcases is not None:
                 checks[mid]=_combine_g2(checks[mid],gcases,m)
         urs=[v["Gov. UR"] for v in checks.values() if v.get("Gov. UR") is not None]
+    from core.us_member_binding import review_additional_members,member_basis_sha
+    mb=model.design_opts.get("us_member_bindings",{})
+    if isinstance(mb,dict) and mb:
+        mbasis=member_basis_sha(model)
+        for mid,m in member_results.items():
+            additional=review_additional_members(model,mid,m,sections,convergence or {},mbasis)
+            if additional is not None:checks[mid]=_combine_additional(checks[mid],additional,m)
+        urs=[v["Gov. UR"] for v in checks.values() if v.get("Gov. UR") is not None]
     return {"status":"FAIL" if any(v["Status"]=="FAIL" for v in checks.values()) else "NOT_EVALUATED",
             "code_basis":US_CODE,"grade":model.grade,"members":checks,"max_ur":max(urs,default=None),
-            "reason":"Bounded case-specific D2, project-declared H1 sampled and/or G2 major-web shear screen; no overall AISC compliance."}
+            "reason":"Bounded case-specific D2, project-declared H1, G2/G6 shear, E3 flexural compression and F2 yielding screens; no overall AISC compliance."}
 
 
 def _combine_d2_h1(d,h,m):
@@ -256,4 +264,36 @@ def _combine_g2(previous,gcases,member):
                    "Gov. UR":gov["Gov. UR"] if gov else None,"Gov. Combo":gov["Gov. Combo"] if gov else None,
                    "Gov. UR is lower bound":any(v.get("Gov. UR is lower bound") is True for v in assessed),
                    "engineering_qualified":False,"reason":"Independent bounded D2/H1/G2 checks; not combined or whole-member design."})
+    return result
+
+def _combine_additional(previous,additional,member):
+    """Keep all independent scoped outcomes, exact ratios and known failures."""
+    from core.us_member_binding import METRIC
+    result=dict(previous);old_cases=previous.get("case_checks",{});hcases=previous.get("h1_case_checks",{})
+    if not hcases and previous.get("code","").startswith("AISC 360-22 H1"):hcases=old_cases
+    cases={}
+    for name in member["combo_forces"]:
+        old=old_cases.get(name,{});new=additional.get(name,{})
+        evaluated=[v for v in [old,*new.values()] if v.get("Gov. UR") is not None]
+        winner=max(evaluated,key=lambda v:v["Gov. UR"],default=None)
+        row={**old,**(winner or {})};row["Gov. Combo"]=name;row["Gov. UR"]=winner["Gov. UR"] if winner else None
+        row["Status"]="FAIL" if any(v.get("Status")=="FAIL" for v in [old,*new.values()]) else "REVIEW" if winner else "NOT_EVALUATED"
+        methods=dict(old.get("method_checks",{}))
+        if not methods and old.get("Gov. UR") is not None:
+            methods["H1" if "H1 Interaction UR" in old else "D2" if "D2 Tension UR" in old else "PREVIOUS"]=old
+        methods.update(new);row["method_checks"]=methods
+        lower=dict(old.get("metric_lower_bounds",{}))
+        for k,metric in METRIC.items():
+            row[metric]=new.get(k,{}).get(metric);lower[metric]=False
+        if "H1 Interaction UR" in old:lower.setdefault("H1 Interaction UR",True)
+        if "D2 Tension UR" in old:lower.setdefault("D2 Tension UR",False)
+        row["metric_lower_bounds"]=lower;row["Gov. UR is lower bound"]=any(v.get("Gov. UR is lower bound") is True for v in evaluated)
+        cases[name]=row
+    evaluated=[v for v in cases.values() if v.get("Gov. UR") is not None]
+    winner=max(evaluated,key=lambda v:v["Gov. UR"],default=None)
+    result.update({"case_checks":cases,"h1_case_checks":hcases,"additional_member_case_checks":additional,
+        "Status":"FAIL" if previous["Status"]=="FAIL" or any(v["Status"]=="FAIL" for v in cases.values()) else "REVIEW" if winner else "NOT_EVALUATED",
+        "Gov. UR":winner["Gov. UR"] if winner else None,"Gov. Combo":winner["Gov. Combo"] if winner else None,
+        "Gov. UR is lower bound":any(v.get("Gov. UR is lower bound") is True for v in evaluated),"engineering_qualified":False,
+        "reason":"Independent bounded member checks; not combined or whole-member design."})
     return result

@@ -106,7 +106,10 @@ export const UR_METRICS=Object.freeze([
  ["amplified","Reported amplified interaction UR","Amplified interaction UR"],
  ["h1","AISC H1 interaction (sampled lower bound)","H1 Interaction UR"],
  ["d2","AISC D2 tension (scoped)","D2 Tension UR"],
- ["g2","AISC G2 major-web shear (scoped)","G2 Major Shear UR"]
+ ["g2","AISC G2 major-web shear (scoped)","G2 Major Shear UR"],
+ ["g6","AISC G6 minor shear (scoped)","G6 Minor Shear UR"],
+ ["e3","AISC E3 flexural compression (scoped)","E3 Flexural Compression UR"],
+ ["f2y","AISC F2 major yielding (scoped)","F2 Major Yielding UR"]
 ]);
 const clauseIndexCache=new WeakMap();
 function clauseHeatIndex(registry){

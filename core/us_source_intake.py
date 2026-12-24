@@ -87,6 +87,9 @@ REVIEWED={
  "US.D2.RUPTURE":("D2-2 / D3-1","16.1-33"),
  "US.H1":("H1-1a / H1-1b; H1.2","16.1-82–83"),
  "US.G2.MAJOR":("G2.1(a)/(b), Cv1=1 only","16.1-75–76"),
+ "US.G6.MINOR":("G6-1, Cv2=1 without torsion","16.1-81"),
+ "US.E3":("B4.1a / E3-1 to E3-4","16.1-19–21,40–41"),
+ "US.F2Y":("B4.1b / F2-1 / F2-5, Lb<=Lp","16.1-23–26,53–55"),
 }
 def source_register(package):
     if package!="US_DEVELOPMENT": return {"sources":[],"obligation_requirements":{},"reviewed_formulae":{}}

@@ -22,7 +22,7 @@ PROFILES={
 DEFINITIONS={
  "UK_LEGACY":(("BS.SHEAR","MEMBER.SHEAR","4.2.3","BS 5950-1:2000"),),
  "EUROCODE":(("EC.SHEAR","MEMBER.SHEAR","6.2.6","EN 1993-1-1"),),
- "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22")),
+ "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22"),("US.G6.MINOR","MEMBER.SHEAR.MINOR_FLANGE","G6-1","AISC 360-22"),("US.E3","MEMBER.COMPRESSION.FLEXURAL_BUCKLING","E3","AISC 360-22"),("US.F2Y","MEMBER.FLEXURE.MAJOR_YIELDING","F2-1","AISC 360-22")),
 }
 # These are broad outstanding mechanism families, not assertions of applicability.
 MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
@@ -32,8 +32,8 @@ MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION"
 # Other code packages add their own registered groups; never borrow US evidence.
 _GROUPS={
  "tension":("us_tension_benchmarks_r01.json",("US.D2.YIELD","US.D2.RUPTURE")),
- "flexure":("us_flexure_benchmarks_r01.json",()),
- "eg":("us_eg_benchmarks_r01.json",("US.G2.MAJOR",)),
+ "flexure":("us_flexure_benchmarks_r01.json",("US.F2Y",)),
+ "eg":("us_eg_benchmarks_r01.json",("US.G2.MAJOR","US.G6.MINOR","US.E3")),
  "h":("us_h_benchmarks_r01.json",("US.H1",)),
  "f3-f6-e4":("us_f3_f6_e4_benchmarks_r01.json",()),
  "aci-breakout":("us_aci_breakout_benchmarks_r01.json",()),
@@ -58,7 +58,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py","us_member_binding.py","us_binding_basis.py","us_flexure.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 
@@ -206,6 +206,44 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     steps=(step("demand","Maximum absolute signed major-web shear",c["demand_kn"],"kN",lo,hi),step("web_limit_a","G2.1(a) slenderness limit",c["g21a_limit"],"1",e,fy,htw),step("web_limit_b","Cv1=1 slenderness limit",c["g21b_cv1_limit"],"1",e,fy,htw),step("shear_area","Web shear area",c["shear_area_mm2"],"mm²",d,t),step("nominal","Nominal shear resistance",c["nominal_kn"],"kN",d,t,fy),step("resistance","LRFD available resistance",c["available_kn"],"kN",d,t,fy,phi),step("ur","Demand / available resistance",c["ur"],"1",*ids))
                     emit(mid,cname,"US.G2.MAJOR",status=g["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":c["demand_kn"],"unit":"kN"},resistance={"value":c["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=c["clauses"][0],reason=g["scope"],source={"class":g["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"web_ratio_reference":b["clear_web_reference"]})
                 else:emit(mid,cname,"US.G2.MAJOR",reason=g.get("reason") or "No current source-declared G2 major-web binding")
+                added=design.get("additional_member_case_checks",{}).get(cname,{})
+                for kind,cid in (("G6","US.G6.MINOR"),("E3","US.E3"),("F2Y","US.F2Y")):
+                    a=added.get(kind,{})
+                    if a.get("Gov. UR") is None:
+                        emit(mid,cname,cid,reason=a.get("reason") or "No current source-declared "+kind+" binding");continue
+                    c=a["check"];b=a["source_binding"];unit="kN·m" if kind=="F2Y" else "kN"
+                    ids=[]
+                    d=make_input(mid,"FEA_ACTION",kind+"."+a["native_action_field"],"Exact native section demand envelope",a["native_action_value"],unit,"NATIVE_MEMBER_ENVELOPE",cname);ids.append(d)
+                    fy=make_input(mid,"MEMBER_SOURCE",kind+".fy","Yield strength",b["fy_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"]);ids.append(fy)
+                    e=make_input(mid,"MEMBER_SOURCE",kind+".e","Analysis E",b["e_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"]);ids.append(e)
+                    geo={}
+                    for field,value in a["actual_geometry"].items():
+                        u="mm³" if field=="zx_mm3" else "mm²" if field=="ag_mm2" else "mm"
+                        geo[field]=make_input(mid,"DERIVED_SECTION",kind+"."+field,"Actual solved "+field,value,u,"NATIVE_SECTION_GEOMETRY",cname,b["section_reference"]);ids.append(geo[field])
+                    phi=make_input(mid,"CODE_FACTOR",kind+".phi","LRFD resistance factor",c["phi"],"1","EXISTING_CODE_FORMULA");ids.append(phi)
+                    extras=[]
+                    if kind=="G6":
+                        tor=make_input(mid,"FEA_ACTION","G6.T_knm","Exact native torsion envelope",a["native_torsion_knm"],"kN·m","NATIVE_MEMBER_ENVELOPE",cname);ids.append(tor)
+                        extras.extend((step("torsion_scope","Torsion scope check",a["native_torsion_knm"],"kN·m",tor),step("flange_ratio","Flange width / two thicknesses",c["flange_ratio"],"1",geo["bf_mm"],geo["tf_mm"]),step("cv2_limit","Cv2=1 slenderness limit",c["cv2_limit"],"1",e,fy),step("shear_area","Two flange shear areas",c["shear_area_mm2"],"mm²",geo["bf_mm"],geo["tf_mm"])))
+                        nominal=c["nominal_kn"];available=c["available_kn"];clause="G6-1";nomids=(fy,geo["bf_mm"],geo["tf_mm"])
+                    else:
+                        htw=make_input(mid,"MEMBER_SOURCE",kind+".h_tw","Web ratio used",c["web_ratio"],"1",c["web_ratio_basis"],cname,b["clear_web_reference"]);ids.append(htw)
+                        lengths={}
+                        for field in ("lx_eff_mm","ly_eff_mm") if kind=="E3" else ("lb_mm",):
+                            lengths[field]=make_input(mid,"MEMBER_SOURCE",kind+"."+field,field,b[field],"mm","PROJECT_DECLARED",cname,b["restraint_reference"]);ids.append(lengths[field])
+                        extras.extend((step("flange_ratio","Flange width/thickness",c["flange_ratio"],"1",geo["bf_mm"],geo["tf_mm"]),step("flange_limit","Applicable flange limit",c["flange_limit"],"1",e,fy),step("web_ratio","Web width/thickness and gross bound",c["web_ratio"],"1",htw,geo["d_mm"],geo["tw_mm"]),step("web_limit","Applicable web limit",c["web_limit"],"1",e,fy)))
+                        if kind=="E3":
+                            for axis,ax in c["axes"].items():
+                                rad=geo["r"+axis+"_mm"];length=lengths["l"+axis+"_eff_mm"]
+                                extras.extend((step("slenderness_"+axis,"Effective length/r "+axis,ax["slenderness"],"1",length,rad),step("Fe_"+axis,"Elastic buckling stress "+axis,ax["fe_mpa"],"MPa",e,length,rad),step("Fn_"+axis,"Nominal buckling stress "+axis,ax["fn_mpa"],"MPa",fy,e,length,rad),step("Pn_"+axis,"Nominal compression "+axis,ax["nominal_kn"],"kN",fy,e,length,rad,geo["ag_mm2"])))
+                            nominal=c["nominal_kn"];available=c["available_kn"];clause="E3-1 / E3-2 / E3-3 / E3-4";nomids=(fy,e,geo["ag_mm2"],geo["rx_mm"],geo["ry_mm"],lengths["lx_eff_mm"],lengths["ly_eff_mm"])
+                        else:
+                            extras.append(step("lp","Maximum yielding-only unbraced length Lp",c["lp_mm"],"mm",e,fy,geo["ry_mm"]))
+                            extras.append(step("lb_scope","Reviewed maximum unbraced length Lb",c["lb_mm"],"mm",lengths["lb_mm"]))
+                            nominal=c["nominal_knm"];available=c["available_knm"];clause="F2-1 / F2-5";nomids=(fy,geo["zx_mm3"])
+                    steps=tuple(extras)+(step("nominal","Nominal resistance",nominal,unit,*nomids),step("available","LRFD available resistance",available,unit,*nomids,phi),step("ur","Demand / available resistance",c["ur"],"1",d,*nomids,phi))
+                    emit(mid,cname,cid,status=a["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":a["native_action_value"],"unit":unit},resistance={"value":available,"unit":unit},input_ids=ids,steps=steps,clause=clause,reason=a["scope"],source={"class":a["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"restraint_reference":b["restraint_reference"]})
+
             else:
                 raw=legacy_trace.get(mid,{}).get(cname)
                 cid=DEFINITIONS[package][0][0]

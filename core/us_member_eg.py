@@ -24,7 +24,7 @@ def e3_flexural_compression(*,fy_mpa,e_mpa,ag_mm2,rx_mm,ry_mm,lx_eff_mm,ly_eff_m
         rows[axis]={"slenderness":slender,"fe_mpa":fe,"fn_mpa":fn,"nominal_kn":pn,"regime":"INELASTIC_FLEXURAL" if fy_mpa/fe<=2.25 else "ELASTIC_FLEXURAL"}
     axis=min(rows,key=lambda x:rows[x]["nominal_kn"]);nom=rows[axis]["nominal_kn"]
     cap=nom*.9 if method=="LRFD" else nom/1.67
-    return {"code":"AISC 360-22","method":method,"clauses":["B4.1a","E3-1","E3-2","E3-3","E3-4"],"scope":"Flexural buckling only, rolled symmetric non-slender I-section. Effective lengths are inputs; E4 torsional/flexural-torsional buckling, Chapter C stability and interaction not evaluated.","engineering_qualified":False,"axes":rows,"governing_axis":axis,"flange_limit":limits[0],"web_limit":limits[1],"nominal_kn":nom,"available_kn":cap,"demand_kn":demand_kn,"ur":demand_kn/cap,"status":"FAIL" if demand_kn>cap else "REVIEW","reference":SOURCE}
+    return {"code":"AISC 360-22","method":method,"clauses":["B4.1a","E3-1","E3-2","E3-3","E3-4"],"scope":"Flexural buckling only, rolled symmetric non-slender I-section. Effective lengths are inputs; E4 torsional/flexural-torsional buckling, Chapter C stability and interaction not evaluated.","engineering_qualified":False,"axes":rows,"governing_axis":axis,"flange_limit":limits[0],"web_limit":limits[1],"phi":.9,"omega":1.67,"nominal_kn":nom,"available_kn":cap,"demand_kn":demand_kn,"ur":demand_kn/cap,"status":"FAIL" if demand_kn>cap else "REVIEW","reference":SOURCE}
 
 def g21_g6_yielding_shear(*,fy_mpa,e_mpa,depth_or_flange_width_mm,thickness_mm,mode,demand_kn,method,confirmed,clear_web_ratio=None,clear_web_reference=None):
     demand_ok(demand_kn,method,confirmed)
@@ -55,7 +55,9 @@ def g21_g6_yielding_shear(*,fy_mpa,e_mpa,depth_or_flange_width_mm,thickness_mm,m
             area=d*t;phi,omega=.9,1.67;clause="G2.1(b)";basis="Unstiffened clear-web yielding branch; kv=5.34, Cv1=1"
     elif mode=="W_MINOR_G6":
         if clear_web_ratio is not None or clear_web_reference:raise ValueError("Clear web ratio does not apply to minor-axis flange shear")
-        if d/(2*t)>1.1*math.sqrt(1.2*e_mpa/fy_mpa):raise ValueError("Minor-axis Cv2=1 branch not qualified")
+        ratio=d/(2*t);limit=1.1*math.sqrt(1.2*e_mpa/fy_mpa)
+        if ratio>limit:raise ValueError("Minor-axis Cv2=1 branch not qualified")
+        evidence={"flange_ratio":ratio,"cv2_limit":limit}
         area=2*d*t;phi,omega=.9,1.67;clause="G6-1";basis="Doubly symmetric two-flange weak-axis shear, Cv2=1, no other shear mode combined"
     else:raise ValueError("Unsupported shear mode")
     nom=.6*fy_mpa*area/1000;cap=nom*phi if method=="LRFD" else nom/omega

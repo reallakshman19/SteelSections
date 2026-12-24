@@ -2,6 +2,7 @@ import { mountUSExtraMemberPanel } from "./us-f3-f6-e4-panel.mjs";
 import { mountUSHBindingPanel } from "./us-h-binding-panel.mjs";
 import { mountUSHPanel } from "./us-h-panel.mjs";
 import { mountUSEGPanel } from "./us-eg-panel.mjs";
+import { mountUSMemberBindingPanel } from "./us-member-binding-panel.mjs";
 import { mountUSG2BindingPanel } from "./us-g2-binding-panel.mjs";
 import { mountUSASCEWindPanel } from "./us-asce-wind-panel.mjs";
 import { mountUSACIBreakoutPanel } from "./us-aci-breakout-panel.mjs";
@@ -1473,7 +1474,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
-    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
+    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }
   function refreshResultExplorer(){
     const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;

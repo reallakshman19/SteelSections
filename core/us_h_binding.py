@@ -4,14 +4,9 @@ H1 records bind the entire semantic input except H1 capacity records themselves.
 This is a review screen, not a source-verified AISC product database or complete
 member design. No interpolation or peak concurrence inference.
 """
-from dataclasses import replace
-from core.workbench_schema import compute_model_hashes
+from core.us_binding_basis import member_basis_sha as model_basis_sha
 from core.us_interaction import h1_interaction
 import math
-
-def model_basis_sha(model):
-    opts={k:v for k,v in model.design_opts.items() if k not in ("us_h_bindings","us_g2_bindings")}
-    return compute_model_hashes(replace(model,design_opts=opts))["canonical_sha256"]
 
 def _prepare_h_binding(model,member_id,case_id,basis,*,axial_compression_kn,axial_tension_kn,major_available_knm,minor_available_knm,section_reference,capacity_reference,chapter_c_reference,confirmed):
     if model.code_basis!="AISC360_ASCE7_ACI318" or model.grade=="PROJECT_UNVERIFIED":

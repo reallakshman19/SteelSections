@@ -4,18 +4,13 @@ Only a specifically confirmed project custom section may be used, never an
 elastic-reference carrier, catalogue alias, inferred grade or arbitrary UK shape.
 This is a clause screen, not combined or whole-member resistance qualification.
 """
-from dataclasses import replace
 import math
-from core.workbench_schema import compute_model_hashes,validate_solve_ready
+from core.workbench_schema import validate_solve_ready
+from core.us_binding_basis import member_basis_sha as model_basis_sha
 from core.us_member_eg import g21_g6_yielding_shear,positive
 from core.published_supplement import is_elastic_reference
 
 BINDING_FIELDS=("mode","fy_mpa","e_mpa","depth_mm","web_mm","clear_web_ratio","clear_web_reference","section_reference","material_reference","confirmed")
-
-def model_basis_sha(model):
-    # Independent reviewer declarations do not alter the mechanical model or
-    # invalidate each other. Every geometry/load/material/mode edit still does.
-    return compute_model_hashes(replace(model,design_opts={k:v for k,v in model.design_opts.items() if k not in ("us_h_bindings","us_g2_bindings")}))["canonical_sha256"]
 
 def prepare_g2_binding(model,member_id,case_id,*,mode,fy_mpa,e_mpa,depth_mm,web_mm,clear_web_ratio,clear_web_reference,section_reference,material_reference,confirmed,sections=None,basis=None):
     from core.us_code_basis import jurisdiction_applicability

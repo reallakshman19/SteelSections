@@ -61,6 +61,7 @@ on:
       - 'tests/fixtures/us-d2-h1-case-dispatch.json'
       - 'tests/fixtures/us01-workbench-control.json'
       - 'tests/fixtures/us-g2-major-control.json'
+      - 'tests/fixtures/us-member-*-control.json'
       - 'tests/fixtures/us-source-reference-cantilever.json'
       - 'data/us_tension_benchmarks_r01.json'
       - 'data/us_flexure_benchmarks_r01.json'
