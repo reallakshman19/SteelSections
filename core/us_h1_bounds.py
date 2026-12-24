@@ -75,10 +75,30 @@ def _upper(n,mx,my,b):
     v=max(out)
     return up(v+1e-11*max(1.,v))
 
-def recover_h1_enclosure(member,combo,rotated,b,*,max_leaves=2048,target_gap=.005):
+def shear_interval(s,x):
+    return I(s.V1)+x*(I(s.w1)+x*(I(s.w2)-I(s.w1))/(2*I(s.length())))
+
+def _h3_upper(n,mx,my,vy,vz,t,b):
+    # t is constant on a native one-sided load interval. Both threshold
+    # branches conservatively included if outward rounding overlaps .2.
+    tr=I(abs(t))/b["torsion_available_knm"]
+    v=max((I(vy.absmax())/b["major_shear_available_kn"]).hi,(I(vz.absmax())/b["minor_shear_available_kn"]).hi)
+    m=I(mx.absmax())/b["major_available_knm"]+I(my.absmax())/b["minor_available_knm"]
+    out=[]
+    if tr.lo<=.2:out.append(max(_upper(n,mx,my,b),v,tr.hi))
+    if tr.hi>.2:
+        pr=max((I(max(0.,n.hi))/b["axial_compression_kn"]).hi,(I(max(0.,-n.lo))/b["axial_tension_kn"]).hi)
+        out.append((I(pr)+m+(I(v)+tr).sq()).hi)
+    value=max(out);return up(value+1e-11*max(1.,value))
+
+def recover_h1_enclosure(member,combo,rotated,b,*,max_leaves=2048,target_gap=.005,_mode="H1"):
+    if _mode not in ("H1","H3"):raise ValueError("Unknown native interaction enclosure")
+
     if importlib.metadata.version("PyNiteFEA")!="3.3.0" or member.model.solution!="P-Delta":
         raise ValueError("Continuous H1 enclosure requires pinned native PyNiteFEA 3.3.0 P-Delta action representation")
-    for k in ("axial_compression_kn","axial_tension_kn","major_available_knm","minor_available_knm"):
+    from core.us_h3_combined import point_h3,CAPACITY_KEYS
+    keys=CAPACITY_KEYS if _mode=="H3" else ("axial_compression_kn","axial_tension_kn","major_available_knm","minor_available_knm")
+    for k in keys:
         if type(b.get(k)) not in (float,int) or not math.isfinite(b[k]) or b[k]<=0:raise ValueError("Invalid explicit H1 capacity for enclosure")
     from Pynite.BeamSegY import BeamSegY
     from Pynite.BeamSegZ import BeamSegZ
@@ -108,14 +128,21 @@ def recover_h1_enclosure(member,combo,rotated,b,*,max_leaves=2048,target_gap=.00
         z=I(lo,hi)-sz.x1;y=I(lo,hi)-sy.x1
         n=axial_interval(sz,z);mz=moment_interval(sz,z,1);my=moment_interval(sy,y,-1)
         maj,minor=(my,-mz) if rotated else (mz,my)
-        upper=_upper(n,maj,minor,b)
+        if _mode=="H3":
+            iy= shear_interval(sz,z);iz=shear_interval(sy,y);sec_vy,sec_vz=(-iz,iy) if rotated else (iy,iz)
+            torque=float(sx.torsion());upper=_h3_upper(n,maj,minor,sec_vy,sec_vz,torque,b)
+        else:upper=_upper(n,maj,minor,b)
         for x,side in ((lo,"native_interval_right"),((lo+hi)/2,"native_interval_interior"),(hi,"native_interval_left")):
             vx=x-sz.x1;vy=x-sy.x1
             nv=float(sz.axial(vx));mzv=float(sz.moment(vx,True));myv=float(sy.moment(vy,True))
             if not (n.contains(nv) and mz.contains(mzv) and my.contains(myv)):
                 raise ValueError("Actual native station inconsistent with rational interval expression")
             ma,mi=(myv,-mzv) if rotated else (mzv,myv)
-            score=_score(nv,ma,mi,b)
+            fy=float(sz.shear(vx));fz=float(sy.shear(vy));t=float(sx.torsion())
+            if _mode=="H3":
+                if not (iy.contains(fy) and iz.contains(fz)):raise ValueError("Native shear inconsistent with interval expression")
+                score=point_h3({"N_compression_kn":nv,"M_major_knm":ma,"M_minor_knm":mi,"Vy_kn":-fz if rotated else fy,"Vz_kn":fy if rotated else fz,"T_knm":t},b,confirmed=True)["ur"]
+            else:score=_score(nv,ma,mi,b)
             if score>upper:raise ValueError("Native sample exceeds enclosure")
             if best is None or score>best["ur"]:
                 fy=float(sz.shear(vx));fz=float(sy.shear(vy));t=float(sx.torsion())
@@ -137,4 +164,8 @@ def recover_h1_enclosure(member,combo,rotated,b,*,max_leaves=2048,target_gap=.00
     return {"method":"OUTWARD_INTERVAL_NATIVE_RATIONAL_PDELTA","lower_bound_ur":lower,"upper_bound_ur":upper,"absolute_gap":upper-lower,
         "leaves":len(heap),"native_intervals":len(intervals),"target_relative_gap":target_gap,
         "status":"ENCLOSED" if upper-lower<=target_gap*max(1.,lower) else "ENCLOSED_WIDE",
-        "best_actual_station":best["station"],"scope":"Bound of native recovered H1 field, not code-qualified physical demand or verified capacity."}
+        "best_actual_station":best["station"],"scope":"Bound of native recovered "+_mode+" field, not code-qualified physical demand or verified capacity."}
+
+
+def recover_h3_enclosure(member,combo,rotated,b):
+    return recover_h1_enclosure(member,combo,rotated,b,_mode="H3")

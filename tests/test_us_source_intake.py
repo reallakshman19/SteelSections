@@ -33,5 +33,5 @@ def test_manifest_contains_current_source_metadata_not_capacities():
     assert reg["coverage_complete"] is False
     assert all(x["utilization"] is None and x["status"]=="NOT_EVALUATED" for x in reg["receipts"])
     assert all(x["status"]=="NOT_EVALUATED" for x in reg["scope_obligations"])
-    assert {x["check_id"] for x in reg["definitions"] if x["source_status"]=="FORMULA_REVIEWED_BOUNDED"}=={"US.D2.YIELD","US.D2.RUPTURE","US.H1","US.G2.MAJOR","US.G6.MINOR","US.E3","US.F2Y","US.F2LTB","US.F3","US.F6","US.E4","US.H3T","US.ACI.TENSION","US.ACI.SHEAR","US.ACI.STEEL.TENSION","US.ACI.STEEL.SHEAR","US.ACI.PRYOUT"}
+    assert {x["check_id"] for x in reg["definitions"] if x["source_status"]=="FORMULA_REVIEWED_BOUNDED"}=={"US.D2.YIELD","US.D2.RUPTURE","US.H1","US.G2.MAJOR","US.G6.MINOR","US.E3","US.F2Y","US.F2LTB","US.F3","US.F6","US.E4","US.H3T","US.H3C","US.ACI.TENSION","US.ACI.SHEAR","US.ACI.STEEL.TENSION","US.ACI.STEEL.SHEAR","US.ACI.PRYOUT"}
     assert "us_source_intake.py" in reg["evaluator_source_sha256"]

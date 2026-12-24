@@ -139,3 +139,30 @@ independently evaluated, not rejected because of a different case. No
 solver or equilibrium tolerance change. Actual paired model reproduces
 unbalanced axial/biaxial case vs balanced axial-only case; test both below
 and above unity raw diagnostic values.
+
+## CR11 — H3.2 combined round HSS source-declared capacity receipt
+
+Use the AISC 360-22 H3.2 threshold at actual torsion/Tc = 0.2. Above it,
+H3-6 combines *concurrent* signed actions by magnitudes and appropriate
+axial sign, maximum directional shear ratio, and exact H3.1 available
+torsional strength. At/below it, H1 interaction and separate shear/
+torsion screens are retained. The non-torsion available strengths
+are explicit project-declared axial, flexural and directional shear
+values with source/Chapter C reference; they are NOT independently
+qualified AISC resistance and not inferred from FEA. No claim of full
+combined HSS design or current direct analysis qualification.
+
+Generic point check consumes an actual six-vector; the existing pinned
+PyNite P-Delta interval recovery now evaluates shear polynomials and
+constant one-sided torsion in addition to actual axial and rational
+moments. Both torque branches, sign reversal, actual axial/biaxial
+shear, a point torque jump and dense independent native cuts tested.
+Physical failure withholds an assessed ratio but retains diagnostic
+overload. The future other-agent shear-flexible solver must deliver
+an equivalent independently proved concurrent-demand/continuous-bound
+receipt; do not run or recreate the old solver as a surrogate.
+
+The high/low source-geometry analytical cases are directly loadable
+from Examples. They deliberately use declared TEST capacities, not
+a published full-code member. The user owns the solver acceptance
+through the separate branch stack; keep code evaluation decoupled.

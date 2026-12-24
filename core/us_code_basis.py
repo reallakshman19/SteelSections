@@ -287,7 +287,7 @@ def _combine_additional(previous,additional,member):
         methods.update(new);row["method_checks"]=methods
         lower=dict(old.get("metric_lower_bounds",{}))
         for k,metric in METRIC.items():
-            row[metric]=new.get(k,{}).get(metric);lower[metric]=False
+            row[metric]=new.get(k,{}).get(metric);lower[metric]=new.get(k,{}).get("Gov. UR is lower bound") is True
         if "H1 Interaction UR" in old:lower.setdefault("H1 Interaction UR",True)
         if "D2 Tension UR" in old:lower.setdefault("D2 Tension UR",False)
         row["metric_lower_bounds"]=lower;row["Gov. UR is lower bound"]=any(v.get("Gov. UR is lower bound") is True for v in evaluated)

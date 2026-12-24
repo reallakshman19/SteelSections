@@ -308,6 +308,15 @@ def main():
    l.click();row=q("results-explorer").locator(f'[data-clause-check="US.H1"][data-clause-case="{name}"]');expect(row).to_have_attribute("data-clause-linked","true")
    if name=="UNBALANCED":expect(q("results-explorer")).to_contain_text("UNBALANCED NATIVE DEMAND")
   page.screenshot(path=str(a.evidence/"H1-physical-equilibrium-guard.png"));check("H1_physical_equilibrium_guard_balanced_neighbor")
+  # H3.2 exact hand-check thresholds, actual signed native moments and source trace.
+  for name,branch,expected in (("US_H3_combined_high_torque","H3-6",.2+15/80+(40/50.55405383543693)**2),("US_H3_combined_low_torque","H1_LOW_TORSION",.2+15/80)):
+   q("example").select_option(name);expect(q("status")).to_contain_text("Loaded US source benchmark")
+   h3c=solve(name+"-actual");rr=next(x for x in h3c["clause_registry"]["receipts"] if x["check_id"]=="US.H3C")
+   assert rr["source"]["branch"]==branch and math.isclose(rr["utilization"],expected,abs_tol=1e-6) and rr["source"]["continuous_enclosure"]["upper_bound_ur"]>=expected-1e-9
+   q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all");q("heat-legend").get_by_label("Heat map case",exact=True).select_option("G2-ULS");q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.H3C")
+   ll=q("canvas").locator('[data-ur-label-member="M"]');expect(ll).to_have_attribute("data-ur-receipt",rr["receipt_id"]);ll.click()
+   row=q("results-explorer").locator('[data-clause-check="US.H3C"][data-clause-case="G2-ULS"]');expect(row).to_have_attribute("data-clause-linked","true");expect(q("results-explorer")).to_contain_text("Native continuous H3 enclosure")
+   page.screenshot(path=str(a.evidence/(name+"-trace.png")));check(name+"_actual_continuous_UR")
   # Published 35-ft beam: exact actual uniform-load segment moments, not full-member quarters reused.
   for segments,cap_kipft,expected_cb in [(3,304,1.01),(2,288,1.30)]:
    q("file").set_input_files(FIX/"us-member-f2ltb-control.json");expect(q("status")).to_contain_text("Draft model loaded")

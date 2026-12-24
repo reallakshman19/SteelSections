@@ -94,6 +94,7 @@ REVIEWED={
  "US.F2Y":("B4.1b / F2-1 / F2-5, Lb<=Lp","16.1-23–26,53–55"),
  "US.F3":("B4.1b / F3-1, continuously braced noncompact flange","16.1-23–26,55–56"),
  "US.E4":("B4.1a / E4-3 / E4-5–9; E3-1–3; nonslender WT","16.1-19–21,41–43"),
+ "US.H3C":("H3.2 / H3-6; low torque H1, declared available strengths","16.1-86–87"),
  "US.H3T":("B4.2 / H3-1 / H3-2a / H3-2b; round HSS isolated torsion","16.1-24,85–86"),
  "US.F6":("B4.1b / F6-1, compact flange minor yielding","16.1-23–26,61–62"),
  "US.F2LTB":("F1-1 / F2-1–F2-8a, exact linear unbraced intervals","16.1-51–55"),

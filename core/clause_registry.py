@@ -22,7 +22,7 @@ PROFILES={
 DEFINITIONS={
  "UK_LEGACY":(("BS.SHEAR","MEMBER.SHEAR","4.2.3","BS 5950-1:2000"),),
  "EUROCODE":(("EC.SHEAR","MEMBER.SHEAR","6.2.6","EN 1993-1-1"),),
- "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22"),("US.G6.MINOR","MEMBER.SHEAR.MINOR_FLANGE","G6-1","AISC 360-22"),("US.E3","MEMBER.COMPRESSION.FLEXURAL_BUCKLING","E3","AISC 360-22"),("US.F2Y","MEMBER.FLEXURE.MAJOR_YIELDING","F2-1","AISC 360-22"),("US.F2LTB","MEMBER.FLEXURE.MAJOR_LTB_SEGMENTS","F2","AISC 360-22"),("US.F3","MEMBER.FLEXURE.MAJOR_LOCAL_BUCKLING","F3-1","AISC 360-22"),("US.F6","MEMBER.FLEXURE.MINOR_YIELDING","F6-1","AISC 360-22"),("US.E4","MEMBER.COMPRESSION.TEE_TORSIONAL_FLEXURAL","E4-3","AISC 360-22"),("US.H3T","MEMBER.TORSION.ROUND_HSS","H3-1","AISC 360-22"),("US.ACI.TENSION","ANCHOR.CONCRETE.TENSION_BREAKOUT","17.6.2","ACI 318M-19"),("US.ACI.SHEAR","ANCHOR.CONCRETE.SHEAR_BREAKOUT","17.7.2","ACI 318M-19"),("US.ACI.STEEL.TENSION","ANCHOR.STEEL.TENSION","17.6.1.2","ACI 318M-19"),("US.ACI.STEEL.SHEAR","ANCHOR.STEEL.SHEAR","17.7.1.2","ACI 318M-19"),("US.ACI.PRYOUT","ANCHOR.CONCRETE.PRYOUT","17.7.3.1b","ACI 318M-19"),("US.ACI.PULLOUT","ANCHOR.PULLOUT","17.6.3","ACI 318M-19")),
+ "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22"),("US.G6.MINOR","MEMBER.SHEAR.MINOR_FLANGE","G6-1","AISC 360-22"),("US.E3","MEMBER.COMPRESSION.FLEXURAL_BUCKLING","E3","AISC 360-22"),("US.F2Y","MEMBER.FLEXURE.MAJOR_YIELDING","F2-1","AISC 360-22"),("US.F2LTB","MEMBER.FLEXURE.MAJOR_LTB_SEGMENTS","F2","AISC 360-22"),("US.F3","MEMBER.FLEXURE.MAJOR_LOCAL_BUCKLING","F3-1","AISC 360-22"),("US.F6","MEMBER.FLEXURE.MINOR_YIELDING","F6-1","AISC 360-22"),("US.E4","MEMBER.COMPRESSION.TEE_TORSIONAL_FLEXURAL","E4-3","AISC 360-22"),("US.H3T","MEMBER.TORSION.ROUND_HSS","H3-1","AISC 360-22"),("US.H3C","MEMBER.INTERACTION.ROUND_HSS_COMBINED","H3-6","AISC 360-22"),("US.ACI.TENSION","ANCHOR.CONCRETE.TENSION_BREAKOUT","17.6.2","ACI 318M-19"),("US.ACI.SHEAR","ANCHOR.CONCRETE.SHEAR_BREAKOUT","17.7.2","ACI 318M-19"),("US.ACI.STEEL.TENSION","ANCHOR.STEEL.TENSION","17.6.1.2","ACI 318M-19"),("US.ACI.STEEL.SHEAR","ANCHOR.STEEL.SHEAR","17.7.1.2","ACI 318M-19"),("US.ACI.PRYOUT","ANCHOR.CONCRETE.PRYOUT","17.7.3.1b","ACI 318M-19"),("US.ACI.PULLOUT","ANCHOR.PULLOUT","17.6.3","ACI 318M-19")),
 }
 # These are broad outstanding mechanism families, not assertions of applicability.
 MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
@@ -62,7 +62,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_chapter_c.py","us_h_binding.py","us_h1_bounds.py","us_h3_round.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py","us_member_binding.py","us_binding_basis.py","us_flexure.py","us_flexure_torsion.py","us_ltb_segments.py","us_aci_group_binding.py","us_aci_support_actions.py","us_aci_breakout.py","us_aci_product_limits.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_chapter_c.py","us_h_binding.py","us_h1_bounds.py","us_h3_round.py","us_h3_combined.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py","us_member_binding.py","us_binding_basis.py","us_flexure.py","us_flexure_torsion.py","us_ltb_segments.py","us_aci_group_binding.py","us_aci_support_actions.py","us_aci_breakout.py","us_aci_product_limits.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 
@@ -211,10 +211,29 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     emit(mid,cname,"US.G2.MAJOR",status=g["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":c["demand_kn"],"unit":"kN"},resistance={"value":c["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=c["clauses"][0],reason=g["scope"],source={"class":g["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"web_ratio_reference":b["clear_web_reference"]})
                 else:emit(mid,cname,"US.G2.MAJOR",reason=g.get("reason") or "No current source-declared G2 major-web binding")
                 added=design.get("additional_member_case_checks",{}).get(cname,{})
-                for kind,cid in (("G6","US.G6.MINOR"),("E3","US.E3"),("F2Y","US.F2Y"),("F2LTB","US.F2LTB"),("F3","US.F3"),("F6","US.F6"),("E4","US.E4"),("H3T","US.H3T")):
+                for kind,cid in (("G6","US.G6.MINOR"),("E3","US.E3"),("F2Y","US.F2Y"),("F2LTB","US.F2LTB"),("F3","US.F3"),("F6","US.F6"),("E4","US.E4"),("H3T","US.H3T"),("H3C","US.H3C")):
                     a=added.get(kind,{})
                     if a.get("Gov. UR") is None:
                         emit(mid,cname,cid,reason=a.get("reason") or "No current source-declared "+kind+" binding");continue
+                    if kind=="H3C":
+                        c=a["check"];b=a["source_binding"];st=a["station"];bound=a["enclosure"];ids=[];act={};caps={}
+                        for k,v in st["section"].items():
+                            u="kN·m" if k.endswith("_knm") else "kN"
+                            act[k]=make_input(mid,"FEA_STATION",_key("H3C."+k,st["x_m"],st["sample_side"]),k,v,u,"NATIVE_SIGNED_CONCURRENT_STATION",cname);ids.append(act[k])
+                        from core.us_h3_combined import CAPACITY_KEYS
+                        for k in CAPACITY_KEYS:
+                            caps[k]=make_input(mid,"H3_CAPACITY","H3C."+k,k,b[k],"kN·m" if k.endswith("_knm") else "kN","SOURCE_FORMULA_H3_1" if k=="torsion_available_knm" else "PROJECT_DECLARED",cname,b["wall_thickness_reference"] if k=="torsion_available_knm" else b["h3_capacity_reference"]);ids.append(caps[k])
+                        od=make_input(mid,"MEMBER_SOURCE","H3C.od_mm","Actual HSS diameter",a["actual_geometry"]["d_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname,b["section_reference"])
+                        wall=make_input(mid,"MEMBER_SOURCE","H3C.wall_mm","Actual design wall",a["actual_geometry"]["tw_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname,b["wall_thickness_reference"])
+                        length=make_input(mid,"MODEL","H3C.length_mm","Complete actual physical length",b["length_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname)
+                        fy=make_input(mid,"MEMBER_SOURCE","H3C.fy","Source yield strength",b["fy_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"])
+                        e=make_input(mid,"MEMBER_SOURCE","H3C.e","Analysis E",b["e_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"])
+                        ids.extend((od,wall,length,fy,e))
+                        steps=[step("torsion_resistance","H3.1 torsional available strength",b["torsion_available_knm"],"kN·m",od,wall,length,fy,e,caps["torsion_available_knm"]),step("axial_ratio","Absolute axial / applicable strength",c["axial_ratio"],"1",act["N_compression_kn"],caps["axial_compression_kn"],caps["axial_tension_kn"]),step("major_ratio","Major moment ratio",c["major_ratio"],"1",act["M_major_knm"],caps["major_available_knm"]),step("minor_ratio","Minor moment ratio",c["minor_ratio"],"1",act["M_minor_knm"],caps["minor_available_knm"]),step("shear_ratio","Maximum concurrent directional shear ratio",c["shear_ratio"],"1",act["Vy_kn"],act["Vz_kn"],caps["major_shear_available_kn"],caps["minor_shear_available_kn"]),step("torsion_ratio","Torsion ratio and 0.2 branch",c["torsion_ratio"],"1",act["T_knm"],caps["torsion_available_knm"]),step("ur","Concurrent interaction governing screen",c["ur"],"1",*ids)]
+                        high=bound["upper_bound_ur"];low=bound["lower_bound_ur"]
+                        continuous={**bound,"threshold_status":"DEMONSTRATED_FAILURE" if low>1 else "BOUNDED_AT_OR_BELOW_UNITY" if high<=1 else "STRADDLES_UNITY","physical_equilibrium_status":result.get("equilibrium_by_combo",{}).get(cname,{}).get("status","NOT_EVALUATED")}
+                        emit(mid,cname,cid,status=a["Status"],applicability="IN_SCOPE",ur=c["ur"],input_ids=ids,steps=steps,lower=True,station={"x_m":st["x_m"],"side":st["sample_side"]},clause=c["clause"],reason=a["scope"],source={"class":a["source_class"],"reference":b["h3_capacity_reference"],"chapter_c_reference":b["chapter_c_reference"],"wall_reference":b["wall_thickness_reference"],"branch":c["branch"],"continuous_enclosure":continuous})
+                        continue
                     c=a["check"];b=a["source_binding"];unit="kN·m" if kind in ("F2Y","F2LTB","F3","F6","H3T") else "kN"
                     ids=[]
                     d=make_input(mid,"FEA_ACTION",kind+"."+a["native_action_field"],"Exact native governing interval maximum moment" if kind=="F2LTB" else "Exact native section demand envelope",a["native_action_value"],unit,"NATIVE_MEMBER_ENVELOPE",cname);ids.append(d)

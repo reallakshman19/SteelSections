@@ -173,7 +173,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   const normative=registry.source_intake?.reviewed_formulae?.[chosen.check_id];
   if(normative){const n=node("p","Normative formula: "+normative.clause+" · "+normative.locator+" · "+normative.status+" (not full qualification)");n.dataset.normativeFormula=chosen.check_id;trace.append(n);}
   if(chosen.source?.continuous_enclosure){
-   const r=chosen.source.continuous_enclosure,d=node("details");d.open=true;d.dataset.h1Continuous="true";d.append(node("summary","Native continuous H1 enclosure · "+r.status));
+   const r=chosen.source.continuous_enclosure,d=node("details");d.open=true;d.dataset.h1Continuous="true";d.append(node("summary","Native continuous "+(chosen.check_id==="US.H3C"?"H3":"H1")+" enclosure · "+r.status));
    if(r.upper_bound_ur!=null)d.append(node("p","Actual concurrent lower bound "+fmt(r.lower_bound_ur)+" · conservative upper bound "+fmt(r.upper_bound_ur)+" · "+r.threshold_status),node("p",r.leaves+" interval leaves · "+r.native_intervals+" native load intervals · physical equilibrium "+r.physical_equilibrium_status+" · "+r.scope));
    else d.append(node("p",r.reason??"No continuous bound established."));trace.append(d);
   }

@@ -79,6 +79,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <option value="US_C1A_DAM_second_order">Chapter C: C.1A second-order diagnostic</option>
       <option value="US_H1_interior_maximum">H1: exact interior failure (analytical witness)</option>
       <option value="US_H3_round_HSS_handcheck">H3.1: round HSS torsion (analytical witness)</option>
+      <option value="US_H3_combined_high_torque">H3.2: combined round HSS high torsion (test)</option>
+      <option value="US_H3_combined_low_torque">H3.2: low torsion H1 branch (test)</option>
       <option value="US_H1_paired_demand_integrity">H1: named-case equilibrium guard (test)</option>
       </optgroup>
     </select></label>

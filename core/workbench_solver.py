@@ -571,6 +571,11 @@ def solve_workbench_v2(
                     from core.us_ltb_segments import collect_ltb_segments
                     try:c_rec["ltb_unbraced_segments"] = collect_ltb_segments(m,cname,rot90,ltb.get("brace_stations_m"))
                     except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["ltb_unbraced_error"] = str(exc)
+                h3=scoped_case.get("H3C") if isinstance(scoped_case,dict) else None
+                if model.code_basis=="AISC360_ASCE7_ACI318" and isinstance(h3,dict):
+                    from core.us_h1_bounds import recover_h3_enclosure
+                    try:c_rec["h3_continuous_enclosure"]=recover_h3_enclosure(m,cname,rot90,h3)
+                    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["h3_continuous_enclosure"]={"status":"NOT_EVALUATED","reason":str(exc)}
                 # Only H1-bound US cases need the supplementary sampled cuts;
                 # do not expand legacy diagram/stability/force result contracts.
                 h1 = model.design_opts.get("us_h_bindings", {})
