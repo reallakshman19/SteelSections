@@ -1,0 +1,5335 @@
+[
+  {
+    "model": {
+      "schema": "steel-sections/workbench-v2",
+      "project_id": "SYNTHETIC-2TIER-PIPE-RACK",
+      "units": "kN-m-deg",
+      "axes": {
+        "X": "transverse",
+        "Y": "vertical",
+        "Z": "longitudinal"
+      },
+      "code_basis": "BS5950_BS8110_LEGACY",
+      "grade": "S275",
+      "weld_leg_mm": 8.0,
+      "analysis": {
+        "elastic_modulus_mpa": 205000.0,
+        "poisson_ratio": 0.3,
+        "gravity_m_s2": 9.81,
+        "seismic_z_ratio": 0.3,
+        "hydrotest_basis": "total",
+        "cantilever_deflection_ratio": 150.0,
+        "portal_deflection_ratio": 200.0,
+        "combinations_json": "",
+        "restraint_lengths_json": "",
+        "ltb_profiles_json": "",
+        "section_rotation_json": "",
+        "portal_joint_json": ""
+      },
+      "grid": {
+        "x_stations_m": [
+          0.0
+        ],
+        "y_elevations_m": [
+          0.0
+        ],
+        "z_stations_m": [
+          0.0
+        ]
+      },
+      "array_defs": [],
+      "array_instances": [],
+      "joint_ports": [
+        {
+          "id": "0-0-0",
+          "xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "0-0-1",
+          "xyz_m": [
+            0.0,
+            3.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "0-0-2",
+          "xyz_m": [
+            0.0,
+            6.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "0-1-0",
+          "xyz_m": [
+            0.0,
+            0.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "0-1-1",
+          "xyz_m": [
+            0.0,
+            3.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "0-1-2",
+          "xyz_m": [
+            0.0,
+            6.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "1-0-0",
+          "xyz_m": [
+            4.0,
+            0.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "1-0-1",
+          "xyz_m": [
+            4.0,
+            3.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "1-0-2",
+          "xyz_m": [
+            4.0,
+            6.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "1-1-0",
+          "xyz_m": [
+            4.0,
+            0.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "1-1-1",
+          "xyz_m": [
+            4.0,
+            3.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "1-1-2",
+          "xyz_m": [
+            4.0,
+            6.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "2-0-0",
+          "xyz_m": [
+            8.0,
+            0.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "2-0-1",
+          "xyz_m": [
+            8.0,
+            3.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "2-0-2",
+          "xyz_m": [
+            8.0,
+            6.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "2-1-0",
+          "xyz_m": [
+            8.0,
+            0.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "2-1-1",
+          "xyz_m": [
+            8.0,
+            3.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "2-1-2",
+          "xyz_m": [
+            8.0,
+            6.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        }
+      ],
+      "members": [
+        {
+          "id": "M1",
+          "ni_port": "0-0-0",
+          "nj_port": "0-0-1",
+          "xi_m": 0.0,
+          "yi_m": 0.0,
+          "zi_m": 0.0,
+          "xj_m": 0.0,
+          "yj_m": 3.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M2",
+          "ni_port": "0-0-1",
+          "nj_port": "0-0-2",
+          "xi_m": 0.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 0.0,
+          "yj_m": 6.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M3",
+          "ni_port": "0-1-0",
+          "nj_port": "0-1-1",
+          "xi_m": 0.0,
+          "yi_m": 0.0,
+          "zi_m": 3.0,
+          "xj_m": 0.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M4",
+          "ni_port": "0-1-1",
+          "nj_port": "0-1-2",
+          "xi_m": 0.0,
+          "yi_m": 3.0,
+          "zi_m": 3.0,
+          "xj_m": 0.0,
+          "yj_m": 6.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M5",
+          "ni_port": "1-0-0",
+          "nj_port": "1-0-1",
+          "xi_m": 4.0,
+          "yi_m": 0.0,
+          "zi_m": 0.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M6",
+          "ni_port": "1-0-1",
+          "nj_port": "1-0-2",
+          "xi_m": 4.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 4.0,
+          "yj_m": 6.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M7",
+          "ni_port": "1-1-0",
+          "nj_port": "1-1-1",
+          "xi_m": 4.0,
+          "yi_m": 0.0,
+          "zi_m": 3.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M8",
+          "ni_port": "1-1-1",
+          "nj_port": "1-1-2",
+          "xi_m": 4.0,
+          "yi_m": 3.0,
+          "zi_m": 3.0,
+          "xj_m": 4.0,
+          "yj_m": 6.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M9",
+          "ni_port": "2-0-0",
+          "nj_port": "2-0-1",
+          "xi_m": 8.0,
+          "yi_m": 0.0,
+          "zi_m": 0.0,
+          "xj_m": 8.0,
+          "yj_m": 3.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M10",
+          "ni_port": "2-0-1",
+          "nj_port": "2-0-2",
+          "xi_m": 8.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 8.0,
+          "yj_m": 6.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M11",
+          "ni_port": "2-1-0",
+          "nj_port": "2-1-1",
+          "xi_m": 8.0,
+          "yi_m": 0.0,
+          "zi_m": 3.0,
+          "xj_m": 8.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M12",
+          "ni_port": "2-1-1",
+          "nj_port": "2-1-2",
+          "xi_m": 8.0,
+          "yi_m": 3.0,
+          "zi_m": 3.0,
+          "xj_m": 8.0,
+          "yj_m": 6.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M13",
+          "ni_port": "0-0-1",
+          "nj_port": "1-0-1",
+          "xi_m": 0.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M14",
+          "ni_port": "1-0-1",
+          "nj_port": "2-0-1",
+          "xi_m": 4.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 8.0,
+          "yj_m": 3.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M15",
+          "ni_port": "0-1-1",
+          "nj_port": "1-1-1",
+          "xi_m": 0.0,
+          "yi_m": 3.0,
+          "zi_m": 3.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M16",
+          "ni_port": "1-1-1",
+          "nj_port": "2-1-1",
+          "xi_m": 4.0,
+          "yi_m": 3.0,
+          "zi_m": 3.0,
+          "xj_m": 8.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M17",
+          "ni_port": "0-0-1",
+          "nj_port": "0-1-1",
+          "xi_m": 0.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 0.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 90.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M18",
+          "ni_port": "1-0-1",
+          "nj_port": "1-1-1",
+          "xi_m": 4.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 90.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M19",
+          "ni_port": "2-0-1",
+          "nj_port": "2-1-1",
+          "xi_m": 8.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 8.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 90.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M20",
+          "ni_port": "0-0-2",
+          "nj_port": "1-0-2",
+          "xi_m": 0.0,
+          "yi_m": 6.0,
+          "zi_m": 0.0,
+          "xj_m": 4.0,
+          "yj_m": 6.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M21",
+          "ni_port": "1-0-2",
+          "nj_port": "2-0-2",
+          "xi_m": 4.0,
+          "yi_m": 6.0,
+          "zi_m": 0.0,
+          "xj_m": 8.0,
+          "yj_m": 6.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M22",
+          "ni_port": "0-1-2",
+          "nj_port": "1-1-2",
+          "xi_m": 0.0,
+          "yi_m": 6.0,
+          "zi_m": 3.0,
+          "xj_m": 4.0,
+          "yj_m": 6.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M23",
+          "ni_port": "1-1-2",
+          "nj_port": "2-1-2",
+          "xi_m": 4.0,
+          "yi_m": 6.0,
+          "zi_m": 3.0,
+          "xj_m": 8.0,
+          "yj_m": 6.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M24",
+          "ni_port": "0-0-2",
+          "nj_port": "0-1-2",
+          "xi_m": 0.0,
+          "yi_m": 6.0,
+          "zi_m": 0.0,
+          "xj_m": 0.0,
+          "yj_m": 6.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 90.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M25",
+          "ni_port": "1-0-2",
+          "nj_port": "1-1-2",
+          "xi_m": 4.0,
+          "yi_m": 6.0,
+          "zi_m": 0.0,
+          "xj_m": 4.0,
+          "yj_m": 6.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 90.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M26",
+          "ni_port": "2-0-2",
+          "nj_port": "2-1-2",
+          "xi_m": 8.0,
+          "yi_m": 6.0,
+          "zi_m": 0.0,
+          "xj_m": 8.0,
+          "yj_m": 6.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 90.0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        }
+      ],
+      "supports": [
+        {
+          "id": "S0-0-0",
+          "port_id": "0-0-0",
+          "xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "S0-1-0",
+          "port_id": "0-1-0",
+          "xyz_m": [
+            0.0,
+            0.0,
+            3.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "S1-0-0",
+          "port_id": "1-0-0",
+          "xyz_m": [
+            4.0,
+            0.0,
+            0.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "S1-1-0",
+          "port_id": "1-1-0",
+          "xyz_m": [
+            4.0,
+            0.0,
+            3.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "S2-0-0",
+          "port_id": "2-0-0",
+          "xyz_m": [
+            8.0,
+            0.0,
+            0.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "S2-1-0",
+          "port_id": "2-1-0",
+          "xyz_m": [
+            8.0,
+            0.0,
+            3.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        }
+      ],
+      "foundations": [],
+      "sleepers": [],
+      "interface_loads": [
+        {
+          "id": "L1",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "0-0-1",
+          "xyz_m": [
+            0.0,
+            3.0,
+            0.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L2",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "0-0-2",
+          "xyz_m": [
+            0.0,
+            6.0,
+            0.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L3",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "0-1-1",
+          "xyz_m": [
+            0.0,
+            3.0,
+            3.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L4",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "0-1-2",
+          "xyz_m": [
+            0.0,
+            6.0,
+            3.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L5",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "1-0-1",
+          "xyz_m": [
+            4.0,
+            3.0,
+            0.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L6",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "1-0-2",
+          "xyz_m": [
+            4.0,
+            6.0,
+            0.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L7",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "1-1-1",
+          "xyz_m": [
+            4.0,
+            3.0,
+            3.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L8",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "1-1-2",
+          "xyz_m": [
+            4.0,
+            6.0,
+            3.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L9",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "2-0-1",
+          "xyz_m": [
+            8.0,
+            3.0,
+            0.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L10",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "2-0-2",
+          "xyz_m": [
+            8.0,
+            6.0,
+            0.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L11",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "2-1-1",
+          "xyz_m": [
+            8.0,
+            3.0,
+            3.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L12",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "2-1-2",
+          "xyz_m": [
+            8.0,
+            6.0,
+            3.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -35.0
+            },
+            "W": {
+              "FX": 4.0,
+              "FZ": 2.0
+            },
+            "E": {
+              "FX": 3.0,
+              "FZ": -2.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "ECC",
+          "label": "equipment interface force/couple",
+          "target_type": "member",
+          "target_id": "M13",
+          "xyz_m": [
+            1.48,
+            3.0,
+            0.0
+          ],
+          "station_ratio": 0.37,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -12.0,
+              "MX": 0.6,
+              "MZ": -1.2
+            },
+            "W": {
+              "FZ": 2.0,
+              "MY": 0.4
+            }
+          },
+          "action_reference": "target"
+        }
+      ],
+      "load_combinations": {
+        "ULS": {
+          "C": {
+            "D": 1.2,
+            "W": 1.0,
+            "E": 0.8
+          }
+        },
+        "SLS": {
+          "S": {
+            "D": 1.0,
+            "W": 1.0
+          }
+        }
+      },
+      "custom_sections": [],
+      "design_opts": {},
+      "metadata": {
+        "include_self_weight": false,
+        "analysis_method": "linear"
+      },
+      "revision": 1
+    },
+    "options": {
+      "method": "linear_shear_3d",
+      "combination": "C",
+      "subdivisions": 1,
+      "shear_areas": {
+        "UB 254x146x31": {
+          "major_mm2": 1588.0,
+          "minor_mm2": 2183.5,
+          "source": "Synthetic reviewed benchmark areas, not design catalogue claims"
+        }
+      }
+    },
+    "opensees": {
+      "nodes": {
+        "0-0-0": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "0-0-1": [
+          0.00563472058149704,
+          -0.0002888337800690706,
+          0.005122234709477371,
+          0.001253060577743093,
+          -8.553674335147513e-05,
+          -0.0018970712609601313
+        ],
+        "0-0-2": [
+          0.010646742415715752,
+          -0.00042624187178006074,
+          0.008257685502403982,
+          0.0003629798564597034,
+          5.918854498300027e-05,
+          -0.000771831724245769
+        ],
+        "0-1-0": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "0-1-1": [
+          0.005708599119255355,
+          -0.00026861961913200293,
+          0.005119438429561729,
+          0.001093611941071378,
+          9.25655332455965e-05,
+          -0.0016142127600664647
+        ],
+        "0-1-2": [
+          0.01079530725820633,
+          -0.0004088616753690318,
+          0.00825756497859268,
+          0.00041662088135644874,
+          5.924581198955152e-05,
+          -0.0008768064125122188
+        ],
+        "1-0-0": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "1-0-1": [
+          0.005634196981378401,
+          -0.000323698591838045,
+          0.004291280927892799,
+          0.0010905995820250003,
+          0.00010587636433831283,
+          -0.0008902865028505032
+        ],
+        "1-0-2": [
+          0.010633980962691008,
+          -0.0004756454420296632,
+          0.007542134611764669,
+          0.00042576938789965667,
+          6.83400549823476e-05,
+          -0.0005720364271848319
+        ],
+        "1-1-0": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "1-1-1": [
+          0.005713179300614314,
+          -0.0003163140187859686,
+          0.0042902532765633425,
+          0.0009969912884096395,
+          2.3838929114526382e-05,
+          -0.00108627059132688
+        ],
+        "1-1-2": [
+          0.010787649832845417,
+          -0.00047312021630433485,
+          0.0075420640415705745,
+          0.00045706069446320343,
+          6.830799736185635e-05,
+          -0.0005345588674323389
+        ],
+        "2-0-0": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "2-0-1": [
+          0.005631185318762288,
+          -0.00034956425813087054,
+          0.0036868944738445344,
+          0.0009226115646415305,
+          3.247182262051894e-05,
+          -0.001616524552462272
+        ],
+        "2-0-2": [
+          0.010641240589987193,
+          -0.0005188578132236776,
+          0.006912988996449494,
+          0.0004646444937563635,
+          5.9230647012258156e-05,
+          -0.0008438655833740477
+        ],
+        "2-1-0": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "2-1-1": [
+          0.005710171657940316,
+          -0.0003638869772366454,
+          0.0036869425184752015,
+          0.0009225534751754408,
+          3.780889186284446e-05,
+          -0.0016142499115349394
+        ],
+        "2-1-2": [
+          0.010795227566832816,
+          -0.0005371083317877954,
+          0.006912989000899132,
+          0.0004646765462697456,
+          5.9230995012471444e-05,
+          -0.0008763059870549628
+        ]
+      },
+      "reactions": {
+        "S0-0-0": [
+          -10.222516304947872,
+          78.35579063640436,
+          -1.3142274007780168,
+          -2.354944712700111,
+          0.00019221093193499747,
+          21.050598702325168
+        ],
+        "S0-1-0": [
+          -12.048369812118542,
+          72.87202567686019,
+          -1.410029690010115,
+          -2.4498356039084905,
+          -0.00020800543384130672,
+          22.936984870638106
+        ],
+        "S1-0-0": [
+          -15.755620943991264,
+          87.81403298913098,
+          -1.0762129200814294,
+          -1.9481882654993976,
+          -0.0002379164071717664,
+          26.31630979232689
+        ],
+        "S1-1-0": [
+          -14.967636656515467,
+          85.81072139632018,
+          -1.1327048809489952,
+          -2.0042695878486305,
+          -5.3568824366007836e-05,
+          25.724931411736755
+        ],
+        "S2-0-0": [
+          -11.751927130737133,
+          94.83095715993632,
+          -0.9333851604379836,
+          -1.6825198943125692,
+          -7.296793217706996e-05,
+          22.499287434950755
+        ],
+        "S2-1-0": [
+          -12.053929151690859,
+          98.71647214134795,
+          -0.9334399477444963,
+          -1.6825842921504526,
+          -8.496094258025721e-05,
+          22.94543583594683
+        ]
+      },
+      "member_actions": {
+        "M1": [
+          78.35579063640436,
+          10.222516304947872,
+          -1.3142274007780168,
+          0.00019221093193499747,
+          2.354944712700111,
+          21.050598702325168,
+          -78.35579063640436,
+          -10.222516304947872,
+          1.3142274007780168,
+          -0.00019221093193499747,
+          1.58773748963394,
+          9.616950212518454
+        ],
+        "M2": [
+          37.276525146329774,
+          3.6969158101828192,
+          -0.2883228815959462,
+          -0.00032521442195929714,
+          0.16000094425169706,
+          2.154464371385494,
+          -37.276525146329774,
+          -3.6969158101828192,
+          0.2883228815959462,
+          0.00032521442195929714,
+          0.7049677005361401,
+          8.936283059162957
+        ],
+        "M3": [
+          72.87202567686019,
+          12.048369812118542,
+          -1.410029690010115,
+          -0.00020800543384130672,
+          2.4498356039084905,
+          22.936984870638106,
+          -72.87202567686019,
+          -12.048369812118542,
+          1.410029690010115,
+          0.00020800543384130672,
+          1.7802534661218548,
+          13.208124565717519
+        ],
+        "M4": [
+          38.04533248950197,
+          4.948608146274986,
+          -0.35373229939719153,
+          7.487325824555492e-05,
+          0.3233489193483904,
+          5.2007381910577575,
+          -38.04533248950197,
+          -4.948608146274986,
+          0.35373229939719153,
+          -7.487325824555492e-05,
+          0.7378479788431842,
+          9.645086247767201
+        ],
+        "M5": [
+          87.81403298913098,
+          15.755620943991264,
+          -1.0762129200814294,
+          -0.0002379164071717664,
+          1.9481882654993976,
+          26.31630979232689,
+          -87.81403298913098,
+          -15.755620943991264,
+          1.0762129200814294,
+          0.0002379164071717664,
+          1.280450494744891,
+          20.950553039646906
+        ],
+        "M6": [
+          41.220648009482815,
+          10.285505169394023,
+          -0.3956896207216626,
+          8.434841823547185e-05,
+          0.3900077476542548,
+          14.469211151072528,
+          -41.220648009482815,
+          -10.285505169394023,
+          0.3956896207216626,
+          -8.434841823547185e-05,
+          0.7970611145107317,
+          16.387304357109528
+        ],
+        "M7": [
+          85.81072139632018,
+          14.967636656515467,
+          -1.1327048809489952,
+          -5.3568824366007836e-05,
+          2.0042695878486305,
+          25.724931411736755,
+          -85.81072139632018,
+          -14.967636656515467,
+          1.1327048809489952,
+          5.3568824366007836e-05,
+          1.3938450549983552,
+          19.17797855780965
+        ],
+        "M8": [
+          42.53890795010746,
+          9.68781749430958,
+          -0.4339626676991031,
+          -9.992712739808663e-05,
+          0.48565324905518525,
+          12.869142961508173,
+          -42.53890795010746,
+          -9.68781749430958,
+          0.4339626676991031,
+          9.992712739808663e-05,
+          0.8162347540421234,
+          16.194309521420575
+        ],
+        "M9": [
+          94.83095715993632,
+          11.751927130737133,
+          -0.9333851604379836,
+          -7.296793217706996e-05,
+          1.6825198943125692,
+          22.499287434950755,
+          -94.83095715993632,
+          -11.751927130737133,
+          0.9333851604379836,
+          7.296793217706996e-05,
+          1.1176355870013814,
+          12.756493957260641
+        ],
+        "M10": [
+          45.92651993742702,
+          4.836053950289918,
+          -0.4641480860308884,
+          -6.0130165964898585e-05,
+          0.5560231430793539,
+          4.925673122087515,
+          -45.92651993742702,
+          -4.836053950289918,
+          0.4641480860308884,
+          6.0130165964898585e-05,
+          0.8364211150133117,
+          9.582488728782243
+        ],
+        "M11": [
+          98.71647214134795,
+          12.053929151690859,
+          -0.9334399477444963,
+          -8.496094258025721e-05,
+          1.6825842921504526,
+          22.94543583594683,
+          -98.71647214134795,
+          -12.053929151690859,
+          0.9334399477444963,
+          8.496094258025721e-05,
+          1.1177355510830362,
+          13.216351619125746
+        ],
+        "M12": [
+          46.99206646715113,
+          4.945099429548512,
+          -0.4641444445556606,
+          -4.813793755834447e-05,
+          0.5560452763311616,
+          5.193855127902357,
+          -46.99206646715113,
+          -4.945099429548512,
+          0.4641444445556606,
+          4.813793755834447e-05,
+          0.8363880573358217,
+          9.641443160743181
+        ],
+        "M13": [
+          0.10653298913803155,
+          0.5141002166037996,
+          -1.3844886556297826,
+          -0.4533261985478415,
+          0.8854288617339854,
+          -11.770778968214916,
+          -0.10653298913894105,
+          13.885899783396194,
+          -0.6155113443702234,
+          -0.2666738014521586,
+          -0.7874742392148683,
+          -21.020820165369862
+        ],
+        "M14": [
+          0.6127604050309401,
+          -8.020386598044364,
+          0.05620336685101496,
+          0.0002831163437200736,
+          -0.09555305092362448,
+          -14.399384424209927,
+          -0.6127604050309401,
+          8.020386598044364,
+          -0.05620336685101496,
+          -0.0002831163437200736,
+          -0.12926041648043535,
+          -17.682161967967527
+        ],
+        "M15": [
+          -0.9318951497473336,
+          -8.608141539170882,
+          0.10228674583552314,
+          0.00016283831630082885,
+          -0.18879386336255272,
+          -18.409498372464316,
+          0.9318951497473336,
+          8.608141539170882,
+          -0.10228674583552314,
+          -0.00016283831630082885,
+          -0.22035311997954007,
+          -16.023067784219208
+        ],
+        "M16": [
+          0.6119424975584025,
+          -8.608456298661753,
+          0.08232921074487734,
+          0.00012545276648677083,
+          -0.16786592493676863,
+          -16.023613336238267,
+          -0.6119424975584025,
+          8.608456298661753,
+          -0.08232921074487734,
+          -0.00012545276648677083,
+          -0.16145091804274098,
+          -18.410211858408747
+        ],
+        "M17": [
+          0.7585841364484622,
+          0.23213348390320643,
+          1.4348347265291403,
+          -0.0006356156890274024,
+          -2.201064632433478,
+          0.8849114363800774,
+          -0.7585841364484622,
+          -0.23213348390320643,
+          -1.4348347265291403,
+          0.0006356156890274024,
+          -2.1034395471539424,
+          -0.18851098467047223
+        ],
+        "M18": [
+          0.27878467815935437,
+          -0.4236568095108051,
+          1.2721282057036447,
+          0.00044039886035508865,
+          -1.936848927507583,
+          -0.8827050253130893,
+          -0.27878467815935437,
+          0.4236568095108051,
+          -1.2721282057036447,
+          -0.00044039886035508865,
+          -1.8795356896033515,
+          -0.38826540321932607
+        ],
+        "M19": [
+          -0.013033707556132867,
+          -0.09688722458399013,
+          1.1159493755350471,
+          -5.111380622284476e-06,
+          -1.6739418464244564,
+          -0.12924757871423875,
+          0.013033707556132867,
+          0.09688722458399013,
+          -1.1159493755350471,
+          5.111380622284476e-06,
+          -1.673906280180685,
+          -0.16141409503773163
+        ],
+        "M20": [
+          2.5964771360472696,
+          -4.242478301815064,
+          0.078981017128011,
+          -0.00010582149156863278,
+          -0.1600632209518721,
+          -8.936518949399977,
+          -2.5964771360472696,
+          4.242478301815064,
+          -0.078981017128011,
+          0.00010582149156863278,
+          -0.15586084756017196,
+          -8.033394257860277
+        ],
+        "M21": [
+          -1.4770619187502234,
+          -4.484096877240154,
+          0.06414687891864161,
+          -6.551763633686825e-05,
+          -0.12620223776735073,
+          -8.353825882848156,
+          1.4770619187502234,
+          4.484096877240154,
+          -0.06414687891864161,
+          6.551763633686825e-05,
+          -0.1303852779072157,
+          -9.58256162611246
+        ],
+        "M22": [
+          1.557998907494948,
+          -4.435664062353258,
+          0.07896380187933166,
+          -6.81546946373695e-05,
+          -0.16000828152014449,
+          -9.64485035753018,
+          -1.557998907494948,
+          4.435664062353258,
+          -0.07896380187933166,
+          6.81546946373695e-05,
+          -0.1558469259971822,
+          -8.097805891882851
+        ],
+        "M23": [
+          -1.5417847014114159,
+          -4.4344895273379565,
+          0.06414565166834019,
+          -1.2835273321073885e-05,
+          -0.12620722359726172,
+          -8.09658784593883,
+          1.5417847014114159,
+          4.4344895273379565,
+          -0.06414565166834019,
+          1.2835273321073885e-05,
+          -0.13037538307609903,
+          -9.641370263412997
+        ],
+        "M24": [
+          0.032696101276087575,
+          -0.10660705376942609,
+          0.4809965518551778,
+          0.00023589023699874343,
+          -0.7050735220277098,
+          -0.15973800652990633,
+          -0.032696101276087575,
+          0.10660705376942609,
+          -0.4809965518551778,
+          -0.00023589023699874343,
+          -0.7379161335378237,
+          -0.1600831547783932
+        ],
+        "M25": [
+          0.01914451748780266,
+          -0.1880338854042709,
+          0.5377334150921016,
+          -8.421640109766942e-05,
+          -0.7970208106554986,
+          -0.28214743374575196,
+          -0.01914451748780266,
+          0.1880338854042709,
+          -0.5377334150921016,
+          8.421640109766942e-05,
+          -0.8161794346208062,
+          -0.2819542224670465
+        ],
+        "M26": [
+          -1.207112518386566e-06,
+          -0.08688413095992636,
+          0.5575769398131591,
+          7.289733019451793e-05,
+          -0.8363555973769752,
+          -0.13032514774125437,
+          1.207112518386566e-06,
+          0.08688413095992636,
+          -0.5575769398131591,
+          -7.289733019451793e-05,
+          -0.8363752220625019,
+          -0.130327245138539
+        ]
+      },
+      "version": "3.7.1"
+    },
+    "receipt": {
+      "name": "SYNTHETIC-2TIER-PIPE-RACK",
+      "nodes": 18,
+      "members": 26,
+      "OpenSees": "3.7.1",
+      "equilibrium": {
+        "status": "PASS",
+        "residual_fx_fy_fz_mx_my_mz": [
+          -1.6342482922482304e-13,
+          1.2789769243681803e-13,
+          -1.5698553568199713e-13,
+          1.4210854715202004e-12,
+          -2.3021584638627246e-12,
+          9.094947017729282e-13
+        ],
+        "tolerance_fx_fy_fz_mx_my_mz": [
+          1.5360000000000017e-06,
+          1.0368000000000001e-05,
+          1.3600000000000154e-07,
+          1.5686399999999986e-05,
+          2.3474362858084413e-06,
+          4.768704000000001e-05
+        ],
+        "basis": "undeformed spatial statics",
+        "moment_datum_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "nodes_max_abs_error": 2.589942149633373e-15,
+      "reactions_max_abs_error": 8.242295734817162e-13,
+      "member_actions_max_abs_error": 8.242295734817162e-13,
+      "corotational_equilibrium": {
+        "status": "PASS",
+        "residual_fx_fy_fz_mx_my_mz": [
+          4.263256414560601e-14,
+          3.05178105008963e-11,
+          1.2168044349891716e-13,
+          1.1446488201727334e-10,
+          -1.2967404927621828e-13,
+          2.702407186916389e-10
+        ],
+        "tolerance_fx_fy_fz_mx_my_mz": [
+          1.536e-06,
+          1.0368000000000305e-05,
+          1.359999999999988e-07,
+          1.575569723209459e-05,
+          2.3481284564837747e-06,
+          4.777172662443589e-05
+        ],
+        "basis": "independent current-position spatial statics",
+        "moment_datum_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "corotational_mesh": 19
+    }
+  },
+  {
+    "model": {
+      "schema": "steel-sections/workbench-v2",
+      "project_id": "SYNTHETIC-SPATIAL-BRACED-RACK",
+      "units": "kN-m-deg",
+      "axes": {
+        "X": "transverse",
+        "Y": "vertical",
+        "Z": "longitudinal"
+      },
+      "code_basis": "BS5950_BS8110_LEGACY",
+      "grade": "S275",
+      "weld_leg_mm": 8.0,
+      "analysis": {
+        "elastic_modulus_mpa": 205000.0,
+        "poisson_ratio": 0.3,
+        "gravity_m_s2": 9.81,
+        "seismic_z_ratio": 0.3,
+        "hydrotest_basis": "total",
+        "cantilever_deflection_ratio": 150.0,
+        "portal_deflection_ratio": 200.0,
+        "combinations_json": "",
+        "restraint_lengths_json": "",
+        "ltb_profiles_json": "",
+        "section_rotation_json": "",
+        "portal_joint_json": ""
+      },
+      "grid": {
+        "x_stations_m": [
+          0.0
+        ],
+        "y_elevations_m": [
+          0.0
+        ],
+        "z_stations_m": [
+          0.0
+        ]
+      },
+      "array_defs": [],
+      "array_instances": [],
+      "joint_ports": [
+        {
+          "id": "A",
+          "xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "B",
+          "xyz_m": [
+            4.0,
+            0.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "C",
+          "xyz_m": [
+            0.0,
+            3.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "D",
+          "xyz_m": [
+            4.0,
+            3.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "E",
+          "xyz_m": [
+            0.0,
+            0.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "F",
+          "xyz_m": [
+            4.0,
+            0.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "G",
+          "xyz_m": [
+            0.0,
+            3.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "H",
+          "xyz_m": [
+            4.0,
+            3.0,
+            3.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        }
+      ],
+      "members": [
+        {
+          "id": "M1",
+          "ni_port": "A",
+          "nj_port": "C",
+          "xi_m": 0.0,
+          "yi_m": 0.0,
+          "zi_m": 0.0,
+          "xj_m": 0.0,
+          "yj_m": 3.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M2",
+          "ni_port": "B",
+          "nj_port": "D",
+          "xi_m": 4.0,
+          "yi_m": 0.0,
+          "zi_m": 0.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M3",
+          "ni_port": "E",
+          "nj_port": "G",
+          "xi_m": 0.0,
+          "yi_m": 0.0,
+          "zi_m": 3.0,
+          "xj_m": 0.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M4",
+          "ni_port": "F",
+          "nj_port": "H",
+          "xi_m": 4.0,
+          "yi_m": 0.0,
+          "zi_m": 3.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M5",
+          "ni_port": "C",
+          "nj_port": "D",
+          "xi_m": 0.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M6",
+          "ni_port": "G",
+          "nj_port": "H",
+          "xi_m": 0.0,
+          "yi_m": 3.0,
+          "zi_m": 3.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M7",
+          "ni_port": "C",
+          "nj_port": "G",
+          "xi_m": 0.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 0.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M8",
+          "ni_port": "D",
+          "nj_port": "H",
+          "xi_m": 4.0,
+          "yi_m": 3.0,
+          "zi_m": 0.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M9",
+          "ni_port": "A",
+          "nj_port": "D",
+          "xi_m": 0.0,
+          "yi_m": 0.0,
+          "zi_m": 0.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "brace",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M10",
+          "ni_port": "E",
+          "nj_port": "H",
+          "xi_m": 0.0,
+          "yi_m": 0.0,
+          "zi_m": 3.0,
+          "xj_m": 4.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "brace",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M11",
+          "ni_port": "A",
+          "nj_port": "G",
+          "xi_m": 0.0,
+          "yi_m": 0.0,
+          "zi_m": 0.0,
+          "xj_m": 0.0,
+          "yj_m": 3.0,
+          "zj_m": 3.0,
+          "section": "UB 254x146x31",
+          "role": "brace",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        }
+      ],
+      "supports": [
+        {
+          "id": "SA",
+          "port_id": "A",
+          "xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "SB",
+          "port_id": "B",
+          "xyz_m": [
+            4.0,
+            0.0,
+            0.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "SE",
+          "port_id": "E",
+          "xyz_m": [
+            0.0,
+            0.0,
+            3.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "SF",
+          "port_id": "F",
+          "xyz_m": [
+            4.0,
+            0.0,
+            3.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        }
+      ],
+      "foundations": [],
+      "sleepers": [],
+      "interface_loads": [
+        {
+          "id": "L1",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "C",
+          "xyz_m": [
+            0.0,
+            3.0,
+            0.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -20.0
+            },
+            "W": {
+              "FZ": 8.0
+            },
+            "E": {
+              "FX": 3.0,
+              "MY": 0.2
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L2",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "D",
+          "xyz_m": [
+            4.0,
+            3.0,
+            0.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -20.0
+            },
+            "W": {
+              "FZ": 8.0
+            },
+            "E": {
+              "FX": 3.0,
+              "MY": 0.2
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L3",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "G",
+          "xyz_m": [
+            0.0,
+            3.0,
+            3.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -20.0
+            },
+            "W": {
+              "FZ": 8.0
+            },
+            "E": {
+              "FX": 3.0,
+              "MY": 0.2
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "L4",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "H",
+          "xyz_m": [
+            4.0,
+            3.0,
+            3.0
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -20.0
+            },
+            "W": {
+              "FZ": 8.0
+            },
+            "E": {
+              "FX": 3.0,
+              "MY": 0.2
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "ECC",
+          "label": "equipment interface force/couple",
+          "target_type": "member",
+          "target_id": "M5",
+          "xyz_m": [
+            1.48,
+            3.0,
+            0.0
+          ],
+          "station_ratio": 0.37,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -12.0,
+              "MX": 0.6,
+              "MZ": -1.2
+            },
+            "W": {
+              "FZ": 2.0,
+              "MY": 0.4
+            }
+          },
+          "action_reference": "target"
+        }
+      ],
+      "load_combinations": {
+        "ULS": {
+          "C": {
+            "D": 1.2,
+            "W": 1.0,
+            "E": 0.8
+          }
+        },
+        "SLS": {
+          "S": {
+            "D": 1.0,
+            "W": 1.0
+          }
+        }
+      },
+      "custom_sections": [],
+      "design_opts": {},
+      "metadata": {
+        "include_self_weight": false,
+        "analysis_method": "linear"
+      },
+      "revision": 1
+    },
+    "options": {
+      "method": "linear_shear_3d",
+      "combination": "C",
+      "subdivisions": 1,
+      "shear_areas": {
+        "UB 254x146x31": {
+          "major_mm2": 1588.0,
+          "minor_mm2": 2183.5,
+          "source": "Synthetic reviewed benchmark areas, not design catalogue claims"
+        }
+      }
+    },
+    "opensees": {
+      "nodes": {
+        "A": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "B": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "C": [
+          0.00023325334265695568,
+          -0.00012477739031670226,
+          0.00040557711859297524,
+          4.6845123296642295e-05,
+          -0.0023011229217847207,
+          -0.0006802282720040619
+        ],
+        "D": [
+          0.00019755970415283525,
+          -0.0001115790903184993,
+          0.01565601797493513,
+          0.0006431961737382964,
+          -0.0017764795618219805,
+          -8.310633417753496e-05
+        ],
+        "E": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "F": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "G": [
+          8.287409491633824e-05,
+          -0.00016103731109037983,
+          0.00036649966018901994,
+          6.0381218511241196e-05,
+          -0.0010519348934029376,
+          -3.4587602190025526e-05
+        ],
+        "H": [
+          8.249305365549573e-05,
+          -0.00011319727702223806,
+          0.01565480431685277,
+          0.0005803595295392254,
+          -0.002359180581595316,
+          -1.6635924018556286e-05
+        ]
+      },
+      "reactions": {
+        "SA": [
+          -9.209297238997653,
+          5.4812106071400954,
+          -21.056691174900497,
+          -2.718904734484769,
+          1.9941183739172421,
+          -1.8892026619504279
+        ],
+        "SB": [
+          -0.2671900809559333,
+          30.26954755190355,
+          -5.954279807456046,
+          -9.12832349983782,
+          0.003991954553824969,
+          0.6512260594779016
+        ],
+        "SE": [
+          0.08737692310733738,
+          43.940707206106886,
+          -0.9970400313233498,
+          -1.7593953660181392,
+          2.1020511855837998,
+          0.5111810936999592
+        ],
+        "SF": [
+          -0.2108896031537922,
+          30.708534634849478,
+          -5.99198898631982,
+          -9.16565087678934,
+          0.005301350979988705,
+          0.36646676176060766
+        ]
+      },
+      "member_actions": {
+        "M1": [
+          33.85002636974937,
+          -2.8847984335173362,
+          -0.13589924357851538,
+          0.005170888719433549,
+          0.21818971911298518,
+          -2.277329752591763,
+          -33.85002636974937,
+          2.8847984335173362,
+          0.13589924357851538,
+          -0.005170888719433549,
+          0.18950801162256098,
+          -6.377065547960245
+        ],
+        "M2": [
+          30.26954755190355,
+          0.2671900809559333,
+          -5.954279807456046,
+          0.003991954553824969,
+          9.12832349983782,
+          0.6512260594779016,
+          -30.26954755190355,
+          -0.2671900809559333,
+          5.954279807456046,
+          -0.003991954553824969,
+          8.734515922530319,
+          0.1503441833898983
+        ],
+        "M3": [
+          43.6867385436352,
+          0.11359282221612427,
+          -0.11183217632878843,
+          0.0023638190825794854,
+          0.1862329681867573,
+          0.2746189725238284,
+          -43.6867385436352,
+          -0.11359282221612427,
+          0.11183217632878843,
+          -0.0023638190825794854,
+          0.14926356079960804,
+          0.06615949412454442
+        ],
+        "M4": [
+          30.708534634849478,
+          0.2108896031537922,
+          -5.99198898631982,
+          0.005301350979988705,
+          9.16565087678934,
+          0.36646676176060766,
+          -30.708534634849478,
+          -0.2108896031537922,
+          5.99198898631982,
+          -0.005301350979988705,
+          8.810316082170123,
+          0.2662020477007689
+        ],
+        "M5": [
+          7.262316924144599,
+          10.306629094260574,
+          -2.7369624175981766,
+          -0.4546050522150592,
+          3.5138667197489086,
+          6.37851637704231,
+          -7.262316924144599,
+          4.09337090573942,
+          0.7369624175981779,
+          -0.26539494778494077,
+          1.9939829506437983,
+          0.0
+        ],
+        "M6": [
+          0.0775276075341651,
+          -0.2416638718747892,
+          -1.4520483687938093,
+          -0.0008763384467829801,
+          3.2042403475965884,
+          -0.5239007803768703,
+          -0.0775276075341651,
+          0.2416638718747892,
+          1.4520483687938093,
+          0.0008763384467829801,
+          2.6039531275786483,
+          -0.4427547071222865
+        ],
+        "M7": [
+          10.601063174019671,
+          -0.4566027245112093,
+          1.9775184906272436,
+          -0.0014508290820725027,
+          -3.348695831029475,
+          -0.6441130638376205,
+          -10.601063174019671,
+          0.4566027245112093,
+          -1.9775184906272436,
+          0.0014508290820725027,
+          -2.583859640852256,
+          -0.7256951096960079
+        ],
+        "M8": [
+          0.32924521010954777,
+          -6.720839425446366,
+          2.467607749703829,
+          -0.0001493666812899357,
+          -3.5230274190357997,
+          -10.270617365463448,
+          -0.32924521010954777,
+          6.720839425446366,
+          -2.467607749703829,
+          0.0001493666812899357,
+          -3.879795830075687,
+          -9.891900910875648
+        ],
+        "M9": [
+          -14.828397317280317,
+          2.7898447116647684e-05,
+          -0.9795125648373187,
+          0.0007433423510571128,
+          2.780709788741017,
+          0.15033430894419275,
+          14.828397317280317,
+          -2.7898447116647684e-05,
+          0.9795125648373187,
+          -0.0007433423510571128,
+          2.116853035445578,
+          -0.15019481670860918
+        ],
+        "M10": [
+          0.3131569937417808,
+          0.08259308278327165,
+          -0.8852078549945614,
+          0.0012825016356267786,
+          2.6236473318998055,
+          0.23656212117613085,
+          -0.3131569937417808,
+          -0.08259308278327165,
+          0.8852078549945614,
+          -0.0012825016356267786,
+          1.8023919430730029,
+          0.1764032927402276
+        ],
+        "M11": [
+          -27.869255468988044,
+          0.3319722621653244,
+          0.23136107962246516,
+          0.0012207707077888244,
+          -0.3350690062027345,
+          0.8328838160080194,
+          27.869255468988044,
+          -0.3319722621653244,
+          -0.23136107962246516,
+          -0.0012207707077888244,
+          -0.6465129236193806,
+          0.575555210449616
+        ]
+      },
+      "version": "3.7.1"
+    },
+    "receipt": {
+      "name": "SYNTHETIC-SPATIAL-BRACED-RACK",
+      "nodes": 8,
+      "members": 11,
+      "OpenSees": "3.7.1",
+      "equilibrium": {
+        "status": "PASS",
+        "residual_fx_fy_fz_mx_my_mz": [
+          -5.551115123125783e-15,
+          -1.4210854715202004e-14,
+          -4.6060932845648495e-12,
+          -1.3841372492606752e-11,
+          1.8179235894422163e-11,
+          -2.842170943040401e-14
+        ],
+        "tolerance_fx_fy_fz_mx_my_mz": [
+          1.9374753846217407e-07,
+          2.208e-06,
+          6.80000000000046e-07,
+          4.934400000000139e-06,
+          1.1808000000001817e-06,
+          4.908824053239007e-06
+        ],
+        "basis": "undeformed spatial statics",
+        "moment_datum_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "nodes_max_abs_error": 4.558853294867049e-15,
+      "reactions_max_abs_error": 2.6645352591003757e-12,
+      "member_actions_max_abs_error": 2.886579864025407e-12,
+      "corotational_scope": "HOLD_RELEASED_MEMBER"
+    }
+  },
+  {
+    "model": {
+      "schema": "steel-sections/workbench-v2",
+      "project_id": "SYNTHETIC-EQUIPMENT-PLATFORM",
+      "units": "kN-m-deg",
+      "axes": {
+        "X": "transverse",
+        "Y": "vertical",
+        "Z": "longitudinal"
+      },
+      "code_basis": "BS5950_BS8110_LEGACY",
+      "grade": "S275",
+      "weld_leg_mm": 8.0,
+      "analysis": {
+        "elastic_modulus_mpa": 205000.0,
+        "poisson_ratio": 0.3,
+        "gravity_m_s2": 9.81,
+        "seismic_z_ratio": 0.3,
+        "hydrotest_basis": "total",
+        "cantilever_deflection_ratio": 150.0,
+        "portal_deflection_ratio": 200.0,
+        "combinations_json": "",
+        "restraint_lengths_json": "",
+        "ltb_profiles_json": "",
+        "section_rotation_json": "",
+        "portal_joint_json": ""
+      },
+      "grid": {
+        "x_stations_m": [
+          0.0
+        ],
+        "y_elevations_m": [
+          0.0
+        ],
+        "z_stations_m": [
+          0.0
+        ]
+      },
+      "array_defs": [],
+      "array_instances": [],
+      "joint_ports": [
+        {
+          "id": "A",
+          "xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "B",
+          "xyz_m": [
+            3.0,
+            0.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "C",
+          "xyz_m": [
+            0.0,
+            0.0,
+            2.5
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "D",
+          "xyz_m": [
+            3.0,
+            0.0,
+            2.5
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "E",
+          "xyz_m": [
+            0.0,
+            2.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "F",
+          "xyz_m": [
+            3.0,
+            2.0,
+            0.0
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "G",
+          "xyz_m": [
+            0.0,
+            2.0,
+            2.5
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "H",
+          "xyz_m": [
+            3.0,
+            2.0,
+            2.5
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        },
+        {
+          "id": "J",
+          "xyz_m": [
+            1.5,
+            2.0,
+            1.25
+          ],
+          "connection_kind": "welded_moment",
+          "releases_6dof": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stiffness_6dof": null,
+          "eccentric_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "spec": "",
+          "provenance": {}
+        }
+      ],
+      "members": [
+        {
+          "id": "M1",
+          "ni_port": "A",
+          "nj_port": "E",
+          "xi_m": 0.0,
+          "yi_m": 0.0,
+          "zi_m": 0.0,
+          "xj_m": 0.0,
+          "yj_m": 2.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M2",
+          "ni_port": "B",
+          "nj_port": "F",
+          "xi_m": 3.0,
+          "yi_m": 0.0,
+          "zi_m": 0.0,
+          "xj_m": 3.0,
+          "yj_m": 2.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M3",
+          "ni_port": "C",
+          "nj_port": "G",
+          "xi_m": 0.0,
+          "yi_m": 0.0,
+          "zi_m": 2.5,
+          "xj_m": 0.0,
+          "yj_m": 2.0,
+          "zj_m": 2.5,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M4",
+          "ni_port": "D",
+          "nj_port": "H",
+          "xi_m": 3.0,
+          "yi_m": 0.0,
+          "zi_m": 2.5,
+          "xj_m": 3.0,
+          "yj_m": 2.0,
+          "zj_m": 2.5,
+          "section": "UB 254x146x31",
+          "role": "column",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M5",
+          "ni_port": "E",
+          "nj_port": "F",
+          "xi_m": 0.0,
+          "yi_m": 2.0,
+          "zi_m": 0.0,
+          "xj_m": 3.0,
+          "yj_m": 2.0,
+          "zj_m": 0.0,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M6",
+          "ni_port": "G",
+          "nj_port": "H",
+          "xi_m": 0.0,
+          "yi_m": 2.0,
+          "zi_m": 2.5,
+          "xj_m": 3.0,
+          "yj_m": 2.0,
+          "zj_m": 2.5,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 0,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M7",
+          "ni_port": "E",
+          "nj_port": "G",
+          "xi_m": 0.0,
+          "yi_m": 2.0,
+          "zi_m": 0.0,
+          "xj_m": 0.0,
+          "yj_m": 2.0,
+          "zj_m": 2.5,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 90,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M8",
+          "ni_port": "F",
+          "nj_port": "H",
+          "xi_m": 3.0,
+          "yi_m": 2.0,
+          "zi_m": 0.0,
+          "xj_m": 3.0,
+          "yj_m": 2.0,
+          "zj_m": 2.5,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 90,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M9",
+          "ni_port": "E",
+          "nj_port": "J",
+          "xi_m": 0.0,
+          "yi_m": 2.0,
+          "zi_m": 0.0,
+          "xj_m": 1.5,
+          "yj_m": 2.0,
+          "zj_m": 1.25,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 20,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M10",
+          "ni_port": "J",
+          "nj_port": "H",
+          "xi_m": 1.5,
+          "yi_m": 2.0,
+          "zi_m": 1.25,
+          "xj_m": 3.0,
+          "yj_m": 2.0,
+          "zj_m": 2.5,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": -10,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M11",
+          "ni_port": "F",
+          "nj_port": "J",
+          "xi_m": 3.0,
+          "yi_m": 2.0,
+          "zi_m": 0.0,
+          "xj_m": 1.5,
+          "yj_m": 2.0,
+          "zj_m": 1.25,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": 15,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        },
+        {
+          "id": "M12",
+          "ni_port": "J",
+          "nj_port": "G",
+          "xi_m": 1.5,
+          "yi_m": 2.0,
+          "zi_m": 1.25,
+          "xj_m": 0.0,
+          "yj_m": 2.0,
+          "zj_m": 2.5,
+          "section": "UB 254x146x31",
+          "role": "beam",
+          "rotation_deg": -20,
+          "rotated_90": false,
+          "physical_span_id": "",
+          "Le_x_m": null,
+          "Le_y_m": null,
+          "L_ltb_m": null,
+          "restraint_directions": {},
+          "releases_i": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "releases_j": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "is_cantilever": false,
+          "pinned": false,
+          "provenance": {}
+        }
+      ],
+      "supports": [
+        {
+          "id": "SA",
+          "port_id": "A",
+          "xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "SB",
+          "port_id": "B",
+          "xyz_m": [
+            3.0,
+            0.0,
+            0.0
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "SC",
+          "port_id": "C",
+          "xyz_m": [
+            0.0,
+            0.0,
+            2.5
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        },
+        {
+          "id": "SD",
+          "port_id": "D",
+          "xyz_m": [
+            3.0,
+            0.0,
+            2.5
+          ],
+          "orientation": "floor_post",
+          "restraint_6dof": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "spring_stiffness_6dof": null,
+          "spring_directions": {},
+          "baseplate": {},
+          "foundation_id": null,
+          "sleeper_id": null
+        }
+      ],
+      "foundations": [],
+      "sleepers": [],
+      "interface_loads": [
+        {
+          "id": "L1",
+          "label": "synthetic reviewed concurrent",
+          "target_type": "port",
+          "target_id": "J",
+          "xyz_m": [
+            1.5,
+            2.0,
+            1.25
+          ],
+          "station_ratio": null,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -60.0,
+              "MX": 2.0,
+              "MZ": -1.0
+            },
+            "W": {
+              "FX": 8.0,
+              "FZ": 10.0
+            },
+            "E": {
+              "FX": 4.0,
+              "FZ": -5.0,
+              "MY": 1.0
+            }
+          },
+          "action_reference": "target"
+        },
+        {
+          "id": "ECC",
+          "label": "equipment interface force/couple",
+          "target_type": "member",
+          "target_id": "M5",
+          "xyz_m": [
+            1.1099999999999999,
+            2.0,
+            0.0
+          ],
+          "station_ratio": 0.37,
+          "interface_kind": "shoe",
+          "friction_mu": null,
+          "eccentricity_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "actions_by_case": {
+            "D": {
+              "FY": -12.0,
+              "MX": 0.6,
+              "MZ": -1.2
+            },
+            "W": {
+              "FZ": 2.0,
+              "MY": 0.4
+            }
+          },
+          "action_reference": "target"
+        }
+      ],
+      "load_combinations": {
+        "ULS": {
+          "C": {
+            "D": 1.2,
+            "W": 1.0,
+            "E": 0.8
+          }
+        },
+        "SLS": {
+          "S": {
+            "D": 1.0,
+            "W": 1.0
+          }
+        }
+      },
+      "custom_sections": [],
+      "design_opts": {},
+      "metadata": {
+        "include_self_weight": false,
+        "analysis_method": "linear"
+      },
+      "revision": 1
+    },
+    "options": {
+      "method": "linear_shear_3d",
+      "combination": "C",
+      "subdivisions": 1,
+      "shear_areas": {
+        "UB 254x146x31": {
+          "major_mm2": 1588.0,
+          "minor_mm2": 2183.5,
+          "source": "Synthetic reviewed benchmark areas, not design catalogue claims"
+        }
+      }
+    },
+    "opensees": {
+      "nodes": {
+        "A": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "B": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "C": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "D": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "E": [
+          0.00037233940681060946,
+          -5.777350242255231e-05,
+          0.001758965882058577,
+          0.003092289575636863,
+          -0.00010374589506710454,
+          -0.0007102230387225281
+        ],
+        "F": [
+          0.0003477508907210665,
+          -5.5582361294413635e-05,
+          0.0016764930122016599,
+          0.0032224960880127915,
+          2.0410164399211644e-05,
+          0.000416992455984387
+        ],
+        "G": [
+          0.0004181271952697163,
+          -4.369414978786157e-05,
+          0.0017435801705147484,
+          -0.002509018625013879,
+          0.00011469145484402496,
+          -0.0006163692101354284
+        ],
+        "H": [
+          0.00041815474303515273,
+          -5.527412484990617e-05,
+          0.0016756652277897658,
+          -0.002851200166758881,
+          -1.6909036505875705e-05,
+          0.0003580433242782855
+        ],
+        "J": [
+          0.0004034618301907074,
+          -0.0046721187350022226,
+          0.0017335418902893755,
+          -0.00013133271370521543,
+          0.0031352873902760524,
+          0.00029990140907023134
+        ]
+      },
+      "reactions": {
+        "SA": [
+          3.766159728766284,
+          23.509482473297094,
+          1.8078544257673719,
+          0.3878750526349246,
+          0.00034969349534397595,
+          -0.5557740379807763
+        ],
+        "SB": [
+          -8.524075519452342,
+          22.617852369729263,
+          2.096226532474065,
+          0.6164563288585918,
+          -6.879599163599655e-05,
+          6.639165370288916
+        ],
+        "SC": [
+          2.20966931340244,
+          17.780241902425566,
+          -5.766101352985533,
+          -4.61396000037916,
+          -0.0003865873989958937,
+          0.5764736087122309
+        ],
+        "SD": [
+          -8.651753522716222,
+          22.492423254548065,
+          -6.1379796052558575,
+          -4.82870848868018,
+          5.699483410706469e-05,
+          7.0333081861473
+        ]
+      },
+      "member_actions": {
+        "M1": [
+          23.509482473297094,
+          -3.766159728766284,
+          1.8078544257673719,
+          0.00034969349534397595,
+          -0.3878750526349246,
+          -0.5557740379807763,
+          -23.509482473297094,
+          3.766159728766284,
+          -1.8078544257673719,
+          -0.00034969349534397595,
+          -3.22783379889982,
+          -6.97654541955179
+        ],
+        "M2": [
+          22.617852369729263,
+          8.524075519452342,
+          2.096226532474065,
+          -6.879599163599655e-05,
+          -0.6164563288585918,
+          6.639165370288916,
+          -22.617852369729263,
+          -8.524075519452342,
+          -2.096226532474065,
+          6.879599163599655e-05,
+          -3.57599673608954,
+          10.408985668615767
+        ],
+        "M3": [
+          17.780241902425566,
+          -2.20966931340244,
+          -5.766101352985533,
+          -0.0003865873989958937,
+          4.61396000037916,
+          0.5764736087122309,
+          -17.780241902425566,
+          2.20966931340244,
+          5.766101352985533,
+          0.0003865873989958937,
+          6.918242705591907,
+          -4.995812235517109
+        ],
+        "M4": [
+          22.492423254548065,
+          8.651753522716222,
+          -6.1379796052558575,
+          5.699483410706469e-05,
+          4.82870848868018,
+          7.0333081861473,
+          -22.492423254548065,
+          -8.651753522716222,
+          6.1379796052558575,
+          -5.699483410706469e-05,
+          7.447250721831537,
+          10.270198859285141
+        ],
+        "M5": [
+          6.670454606491546,
+          7.6355806904448285,
+          -1.4814297451331062,
+          -0.45389258905713714,
+          0.7414363093617047,
+          0.3906671423679373,
+          -6.670454606491489,
+          6.764419309555184,
+          -0.5185702548668945,
+          -0.26610741094286294,
+          -0.47714707396238676,
+          -3.2599250710334893
+        ],
+        "M6": [
+          -0.007473249633477508,
+          -1.3777618316756977,
+          -0.0319205027150563,
+          0.0007689214067866049,
+          0.08816805115783383,
+          -5.003034919969275,
+          0.007473249633477508,
+          1.3777618316756977,
+          0.0319205027150563,
+          -0.0007689214067866049,
+          0.007593456987334633,
+          0.8697494249421807
+        ],
+        "M7": [
+          5.008664535977914,
+          0.19577372553263195,
+          0.5188652096860809,
+          -0.0002530804585477522,
+          -2.7062780926986587,
+          1.034630301664415,
+          -5.008664535977914,
+          -0.19577372553263195,
+          -0.5188652096860809,
+          0.0002530804585477522,
+          1.4091150684834557,
+          -0.5451959878328354
+        ],
+        "M8": [
+          0.269476937447962,
+          0.4026195515658708,
+          0.32425452918760866,
+          0.00015895860091979922,
+          -2.6365512176374324,
+          0.36832074514436025,
+          -0.269476937447962,
+          -0.4026195515658708,
+          -0.32425452918760866,
+          -0.00015895860091979922,
+          1.825914894668411,
+          0.6382281337703166
+        ],
+        "M9": [
+          -3.18146407216625,
+          15.545446732163613,
+          -5.218480391677739,
+          0.006317464231153133,
+          3.2062547724541055,
+          7.950848268159841,
+          3.18146407216625,
+          -15.545446732163613,
+          5.218480391677739,
+          -0.006317464231153133,
+          6.983153924502465,
+          22.4026068072664
+        ],
+        "M10": [
+          10.738862043660788,
+          -20.2542947265428,
+          -4.8593681000766695,
+          0.00708548420192542,
+          6.350104948735943,
+          -25.382651103413053,
+          -10.738862043660788,
+          20.2542947265428,
+          4.8593681000766695,
+          -0.00708548420192542,
+          3.1381145834477913,
+          -14.165123602511635
+        ],
+        "M11": [
+          2.6161273026732488,
+          15.400544801763672,
+          -5.030169344379675,
+          -0.008636666817370364,
+          3.223351325892595,
+          8.763339919089944,
+          -2.6161273026732488,
+          -15.400544801763672,
+          5.030169344379675,
+          0.008636666817370364,
+          6.59836829703164,
+          21.3071850926002
+        ],
+        "M12": [
+          2.0173227809974605,
+          -17.76702433836648,
+          -5.682697052371863,
+          -0.004281202332210331,
+          7.241093114344915,
+          -22.24748414241541,
+          -2.0173227809974605,
+          17.76702433836648,
+          5.682697052371863,
+          0.004281202332210331,
+          3.8547275885458454,
+          -12.443739877722699
+        ]
+      },
+      "version": "3.7.1"
+    },
+    "receipt": {
+      "name": "SYNTHETIC-EQUIPMENT-PLATFORM",
+      "nodes": 9,
+      "members": 12,
+      "OpenSees": "3.7.1",
+      "equilibrium": {
+        "status": "PASS",
+        "residual_fx_fy_fz_mx_my_mz": [
+          -3.197442310920451e-14,
+          2.1316282072803006e-14,
+          -2.042810365310288e-14,
+          -4.973799150320701e-14,
+          1.9051427102567686e-13,
+          7.105427357601002e-14
+        ],
+        "tolerance_fx_fy_fz_mx_my_mz": [
+          3.435165808433729e-07,
+          1.7280000000000004e-06,
+          2.3808161916482824e-07,
+          2.2024866276298706e-06,
+          2.264827277920502e-07,
+          2.9915954807596128e-06
+        ],
+        "basis": "undeformed spatial statics",
+        "moment_datum_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "nodes_max_abs_error": 3.230922474006803e-17,
+      "reactions_max_abs_error": 1.8562928971732617e-13,
+      "member_actions_max_abs_error": 1.8529622280993863e-13,
+      "corotational_equilibrium": {
+        "status": "PASS",
+        "residual_fx_fy_fz_mx_my_mz": [
+          -2.6645352591003757e-14,
+          -8.163425491147791e-11,
+          -7.105427357601002e-14,
+          -7.474554308828374e-11,
+          -2.828848266744899e-13,
+          5.892886179026391e-11
+        ],
+        "tolerance_fx_fy_fz_mx_my_mz": [
+          3.437762511459972e-07,
+          1.7279999999991837e-06,
+          2.381317286239133e-07,
+          2.204190013688899e-06,
+          2.2655097970531227e-07,
+          2.9909972714913365e-06
+        ],
+        "basis": "independent current-position spatial statics",
+        "moment_datum_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "corotational_mesh": 10,
+      "modal_frequency_max_relative_error": 6.505440157272148e-14,
+      "participation": {
+        "X": {
+          "free_mass_kg": 2700.0,
+          "effective_mass_kg": [
+            8.706231933325569e-07,
+            0.43607797341396326,
+            2699.12894928874,
+            0.0016640626690210426,
+            0.00012725421455376355,
+            0.29653112169623086
+          ],
+          "cumulative_fraction": 0.9999493891005025,
+          "target": 0.9,
+          "status": "PASS"
+        },
+        "Y": {
+          "free_mass_kg": 2700.0,
+          "effective_mass_kg": [
+            2.475316759992313e-08,
+            1523.2337015810012,
+            0.2463183113301215,
+            0.0031510077334772043,
+            0.004868294900135165,
+            0.0011404916613718845
+          ],
+          "cumulative_fraction": 0.5642552517449553,
+          "target": 0.9,
+          "status": "HOLD_INSUFFICIENT_MASS"
+        },
+        "Z": {
+          "free_mass_kg": 2700.0,
+          "effective_mass_kg": [
+            2699.9817461865614,
+            1.1009544228319067e-07,
+            7.138557055697708e-07,
+            7.309964560417903e-08,
+            0.01251419645544692,
+            0.00010666020782571074
+          ],
+          "cumulative_fraction": 0.9999979140519539,
+          "target": 0.9,
+          "status": "PASS"
+        }
+      },
+      "spectrum_status": "REVIEW_ONLY"
+    },
+    "modal_reference_hz": [
+      6.448342244778035,
+      16.345650326492915,
+      16.6937756125217,
+      17.147987963524,
+      125.0861563806031,
+      160.0353785786387
+    ]
+  }
+]

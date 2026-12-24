@@ -75,3 +75,33 @@ def test_oblique_rotated_member_bilateral_spring_hydro_gravity_and_marker():
     source=out["mapping"]["source_actions"][0];np.testing.assert_allclose([source["transported_global"][k] for k in ("MX","MY","MZ")],
              np.array([.2,-.4,.6])+np.cross([.1,-.2,.3],[3,-2,1]),atol=1e-12)
     r=json.loads(solve_json(json.dumps(m)));assert compare_parsed(out,r)["scalar_comparisons"]["member_end_actions"]==48
+
+
+def test_rotational_spring_per_degree_conversion_and_order_all_axes():
+    from test_workbench_shear_frame import model
+    import math
+    m=json.loads(json.dumps(model(L=2,P=10,spring=100)))
+    s=m["supports"][1];s["spring_stiffness_6dof"]={"DX":200.,"DY":100.,"RX":53.,"RY":127.,"RZ":200.}
+    s["restraint_6dof"]=[False,False,True,False,False,False]
+    # Leave FZ unconstrained but no spring, plus mixed spring orders.
+    s["restraint_6dof"][2]=False
+    before=copy.deepcopy(m);a=export_staad(m);p=parse_std(a["std_text"])
+    expected={"DX":200.,"DY":100.,"RX":53*math.pi/180,"RY":127*math.pi/180,"RZ":200*math.pi/180}
+    assert p["supports"][2][1]==pytest.approx(expected,rel=1e-14)
+    assert a["mapping"]["supports"][1]["emitted_springs"]==pytest.approx(expected)
+    assert a["mapping"]["supports"][1]["spring_units"]["RX"]["staad_unit"]=="kNm/degree"
+    assert "2 FIXED BUT FZ KFX" in a["std_text"]
+    assert m==before
+    result=json.loads(solve_json(json.dumps(m)))
+    assert compare_parsed(a,result)["scalar_comparisons"]["displacements"]>0
+
+def test_rotational_directional_geometry_and_snapshot_conversion():
+    from test_workbench_shear_frame import model
+    m=json.loads(json.dumps(model(spring=1)))
+    s=m["supports"][1];s["spring_stiffness_6dof"]={"DY":100.,"RZ":200.};s["spring_directions"]={"RZ":"+"}
+    g=export_staad(m,{"scope":"geometry"})
+    assert "KMZ" not in g["std_text"]
+    assert g["mapping"]["supports"][1]["omitted_directional_springs"]==["RZ"]
+    r=export_staad(m,{"unilateral":"bilateral_snapshot"})
+    assert parse_std(r["std_text"])["supports"][2][1]["RZ"]==pytest.approx(200*np.pi/180)
+    assert r["mapping"]["status"]=="CONFIGURED_LINEAR_SNAPSHOT_NOT_EQUIVALENCE"

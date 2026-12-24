@@ -1,0 +1,159 @@
+"""Review-only linear spatial modal/response spectrum reference.
+Explicit mass register and reviewed project spectra, no automatic code factors.
+Lumped translational mass, massless DOFs statically condensed; no rotary or
+missing mass correction, no concurrent signed design vectors from peak spectra.
+"""
+from __future__ import annotations
+import math
+import numpy as np
+from scipy.linalg import eigh,cho_factor,cho_solve
+from core.workbench_shear_3d import prepare,matrices,condense,recover,assemble,gauges,compute_model_hashes
+from core.frame_stability import require_positive_stiffness
+
+METHOD="modal_spectrum_3d"
+MAX_NODES=180
+
+def cqc(omega,zeta):
+    w=np.asarray(omega,float)
+    if not np.isfinite(w).all() or np.any(w<=0) or not 0<zeta<1:raise ValueError("CQC requires positive frequencies and 0<damping<1")
+    r=w[:,None]/w[None,:]
+    rho=8*zeta*zeta*(1+r)*r**1.5/((1-r*r)**2+4*zeta*zeta*r*(1+r)**2)
+    rho=(rho+rho.T)/2
+    np.fill_diagonal(rho,1.)
+    if np.linalg.eigvalsh(rho).min(initial=0)<-1e-9:raise ValueError("CQC correlation matrix not positive semidefinite")
+    return rho
+
+def peak(values,rho):
+    a=np.asarray(values,float)
+    s=np.einsum("i...,ij,j...->...",a,rho,a)
+    if np.any(s < -1e-8*np.maximum(1.,np.sum(a*a,axis=0))):raise ValueError("Negative modal combination")
+    return np.sqrt(np.maximum(s,0.))
+
+def solve_modal_3d(raw,options):
+    if options.get("method")!=METHOD:raise ValueError("Select modal/spectrum candidate")
+    cfg=options.get("modal")
+    if not isinstance(cfg,dict) or set(cfg)-{"include_steel_mass","additional_masses","source","mode_count","damping_ratio","modal_combination","directional_combination","spectra","participation_target"}:raise ValueError("Invalid explicit modal configuration")
+    steel=cfg.get("include_steel_mass")
+    if type(steel) is not bool:raise ValueError("Explicitly choose steel mass inclusion")
+    massrows=cfg.get("additional_masses")
+    if not isinstance(massrows,dict):raise ValueError("Provide node additional mass register (kg)")
+    source=cfg.get("source")
+    if not isinstance(source,str) or not source.strip():raise ValueError("Provide reviewed mass/spectrum basis")
+    count=cfg.get("mode_count",12);target=cfg.get("participation_target",.9)
+    if type(count) is not int or not 1<=count<=60:raise ValueError("Mode count must be 1–60")
+    if type(target) not in (int,float) or not 0<target<=1:raise ValueError("Invalid participation target")
+    spectra=cfg.get("spectra",{})
+    if not isinstance(spectra,dict) or set(spectra)-{"X","Y","Z"}:raise ValueError("Spectra must be explicit X/Y/Z acceleration curves")
+    modecombo=cfg.get("modal_combination","SRSS");dircombo=cfg.get("directional_combination","SRSS")
+    if modecombo not in ("SRSS","CQC") or dircombo not in ("SRSS","100/30"):raise ValueError("Select reviewed modal and directional method")
+    zeta=cfg.get("damping_ratio")
+    if spectra and (type(zeta) not in (int,float) or not 0<zeta<1):raise ValueError("Explicit damping ratio required")
+    curves={}
+    for direction,rows in spectra.items():
+        if not isinstance(rows,list) or len(rows)<2:raise ValueError("Spectrum needs at least two reviewed [period_s, Sa_m_s²] points")
+        if any(not isinstance(r,list) or len(r)!=2 or any(type(x) not in (int,float) or not math.isfinite(x) or x<0 for x in r) for r in rows):raise ValueError("Invalid spectrum numeric point")
+        arr=np.array(rows,float)
+        if np.any(np.diff(arr[:,0])<=0):raise ValueError("Spectrum periods must increase strictly")
+        curves[direction]=arr
+    opt={k:v for k,v in options.items() if k!="modal"};opt["method"]="linear_shear_3d"
+    model,ids,pointarray,elems,props,nodal,fixed,spring,supports,factors=prepare(raw,opt)
+    sections=__import__("core.workbench_schema",fromlist=["validate_solve_ready"]).validate_solve_ready(model)["sections"]
+    if set(massrows)-set(ids):raise ValueError("Mass assigned to unknown node")
+    for n,value in massrows.items():
+        if type(value) not in (int,float) or not math.isfinite(value) or value<0:raise ValueError("Mass must be finite nonnegative kg")
+    if any(np.any(e["rel"][[0,1,2,6,7,8]]) for e in elems):raise ValueError("Modal translational member releases not qualified; rotational full releases supported")
+    subdivisions=options.get("subdivisions",2)
+    if type(subdivisions) is not int or subdivisions not in (1,2,4,8):raise ValueError("Modal mesh choose 1, 2, 4 or 8")
+    points=list(pointarray);mass=[float(massrows.get(n,0)) for n in ids];segments=[]
+    for e in elems:
+        i,j=e["i"],e["j"];nodes=[i]
+        for n in range(1,subdivisions):
+            nodes.append(len(points));points.append((1-n/subdivisions)*points[i]+n/subdivisions*points[j]);mass.append(0.)
+        nodes.append(j);p=props[e["id"]];L=e["L"]/subdivisions
+        w=sections[p["section"]].mass_kg_m*L/2 if steel else 0.
+        for n,(i,j) in enumerate(zip(nodes,nodes[1:])):
+            rel=np.r_[e["rel"][:6] if n==0 else [False]*6,e["rel"][6:] if n==subdivisions-1 else [False]*6]
+            k=matrices(L,e["E"],e["G"],e["A"],p["J_m4"],e["Iy"],e["Iz"],e["Ay"],e["Az"])
+            idx=np.r_[6*i+np.arange(6),6*j+np.arange(6)]
+            kc,_,a,r,data=condense(k,np.zeros(12),rel)
+            segments.append({**e,"i":i,"j":j,"idx":idx,"rel":rel,"k":k,"kc":kc,"rec":(a,r,data)})
+            mass[i]+=w;mass[j]+=w
+        if len(points)>MAX_NODES:raise ValueError("Modal candidate 180 mesh node limit; reduce subdivisions")
+    n=6*len(points);spring=np.pad(spring,(0,n-len(spring)))
+    P,inactive=gauges(len(points),fixed,spring,segments)
+    K=assemble(n,[(e["idx"],e["T"].T@e["kc"]@e["T"]) for e in segments],spring)
+    kp=(P.T@K@P).tocsc();require_positive_stiffness(kp,"MODAL STIFFNESS")
+    fullmass=np.zeros(n)
+    for i,v in enumerate(mass):fullmass[6*i:6*i+3]=v/1000 # kN s²/m
+    md=np.asarray(P.power(2).T@fullmass).ravel()
+    a=np.flatnonzero(md>0);b=np.flatnonzero(md==0)
+    if not len(a):raise ValueError("No nonzero mass on participating translational DOF")
+    ka=kp[a,:][:,a].toarray();H=None
+    if len(b):
+        bb=kp[b,:][:,b].toarray();ba=kp[b,:][:,a].toarray()
+        H=cho_solve(cho_factor(bb),ba)
+        ka-=ba.T@H
+    ka=(ka+ka.T)/2
+    vals,phi=eigh(ka,np.diag(md[a]))
+    if not np.isfinite(vals).all() or np.any(vals<=0):raise ValueError("Modal stiffness has nonpositive eigenvalues")
+    m=min(count,len(vals));vals=vals[:m];phi=phi[:,:m];omega=np.sqrt(vals);period=2*np.pi/omega
+    U=np.zeros((kp.shape[0],m));U[a]=phi
+    if len(b):U[b]=-H@phi
+    U=np.asarray(P@U)
+    # Stable sign for display; degenerate modes may rotate in their eigenspace,
+    # participation and complete-subspace combinations are the invariant.
+    for j in range(m):
+        i=int(np.argmax(abs(U[:,j])))
+        if U[i,j]<0:U[:,j]*=-1
+    orth=U.T@(fullmass[:,None]*U)
+    err=np.max(abs(orth-np.eye(m)))
+    if err>1e-7:raise ValueError("Modal mass normalization failed")
+    participation={};gamma={}
+    for d,axis in enumerate("XYZ"):
+        r=np.zeros(n);r[d::6]=1
+        for k in fixed:r[k]=0
+        # All translational coordinates are kept by P except explicit restraints.
+        g=U.T@(fullmass*r);total=float(np.sum(fullmass*r*r));gamma[axis]=g
+        eff=g*g;fraction=float(np.sum(eff)/total) if total else None
+        participation[axis]={"free_mass_kg":total*1000,"effective_mass_kg":(eff*1000).tolist(),
+                             "cumulative_fraction":fraction,"target":target,"status":"PASS" if fraction is not None and fraction>=target-1e-12 else "NO_FREE_MASS" if fraction is None else "HOLD_INSUFFICIENT_MASS"}
+    rho=cqc(omega,zeta) if spectra and modecombo=="CQC" else np.eye(m)
+    bydir={};all_peak=[];base=[]
+    for axis,curve in curves.items():
+        if min(period)<curve[0,0] or max(period)>curve[-1,0]:raise ValueError(f"{axis} spectrum outside supplied period coverage; no extrapolation")
+        sa=np.interp(period,curve[:,0],curve[:,1]);g=gamma[axis];q=g*sa/vals
+        resp=U*q[None,:];peaks=peak(resp.T,rho)
+        # mode-shape signs cancel between normalized eigenvector and Gamma.
+        base_modes=g*g*sa;bs=float(peak(base_modes,rho))
+        modal_forces=fullmass[:,None]*U*(g*sa)[None,:]
+        residual=K@resp-modal_forces;react=-spring[:,None]*resp
+        for i in fixed:react[i]+=residual[i]
+        # Sum signed force response and transferred support actions mode-by-mode.
+        force_balance=(modal_forces+react).reshape(-1,6,m)[:,:3,:].sum(axis=0)
+        ferror=float(np.max(abs(force_balance),initial=0.))
+        if ferror>max(1e-7,1e-8*np.max(abs(modal_forces),initial=0.)):raise ValueError("Modal response equilibrium failed")
+        endpoints={}
+        for e in segments:
+            d=e["T"]@resp[e["idx"]]
+            end=np.column_stack([e["k"]@recover(d[:,j],*e["rec"]) for j in range(m)])
+            if e["id"] not in endpoints:endpoints[e["id"]]=[end[:6],end[6:]]
+            else:endpoints[e["id"]][1]=end[6:]
+        bydir[axis]={"Sa_m_s2":sa.tolist(),"participation_factor":g.tolist(),"modal_base_shear_kn":base_modes.tolist(),"base_shear_peak_kn":bs,
+            "modal_force_balance_max_kn":ferror,
+            "node_peak_m_rad":{name:peaks[6*i:6*i+6].tolist() for i,name in enumerate(ids)},
+            "support_peak_kn_knm":{name:peak(react[6*i:6*i+6].T,rho).tolist() for name,i in supports.items()},
+            "member_end_peak_local_kn_knm":{name:peak(np.vstack(v).T,rho).tolist() for name,v in endpoints.items()}}
+        all_peak.append(peaks);base.append(bs)
+    combined={}
+    if all_peak:
+        arr=np.array(all_peak)
+        out=np.sqrt(np.sum(arr*arr,axis=0)) if dircombo=="SRSS" else np.max(arr+.3*(arr.sum(axis=0)-arr),axis=0)
+        combined={"method":dircombo,"node_peak_m_rad":{name:out[6*i:6*i+6].tolist() for i,name in enumerate(ids)},
+                  "basis":"unsigned response peaks; do not use as concurrent member/connection actions"}
+    return {"schema":"steel-sections/modal-spectrum-candidate/v1","status":"REVIEW_ONLY","method":METHOD,"input_sha256":compute_model_hashes(model)["canonical_sha256"],"options":options,
+      "scope":"Spatial linear shear-flexible centroid frame; translational lumped mass and static massless DOF condensation. No rotary inertia, prestress dynamics, missing-mass correction, hazard/code inference, signed design loads or licensed STAAD qualification.",
+      "mass":{"source":source,"steel_included":steel,"total_kg":sum(mass),"original_joint_mass_kg":dict(zip(ids,mass[:len(ids)])),"mesh_nodes":len(points)},
+      "modes":[{"number":i+1,"frequency_hz":float(omega[i]/(2*np.pi)),"period_s":float(period[i]),"node_shape_mass_normalized":{name:U[6*j:6*j+6,i].tolist() for j,name in enumerate(ids)}} for i in range(m)],
+      "participation":participation,"mass_orthogonality_max_error":float(err),"spectrum_directions":bydir,"directional_peak":combined,
+      "spectrum_qualification":"HOLD_INSUFFICIENT_PARTICIPATION" if any(participation[d]["status"]!="PASS" for d in curves) else "REVIEW_ONLY" if curves else "MODAL_ONLY",
+      "legacy_result_unchanged":True}

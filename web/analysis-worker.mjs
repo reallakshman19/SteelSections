@@ -61,6 +61,8 @@ const sourcePaths = [
   "core/workbench_shear_frame.py",
   "core/workbench_shear_3d.py",
   "core/workbench_shear_staad.py",
+  "core/workbench_corot_3d.py",
+  "core/workbench_modal_3d.py",
   "core/workbench_validation.py",
   "core/workbench_raw_contract.py",
   "core/workbench_pipe_custody.py",
