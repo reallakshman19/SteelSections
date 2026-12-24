@@ -15,8 +15,9 @@ def test_complete_unresolved_scope_and_distinct_custody():
         assert req["clause_locator"] and req["required_inputs"]
         assert req["source_ids"] and all(i in records for i in req["source_ids"])
         assert len(req["source_ids"])==len(set(req["source_ids"]))
-    for sid in ("AISC_V16_FULL","ASCE_7_22","ACI_318M_19_ERR"):
+    for sid in ("AISC_V16_FULL","ACI_318M_19_ERR"):
         assert records[sid]["custody"]=="MISSING_SOURCE" and records[sid]["sha256"] is None and records[sid]["remaining"]
+    assert records["ASCE_7_22"]["custody"]=="OWNER_COPY_BYTES_VERIFIED" and len(records["ASCE_7_22"]["sha256"])==64
     for sid in ("AISC_360_22","AISC_360_22_ERR_2025","AISC_360_22_ERR_2026","ACI_318M_19","AISC_V16_INTERIM"):
         assert records[sid]["custody"]=="BYTES_VERIFIED" and len(records[sid]["sha256"])==64
     assert all(r["project_adoption"]=="NOT_VERIFIED" for r in records.values())

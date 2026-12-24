@@ -62,9 +62,9 @@ def main():
   expect(flex.get_by_role('status')).to_contain_text('Explicitly verify compact');expect(flex.locator('pre')).to_be_empty()
   settings.get_by_text('AISC 360-22 compression and shear benchmarks (E3/G2/G6)',exact=True).click()
   eg=settings.locator('[data-us-benchmark="eg"]')
-  pick=eg.get_by_label('AISC published compression or shear benchmark');expect(pick.locator('option')).to_have_count(5,timeout=120000)
+  pick=eg.get_by_label('AISC published compression or shear benchmark');expect(pick.locator('option')).to_have_count(6,timeout=120000)
   eg_checks=[]
-  for cid in ('E.1C','E.1D','G.1B','G.2B','G.6'):
+  for cid in ('E.1C','E.1D','G.1B','G.2B','W24x55-G2.1b','G.6'):
    for m in ('LRFD','ASD'):
     pick.select_option(cid);eg.get_by_label('AISC compression/shear method').select_option(m)
     eg.get_by_role('button',name='Load AISC compression/shear benchmark').click();eg.get_by_role('button',name='Check AISC compression/shear').click()
@@ -72,10 +72,39 @@ def main():
     rr=json.loads(eg.locator('pre').inner_text());assert rr['reference']['id']==cid and rr['current']['method']==m and rr['reference']['available_error_pct']<1
     eg_checks.append(rr)
   page.screenshot(path=str(a.evidence/'AISC-compression-shear.png'))
+  pick.select_option("W24x55-G2.1b");eg.get_by_label("AISC compression/shear method").select_option("LRFD")
+  eg.get_by_role("button",name="Load AISC compression/shear benchmark").click()
+  eg.get_by_label("Shear branch").select_option("W_MAJOR_G2_1A")
+  eg.get_by_label("Clear web h/tw (optional if gross depth bound qualifies)").fill("54.6")
+  eg.get_by_label("Clear web ratio source (required for explicit h/tw)").fill("Nucor Skyline p.66 W24x55")
+  eg.get_by_label("E3/G scope confirmed").check()
+  eg.get_by_role("button",name="Check AISC compression/shear").click()
+  expect(eg.get_by_role("status")).to_contain_text("G2.1(a) clear-web limit exceeded")
+  expect(eg.locator("pre")).to_be_empty()
+  pick.select_option("G.6");eg.get_by_role("button",name="Load AISC compression/shear benchmark").click()
+
   eg.get_by_label('Compression/shear demand (kN)',exact=True).fill('999999');eg.get_by_role('button',name='Check AISC compression/shear').click()
   expect(eg.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(eg.locator('pre').inner_text())['reference'] is None
   eg.get_by_label('E3/G scope confirmed').uncheck();eg.get_by_role('button',name='Check AISC compression/shear').click()
   expect(eg.get_by_role('status')).to_contain_text('Explicit scope confirmation');expect(eg.locator('pre')).to_be_empty()
+  settings.get_by_text("ACI 318M-19 static two-anchor breakout diagnostic",exact=True).click()
+  aci=settings.locator('[data-us-benchmark="aci-breakout"]')
+  pk_aci=aci.get_by_label("ACI static breakout benchmark")
+  expect(pk_aci.locator("option")).to_have_count(2,timeout=120000)
+  aci_checks=[]
+  for cid in ("ESR2691-F5-TENSION","ESR2691-F7-SHEAR"):
+   pk_aci.select_option(cid);aci.get_by_role("button",name="Load ACI breakout benchmark").click()
+   aci.get_by_role("button",name="Check ACI breakout diagnostic").click()
+   expect(aci.locator("pre")).to_contain_text("ACI_318M_19_SI_ERRATA_NOT_RECEIVED",timeout=120000)
+   rr=json.loads(aci.locator("pre").inner_text());assert rr["reference"]["id"]==cid and rr["reference"]["error_pct"]<.1 and rr["current"]["overall_anchor_status"]=="NOT_EVALUATED" and not rr["current"]["engineering_qualified"]
+   aci_checks.append(rr)
+   with page.expect_download() as d:aci.get_by_role("button",name="Download ACI diagnostic receipt").click()
+   d.value.save_as(a.evidence/(cid+".json"))
+  page.screenshot(path=str(a.evidence/"ACI-static-breakout-diagnostic.png"))
+  aci.get_by_label("ACI diagnostic scope confirmed").uncheck()
+  aci.get_by_role("button",name="Check ACI breakout diagnostic").click()
+  expect(aci.get_by_role("status")).to_contain_text("Confirm two equal")
+  expect(aci.locator("pre")).to_be_empty()
   settings.get_by_text('AISC 360-22 combined axial and biaxial bending (H1)',exact=True).click()
   hp=settings.locator('[data-us-benchmark="h"]');pk=hp.get_by_label('AISC published H1 benchmark');expect(pk.locator('option')).to_have_count(3,timeout=120000)
   h_checks=[]
@@ -277,8 +306,47 @@ def main():
   assert geom['steel_design']['members']['M']['Status']=='NOT_EVALUATED'
   assert all(v['status']=='PASS' for v in geom['equilibrium_by_combo'].values())
   us_geom_receipt={'selected':name,'available_geometry_rows':8,'legacy_rows':98,'service_tip_mm':dd,'hand_tip_mm':hand,'status':'NOT_EVALUATED','all_equilibrium':True}
+  # ASCE source-generated basic factor preview, explicit model apply, actual FE.
+  q("file").set_input_files(Path(__file__).parent/"fixtures/us-source-reference-cantilever.json")
+  expect(q("status")).to_contain_text("Draft model loaded")
+  page.locator('[data-hud="settings-box"]').click()
+  asce=settings.locator('[data-asce-basic="true"]')
+  asce.locator("summary").click()
+  untouched=json.loads(q("json").input_value())
+  asce.get_by_label("ASCE action type D",exact=True).select_option("D")
+  asce.get_by_label("ASCE action type L",exact=True).select_option("L")
+  asce.get_by_label("ASCE basic project reference",exact=True).fill("TEST ONLY cantilever gravity source control")
+  asce.get_by_label("Confirm basic ASCE scope and absent actions").check()
+  asce.get_by_role("button",name="Preview ASCE basic ULS").click()
+  expect(asce.locator("pre")).to_contain_text("CODE_FORMULA_LRFD_BASIC",timeout=120000)
+  assert json.loads(q("json").input_value())==untouched
+  asce_receipt=json.loads(asce.locator("pre").inner_text())
+  assert asce_receipt["engineering_qualified"] is False
+  with page.expect_download() as d:asce.get_by_role("button",name="Download factor receipt").click()
+  d.value.save_as(a.evidence/"ASCE-basic-factor-receipt.json")
+  page.screenshot(path=str(a.evidence/"ASCE-basic-preview.png"))
+  asce.get_by_role("button",name="Apply preview to ULS only").click()
+  expect(q("status")).to_contain_text("Applied preview to ULS only")
+  generated=json.loads(q("json").input_value())
+  assert generated["load_combinations"]["ULS"]==asce_receipt["combinations"]
+  assert generated["load_combinations"]["SLS"]==untouched["load_combinations"]["SLS"]
+  assert generated["analysis"]==untouched["analysis"] and generated["interface_loads"]==untouched["interface_loads"]
+  q("solve").click();expect(q("download-result")).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q("download-result").click()
+  d.value.save_as(a.evidence/"ASCE-basic-actual-analysis.json")
+  ab=json.loads((a.evidence/"ASCE-basic-actual-analysis.json").read_text())["result"]
+  assert ab["us_code_receipt"]["asce_basic_factor_receipt"]["status"]=="EXACT_BASIC_LRFD_FACTOR_REPLAY"
+  comparisons=[]
+  for name,f in asce_receipt["combinations"].items():
+   exp=10*f.get("D",0)+20*f.get("L",0)
+   actual=ab["reactions"]["A"]["ULS_combos"][name]
+   assert math.isclose(actual["Fy_kn"],exp,abs_tol=1e-7)
+   assert math.isclose(abs(actual["Mz_knm"]),2*exp,abs_tol=1e-6)
+   comparisons.append({"case":name,"hand_reaction_kn":exp,"actual_reaction_kn":actual["Fy_kn"],"hand_moment_knm":2*exp,"actual_moment_knm":abs(actual["Mz_knm"])})
+  assert all(x["status"]=="PASS" for x in ab["equilibrium_by_combo"].values())
+  asce_result={"comparisons":comparisons,"unchanged_service":True,"no_default_change":True,"engineering_qualified":False}
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'d2_h1_case_dispatch':dispatch_receipt,'us_manufacturer_geometry_control':us_geom_receipt,'oman_adoption_control':{'status':oa['status'],'references':oa['references'],'reaction_unchanged':True,'member_status':oman['steel_design']['members']['M']['Status']},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'aci_breakout_benchmarks':aci_checks,'asce_basic_factor_control':asce_result,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'d2_h1_case_dispatch':dispatch_receipt,'us_manufacturer_geometry_control':us_geom_receipt,'oman_adoption_control':{'status':oa['status'],'references':oa['references'],'reaction_unchanged':True,'member_status':oman['steel_design']['members']['M']['Status']},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()

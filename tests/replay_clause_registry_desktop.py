@@ -82,11 +82,12 @@ def main():
   check("related_filter_and_clear")
   # Source custody and implementation placeholders remain separate from ratios.
   src=register.locator('[data-source-intake="true"]')
-  src.locator("summary").click()
-  for missing in ("AISC_V16_FULL","ASCE_7_22","ACI_318M_19_ERR"):
+  src.locator(":scope > summary").click()
+  for missing in ("AISC_V16_FULL","ACI_318M_19_ERR"):
    expect(src.locator(f'[data-source-id="{missing}"]')).to_have_attribute("data-source-custody","MISSING_SOURCE")
   for held in ("AISC_360_22","ACI_318M_19","AISC_V16_INTERIM"):
    expect(src.locator(f'[data-source-id="{held}"]')).to_have_attribute("data-source-custody","BYTES_VERIFIED")
+  expect(src.locator('[data-source-id="ASCE_7_22"]')).to_have_attribute("data-source-custody","OWNER_COPY_BYTES_VERIFIED")
   assert r["coverage_complete"] is False
   expect(register.locator('[data-normative-formula="US.D2.RUPTURE"]')).to_contain_text("FORMULA_REVIEWED_BOUNDED")
   check("verified_source_and_explicit_placeholders")
@@ -103,7 +104,7 @@ def main():
    expect(src.locator('[data-interim-status]')).to_contain_text("No local CSV loaded")
    assert q("json").input_value()==raw
    check("exact_local_catalogue_B_b_and_no_model_mutation")
-  src.locator("summary").click()
+  src.locator(":scope > summary").click()
 
   # Dynamic metric comes from the native registry, not hardcoded D2 UI fields.
   q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")

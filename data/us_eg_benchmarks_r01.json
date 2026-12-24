@@ -1,10 +1,11 @@
-{"schema":"steel-sections/us-eg-benchmarks/1","source":"AISC v16.0 Companion Vol. 1 E.1C, E.1D, G.1B, G.2B, G.6",
+{"schema":"steel-sections/us-eg-benchmarks/1","source":"AISC v16.0 Companion Vol. 1 E.1C, E.1D, G.1B, G.2B, G.6; Nucor geometry hand check W24x55",
 "source_url":"https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/",
-"scope":"Published numerical benchmarks; source-specific geometry only, no general product DB, torsional or interaction verification.",
+"scope":"Published numerical benchmarks plus source-geometry hand check for G2.1 branch boundary; no general product DB, torsional or interaction verification.",
 "cases":[
 {"id":"E.1C","printed_pages":"E-8–E-9","kind":"E3","section":"W14x132","Fy":50,"E":29000,"Ag":38.8,"rx":6.28,"ry":3.76,"Lx_ft":30,"Ly_ft":30,"flange_ratio":7.15,"web_ratio":17.7,"axis":"y","expected":{"LRFD":{"demand":840,"available":892},"ASD":{"demand":560,"available":598}}},
 {"id":"E.1D","printed_pages":"E-10–E-12","kind":"E3","section":"W14x90","Fy":50,"E":29000,"Ag":26.5,"rx":6.14,"ry":3.70,"Lx_ft":30,"Ly_ft":15,"flange_ratio":10.2,"web_ratio":25.9,"axis":"x","expected":{"LRFD":{"demand":840,"available":927},"ASD":{"demand":560,"available":617}}},
-{"id":"G.1B","printed_pages":"G-4","kind":"G","section":"W24x62","Fy":50,"E":29000,"d":23.7,"t":0.430,"mode":"W_MAJOR_G2_1A","expected":{"LRFD":{"demand":290,"available":306},"ASD":{"demand":193,"available":204}}},
+{"id":"G.1B","printed_pages":"G-4","kind":"G","section":"W24x62","Fy":50,"E":29000,"d":23.7,"t":0.430,"web_ratio":50.1,"web_ratio_reference":"Nucor Skyline 2026 product manual PDF page 66, W24x62, h/tw 50.1; SHA-256 6f647958d3cdfda9831b0c92a77cfa4670d2ad5433a8e8f1ffb85c8aa28147a7","mode":"W_MAJOR_G2_1A","expected":{"LRFD":{"demand":290,"available":306},"ASD":{"demand":193,"available":204}}},
 {"id":"G.2B","printed_pages":"G-6","kind":"G","section":"C15x33.9","Fy":50,"E":29000,"d":15,"t":0.400,"mode":"CHANNEL_MAJOR_CV1","expected":{"LRFD":{"demand":150,"available":162},"ASD":{"demand":100,"available":108}}},
+{"id":"W24x55-G2.1b","case_type":"SOURCE_GEOMETRY_HAND_CHECK","printed_pages":"Nucor Skyline PDF p.66; AISC 360-22 pp.16.1-75–76","kind":"G","section":"W24x55","Fy":50,"E":29000,"d":23.6,"t":0.395,"web_ratio":54.6,"web_ratio_reference":"Nucor Skyline 2026 product manual PDF page 66 W24x55, h/tw 54.6; SHA-256 6f647958d3cdfda9831b0c92a77cfa4670d2ad5433a8e8f1ffb85c8aa28147a7","mode":"W_MAJOR_G2_1B_CV1","expected":{"LRFD":{"demand":250,"available":251.694},"ASD":{"demand":160,"available":167.4610778443114}}},
 {"id":"G.6","printed_pages":"G-13–G-14","kind":"G","section":"W21x48","Fy":50,"E":29000,"d":8.14,"t":0.430,"mode":"W_MINOR_G6","expected":{"LRFD":{"demand":120,"available":189},"ASD":{"demand":80,"available":126}}}
 ]}

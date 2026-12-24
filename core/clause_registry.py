@@ -36,6 +36,7 @@ _GROUPS={
  "eg":("us_eg_benchmarks_r01.json",()),
  "h":("us_h_benchmarks_r01.json",("US.H1",)),
  "f3-f6-e4":("us_f3_f6_e4_benchmarks_r01.json",()),
+ "aci-breakout":("us_aci_breakout_benchmarks_r01.json",()),
 }
 @lru_cache(maxsize=4)
 def benchmark_groups(package):
@@ -44,7 +45,7 @@ def benchmark_groups(package):
     for group,(name,checks) in _GROUPS.items():
         data=(Path(__file__).resolve().parents[1]/"data"/name).read_bytes()
         doc=json.loads(data)
-        controls=[{"case_id":case["id"],"methods":[k for k in ("LRFD","ASD") if k in case.get("expected",{})]} for case in doc["cases"]]
+        controls=[{"case_id":case["id"],"source_class":case.get("case_type","PUBLISHED_WORKED_EXAMPLE"),"methods":(["STATIC_STRENGTH_DIAGNOSTIC"] if group=="aci-breakout" and "expected_factored_kn" in case else [k for k in ("LRFD","ASD") if k in case.get("expected",{})])} for case in doc["cases"]]
         # Some existing source datasets spell the expectations differently:
         # no invented method coverage if the explicit expected map is absent.
         out.append({"group_id":group,"dataset":name,"dataset_sha256":hashlib.sha256(data).hexdigest(),"source":doc["source"],
@@ -56,7 +57,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 
@@ -103,7 +104,12 @@ def scope_obligations(model,result,profile,identity):
     for j in component.get("joint_connections",{}).get("checks",[]):
         if j.get("member_id") and j.get("end") in ("i","j"):
             append("member_end",_key(j["member_id"],j["end"]),("CONNECTION.JOINT_MEMBER_END",),j)
-    append("project",model.project_id,_SCOPE_FAMILIES["project"],{"status":result.get("frame_analysis_status","NOT_EVALUATED")})
+    project_screen={"status":result.get("frame_analysis_status","NOT_EVALUATED")}
+    applied=(result.get("us_code_receipt") or {}).get("asce_basic_factor_receipt") if profile["id"]=="US_DEVELOPMENT" else None
+    if applied:
+        project_screen["basis"]=applied.get("status","NOT_EVALUATED")
+        project_screen["reason"]="Basic ASCE factor receipt only; special combinations, load generation and adoption remain unqualified."
+    append("project",model.project_id,_SCOPE_FAMILIES["project"],project_screen)
     return out
 
 def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
@@ -215,4 +221,4 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
 
     return {"schema":SCHEMA,"input_sha256":identity,**manifest,
             "manifest_sha256":hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest(),
-            "inputs":inputs,"receipts":receipts,"scope_obligations":scope_obligations(model,result,profile,identity),"adoption_review":adoption,"analysis_method":result.get("analysis_method"),"coverage_complete":False,"reason":"Initial bounded member registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}
+            "inputs":inputs,"receipts":receipts,"scope_obligations":scope_obligations(model,result,profile,identity),"asce_basic_factor_receipt":(result.get("us_code_receipt") or {}).get("asce_basic_factor_receipt") if package=="US_DEVELOPMENT" else None,"adoption_review":adoption,"analysis_method":result.get("analysis_method"),"coverage_complete":False,"reason":"Initial bounded member registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}

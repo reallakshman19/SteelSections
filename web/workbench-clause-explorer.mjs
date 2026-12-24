@@ -50,7 +50,7 @@ function renderSourceIntake(registry,state){
  const unresolved=intake.sources.filter(s=>s.custody==="MISSING_SOURCE"||s.custody==="PROJECT_INPUT_REQUIRED");
  box.append(node("summary","Source readiness · "+unresolved.length+" open placeholders"),
  node("p","Source custody, project adoption, clause evaluation and validation are independent. Available documents do not imply a passed check."));
- const table=node("table");table.className="wb-data-table";
+ const table=node("table");table.className="wb-data-table";table.style.tableLayout="fixed";table.style.width="100%";
  const head=table.createTHead().insertRow(),body=table.createTBody();
  for(const h of ["Source / edition","Custody","Scope / remaining requirement"]){const th=node("th",h);th.scope="col";head.append(th);}
  for(const s of intake.sources){
@@ -58,9 +58,9 @@ function renderSourceIntake(registry,state){
   const title=cell(s.title);if(s.publisher_url)title.append(" ",sourceLink(s.publisher_url));
   const scope=cell(s.scope);if(s.remaining)scope.append(node("p","Required: "+s.remaining));
   if(s.sha256){const hash=node("small",s.sha256);hash.style.overflowWrap="anywhere";scope.append(hash);}
-  tr.append(title,cell(s.custody),scope);
+  for(const td of [title,scope]){td.style.textAlign="left";td.style.whiteSpace="normal";td.style.overflowWrap="anywhere";}tr.append(title,cell(s.custody),scope);
  }
- box.append(table);
+ const holdings=node("details");holdings.append(node("summary","Inspect all source records and outstanding requirements"),table);
  const local=node("section");local.dataset.interimCatalogue="true";
  local.append(node("h5","Interim section reference (local CSV only)"),
  node("p","Load the reviewed third-party v16 CSV locally. Values are not copied to your model or submitted to any server. Missing J or design fields stay unavailable; no capacity is authorized."));
@@ -79,7 +79,7 @@ function renderSourceIntake(registry,state){
  find.value=state.interimQuery??"";find.oninput=()=>{state.interimQuery=find.value;show();};
  file.onchange=async()=>{if(!file.files?.length)return;const picked=file.files[0];const token=state.interimLoadToken=(state.interimLoadToken??0)+1;state.interimCatalog=null;state.interimError="Checking exact source bytes…";show();try{const data=await loadInterimCsv(await picked.arrayBuffer());if(state.interimLoadToken!==token)return;state.interimCatalog=data;state.interimError=null;}catch(e){if(state.interimLoadToken!==token)return;state.interimError=String(e.message??e);}show();};
  const clear=button("Clear local CSV",false,()=>{state.interimLoadToken=(state.interimLoadToken??0)+1;state.interimCatalog=null;state.interimError=null;state.interimQuery="";find.value="";file.value="";show();});
- local.append(status,find,clear,preview);box.append(local);show();return box;
+ local.append(status,find,clear,preview);box.append(local,holdings);show();return box;
 }
 export function renderClauseExplorer(host,{registry,identity,selectedId=null,selectedKind="members",state={},onSelect=()=>{},onSelection=()=>{},onInputSelect=()=>{},onBenchmark=()=>{}}={}){
  const active=host.contains(document.activeElement)?document.activeElement:null;
@@ -171,10 +171,18 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
  if(!groups.length)catalogue.append(node("p","No linked published reference catalogue for this profile; no evidence borrowed from another code."));
  else {
   catalogue.append(node("p",groups.reduce((n,g)=>n+g.method_control_count,0)+" loadable method controls; not a current-run validation result."));
-  for(const g of groups){const section=node("section");section.append(node("strong",g.group_id+" · "+g.method_control_count+" source controls"),node("p",g.source+" · "+g.scope),node("small","Source dataset SHA-256 "+g.dataset_sha256),node("p",g.controls.map(c=>c.case_id+" ("+c.methods.join("/")+")").join(", ")),button("Open "+g.group_id+" benchmark workspace",false,()=>onBenchmark(g.group_id)));catalogue.append(section);}
+  for(const g of groups){const section=node("section");section.append(node("strong",g.group_id+" · "+g.method_control_count+" source controls"),node("p",g.source+" · "+g.scope),node("small","Source dataset SHA-256 "+g.dataset_sha256),node("p",g.controls.map(c=>c.case_id+" ("+c.methods.join("/")+(c.source_class==="SOURCE_GEOMETRY_HAND_CHECK"?"; hand check":"")+")").join(", ")),button("Open "+g.group_id+" benchmark workspace",false,()=>onBenchmark(g.group_id)));catalogue.append(section);}
  }
  host.append(catalogue);
  const sourceIntake=renderSourceIntake(registry,state);if(sourceIntake)host.append(sourceIntake);
+ const asce=registry.asce_basic_factor_receipt;
+ if(asce){
+  const info=node("details");info.dataset.asceFactorReceipt="true";info.append(node("summary","Project ASCE basic LRFD receipt · "+asce.status),node("p",asce.scope??asce.reason??"Basic scope only; no code qualification."));
+  if(asce.status==="EXACT_BASIC_LRFD_FACTOR_REPLAY"){const tbl=node("table");tbl.className="wb-data-table";const head=tbl.createTHead().insertRow();for(const h of ["Load combination","Source variants","Actual applied factors"]){const th=node("th",h);th.scope="col";head.append(th);}
+   const body=tbl.createTBody();for(const r of asce.rows??[]){const tr=body.insertRow();tr.append(cell(r.case_id),cell([...new Set(r.origins.map(x=>x.clause))].join(", ")),cell(Object.entries(r.factors).map(([k,v])=>k+" × "+v).join(", ")));}info.append(tbl,node("small",asce.source_locator+" · "+asce.factors_sha256));}
+  host.append(info);
+ }
+
  const coverage=node("details");const obligations=(registry.scope_obligations??[]).filter(o=>!selectedId||o.entity_kind===selectedKind&&o.entity_id===selectedId||o.entity_kind==="project");
  const scopeCount=obligations.reduce((n,o)=>n+(o.mechanism_ids?.length??0),0);
  coverage.append(node("summary","Other code obligations ("+scopeCount+" unresolved in selection)"));
