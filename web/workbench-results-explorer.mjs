@@ -399,15 +399,17 @@ export function renderResultsExplorer(host,{
   clauseHost.className="wb-clause-register";clauseHost.dataset.clauseRegister="true";
   s.clause??={};
   const clauseEnvelope=full??raw;
+  const jointFocus=clauseFocus?.entityKind==="member_end"&&clauseFocus.selectId===selectedId&&selectedKind==="members";
+  const clauseEntityId=jointFocus?clauseFocus.memberId:selectedId,clauseEntityKind=jointFocus?"member_end":selectedKind;
   if(clauseFocus&&s.clause.focusToken!==clauseFocus.token&&clauseEnvelope?.clause_registry?.input_sha256===clauseEnvelope?.input_sha256){
     const found=clauseFocus.receiptId?(clauseEnvelope.clause_registry.receipts??[]).find(x=>x.receipt_id===clauseFocus.receiptId&&x.entity_id===clauseFocus.memberId):Object.values(clauseEnvelope.clause_registry.inputs??{}).find(x=>x.entity_kind===selectedKind&&x.owner_id===clauseFocus.memberId&&x.owner_kind===clauseFocus.owner&&x.field===clauseFocus.field&&(!clauseFocus.caseId||x.case_id===clauseFocus.caseId));
-    s.clause.identity=clauseEnvelope.input_sha256;s.clause.selectedEntity=selectedId;s.clause.focusToken=clauseFocus.token;
+    s.clause.identity=clauseEnvelope.input_sha256;s.clause.selectedEntity=clauseEntityId;s.clause.selectedKind=clauseEntityKind;s.clause.focusToken=clauseFocus.token;
     s.clause.selection=found?clauseFocus.receiptId?{kind:"receipt",id:found.receipt_id}:{kind:"input",id:found.input_id}:null;
     if(found)s.clause.pendingFocus=clauseFocus.receiptId?["clauseReceiptSelect",found.receipt_id]:["clauseInput",found.input_id];
     s.clause.relatedOnly=false;
     if(!found)onStatus("No verified dependency for this field in the current result.");
   }
-  renderClauseExplorer(clauseHost,{registry:clauseEnvelope?.clause_registry,identity:clauseEnvelope?.input_sha256,selectedId,selectedKind,state:s.clause,onSelect,onSelection:onClauseSelection,onBenchmark:onClauseBenchmark});
+  renderClauseExplorer(clauseHost,{registry:clauseEnvelope?.clause_registry,identity:clauseEnvelope?.input_sha256,selectedId:clauseEntityId,selectedKind:clauseEntityKind,state:s.clause,onSelect,onSelection:onClauseSelection,onBenchmark:onClauseBenchmark});
   pieces.splice(3,0,clauseHost);
   host.replaceChildren(...pieces);
   emit();

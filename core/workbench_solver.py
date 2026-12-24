@@ -682,7 +682,8 @@ def solve_workbench_v2(
     from core.workbench_foundation import assess_support_components, component_status
     components = assess_support_components(model, reactions, uls_combos, sls_combos, sec_db)
     from core.workbench_joint_connections import assess_joint_connections
-    joint_checks=assess_joint_connections(model,fe,ends,uls_combos,p_delta=use_p_delta)
+    equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db, deformed_fe=fe if use_p_delta else None)
+    joint_checks=assess_joint_connections(model,fe,ends,uls_combos,p_delta=use_p_delta,physical_equilibrium=equilibrium)
     components["joint_connections"] = joint_checks
     existing_component_rows = [row for family in ("foundations", "sleepers", "connections")
                                for row in components[family].values()]
@@ -704,7 +705,6 @@ def solve_workbench_v2(
     from core.us_code_basis import US_CODE, evaluate_us_steel, us_receipt
     if model.code_basis == US_CODE:
         steel_design = evaluate_us_steel(model,member_results,sec_db,convergence=p_delta_convergence,clause_trace=clause_trace_sink.setdefault("d2",{}) if clause_trace_sink is not None else None)
-    equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db, deformed_fe=fe if use_p_delta else None)
     t7 = time.perf_counter()
 
     post_ms = (t4 - t3) * 1000.0

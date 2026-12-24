@@ -82,8 +82,8 @@ def test_exact_source_benchmark_catalogue_no_cross_code_claims():
     from core.clause_registry import benchmark_groups
     import hashlib
     groups=benchmark_groups("US_DEVELOPMENT")
-    assert sum(g["method_control_count"] for g in groups)==54
-    assert sum(g["source_case_count"] for g in groups)==33
+    assert sum(g["method_control_count"] for g in groups)==58
+    assert sum(g["source_case_count"] for g in groups)==35
     for g in groups:
         f=BASE.parents[1]/"data"/g["dataset"]
         assert hashlib.sha256(f.read_bytes()).hexdigest()==g["dataset_sha256"]

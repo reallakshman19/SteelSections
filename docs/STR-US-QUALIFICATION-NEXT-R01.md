@@ -166,3 +166,8 @@ The high/low source-geometry analytical cases are directly loadable
 from Examples. They deliberately use declared TEST capacities, not
 a published full-code member. The user owns the solver acceptance
 through the separate branch stack; keep code evaluation decoupled.
+
+### CR12 — bounded Chapter J connection limits (development candidate)
+- AISC 360-22 J2.2b/J2-1/J2-4/Table J2.4/5 and J2-2: two actual equal, concentric, longitudinal effective weld lines, explicit US-customary dimensions, separate weld metal and base shear rupture. Independent Manual V16 J.1 LRFD/ASD printed capacities 206/137 kip and 395/264 kip.
+- J3.7/J3.8 J3-1/J3-2/J3-3a/b: single explicit centred 3/4-in Group 120 bearing-type bolt with threads included and one shear plane; independent V16 J.3 printed available combined tensile strengths 25.5/17.0 kip. Actual signed concurrent solver actions at the declared face (not independent maxima); physical and algebraic equilibrium gates.
+- Two loadable static native force-transport examples, exact member-end clause receipts and heat selector. Standard source calculation and limits only; full welded/bolted connection, bearing/tearout, block shear, contact/prying, slip and local plate/fatigue/detailing remain NOT_EVALUATED.

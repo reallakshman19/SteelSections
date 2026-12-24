@@ -87,6 +87,11 @@ def design_json(payload):
     if command=="us_aci_breakout_check":
         from core.us_aci_breakout import two_anchor_static_breakout
         return json.dumps(two_anchor_static_breakout(**obj["input"]),allow_nan=False)
+    if command=="us_joint_limits_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_joint_limits_benchmarks_r01.json").read_text()
+    if command=="us_joint_limits_source":
+        from core.us_joint_limits import source_control
+        return json.dumps(source_control(obj["case_id"],obj["method"]),allow_nan=False)
     if command=="us_h_catalogue":
         return (Path(__file__).resolve().parents[1]/"data/us_h_benchmarks_r01.json").read_text()
     if command=="us_h_check":

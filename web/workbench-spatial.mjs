@@ -1111,7 +1111,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         const tx=r.x+r.w-3,ty=r.y+3;
         badge.append(el("circle",{cx:tx,cy:ty,r:7,fill:"#c5222b",stroke:"white","stroke-width":1.5}));
         const mark=el("text",{x:tx,y:ty+3.5,"text-anchor":"middle","font-size":10,"font-weight":700,fill:"#fff","pointer-events":"none"});mark.textContent="!";badge.append(mark);
-        const jump=()=>{if(toolMode!=="select")return;const id=d.selectId??d.id;setSelection(id,d.kind??"members");if(d.otherFailureReceiptId&&onResultSelect)onResultSelect({...d,receiptId:d.otherFailureReceiptId});else onSelect(id,d.kind??"members");};
+        const jump=()=>{if(toolMode!=="select")return;const id=d.selectId??d.id;setSelection(id,d.kind==="joint_end"?"members":d.kind??"members");if(d.otherFailureReceiptId&&onResultSelect)onResultSelect({...d,receiptId:d.otherFailureReceiptId});else onSelect(id,d.kind??"members");};
         badge.addEventListener("pointerdown",e=>e.stopPropagation());badge.addEventListener("pointerup",e=>e.stopPropagation());badge.addEventListener("click",e=>{e.stopPropagation();jump();});
         badge.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();jump();}});
         frag.append(badge);

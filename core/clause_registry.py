@@ -22,7 +22,7 @@ PROFILES={
 DEFINITIONS={
  "UK_LEGACY":(("BS.SHEAR","MEMBER.SHEAR","4.2.3","BS 5950-1:2000"),),
  "EUROCODE":(("EC.SHEAR","MEMBER.SHEAR","6.2.6","EN 1993-1-1"),),
- "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22"),("US.G6.MINOR","MEMBER.SHEAR.MINOR_FLANGE","G6-1","AISC 360-22"),("US.E3","MEMBER.COMPRESSION.FLEXURAL_BUCKLING","E3","AISC 360-22"),("US.F2Y","MEMBER.FLEXURE.MAJOR_YIELDING","F2-1","AISC 360-22"),("US.F2LTB","MEMBER.FLEXURE.MAJOR_LTB_SEGMENTS","F2","AISC 360-22"),("US.F3","MEMBER.FLEXURE.MAJOR_LOCAL_BUCKLING","F3-1","AISC 360-22"),("US.F6","MEMBER.FLEXURE.MINOR_YIELDING","F6-1","AISC 360-22"),("US.E4","MEMBER.COMPRESSION.TEE_TORSIONAL_FLEXURAL","E4-3","AISC 360-22"),("US.H3T","MEMBER.TORSION.ROUND_HSS","H3-1","AISC 360-22"),("US.H3C","MEMBER.INTERACTION.ROUND_HSS_COMBINED","H3-6","AISC 360-22"),("US.ACI.TENSION","ANCHOR.CONCRETE.TENSION_BREAKOUT","17.6.2","ACI 318M-19"),("US.ACI.SHEAR","ANCHOR.CONCRETE.SHEAR_BREAKOUT","17.7.2","ACI 318M-19"),("US.ACI.STEEL.TENSION","ANCHOR.STEEL.TENSION","17.6.1.2","ACI 318M-19"),("US.ACI.STEEL.SHEAR","ANCHOR.STEEL.SHEAR","17.7.1.2","ACI 318M-19"),("US.ACI.PRYOUT","ANCHOR.CONCRETE.PRYOUT","17.7.3.1b","ACI 318M-19"),("US.ACI.PULLOUT","ANCHOR.PULLOUT","17.6.3","ACI 318M-19")),
+ "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22"),("US.G6.MINOR","MEMBER.SHEAR.MINOR_FLANGE","G6-1","AISC 360-22"),("US.E3","MEMBER.COMPRESSION.FLEXURAL_BUCKLING","E3","AISC 360-22"),("US.F2Y","MEMBER.FLEXURE.MAJOR_YIELDING","F2-1","AISC 360-22"),("US.F2LTB","MEMBER.FLEXURE.MAJOR_LTB_SEGMENTS","F2","AISC 360-22"),("US.F3","MEMBER.FLEXURE.MAJOR_LOCAL_BUCKLING","F3-1","AISC 360-22"),("US.F6","MEMBER.FLEXURE.MINOR_YIELDING","F6-1","AISC 360-22"),("US.E4","MEMBER.COMPRESSION.TEE_TORSIONAL_FLEXURAL","E4-3","AISC 360-22"),("US.H3T","MEMBER.TORSION.ROUND_HSS","H3-1","AISC 360-22"),("US.H3C","MEMBER.INTERACTION.ROUND_HSS_COMBINED","H3-6","AISC 360-22"),("US.J2.WELD","CONNECTION.WELD.METAL_RUPTURE","J2-4 / J2-1","AISC 360-22"),("US.J2.BASE","CONNECTION.WELD.BASE_SHEAR_RUPTURE","J2-2","AISC 360-22"),("US.J3.SHEAR","CONNECTION.BOLT.SHEAR_RUPTURE","J3-1","AISC 360-22"),("US.J3.TENSION","CONNECTION.BOLT.COMBINED_TENSION","J3-2 / J3-3a","AISC 360-22"),("US.ACI.TENSION","ANCHOR.CONCRETE.TENSION_BREAKOUT","17.6.2","ACI 318M-19"),("US.ACI.SHEAR","ANCHOR.CONCRETE.SHEAR_BREAKOUT","17.7.2","ACI 318M-19"),("US.ACI.STEEL.TENSION","ANCHOR.STEEL.TENSION","17.6.1.2","ACI 318M-19"),("US.ACI.STEEL.SHEAR","ANCHOR.STEEL.SHEAR","17.7.1.2","ACI 318M-19"),("US.ACI.PRYOUT","ANCHOR.CONCRETE.PRYOUT","17.7.3.1b","ACI 318M-19"),("US.ACI.PULLOUT","ANCHOR.PULLOUT","17.6.3","ACI 318M-19")),
 }
 # These are broad outstanding mechanism families, not assertions of applicability.
 MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
@@ -39,6 +39,7 @@ _GROUPS={
  "aci-breakout":("us_aci_breakout_benchmarks_r01.json",("US.ACI.TENSION","US.ACI.SHEAR")),
  "aci-product":("us_aci_product_limits_benchmarks_r01.json",("US.ACI.STEEL.TENSION","US.ACI.STEEL.SHEAR","US.ACI.PRYOUT")),
  "asce-wind":("us_asce_wind_benchmarks_r01.json",()),
+ "joint-limits":("us_joint_limits_benchmarks_r01.json",("US.J2.WELD","US.J2.BASE","US.J3.SHEAR","US.J3.TENSION")),
 }
 @lru_cache(maxsize=4)
 def benchmark_groups(package):
@@ -48,6 +49,9 @@ def benchmark_groups(package):
         data=(Path(__file__).resolve().parents[1]/"data"/name).read_bytes()
         doc=json.loads(data)
         controls=[{"case_id":case["id"],"source_class":case.get("case_type","PUBLISHED_WORKED_EXAMPLE"),"methods":(["STATIC_STRENGTH_DIAGNOSTIC"] if group=="aci-breakout" and "expected_factored_kn" in case else ["SOURCE_PRODUCT_LIMIT_DIAGNOSTIC"] if group=="aci-product" and "expected_factored_kn" in case else ["PRESSURE_DIAGNOSTIC"] if group=="asce-wind" and "expected_psf" in case else [k for k in ("LRFD","ASD") if k in case.get("expected",{})])} for case in doc["cases"]]
+        if group=="joint-limits":
+            for control,case in zip(controls,doc["cases"]):
+                control["linked_check_ids"]={"WELD":["US.J2.WELD","US.J2.BASE"],"BOLT":["US.J3.SHEAR","US.J3.TENSION"]}[case["kind"]]
         if group=="f3-f6-e4":
             for control,case in zip(controls,doc["cases"]):
                 control["linked_check_ids"]={"F3":["US.F3"],"F6":["US.F6"],"E4":["US.E4"]}.get(case["kind"],[])
@@ -62,7 +66,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_chapter_c.py","us_h_binding.py","us_h1_bounds.py","us_h3_round.py","us_h3_combined.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py","us_member_binding.py","us_binding_basis.py","us_flexure.py","us_flexure_torsion.py","us_ltb_segments.py","us_aci_group_binding.py","us_aci_support_actions.py","us_aci_breakout.py","us_aci_product_limits.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_chapter_c.py","us_h_binding.py","us_h1_bounds.py","us_h3_round.py","us_h3_combined.py","us_joint_limits.py","workbench_joint_connections.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py","us_member_binding.py","us_binding_basis.py","us_flexure.py","us_flexure_torsion.py","us_ltb_segments.py","us_aci_group_binding.py","us_aci_support_actions.py","us_aci_breakout.py","us_aci_product_limits.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 
@@ -419,6 +423,29 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                         nomids=(*nt,kcp,product)
                     steps.extend((step("resistance","Factored isolated product limit resistance",acheck["available_kn"],"kN",*nomids,ph),step("ur","Actual group demand / available resistance",acheck["ur"],"1",d,*nomids,ph)))
                     emit(sp.id,cname,cid,entity_kind="supports",status=acheck["status"],applicability="IN_SCOPE",ur=acheck["ur"],demand={"value":acheck["demand_kn"],"unit":"kN"},resistance={"value":acheck["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=acheck["clause"],reason=acheck["scope"],source={"class":"PROJECT_DECLARED_SOURCE_PRODUCT_TABLE","reference":acheck["source_reference"],"url":acheck["reference"],"source_correction_status":acheck["source_correction_status"],"action_provenance":b["action_provenance"]})
+    if package=="US_DEVELOPMENT":
+        for conn in result.get("component_design",{}).get("joint_connections",{}).get("checks",[]):
+            if conn.get("end") not in ("i","j") or not conn.get("member_id"):continue
+            mid=_key(conn["member_id"],conn["end"])
+            check_ids={"us_longitudinal_fillet":("US.J2.WELD","US.J2.BASE"),"us_single_bearing_bolt":("US.J3.SHEAR","US.J3.TENSION")}.get(conn.get("type"),())
+            for cname in result.get("combination_factors",{}).get("ULS",{}):
+                c=conn.get("cases",{}).get(cname,{})
+                for cid in check_ids:
+                    row=c.get("clause_checks",{}).get(cid,{})
+                    if not row:
+                        emit(mid,cname,cid,entity_kind="member_end",reason=c.get("reason") or conn.get("reason") or "Explicit applicable source-declared member-end path required")
+                        continue
+                    ids=[]
+                    a=make_input(mid,"DERIVED_LOAD","face_actions","Signed member-on-connection face [N,u,v,Mn,Mu,Mv]",c["face_actions"],"kN / kNm","NATIVE_NAMED_ACTION",cname,conn.get("reference"),entity_kind="member_end");ids.append(a)
+                    for k,v in c["declared_inputs"].items():
+                        unit="mm" if k.endswith("_mm") else "MPa" if k.endswith("_mpa") else "—"
+                        ids.append(make_input(mid,"JOINT_DECLARATION",k,k.replace("_"," "),v,unit,"PROJECT_DECLARED",cname,conn.get("reference"),entity_kind="member_end"))
+                    steps=[step(k,k.replace("_"," "),v,"—",*ids) for k,v in row.get("steps",{}).items() if _finite(v)]
+                    steps.append(step("resistance","Available isolated resistance",row["available_kn"],"kN",*ids))
+                    steps.append(step("ratio","Demand / available resistance",row.get("ur",row.get("diagnostic_ur")),"1",*ids))
+                    emit(mid,cname,cid,entity_kind="member_end",status=row["status"],applicability="IN_SCOPE",ur=row.get("ur"),demand={"value":row["demand_kn"],"unit":"kN"},resistance={"value":row["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=row["clause"],reason=row["scope"],source={"class":"PROJECT_DECLARED_AISC_CHAPTER_J","reference":conn.get("reference"),"joint_balance":c.get("joint_balance")})
+                    if row.get("diagnostic_ur") is not None:
+                        receipts[-1].update(diagnostic_utilization=row["diagnostic_ur"],ratio_kind="DIAGNOSTIC_UNBALANCED",demand_integrity=c.get("demand_integrity"),demand_integrity_status="UNBALANCED_OR_UNVERIFIED")
     # Expose the project-specific normative/source gap independently of
     # existing code-specific aggregate status and preserve actual conflicts.
     adoption=result.get("us_code_receipt",{}).get("jurisdiction_applicability",{}) if package=="US_DEVELOPMENT" else {}

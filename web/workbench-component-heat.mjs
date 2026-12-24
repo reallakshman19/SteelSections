@@ -15,7 +15,7 @@ export function componentScopeOptions(model,result,scope,metric){
  const factors=result?.combination_factors??{};
  if(scope==="aci_breakout")return {metrics:[["clause:US.ACI.TENSION","ACI tension concrete breakout"],["clause:US.ACI.SHEAR","ACI edge shear concrete breakout"],["clause:US.ACI.STEEL.TENSION","ACI source product tension steel"],["clause:US.ACI.STEEL.SHEAR","ACI source product shear steel"],["clause:US.ACI.PRYOUT","ACI source product pryout"],["clause:US.ACI.PULLOUT","ACI pullout (no numeric source)"]],combos:Object.keys(factors.ULS??{})};
  if(scope==="baseplates")return {metrics:[["governing","Returned combined baseplate/anchor check"]],combos:[]};
- if(scope==="joints")return {metrics:[["governing","Explicit joint case check"]],combos:Object.keys(factors.ULS??{})};
+ if(scope==="joints")return {metrics:[["governing","Explicit joint case check"],...(model.code_basis==="AISC360_ASCE7_ACI318"?[["clause:US.J2.WELD","J2 weld metal rupture"],["clause:US.J2.BASE","J2 base metal rupture"],["clause:US.J3.SHEAR","J3 bolt shear"],["clause:US.J3.TENSION","J3 combined bolt tension"]]:[])],combos:Object.keys(factors.ULS??{})};
  if(scope==="footing_bearing")return {metrics:[["bearing","SLS allowable bearing ratio"]],combos:Object.keys(factors.SLS??{})};
  if(scope==="footing_rc")return {metrics:RC_METRICS,combos:[]};
  if(scope==="sleepers")return {metrics:SL_METRICS,combos:Object.keys((metric==="bearing"||metric==="sliding"?factors.SLS:factors.ULS)??{})};
@@ -66,6 +66,16 @@ export function componentHeatData(model,result,scope,{combo="",metric="governing
   const reported=c.joint_connections?.checks??[];
   for(const [port,ends] of inc)if(!supports.has(port)&&ends.length>=2)for(const {m,end} of ends){
    const matches=reported.filter(q=>q.member_id===m.id&&q.end===end),r=matches.length===1?matches[0]:null;
+   if(metric.startsWith("clause:")){
+    const names=named(ul),cid=metric.slice(7);
+    const group=(registry?.receipts??[]).filter(x=>{if(x.entity_kind!=="member_end"||!names.includes(x.combo_id))return false;try{const pair=JSON.parse(x.entity_id);return Array.isArray(pair)&&pair.length===2&&pair[0]===m.id&&pair[1]===end;}catch{return false;}});
+    const entityId=group[0]?.entity_id??JSON.stringify([m.id,end]);
+    const rows=group.filter(x=>x.check_id===cid),valid=rows.filter(x=>x.evaluation==="EVALUATED"&&finite(x.utilization));
+    const peak=valid.reduce((a,b)=>!a||b.utilization>a.utilization?b:a,null),diag=rows.filter(x=>finite(x.diagnostic_utilization)).reduce((a,b)=>!a||b.diagnostic_utilization>a.diagnostic_utilization?b:a,null);
+    const ownFail=rows.some(x=>x.status==="FAIL"),other=group.find(x=>x.check_id!==cid&&x.status==="FAIL");
+    const item=datum({id:m.id+" / "+end,kind:"joint_end",selectId:m.id,end,code,scope:"Isolated AISC Chapter J limit state; not whole joint",source:(peak??diag)?"clause_registry.receipts["+(peak??diag).receipt_id+"]":"clause_registry.receipts",status:ownFail?"FAIL":peak?"REVIEW":"NOT_EVALUATED",ratio:peak?.utilization,combo:(peak??diag)?.combo_id,lower:valid.length<names.length&&!!peak,warning:(peak??diag)?.reason??"No assessed source-declared connection path.",knownFail:!!other,scopeStatus:ownFail?"FAIL":peak?"REVIEW":"NOT_EVALUATED",anchor:memberPoint(m,end)});
+    item.entityId=entityId;item.receiptId=(peak??diag)?.receipt_id??null;if(!peak&&diag){item.rawRatio=diag.diagnostic_utilization;item.label=ownFail?"DIAG FAIL":"N/E diag";}item.otherFailureReceiptId=other?.receipt_id??null;item.otherFailureLabel=other?.clause??null;all.push(item);continue;
+   }
    const q=selectMax(r?.cases,named(ul),v=>v?.ur,v=>textStatus(v?.status));
    all.push(datum({id:m.id+" / "+end,kind:"joint_end",selectId:m.id,end,code,scope:"Isolated explicit internal member-end connection check",source:"component_design.joint_connections.checks/"+m.id+"/"+end,
     ...q,knownFail:q.knownFail||(!combo&&r?.status==="FAIL"),warning:r?.reason??"Unconfigured or partial connection resistance is not inferred.",anchor:memberPoint(m,end)}));

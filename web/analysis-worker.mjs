@@ -66,6 +66,7 @@ const sourcePaths = [
   "core/us_h3_round.py",
   "core/us_h_binding.py",
   "core/us_interaction.py",
+  "core/us_joint_limits.py",
   "core/us_ltb_segments.py",
   "core/us_member_binding.py",
   "core/us_member_eg.py",
@@ -101,6 +102,8 @@ const sourcePaths = [
   "data/examples/US_H3_combined_high_torque.json",
   "data/examples/US_H3_combined_low_torque.json",
   "data/examples/US_H3_round_HSS_handcheck.json",
+  "data/examples/US_J2_longitudinal_fillet.json",
+  "data/examples/US_J3_single_bearing_bolt.json",
   "data/generic_support_shapes_r01.json",
   "data/generic_support_shapes_r02.json",
   "data/materials_catalog.json",
@@ -116,6 +119,7 @@ const sourcePaths = [
   "data/us_f3_f6_e4_benchmarks_r01.json",
   "data/us_flexure_benchmarks_r01.json",
   "data/us_h_benchmarks_r01.json",
+  "data/us_joint_limits_benchmarks_r01.json",
   "data/us_tension_benchmarks_r01.json"
 ];
 

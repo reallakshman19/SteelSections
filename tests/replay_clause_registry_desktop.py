@@ -317,6 +317,31 @@ def main():
    ll=q("canvas").locator('[data-ur-label-member="M"]');expect(ll).to_have_attribute("data-ur-receipt",rr["receipt_id"]);ll.click()
    row=q("results-explorer").locator('[data-clause-check="US.H3C"][data-clause-case="G2-ULS"]');expect(row).to_have_attribute("data-clause-linked","true");expect(q("results-explorer")).to_contain_text("Native continuous H3 enclosure")
    page.screenshot(path=str(a.evidence/(name+"-trace.png")));check(name+"_actual_continuous_UR")
+  # Source J.1/J.3: exact native member-end, independent printed available strengths.
+  for name,checks in (("US_J2_longitudinal_fillet",(("US.J2.WELD",200/206),("US.J2.BASE",200/395))),("US_J3_single_bearing_bolt",(("US.J3.SHEAR",8/(math.pi*.75**2/4*.75*54)),("US.J3.TENSION",23.4/25.5)))):
+   q("example").select_option(name);expect(q("status")).to_contain_text("Loaded US source benchmark")
+   j=solve(name+"-actual")
+   for cid,expected in checks:
+    rr=next(x for x in j["clause_registry"]["receipts"] if x["check_id"]==cid)
+    assert rr["entity_kind"]=="member_end" and rr["entity_id"]=='["M2","i"]' and math.isclose(rr["utilization"],expected,rel_tol=.005)
+    q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")
+    q("heat-legend").get_by_label("Heat map scope",exact=True).select_option("joints")
+    q("heat-legend").get_by_label("Heat map case",exact=True).select_option("G2-ULS")
+    q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:"+cid)
+    label=q("canvas").locator('[data-ur-label-member="M2 / i"]');expect(label).to_have_attribute("data-ur-receipt",rr["receipt_id"]);label.click()
+    row=q("results-explorer").locator(f'[data-clause-check="{cid}"][data-clause-case="G2-ULS"]');expect(row).to_have_attribute("data-clause-linked","true")
+    expect(q("results-explorer")).to_contain_text("Signed member-on-connection face")
+    page.screenshot(path=str(a.evidence/(name+"-"+cid+"-trace.png")));check(name+"_"+cid+"_actual_source_trace")
+  # Load explicitly and execute each independent source formula control in WASM.
+  hud("settings-box");settings=q("project-settings");settings.get_by_text("AISC Chapter J isolated weld and bolt benchmarks",exact=True).click()
+  jp=settings.locator('[data-us-benchmark="joint-limits"]');expect(jp.get_by_role("button",name="Load Chapter J benchmark")).to_be_enabled(timeout=120000)
+  for case_id in ("J.1","J.3"):
+   for method in ("LRFD","ASD"):
+    jp.get_by_label("Chapter J source case").select_option(case_id);jp.get_by_label("Chapter J method").select_option(method)
+    jp.get_by_role("button",name="Load Chapter J benchmark").click();jp.get_by_role("button",name="Check Chapter J benchmark").click()
+    expect(jp.get_by_role("status")).to_contain_text("Current Chapter J source comparison",timeout=120000)
+    jr=json.loads(jp.locator("pre").text_content());assert jr["case_id"]==case_id and jr["method"]==method and all(x["error_pct"]<.5 for x in jr["comparison"])
+    (a.evidence/("Chapter-J-"+case_id+"-"+method+".json")).write_text(json.dumps(jr,indent=2));check("Chapter_J_"+case_id+"_"+method+"_source_formula")
   # Published 35-ft beam: exact actual uniform-load segment moments, not full-member quarters reused.
   for segments,cap_kipft,expected_cb in [(3,304,1.01),(2,288,1.30)]:
    q("file").set_input_files(FIX/"us-member-f2ltb-control.json");expect(q("status")).to_contain_text("Draft model loaded")
