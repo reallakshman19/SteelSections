@@ -667,7 +667,7 @@ def solve_workbench_v2(
     )
     from core.us_code_basis import US_CODE, evaluate_us_steel, us_receipt
     if model.code_basis == US_CODE:
-        steel_design = evaluate_us_steel(model,member_results,sec_db)
+        steel_design = evaluate_us_steel(model,member_results,sec_db,convergence=p_delta_convergence)
     equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db, deformed_fe=fe if use_p_delta else None)
     t7 = time.perf_counter()
 

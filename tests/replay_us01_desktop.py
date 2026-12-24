@@ -97,8 +97,37 @@ def main():
   assert r['us_code_receipt']['engineering_qualified'] is False and r['steel_design']['status']=='NOT_EVALUATED'
   assert math.isclose(r['reactions']['A']['ULS_combos']['US-ULS']['Fy_kn'],44.,abs_tol=1e-7) and math.isclose(r['reactions']['A']['SLS_combos']['US-SERVICE']['Fy_kn'],30.,abs_tol=1e-7)
   assert all(v['status']=='PASS' for v in r['equilibrium_by_combo'].values())
+  # Actual solver transport and source custody control, NOT a verified ASTM
+  # capacity benchmark: existing elastic UB fixture and deliberately declared
+  # test-only strengths exercise binding, sampled actions, failure and staleness.
+  if not settings.is_visible():page.locator('[data-hud="settings-box"]').click()
+  settings.get_by_label('Steel grade',exact=True).select_option('ASTM A992')
+  settings.get_by_role('button',name='Apply project settings').click();expect(q('status')).to_contain_text('Project settings applied')
+  q('method').select_option('p_delta');expect(q('status')).to_contain_text('Analysis method changed')
+  if not settings.is_visible():page.locator('[data-hud="settings-box"]').click()
+  settings.get_by_text('Bind project-reviewed H1 capacities to a 3D member',exact=True).click()
+  bind=settings.locator('[data-us-benchmark="h-binding"]')
+  bind.get_by_label('H1 model member ID').fill('M');bind.get_by_label('H1 current ULS combination').select_option('US-ULS')
+  for name,value in [('H1 available compression (kN)','1000'),('H1 available tension (kN)','1000'),('H1 available major bending (kN·m)','50'),('H1 available minor bending (kN·m)','100'),('H1 section and material reference','TEST CONTROL ONLY: elastic UB model, not ASTM product qualification'),('H1 available capacity reference','TEST CONTROL ONLY: selected strengths not published capacities'),('H1 project Chapter C basis reference','TEST CONTROL ONLY: PDelta transport, not Chapter C qualification')]:
+   bind.get_by_label(name,exact=True).fill(value)
+  bind.get_by_label('H1 project scope and source confirmed').check();bind.get_by_role('button',name='Bind H1 capacity record').click()
+  expect(q('status')).to_contain_text('Stored project-declared H1 binding',timeout=120000)
+  model=json.loads(q('json').input_value());assert model['design_opts']['us_h_bindings']['M']['US-ULS']['source_class']=='PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED'
+  q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q('download-result').click()
+  d.value.save_as(a.evidence/'us-h-model-binding-control.json');bound=json.loads((a.evidence/'us-h-model-binding-control.json').read_text())['result']
+  row=bound['steel_design']['members']['M'];assert row['Status']=='FAIL' and row['Gov. UR is lower bound'] and row['engineering_qualified'] is False
+  case=row['case_checks']['US-ULS'];assert case['station_count']==case['station_expected'] and case['station_count']>=5
+  actual=bound['members']['M']['combo_forces']['US-ULS']['signed_station_actions']
+  assert [s['actions'] for s in case['station_checks']]==[s['section'] for s in actual]
+  assert math.isclose(row['Gov. UR'],88/50,abs_tol=1e-6)
+  assert math.isclose(bound['reactions']['A']['ULS_combos']['US-ULS']['Fy_kn'],44,abs_tol=1e-6)
+  q('method').select_option('linear');q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q('download-result').click()
+  d.value.save_as(a.evidence/'us-h-stale-binding-control.json');stale=json.loads((a.evidence/'us-h-stale-binding-control.json').read_text())['result']['steel_design']['members']['M']
+  assert stale['Status']=='NOT_EVALUATED' and stale['Gov. UR'] is None
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()

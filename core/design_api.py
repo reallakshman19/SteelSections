@@ -59,6 +59,11 @@ def design_json(payload):
     if command=="us_h_check":
         from core.us_interaction import h1_interaction
         return json.dumps(h1_interaction(**obj["input"]),allow_nan=False)
+    if command=="us_h_prepare_binding":
+        from core.us_h_binding import prepare_h_binding
+        from core.workbench_schema import ProjectModel,validate_solve_ready
+        model=ProjectModel.from_dict(obj["model"]);validate_solve_ready(model)
+        return json.dumps(prepare_h_binding(model,obj["member_id"],obj["case_id"],**obj["input"]),allow_nan=False)
     if command=="legacy_reference":
         from core.empirical_reference import from_dict,evaluate_legacy_reference
         return json.dumps(evaluate_legacy_reference(from_dict(obj["legacy_input"])),allow_nan=False)

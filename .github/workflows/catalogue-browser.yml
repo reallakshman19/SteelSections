@@ -62,6 +62,7 @@ on:
       - 'web/us-eg-panel.mjs'
       - 'data/us_h_benchmarks_r01.json'
       - 'web/us-h-panel.mjs'
+      - 'web/us-h-binding-panel.mjs'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
