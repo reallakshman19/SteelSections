@@ -706,6 +706,7 @@ def assess_support_components(
     uls: dict[str, Any],
     sls: dict[str, Any],
     sections: dict[str, Any],
+    *, physical_equilibrium=None,
 ) -> dict[str, Any]:
     supports = {s.id: s for s in model.supports}
     # Historical horizontal XZ arrays remain loadable. Their template
@@ -751,8 +752,15 @@ def assess_support_components(
         if model.code_basis==US_CODE:
             from core.us_aci_group_binding import evaluate_aci_support_group
             aci=evaluate_aci_support_group(model,sp,reactions)
-            if aci is not None:
-                connections[sp.id]=aci;continue
+            from core.us_aci_base_binding import evaluate as evaluate_base_limits
+            isolated=evaluate_base_limits(model,sp,reactions,physical_equilibrium=physical_equilibrium)
+            if aci is not None or isolated is not None:
+                if aci is not None and isolated is not None:
+                    aci.update(aci_base_limit_cases=isolated["aci_base_limit_cases"])
+                    aci["status"]="FAIL" if "FAIL" in (aci["status"],isolated["status"]) else "NOT_EVALUATED"
+                    aci["gov_ur"]=max((v for v in (aci.get("gov_ur"),isolated.get("gov_ur")) if v is not None),default=None)
+                connections[sp.id]=aci if aci is not None else isolated
+                continue
         if sp.baseplate:
             connections[sp.id] = hold_xz() if sp.port_id in xz_ports else hold_elastic() if any(is_elastic_reference(m.section) and sp.port_id in (m.ni_port,m.nj_port) for m in model.members) else _connection_screen(
                 sp, port_member.get(sp.port_id), reactions.get(sp.port_id, {}), sections,

@@ -102,6 +102,8 @@ REVIEWED={
  "US.H3T":("B4.2 / H3-1 / H3-2a / H3-2b; round HSS isolated torsion","16.1-24,85–86"),
  "US.F6":("B4.1b / F6-1, compact flange minor yielding","16.1-23–26,61–62"),
  "US.F2LTB":("F1-1 / F2-1–F2-8a, exact linear unbraced intervals","16.1-51–55"),
+ "US.ACI.BEARING":("22.8.3.1 / Table 22.8.3.2 / Table 21.2.1, square concentric bearing","ACI 318M-19 Ch.21/22"),
+ "US.ACI.INTERACTION":("17.8.1–17.8.3, project-declared governing available strengths","ACI 318M-19 Ch.17"),
  "US.ACI.TENSION":("17.6.2.1b / 17.6.2.2.1 / 17.6.2.4.1b","ACI 318M-19 Ch.17; ESR-2691 Fig.5 SI p.13"),
  "US.ACI.SHEAR":("17.7.2.1b / 17.7.2.2.1a,b / 17.7.2.1.3","ACI 318M-19 Ch.17; ESR-2691 Fig.7 SI p.15"),
  "US.ACI.STEEL.TENSION":("17.6.1.2","ACI 318M-19 Ch.17; ESR-2691 Table 3 p.10 / Fig.5 p.13"),

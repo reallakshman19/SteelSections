@@ -342,6 +342,17 @@ def main():
     expect(jp.get_by_role("status")).to_contain_text("Current Chapter J source comparison",timeout=120000)
     jr=json.loads(jp.locator("pre").text_content());assert jr["case_id"]==case_id and jr["method"]==method and all(x["error_pct"]<.5 for x in jr["comparison"])
     (a.evidence/("Chapter-J-"+case_id+"-"+method+".json")).write_text(json.dumps(jr,indent=2));check("Chapter_J_"+case_id+"_"+method+"_source_formula")
+  # Independent ACI normative hand checks through the actual support reaction.
+  for name,cid,expected in (("US_ACI_square_bearing","US.ACI.BEARING",1000/2237.625),("US_ACI_anchor_interaction","US.ACI.INTERACTION",1.3/1.2)):
+   q("example").select_option(name);expect(q("status")).to_contain_text("Loaded US source benchmark")
+   aa=solve(name+"-actual");rr=next(x for x in aa["clause_registry"]["receipts"] if x["check_id"]==cid)
+   assert rr["entity_id"]=="S" and math.isclose(rr["utilization"],expected,abs_tol=1e-7)
+   q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all");q("heat-legend").get_by_label("Heat map scope",exact=True).select_option("aci_breakout")
+   q("heat-legend").get_by_label("Heat map case",exact=True).select_option("G2-ULS");q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:"+cid)
+   label=q("canvas").locator('[data-ur-label-member="S"]');expect(label).to_have_attribute("data-ur-receipt",rr["receipt_id"]);label.click()
+   row=q("results-explorer").locator(f'[data-clause-check="{cid}"][data-clause-case="G2-ULS"]');expect(row).to_have_attribute("data-clause-linked","true")
+   expect(q("results-explorer")).to_contain_text("Signed structure-on-host force")
+   page.screenshot(path=str(a.evidence/(name+"-trace.png")));check(name+"_actual_support_clause")
   # Published 35-ft beam: exact actual uniform-load segment moments, not full-member quarters reused.
   for segments,cap_kipft,expected_cb in [(3,304,1.01),(2,288,1.30)]:
    q("file").set_input_files(FIX/"us-member-f2ltb-control.json");expect(q("status")).to_contain_text("Draft model loaded")

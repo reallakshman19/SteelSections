@@ -31,6 +31,7 @@ const SHELL_ASSETS = [
   "./us-eg-panel.mjs",
   "./us-h-panel.mjs",
   "./us-joint-limits-panel.mjs",
+  "./us-aci-base-panel.mjs",
   "./us-h-binding-panel.mjs",
   "./us-f3-f6-e4-panel.mjs",
   "./workbench-utilization-overlay.mjs",

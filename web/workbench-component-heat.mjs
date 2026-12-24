@@ -13,7 +13,7 @@ const RC_METRICS=[["flexure","Reported concrete flexure UR","Flexure UR"],["shea
 const SL_METRICS=[["bearing","SLS soil bearing"],["sliding","Reported sliding check"],["rc_flexure","RC flexural screen"],["rc_shear","RC shear screen"],["steel","Steel sleeper screen"]];
 export function componentScopeOptions(model,result,scope,metric){
  const factors=result?.combination_factors??{};
- if(scope==="aci_breakout")return {metrics:[["clause:US.ACI.TENSION","ACI tension concrete breakout"],["clause:US.ACI.SHEAR","ACI edge shear concrete breakout"],["clause:US.ACI.STEEL.TENSION","ACI source product tension steel"],["clause:US.ACI.STEEL.SHEAR","ACI source product shear steel"],["clause:US.ACI.PRYOUT","ACI source product pryout"],["clause:US.ACI.PULLOUT","ACI pullout (no numeric source)"]],combos:Object.keys(factors.ULS??{})};
+ if(scope==="aci_breakout")return {metrics:[["clause:US.ACI.TENSION","ACI tension concrete breakout"],["clause:US.ACI.SHEAR","ACI edge shear concrete breakout"],["clause:US.ACI.STEEL.TENSION","ACI source product tension steel"],["clause:US.ACI.STEEL.SHEAR","ACI source product shear steel"],["clause:US.ACI.PRYOUT","ACI source product pryout"],["clause:US.ACI.PULLOUT","ACI pullout (no numeric source)"],["clause:US.ACI.BEARING","ACI isolated concrete bearing"],["clause:US.ACI.INTERACTION","ACI anchor interaction (declared governing capacities)"]],combos:Object.keys(factors.ULS??{})};
  if(scope==="baseplates")return {metrics:[["governing","Returned combined baseplate/anchor check"]],combos:[]};
  if(scope==="joints")return {metrics:[["governing","Explicit joint case check"],...(model.code_basis==="AISC360_ASCE7_ACI318"?[["clause:US.J2.WELD","J2 weld metal rupture"],["clause:US.J2.BASE","J2 base metal rupture"],["clause:US.J3.SHEAR","J3 bolt shear"],["clause:US.J3.TENSION","J3 combined bolt tension"]]:[])],combos:Object.keys(factors.ULS??{})};
  if(scope==="footing_bearing")return {metrics:[["bearing","SLS allowable bearing ratio"]],combos:Object.keys(factors.SLS??{})};
@@ -55,7 +55,7 @@ export function componentHeatData(model,result,scope,{combo="",metric="governing
  }else if(scope==="baseplates"){
   for(const s of model.supports??[]){
    const r=own(c.connections,s.id),status=textStatus(r?.status),valid=["REVIEW","PASS","FAIL"].includes(status);
-   if(r?.screen_tier==="aci_source_declared_static_breakout"){all.push(datum({id:s.id,kind:"supports",code,scope:"Combined baseplate / anchor design NOT_EVALUATED",source:"component_design.connections."+s.id,status:"NOT_EVALUATED",ratio:null,anchor:s.xyz_m,knownFail:status==="FAIL",scopeStatus:"NOT_EVALUATED",warning:r.reason+" Use ACI isolated anchor scope for actual clause UR."}));continue;}
+   if(["aci_source_declared_static_breakout","aci_source_declared_base_limits"].includes(r?.screen_tier)){all.push(datum({id:s.id,kind:"supports",code,scope:"Combined baseplate / anchor design NOT_EVALUATED",source:"component_design.connections."+s.id,status:"NOT_EVALUATED",ratio:null,anchor:s.xyz_m,knownFail:status==="FAIL",scopeStatus:"NOT_EVALUATED",warning:r.reason+" Use ACI isolated anchor scope for actual clause UR."}));continue;}
    all.push(datum({id:s.id,kind:"supports",code,scope:"Reported baseplate / anchor combined screen",source:"component_design.connections."+s.id,
     status,ratio:valid?r?.gov_ur:null,combo:r?.detail?.["Gov. Combo"]??null,anchor:s.xyz_m,
     warning:r?.reason??r?.advisory??"Physical host or baseplate resistance not evaluated; support restraint is not capacity."}));

@@ -680,9 +680,9 @@ def solve_workbench_v2(
 
     t6 = time.perf_counter()
     from core.workbench_foundation import assess_support_components, component_status
-    components = assess_support_components(model, reactions, uls_combos, sls_combos, sec_db)
-    from core.workbench_joint_connections import assess_joint_connections
     equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db, deformed_fe=fe if use_p_delta else None)
+    components = assess_support_components(model, reactions, uls_combos, sls_combos, sec_db, physical_equilibrium=equilibrium)
+    from core.workbench_joint_connections import assess_joint_connections
     joint_checks=assess_joint_connections(model,fe,ends,uls_combos,p_delta=use_p_delta,physical_equilibrium=equilibrium)
     components["joint_connections"] = joint_checks
     existing_component_rows = [row for family in ("foundations", "sleepers", "connections")
