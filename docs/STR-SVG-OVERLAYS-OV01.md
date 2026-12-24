@@ -1,0 +1,5 @@
+# OV01 — exact interactive label-to-input registry
+
+Selected-member opt-in Input labels: Section, Role and Rotation. Each displayed shortcut carries typed member ID and semantic field, rather than matching display text. The same canonical model resolves exact input links with ambiguity/missing-field refusal. Click/keyboard activation opens the existing Geometry / Section inspector and focuses/highlights the exact input. Reverse focus/hover highlights its own label. Draft input updates displayed label only; Escape restores that input from the present canonical member, Apply/undo use the existing editing transaction. Same section on different members is not a routing key. No declared engineering action/result, material database or solver is modified. Selected member only; no label rendering during draw/edit tool or outside shared slice.
+
+OV02–08: model labels, load case/station/component labels, presets/density, UR, signed force/reaction/displacement, component checks, scale/visual qualification. Only parameters with actual canonical input or exact current result may be plotted; no fake stress, deflected shape, or code claim.

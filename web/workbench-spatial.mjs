@@ -1,3 +1,4 @@
+import {memberOverlayLabels,labelIdentity,labelCaption} from "./workbench-overlay-links.mjs";
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
@@ -448,6 +449,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   const opts = typeof optsOrOnSelect === "function" ? { onSelect: optsOrOnSelect } : (optsOrOnSelect || {});
   const onSelect = opts.onSelect || (() => {});
   const onMultiSelect = opts.onMultiSelect || null;
+  const onLabelActivate=opts.onLabelActivate||(()=>{}), onLabelHover=opts.onLabelHover||(()=>{});
   const onContext = opts.onContext;
   const onHover = opts.onHover || (() => {});
   const onStatus = opts.onStatus || (() => {});
@@ -521,6 +523,50 @@ export function createSpatialView(host, optsOrOnSelect) {
   const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
   const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
   overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing);
+  const labelLayer=el("g",{"data-layer":"interactive-input-labels","aria-label":"Selected member input shortcuts"});
+  overlay.append(labelLayer);
+  let labelsEnabled=false, labelNodes=[], labelSignature="", labelHighlight=null;
+  const labelPreviews=new Map();
+  function updateInputLabels(){
+    const links=labelsEnabled&&toolMode==="select"&&selectedKind==="members"&&selectedIds.size===1&&lastCamState&&packed.idToIdx.has(entityKey("members",selectedId))
+      ?memberOverlayLabels(currentModel,selectedId):[];
+    const signature=JSON.stringify(links.map(link=>[labelIdentity(link.target),link.value]));
+    if(signature!==labelSignature){
+      labelSignature=signature;
+      labelNodes=links.map(link=>{
+        const group=el("g",{"class":"wb-svg-input-label",role:"button",tabindex:"0","data-overlay-field":link.target.field,"data-overlay-entity":link.target.id,"aria-label":labelCaption(link)});
+        const rect=el("rect",{rx:4,ry:4,height:20,width:220});
+        const caption=el("text",{x:7,y:14,"font-size":11});
+        group.append(rect,caption);
+        group.addEventListener("pointerdown",e=>e.stopPropagation());
+        group.addEventListener("pointerup",e=>e.stopPropagation());
+        group.addEventListener("click",e=>{e.stopPropagation();onLabelActivate(link.target);});
+        group.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();onLabelActivate(link.target);}});
+        group.addEventListener("pointerenter",()=>onLabelHover(link.target));
+        group.addEventListener("pointerleave",()=>onLabelHover(null));
+        group.addEventListener("focus",()=>onLabelHover(link.target));
+        group.addEventListener("blur",()=>onLabelHover(null));
+        return {link,group,caption};
+      });
+      labelLayer.replaceChildren(...labelNodes.map(n=>n.group));
+    }
+    if(!links.length)return;
+    const m=links[0].entity;
+    const center=[(m.xi_m+m.xj_m)/2,(m.yi_m+m.yj_m)/2,(m.zi_m+m.zj_m)/2];
+    if(!center.every(Number.isFinite)){labelLayer.setAttribute("visibility","hidden");return;}
+    const [x,y]=projectWorldPoint(center,lastCamState);
+    const visible=x>=0&&x<=W&&y>=0&&y<=H;
+    labelLayer.setAttribute("visibility",visible?"visible":"hidden");
+    if(!visible)return;
+    const bx=Math.max(5,Math.min(W-225,x+14)),by=Math.max(5,Math.min(H-75,y-35));
+    labelNodes.forEach((n,i)=>{
+      n.group.setAttribute("transform",`translate(${bx.toFixed(1)},${(by+i*23).toFixed(1)})`);
+      const key=labelIdentity(n.link.target),preview=labelPreviews.get(key);
+      n.caption.textContent=labelCaption(n.link,preview);
+      n.group.classList.toggle("wb-svg-label-active",key===labelHighlight);
+      n.group.classList.toggle("wb-svg-label-draft",preview!==undefined);
+    });
+  }
   const releaseLayer = el("g", { "data-layer": "release-markers", "pointer-events": "none", "aria-label": "Member end bending releases" });
   const flangeOutlineLayer = el("g", { "data-layer": "flange-outline", "pointer-events": "none", visibility: "hidden", "aria-label": "Member flange orientation outline" });
   const flangeOutlinePath = el("path", { fill: "none", stroke: "#475569", "stroke-width": 1, "stroke-opacity": 0.65 });
@@ -1031,6 +1077,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   }
   function updateOverlay() {
     updateWorkplaneGrid();
+    updateInputLabels();
     updateFlangeOutline();
     updateAuthorDimensions();
     updateReleaseMarkers();
@@ -1656,7 +1703,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   return {
     setModel(model, preserveCamera = true) {
       if (drag) finishDrag(drag.pointerId);
-      if(currentModel!==model){dropResultLayer();analysisResult=null;}
+      if(currentModel!==model){dropResultLayer();analysisResult=null;labelPreviews.clear();labelHighlight=null;}
       currentModel = model;
       modelBounds3d = computeModelBounds3d(model);
       rawLines = sceneLines(model);
@@ -1694,9 +1741,15 @@ export function createSpatialView(host, optsOrOnSelect) {
       }
       const removed=dropResultLayer();
       currentModel = model;
+      labelPreviews.clear();labelHighlight=null;
+      if(labelsEnabled)queue(false);
       if(removed){baseCam=null;queue(false);}
       return true;
     },
+    setInputLabels(enabled) {labelsEnabled=Boolean(enabled);labelPreviews.clear();labelHighlight=null;updateInputLabels();},
+    setLabelHighlight(target) {labelHighlight=target?labelIdentity(target):null;for(const n of labelNodes)n.group.classList.toggle("wb-svg-label-active",labelIdentity(n.link.target)===labelHighlight);},
+    setLabelPreview(target,value) {if(target){const key=labelIdentity(target);if(value===undefined)labelPreviews.delete(key);else labelPreviews.set(key,value);updateInputLabels();}},
+    clearLabelPreview() {labelPreviews.clear();labelHighlight=null;updateInputLabels();},
     setResultOverlay(next) {
       if(!next||next.mode==="off"||next.model!==currentModel||!next.result){
         if(dropResultLayer()){baseCam=null;queue(false);}
