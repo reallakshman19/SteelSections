@@ -28,6 +28,16 @@ export function clauseSelection(index,selection){
  }
  return {inputIds,receiptIds,entities};
 }
+// Diagnostics with an actual raw ratio are genuine result records, not empty
+// placeholders. An explicitly linked receipt must remain visible even if the
+// unresolved filter or pagination would otherwise conceal it.
+export function visibleClauseRows(rows,linked,state){
+ const keep=r=>linked.receiptIds.has(r.receipt_id)||r.evaluation==="EVALUATED"||r.status==="FAIL"||r.diagnostic_utilization!=null;
+ let visible=state.includeUnresolved?rows.slice():rows.filter(keep);
+ if(state.relatedOnly&&state.selection)visible=visible.filter(r=>linked.receiptIds.has(r.receipt_id));
+ visible.sort((a,b)=>Number(linked.receiptIds.has(b.receipt_id))-Number(linked.receiptIds.has(a.receipt_id))||Number(b.status==="FAIL")-Number(a.status==="FAIL")||(b.utilization??b.diagnostic_utilization??-1)-(a.utilization??a.diagnostic_utilization??-1));
+ return visible;
+}
 function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;}
 const fmt=v=>{
  if(v===null||v===undefined)return "—";
@@ -110,9 +120,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
  const clear=button("Clear highlights",false,()=>{state.selection=null;state.relatedOnly=false;redraw();});
  ctl.append(related,gaps,clear);host.append(ctl);
  host.onkeydown=e=>{if(e.key==="Escape"){state.selection=null;state.relatedOnly=false;redraw();}};
- if(!state.includeUnresolved)rows=rows.filter(r=>r.evaluation==="EVALUATED"||r.status==="FAIL");
- if(state.relatedOnly&&state.selection)rows=rows.filter(r=>linked.receiptIds.has(r.receipt_id));
- rows.sort((a,b)=>Number(b.status==="FAIL")-Number(a.status==="FAIL")||(b.utilization??-1)-(a.utilization??-1));
+ rows=visibleClauseRows(rows,linked,state);
  const chosen=state.selection?.kind==="receipt"?index.receipts.get(state.selection.id):rows.find(r=>linked.receiptIds.has(r.receipt_id))??rows[0];
  const inputIds=new Set();
  // Scope input labels to the selected member (or exact visible slice if no member).

@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {heatScopes,scopedMemberHeatDatum,memberHeatDatum} from "../web/workbench-utilization-overlay.mjs";
+import {clauseSelectionIndex,clauseSelection,visibleClauseRows} from "../web/workbench-clause-explorer.mjs";
 import {utilizationFor} from "../web/workbench-results-explorer.mjs";
 test("actual paired physical equilibrium case reaches detached clause and governing view",()=>{
  const values=JSON.parse(execFileSync("python",["-c",`import sys,json
@@ -20,6 +21,10 @@ print(json.dumps([json.loads(solve_json(json.dumps(paired_model(x)))) for x in (
   assert.equal(bad.status,index?"FAIL":"NOT_EVALUATED");
   assert.equal(bad.label,index?"DIAG FAIL":"N/E diag");
   assert(bad.warning.includes("Physical equilibrium FAILED"));
+  const idx=clauseSelectionIndex(registry),sel={kind:"receipt",id:bad.receiptId},linked=clauseSelection(idx,sel);
+  const visible=visibleClauseRows(registry.receipts,linked,{includeUnresolved:false,relatedOnly:false,selection:sel});
+  assert.equal(visible[0].receipt_id,bad.receiptId);
+  assert(visible.some(x=>x.receipt_id===good.receiptId));
   const generic=scopedMemberHeatDatum(result,"M",{combo:"UNBALANCED",metric:"h1",registry});
   assert.equal(generic.ratio,null);assert(generic.rawRatio>0);
   assert.equal(memberHeatDatum(result,"M").ratio,null);
