@@ -86,7 +86,7 @@ permissions:
 jobs:
   desktop:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -166,6 +166,18 @@ jobs:
           cp _site/build-manifest.json evidence/svg-component-overlay/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/svg-component-overlay/commit-tree.txt
           (cd evidence/svg-component-overlay && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify 102/300/1002-node offline overlays and annotated SVG/PNG
+        run: |
+          PYTHONPATH=. CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_overlay_qualification.py --site _site --evidence evidence/svg-overlay-qualification
+          cp _site/build-manifest.json evidence/svg-overlay-qualification/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-overlay-qualification/commit-tree.txt
+          (cd evidence/svg-overlay-qualification && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify actual Chrome zoom overlays and exact renumber undo redo
+        run: |
+          python tests/replay_svg_overlay_native_zoom.py --site _site --evidence evidence/svg-overlay-native-zoom
+          cp _site/build-manifest.json evidence/svg-overlay-native-zoom/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-overlay-native-zoom/commit-tree.txt
+          (cd evidence/svg-overlay-native-zoom && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Replay Civil UX workflow routing and compact desktop layout
         run: CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_civil_ux01_workflow.py --site _site --evidence evidence/civil-ux01
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
@@ -256,6 +268,8 @@ jobs:
             !evidence/svg-ur-heatmap/**
             !evidence/svg-signed-heatmap/**
             !evidence/svg-component-overlay/**
+            !evidence/svg-overlay-qualification/**
+            !evidence/svg-overlay-native-zoom/**
             !evidence/civil-ux09/**
             !evidence/civil-ux10/**
             !evidence/environmental-ws02/**
@@ -317,3 +331,13 @@ jobs:
         with:
           name: svg-component-overlay-exact
           path: evidence/svg-component-overlay
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-overlay-qualification-exact
+          path: evidence/svg-overlay-qualification
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-overlay-native-zoom-exact
+          path: evidence/svg-overlay-native-zoom

@@ -533,7 +533,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   let labelsEnabled=false, labelNodes=[], labelSignature="", labelHighlight=null;
   const labelPreviews=new Map();
   let cachedLabelModel=null,cachedLabelKind=null,cachedLabelId=null,cachedLabelLinks=[];
-  let labelConfig=normalizeLabelConfig();
+  let labelConfig=normalizeLabelConfig(),labelCountModel=null,labelEntityCounts=new Map();
   function labelAnchor(kind,row){
     if(kind==="members")return [(row.xi_m+row.xj_m)/2,(row.yi_m+row.yj_m)/2,(row.zi_m+row.zj_m)/2];
     return row.xyz_m;
@@ -578,27 +578,30 @@ export function createSpatialView(host, optsOrOnSelect) {
         candidates.push({link:componentLink(row),anchor:xy,overview:true});
       }
     }
-    if(enabled&&picked&&(selectedKind!=="members"||selectedIds.size===1)&&
+    const modelGroups=labelConfig.groups.some(g=>g!=="results");
+    if(enabled&&picked&&(modelGroups||resultOverlay?.mode==="ur")&&(selectedKind!=="members"||selectedIds.size===1)&&
       (labelConfig.scope!=="critical"||selectedKind==="members"&&validCritical(picked.entity))){
       const xy=anchorFor(selectedKind,picked.entity);
       if(xy){
         if(cachedLabelModel!==currentModel||cachedLabelKind!==selectedKind||cachedLabelId!==selectedId){
           cachedLabelModel=currentModel;cachedLabelKind=selectedKind;cachedLabelId=selectedId;cachedLabelLinks=modelOverlayLabels(currentModel,selectedKind,selectedId);
         }
-        candidates.push(...filterLabelLinks([resultLink(selectedKind,picked.entity),...cachedLabelLinks].filter(Boolean),labelConfig).map(link=>({link,anchor:xy})));
+        candidates.push(...filterLabelLinks([resultLink(selectedKind,picked.entity),...(modelGroups?cachedLabelLinks:[])].filter(Boolean),labelConfig).map(link=>({link,anchor:xy})));
       }
     }
-    if(enabled&&toolMode==="select"&&labelConfig.scope!=="selected"){
+    if(enabled&&toolMode==="select"&&labelConfig.scope!=="selected"&&(modelGroups||resultOverlay?.mode==="ur")){
       const kinds=labelConfig.scope==="critical"?["members"]:["members","joint_ports","supports","interface_loads"];
       for(const kind of kinds){
         if(candidates.length>=labelConfig.density*3)break;
-        const rows=currentModel?.[kind]??[],counts=new Map();
-        for(const row of rows)counts.set(row.id,(counts.get(row.id)??0)+1);
+        const rows=currentModel?.[kind]??[];
+        if(labelCountModel!==currentModel){labelCountModel=currentModel;labelEntityCounts=new Map();}
+        if(!labelEntityCounts.has(kind)){const counts=new Map();for(const row of rows)counts.set(row.id,(counts.get(row.id)??0)+1);labelEntityCounts.set(kind,counts);}
+        const counts=labelEntityCounts.get(kind);
         for(const row of rows){
           if(candidates.length>=labelConfig.density*3)break;
           if(counts.get(row.id)!==1||kind===selectedKind&&row.id===selectedId||labelConfig.scope==="critical"&&!validCritical(row))continue;
           const xy=anchorFor(kind,row);if(!xy)continue;
-          candidates.push(...filterLabelLinks([resultLink(kind,row),...overviewOverlayLabels(currentModel,kind,row)].filter(Boolean),labelConfig,true).map(link=>({link,anchor:xy,overview:true})));
+          candidates.push(...filterLabelLinks([resultLink(kind,row),...(modelGroups?overviewOverlayLabels(currentModel,kind,row):[])].filter(Boolean),labelConfig,true).map(link=>({link,anchor:xy,overview:true})));
         }
       }
     }
@@ -1249,7 +1252,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       viewportGroup.setAttribute("transform", `translate(${tx.toFixed(2)},${ty.toFixed(2)}) scale(${k.toFixed(4)})`);
       svg.setAttribute("shape-rendering", interacting ? "optimizeSpeed" : "auto");
       updateOverlay();
-      lastFrameMs = performance.now() - tDraw0;
+      lastFrameMs = performance.now() - tDraw0;svg.dataset.renderMs=String(lastFrameMs);
       return;
     }
 
@@ -1386,7 +1389,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     paths[4].setAttribute("d", d4.join(""));
     baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], sliceRev, selectedId, selectedKind, selectedMultiKey: [...selectedIds].join(",") };
     updateOverlay();
-    lastFrameMs = performance.now() - tDraw0;
+    lastFrameMs = performance.now() - tDraw0;svg.dataset.renderMs=String(lastFrameMs);
   }
 
   function queue(isGesture = false) {
@@ -2000,6 +2003,8 @@ export function createSpatialView(host, optsOrOnSelect) {
       return (kind ? packed.idToIdx.has(entityKey(kind, id)) : packed.idList.includes(id)) ||
         shownGlyphs.some(g => g.id === id && (!kind || g.kind === kind));
     },
+    setCanvasTheme(theme){svg.setAttribute("data-wb-canvas-theme",theme==="dark"?"dark":"light");},
+    flushSnapshot(){draw(true);return svg;},
     getStats() {
       return { totalSegments: rawLines.length, activeSliceSegments: packed.count, entities: packed.idList.length, lastFrameMs: Math.round(lastFrameMs * 100) / 100 };
     },

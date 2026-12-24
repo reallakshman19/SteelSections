@@ -28,6 +28,7 @@ export async function resolveFullResultEnvelope(raw){
 }
 export function workbenchResultBody(raw) {
   if (!raw) return null;
+  raw=detailedEnvelopes.get(raw)??raw;
   return raw.result?raw.result:raw.action_contract_version==="WORKBENCH-V2"?raw:null;
 }
 export function utilizationFor(result,id) {
@@ -233,7 +234,7 @@ export function renderResultsExplorer(host,{
   }
   pieces.push(summary);
   const previewOnly=!!raw?.resultExport&&!full;
-  const rows=previewOnly?[]:resultReviewRows(model,result),register=text("section","");register.className="wb-review-register";
+  const rows=previewOnly?[]:(s.reviewRows??=resultReviewRows(model,result)),register=text("section","");register.className="wb-review-register";
   register.append(text("h4","Governing results register"));
   const counts=["fail","review","missing","pass"].map(c=>rows.filter(r=>r.category===c).length);
   if(previewOnly){
@@ -255,7 +256,9 @@ export function renderResultsExplorer(host,{
     const table=dataTable(["Entity / scope","Status","Reported UR","Gov. combo"],[]);
     for(const row of filtered.slice(0,s.reviewLimit)){
       const tr=table.tBodies[0].insertRow();tr.dataset.reviewRow=row.id;tr.dataset.reviewKind=row.kind;tr.dataset.reviewCategory=row.category;
-      const td=tr.insertCell(),targetId=row.selectId||row.id,canSelect=(model?.[row.kind]||[]).filter(x=>x.id===targetId).length===1;
+      const td=tr.insertCell(),targetId=row.selectId||row.id;
+      if(!s.entityCounts){s.entityCounts=new Map();for(const kind of ["members","supports","foundations","sleepers","joint_ports"]){const counts=new Map();for(const e of model?.[kind]??[])counts.set(e.id,(counts.get(e.id)??0)+1);s.entityCounts.set(kind,counts);}}
+      const canSelect=s.entityCounts.get(row.kind)?.get(targetId)===1;
       if(canSelect){
         const b=text("button",row.id);b.type="button";b.className="secondary wb-review-select";b.setAttribute("aria-label","Inspect "+row.scope+" "+row.id);
         b.onclick=()=>{if(row.scope==="Internal joint"){onSelectJoint(targetId,row.selectEnd);return;}if(row.scope==="Steel member"){s.comboByMember.delete(targetId);s.mode="utilization";}onSelect(targetId,row.kind);requestAnimationFrame(()=>host.querySelector("[data-review-selected]")?.scrollIntoView({block:"start"}));};td.append(b);
