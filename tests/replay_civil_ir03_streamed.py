@@ -3,6 +3,7 @@ import argparse,functools,http.server,json,os,threading,time
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 from ir03_reporting_fixture import rack
+from clause_browser_perf import measure
 p=argparse.ArgumentParser();p.add_argument("--site",type=Path,required=True);p.add_argument("--evidence",type=Path,required=True);a=p.parse_args();a.evidence.mkdir(parents=True,exist_ok=True)
 m=rack(1000);source=a.evidence/"synthetic-1000-model.json";source.write_text(json.dumps(m))
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -34,6 +35,8 @@ try:
     out=a.evidence/"synthetic-1000-analysis.json";dl.value.save_as(out);r=json.loads(out.read_text())["result"]
     assert len(r["steel_design"]["members"])==1000 and r["steel_design"]["members"]["M-0999"]["Gov. UR"] is None
     assert abs(sum(v["SLS_combos"]["S"]["Fy_kn"] for v in r["reactions"].values())-1999.)<1e-6
+    timing=measure(page,q,"M-0000",json.loads(q("json").input_value()))
+    (a.evidence/"clause-click-pairs-1000.json").write_text(json.dumps(timing,indent=2))
     assert not errors,errors;page.screenshot(path=str(a.evidence/"01-streamed-governing-visible.png"))
     receipt={"count":1000,"separated_cantilevers_not_connected_rack":True,"solve_seconds_single_sample":solve_seconds,"all_report_rows":1000,"governing":"M-0999","full_json_bytes":out.stat().st_size,"reaction_Ry_kn":1999,"page_errors":errors}
     (a.evidence/"streamed-report-receipt.json").write_text(json.dumps(receipt,indent=2));print(json.dumps(receipt,indent=2));b.close()

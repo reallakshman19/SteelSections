@@ -3,6 +3,7 @@ import argparse,functools,http.server,json,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 from ir03_reporting_fixture import rack
+from clause_browser_perf import measure
 p=argparse.ArgumentParser();p.add_argument("--site",type=Path,required=True);p.add_argument("--evidence",type=Path,required=True);a=p.parse_args();a.evidence.mkdir(parents=True,exist_ok=True)
 m=rack();source=a.evidence/"synthetic-301-model.json";source.write_text(json.dumps(m))
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -28,6 +29,8 @@ try:
     e.get_by_label("Review scope").select_option("Support / host");expect(e.locator("[data-review-row]").first).to_contain_text("NOT_EVALUATED")
     e.get_by_label("Review scope").select_option("all")
     page.screenshot(path=str(a.evidence/"01-hard-failure-review.png"))
+    timing=measure(page,q,"M-0000",json.loads(q("json").input_value()))
+    (a.evidence/"clause-click-pairs-301.json").write_text(json.dumps(timing,indent=2))
     page.locator('[data-hud="schedule-report-box"]').click()
     with page.expect_download() as dl:q("schedule-report").get_by_role("button",name="Export printable engineering report (HTML)").click()
     html=a.evidence/"synthetic-301-report.html";dl.value.save_as(html);content=html.read_text()

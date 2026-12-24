@@ -65,7 +65,7 @@ def us_receipt(model):
             "scope":"Elastic or existing P-Delta analysis; AISC Chapter C direct analysis, ASCE hazard/combination completeness, AISC complete E/F/G/H/J, ACI 318 strength/detailing not qualified; optional project-declared H1 sampled review is bounded.",
             "engineering_qualified":False,"status":"NOT_EVALUATED"}
 
-def tension_strength(ag_mm2, an_mm2, shear_lag, fy_mpa, fu_mpa, demand_kn, method):
+def tension_strength(ag_mm2, an_mm2, shear_lag, fy_mpa, fu_mpa, demand_kn, method, *, clause_trace=None):
     """AISC 360-22 D2-1 / D2-2 and D3-1. Only axial member tension strength.
     Inputs An and U must be established from the connection; block shear and
     connection strength, load combinations and interaction are NOT evaluated.
@@ -81,13 +81,24 @@ def tension_strength(ag_mm2, an_mm2, shear_lag, fy_mpa, fu_mpa, demand_kn, metho
     y=nominal_y*.90 if method=="LRFD" else nominal_y/1.67
     r=nominal_r*.75 if method=="LRFD" else nominal_r/2.0
     cap=min(y,r)
-    return {"code":"AISC 360-22","method":method,"clauses":["D2-1","D2-2","D3-1"],"Ag_mm2":ag_mm2,"An_mm2":an_mm2,"U":shear_lag,"Ae_mm2":ae,
+    result={"code":"AISC 360-22","method":method,"clauses":["D2-1","D2-2","D3-1"],"Ag_mm2":ag_mm2,"An_mm2":an_mm2,"U":shear_lag,"Ae_mm2":ae,
             "Fy_mpa":fy_mpa,"Fu_mpa":fu_mpa,"demand_kn":demand_kn,"yielding_nominal_kn":nominal_y,"rupture_nominal_kn":nominal_r,
             "yielding_available_kn":y,"rupture_available_kn":r,"available_kn":cap,"governing":"gross_yielding" if y<=r else "net_rupture",
             "ur":demand_kn/cap,"status":"FAIL" if demand_kn>cap else "REVIEW",
             "engineering_qualified":False,"scope":"Axial tensile member capacity only; connection, block shear and non-tension interaction not evaluated","reference":SOURCE}
 
-def evaluate_us_steel(model,member_results,sections,convergence=None):
+    if clause_trace is not None:
+        # Exact per-limit-state ratios evaluated here, not invented by the UI.
+        # Preserve the pre-existing governing result contract unchanged.
+        uy,ur=demand_kn/y,demand_kn/r
+        clause_trace.update({**result,"yielding_factor":.90 if method=="LRFD" else 1/1.67,
+                             "rupture_factor":.75 if method=="LRFD" else .5,
+                             "yielding_ur":uy,"rupture_ur":ur,
+                             "yielding_status":"FAIL" if uy>1 else "REVIEW",
+                             "rupture_status":"FAIL" if ur>1 else "REVIEW"})
+    return result
+
+def evaluate_us_steel(model,member_results,sections,convergence=None,*,clause_trace=None):
     adoption=jurisdiction_applicability(model)
     if adoption["status"]=="EDITION_MISMATCH":
         reason=adoption["reason"]
@@ -124,7 +135,9 @@ def evaluate_us_steel(model,member_results,sections,convergence=None):
             if any(abs(forces[k])>1e-6 for k in ("F_comp_kn","Mx_knm","My_knm","Vy_kn","Vz_kn","T_knm")):
                 cases[name]={"status":"NOT_EVALUATED","reason":"Compression, shear, torsion or flexure/interaction outside D2-only scope"};continue
             try:
-                cases[name]=tension_strength(b["ag_mm2"],b.get("an_mm2"),b.get("U"),b.get("fy_mpa"),b.get("fu_mpa"),forces["F_tens_kn"],"LRFD")
+                trace={} if clause_trace is not None else None
+                cases[name]=tension_strength(b["ag_mm2"],b.get("an_mm2"),b.get("U"),b.get("fy_mpa"),b.get("fu_mpa"),forces["F_tens_kn"],"LRFD",clause_trace=trace)
+                if trace: clause_trace.setdefault(mid,{})[name]=trace
             except (TypeError,ValueError) as exc:
                 cases[name]={"status":"NOT_EVALUATED","reason":str(exc)}
         assessed=[(k,v) for k,v in cases.items() if "ur" in v]

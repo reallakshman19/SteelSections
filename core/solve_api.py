@@ -97,7 +97,8 @@ def _workbench_result(obj, sections=None):
     from core.workbench_schema import ProjectModel, compute_model_hashes
     from core.template_converter import solve_workbench_v2
     model = ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
-    solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"))
+    trace={}
+    solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"),clause_trace_sink=trace)
     result = _workbench_screening_report(solved)
     hashes = compute_model_hashes(model)
     from core.published_supplement import bindings,workbench_names
@@ -113,7 +114,9 @@ def _workbench_result(obj, sections=None):
         custody={"status":"RECONCILED_ACTIVE_SOURCE_ACTIONS" if records else "HISTORICAL_REMOVED_SOURCE_ACTIONS",
                  "active_source_sha256":sorted({r["source"]["sha256"] for r in records}),
                  "basis":"Stored reviewed import reconciliation; not proof the upstream piping project is current."}
-    return {"schema":"steel-sections/workbench-v2",**({"published_section_bindings":published} if published else {}),**({"source_action_custody":custody} if custody else {}),"input_sha256":hashes["canonical_sha256"],"hashes":hashes,
+    from core.clause_registry import build_clause_registry
+    clauses=build_clause_registry(model,result,trace.get("legacy",{}),trace.get("d2",{}),hashes["canonical_sha256"])
+    return {"schema":"steel-sections/workbench-v2","clause_registry":clauses,**({"published_section_bindings":published} if published else {}),**({"source_action_custody":custody} if custody else {}),"input_sha256":hashes["canonical_sha256"],"hashes":hashes,
             "solver":{"name":"PyNiteFEA","version":importlib.metadata.version("PyNiteFEA")},"result":result}
 
 
@@ -134,7 +137,8 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
         obj["metadata"] = {**(obj.get("metadata") or {}), "analysis_method":request["analysis_method"]}
     envelope = _workbench_result(obj)
     r = envelope["result"]
-    small = {k:v for k,v in envelope.items() if k != "result"}
+    small = {k:v for k,v in envelope.items() if k not in ("result","clause_registry")}
+    small["clause_registry_summary"]={"schema":envelope["clause_registry"]["schema"],"receipt_count":len(envelope["clause_registry"]["receipts"]),"coverage_complete":False,"reason":"Load full verified result for clause details."}
     small["result"] = {k:r[k] for k in (
         "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
         "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit", "us_code_receipt",

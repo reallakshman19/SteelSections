@@ -1,0 +1,150 @@
+// Read-only projection of actual, versioned native clause receipts.
+// No UI arithmetic or dependency inference from display labels.
+const indices=new WeakMap();
+export const entityKey=(kind,id)=>JSON.stringify([kind,id]);
+export function clauseSelectionIndex(registry){
+ if(registry&&indices.has(registry))return indices.get(registry);
+ const inputs=new Map(Object.entries(registry?.inputs??{}));
+ const receipts=new Map(),consumer=new Map(),byEntity=new Map();
+ for(const r of registry?.receipts??[]){
+  if(typeof r.receipt_id!=="string"||receipts.has(r.receipt_id))throw Error("Invalid or duplicate clause receipt identity");
+  if(!Array.isArray(r.input_ids)||r.input_ids.some(id=>!inputs.has(id)))throw Error("Unresolved clause input reference");
+  receipts.set(r.receipt_id,r);
+  for(const id of r.input_ids){const list=consumer.get(id)??[];list.push(r.receipt_id);consumer.set(id,list);}
+  if(typeof r.entity_kind!=="string"||typeof r.entity_id!=="string")throw Error("Missing typed clause entity identity");
+  const key=entityKey(r.entity_kind,r.entity_id),members=byEntity.get(key)??[];members.push(r.receipt_id);byEntity.set(key,members);
+ }
+ const idx={inputs,receipts,consumer,byEntity};if(registry)indices.set(registry,idx);return idx;
+}
+export function clauseSelection(index,selection){
+ const inputIds=new Set(),receiptIds=new Set(),entities=new Set();
+ if(selection?.kind==="input"&&index.inputs.has(selection.id)){
+  inputIds.add(selection.id);
+  for(const rid of index.consumer.get(selection.id)??[]){receiptIds.add(rid);entities.add(entityKey(index.receipts.get(rid).entity_kind,index.receipts.get(rid).entity_id));}
+ }else if(selection?.kind==="receipt"&&index.receipts.has(selection.id)){
+  const r=index.receipts.get(selection.id);receiptIds.add(selection.id);entities.add(entityKey(r.entity_kind,r.entity_id));
+  for(const id of r.input_ids)inputIds.add(id);
+ }
+ return {inputIds,receiptIds,entities};
+}
+function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;}
+const fmt=v=>{
+ if(v===null||v===undefined)return "—";
+ if(typeof v!=="number")return String(v);
+ const n=Number(v.toPrecision(7));
+ // Display rounding must never transform known failure into apparent unity.
+ return (v>1&&n<=1)?String(v):String(n);
+};
+function button(label,selected,click){
+ const b=node("button",label);b.type="button";b.className="secondary clause-ref"+(selected?" clause-linked":"");
+ b.setAttribute("aria-pressed",String(!!selected));b.onclick=click;return b;
+}
+function mark(el,selected){el.classList.toggle("clause-linked",!!selected);el.dataset.clauseLinked=String(!!selected);}
+function cell(label){return node("td",label);}
+export function renderClauseExplorer(host,{registry,identity,selectedId=null,selectedKind="members",state={},onSelect=()=>{},onSelection=()=>{},onInputSelect=()=>{},onBenchmark=()=>{}}={}){
+ const active=host.contains(document.activeElement)?document.activeElement:null;
+ const focusKey=active?.dataset?.clauseInput?["clauseInput",active.dataset.clauseInput]:active?.dataset?.clauseReceiptSelect?["clauseReceiptSelect",active.dataset.clauseReceiptSelect]:active?.dataset?.clauseTerm?["clauseTerm",active.dataset.clauseTerm]:null;
+ const restore=state.pendingFocus??focusKey;
+ host.replaceChildren(node("h4","Clause calculations and input links"));
+ if(!registry||registry.schema!=="steel-sections/clauses/1"||registry.input_sha256!==identity){
+  onSelection([],null);host.append(node("p","No current verified clause register. Solve or load the complete result; stale links withheld."));return;
+ }
+ if(state.identity!==identity){state.identity=identity;state.selection=null;state.relatedOnly=false;state.includeUnresolved=false;state.limit=60;}
+ const index=clauseSelectionIndex(registry);
+ if(state.selectedEntity!==selectedId||state.selectedKind!==selectedKind){state.selectedEntity=selectedId;state.selectedKind=selectedKind;state.limit=60;if(state.selection){
+  const x=state.selection.kind==="receipt"?index.receipts.get(state.selection.id):index.inputs.get(state.selection.id);
+  const id=x?.entity_id??x?.owner_id;if(selectedId&&(id!==selectedId||x?.entity_kind!==selectedKind))state.selection=null;
+ }}
+ const matches=index.byEntity.get(entityKey(selectedKind,selectedId));
+ let rows=(selectedId?(matches??[]):Array.from(index.receipts.keys())).map(id=>index.receipts.get(id));
+ const linked=clauseSelection(index,state.selection);
+ onSelection(Array.from(linked.inputIds,id=>index.inputs.get(id)),identity);
+ // Preserve unresolved rows in coverage accounting, never present a bounded result as complete.
+ const total=rows.length,missing=rows.filter(r=>r.evaluation!=="EVALUATED").length,failed=rows.filter(r=>r.status==="FAIL").length;
+ host.append(node("p",registry.profile?.id+" · "+(selectedId||"all members")+" · "+failed+" failure(s), "+missing+"/"+total+" unresolved prototype obligations. "+registry.reason));
+ const redraw=()=>renderClauseExplorer(host,{registry,identity,selectedId,selectedKind,state,onSelect,onSelection,onInputSelect,onBenchmark});
+ const ctl=node("div");ctl.className="wb-tools";
+ const related=button("Related only",state.relatedOnly,()=>{state.relatedOnly=!state.relatedOnly;redraw();});
+ const gaps=button("Show unresolved",state.includeUnresolved,()=>{state.includeUnresolved=!state.includeUnresolved;redraw();});
+ const clear=button("Clear highlights",false,()=>{state.selection=null;state.relatedOnly=false;redraw();});
+ ctl.append(related,gaps,clear);host.append(ctl);
+ host.onkeydown=e=>{if(e.key==="Escape"){state.selection=null;state.relatedOnly=false;redraw();}};
+ if(!state.includeUnresolved)rows=rows.filter(r=>r.evaluation==="EVALUATED"||r.status==="FAIL");
+ if(state.relatedOnly&&state.selection)rows=rows.filter(r=>linked.receiptIds.has(r.receipt_id));
+ rows.sort((a,b)=>Number(b.status==="FAIL")-Number(a.status==="FAIL")||(b.utilization??-1)-(a.utilization??-1));
+ const chosen=state.selection?.kind==="receipt"?index.receipts.get(state.selection.id):rows.find(r=>linked.receiptIds.has(r.receipt_id))??rows[0];
+ const inputIds=new Set();
+ // Scope input labels to the selected member (or exact visible slice if no member).
+ const entityRows=selectedId?(matches??[]).map(id=>index.receipts.get(id)):rows.slice(0,state.limit);
+ for(const r of entityRows)for(const id of r.input_ids)inputIds.add(id);
+ const grid=node("div");grid.className="clause-workbench-grid";
+ const ip=node("section");ip.append(node("h5","Input labels · actual source values"));
+ if(!inputIds.size)ip.append(node("p","No verified dependency in this scope."));
+ for(const id of [...inputIds].sort((a,b)=>Number(linked.inputIds.has(b))-Number(linked.inputIds.has(a)))){
+  const x=index.inputs.get(id);
+  const row=node("div");row.className="clause-input-row";
+  const b=button(x.label,linked.inputIds.has(id),()=>{
+    state.selection={kind:"input",id};state.pendingFocus=["clauseInput",id];onInputSelect(x);
+    if(x.owner_id!==selectedId||x.entity_kind!==selectedKind)onSelect(x.owner_id,x.entity_kind);else redraw();
+  });
+  b.dataset.clauseInput=id;b.dataset.clauseInputField=x.field;
+  mark(b,linked.inputIds.has(id));
+  const val=node("span",fmt(x.value)+" "+x.unit);val.title=String(x.value)+" "+x.unit;row.append(b,val,node("small",x.source_class+(x.case_id?" · "+x.case_id:"")));
+  if(x.source_ref) row.title=x.source_ref;
+  ip.append(row);
+ }
+ const rp=node("section");rp.className="clause-results";rp.append(node("h5","Clause results"));
+ const table=node("table");table.className="wb-data-table";const head=table.createTHead().insertRow(),body=table.createTBody();for(const h of ["Member / case","Clause","UR","Status"]){const th=node("th",h);th.scope="col";head.append(th);}
+ for(const r of rows.slice(0,state.limit)){
+  const tr=node("tr");tr.dataset.clauseReceipt=r.receipt_id;tr.dataset.clauseCheck=r.check_id;tr.dataset.clauseCase=r.combo_id;mark(tr,linked.receiptIds.has(r.receipt_id));
+  const td=node("td");const b=button(r.entity_id+" · "+r.combo_id,linked.receiptIds.has(r.receipt_id),()=>{
+   state.selection={kind:"receipt",id:r.receipt_id};state.pendingFocus=["clauseReceiptSelect",r.receipt_id];
+   onSelection(r.input_ids.map(id=>index.inputs.get(id)),identity);
+   if(r.entity_id!==selectedId||r.entity_kind!==selectedKind)onSelect(r.entity_id,r.entity_kind);else redraw();
+  });b.dataset.clauseReceiptSelect=r.receipt_id;b.setAttribute("aria-label",r.entity_id+" "+r.combo_id+" "+(r.clause??r.mechanism_id));td.append(b);tr.append(td,cell(r.clause??"Unmapped"),cell((r.ratio_kind==="SAMPLED_LOWER_BOUND"?"≥ ":"")+fmt(r.utilization)),cell(r.status));body.append(tr);
+ }
+ rp.append(table);
+ if(rows.length>state.limit)rp.append(button("Show more ("+(rows.length-state.limit)+")",false,()=>{state.limit+=60;redraw();}));
+ grid.append(ip,rp);host.append(grid);
+ const trace=node("section");trace.className="clause-trace";trace.append(node("h5","Selected calculation"));
+ if(chosen){
+  trace.dataset.clauseTrace=chosen.receipt_id;trace.append(node("p",chosen.entity_id+" · "+chosen.combo_id+" · "+(chosen.clause??chosen.mechanism_id)+" · "+chosen.status+" · "+chosen.validation));
+  if(chosen.station)trace.append(node("p","Actual sampled station "+chosen.station.x_m+" m ("+chosen.station.side+")"));
+  if(chosen.reason)trace.append(node("p",chosen.reason));
+  for(const s of chosen.steps??[]){
+   const div=node("div");div.className="clause-trace-step";div.dataset.clauseStep=s.id;mark(div,s.input_ids.some(id=>linked.inputIds.has(id)));
+   div.append(node("strong",s.label+" = "+fmt(s.value)+" "+s.unit));
+   for(const id of s.input_ids){const input=index.inputs.get(id);const b=button(input.label+" "+fmt(input.value),linked.inputIds.has(id),()=>{state.selection={kind:"input",id};state.pendingFocus=["clauseTerm",id];onInputSelect(input);redraw();});b.dataset.clauseTerm=id;b.dataset.clauseInputField=input.field;div.append(b);}
+   trace.append(div);
+  }
+  const groups=(registry.benchmark_groups??[]).filter(g=>g.linked_check_ids.includes(chosen.check_id));
+  if(groups.length)for(const g of groups)trace.append(button("Open "+g.group_id+" loadable benchmarks",false,()=>onBenchmark(g.group_id)));
+  else trace.append(node("p","No source-linked published benchmark registered for this check yet."));
+  if(chosen.source){const src=node("p",chosen.source.class??"Source");if(chosen.source.url){const a=node("a","Open reference");a.href=chosen.source.url;a.target="_blank";a.rel="noopener noreferrer";src.append(" ",a);}if(chosen.source.reference)src.append(" · "+chosen.source.reference);trace.append(src);}
+ }else trace.append(node("p","No assessed result in selected scope."));
+ grid.append(trace);
+ const catalogue=node("details");catalogue.append(node("summary","Independent source benchmark catalogue"));
+ const groups=registry.benchmark_groups??[];
+ if(!groups.length)catalogue.append(node("p","No linked published reference catalogue for this profile; no evidence borrowed from another code."));
+ else {
+  catalogue.append(node("p",groups.reduce((n,g)=>n+g.method_control_count,0)+" loadable method controls; not a current-run validation result."));
+  for(const g of groups){const section=node("section");section.append(node("strong",g.group_id+" · "+g.method_control_count+" source controls"),node("p",g.source+" · "+g.scope),node("small","Source dataset SHA-256 "+g.dataset_sha256),node("p",g.controls.map(c=>c.case_id+" ("+c.methods.join("/")+")").join(", ")),button("Open "+g.group_id+" benchmark workspace",false,()=>onBenchmark(g.group_id)));catalogue.append(section);}
+ }
+ host.append(catalogue);
+ const coverage=node("details");const obligations=(registry.scope_obligations??[]).filter(o=>!selectedId||o.entity_kind===selectedKind&&o.entity_id===selectedId||o.entity_kind==="project");
+ const scopeCount=obligations.reduce((n,o)=>n+(o.mechanism_ids?.length??0),0);
+ coverage.append(node("summary","Other code obligations ("+scopeCount+" unresolved in selection)"));
+ coverage.append(node("p","Unknown applicability and unimplemented mappings are not passes. Existing component screening is separate."));
+ const ot=node("table");const oh=ot.createTHead().insertRow();for(const h of ["Entity","Mechanism","Clause state","Existing screen","Reported screen UR"]){const x=node("th",h);x.scope="col";oh.append(x);}
+ const ob=ot.createTBody();
+ let shown=0;for(const o of obligations){for(const mechanism of o.mechanism_ids??[]){if(shown>=100)break;const tr=ob.insertRow();tr.append(cell(o.entity_id),cell(mechanism),cell(o.status),cell(o.existing_screen?.status??"NOT_REPORTED"),cell(fmt(o.existing_screen?.reported_gov_ur)+(o.existing_screen?.reported_gov_combo?" · "+o.existing_screen.reported_gov_combo:"")));shown++;}if(shown>=100)break;}
+ coverage.append(ot);
+ if(scopeCount>100)coverage.append(node("p","First 100 shown; full obligations retained in analysis JSON."));
+ host.append(coverage);
+ if(restore){
+  const [attr,id]=restore;
+  const target=Array.from(host.querySelectorAll("button")).find(b=>b.dataset[attr]===id);
+  state.pendingFocus=null;
+  if(target)target.focus({preventScroll:true});
+ }
+}

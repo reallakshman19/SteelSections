@@ -336,11 +336,22 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   hudHeader.querySelector(".wb-hud-size").prepend(dockButton);
   const resize=document.createElement("div");resize.className="wb-hud-resize";resize.tabIndex=0;resize.setAttribute("role","separator");resize.setAttribute("aria-label","Resize context inspector");resize.setAttribute("aria-orientation","vertical");workspace.append(resize);
   const dockResize=dock.querySelector(".wb-dock-resize");
-  let dockedBox=null,dockedOriginalIndex=-1;
+  let dockedBox=null,dockedOriginalIndex=-1,clauseDockMode=false;
   const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box"]);
   function setDock(open){
-    if(dockedBox){const index=dockedOriginalIndex;hudBody.insertBefore(dockedBox,hudBody.children[index]??null);dockedBox=null;dockedOriginalIndex=-1;}
+    if(dockedBox){
+      const wasClause=clauseDockMode&&dockedBox===q("results-box"),index=dockedOriginalIndex;
+      hudBody.insertBefore(dockedBox,hudBody.children[index]??null);dockedBox=null;dockedOriginalIndex=-1;
+      if(wasClause){q("inspector-box").classList.toggle("wb-hud-panel-hidden",activeHudKey!=="inspector-box");if(!open)clauseDockMode=false;}
+    }
     if(open&&dockable.has(activeHudKey)){const box=q(activeHudKey);dockedOriginalIndex=Array.from(hudBody.children).indexOf(box);dockedBox=box;dockBody.append(box);dock.querySelector('[data-wb="dock-caption"]').textContent=box.querySelector("summary")?.textContent||"Engineering data";}
+    if(clauseDockMode&&dockedBox===q("results-box")){
+      // Keep the *existing* editable member inspector visible, not a second
+      // copy. Source-linked result/trace lives in the full-width data dock.
+      const inspector=q("inspector-box");inspector.classList.remove("wb-hud-panel-hidden");inspector.open=true;
+      if(!host.style.getPropertyValue("--ir-dock-height"))host.style.setProperty("--ir-dock-height","305px");
+      syncInspectorClauseHighlights();
+    }
     dock.hidden=!dockedBox;dockButton.setAttribute("aria-pressed",String(!!dockedBox));dockButton.textContent=dockedBox?"Docked":"Dock";
   }
   dockButton.onclick=()=>setDock(!dockedBox);q("dock-close").onclick=()=>setDock(false);
@@ -429,7 +440,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     hud.classList.toggle("wb-quick-card",key==="generic-shape-box"||key==="study-box");
     workspace.classList.toggle("wb-study-hud",key==="study-box");
     for(const child of Array.from(hudBody.children)){
-      const visible=child===box || key==="local-box"&&child===q("json-box");
+      const visible=child===box || key==="local-box"&&child===q("json-box") || clauseDockMode&&dockedBox===box&&key==="results-box"&&child===q("inspector-box");
       child.classList.toggle("wb-hud-panel-hidden",!visible);
       if(child===box)child.open=true;
     }
@@ -493,6 +504,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let activeSlice = { axis: "all", station: 0, tol: 0.05 };
   let currentResult = null;
   let currentResultModel = null;
+  let clauseFocus=null,clauseFocusCounter=0,clauseInputSelection=[];
   let lastSolvedRevision = null;
   let catalogueTable = null;
 
@@ -1011,6 +1023,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       ? {h_mm,b_mm,family:row.section_type,sectionName:name,faceBasis:"rolled-symmetric-centreline",source:"repository-catalogue"} : null;
   };
   function handleHeatPoint(d){
+    if(d.receiptId){
+      if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev)return;
+      clauseFocus={memberId:d.id,receiptId:d.receiptId,token:++clauseFocusCounter};
+      handleSelection(d.id,"members");showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
+      requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
+      return;
+    }
     if(d.kind==="joint_end"){
       const m=store.getModel().members.find(v=>v.id===d.selectId);
       if(!m||!["i","j"].includes(d.end))return;
@@ -1458,7 +1477,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       lastSolvedRevision!==null?"STALE — previous solved revision "+lastSolvedRevision+"; current model revision "+rev+". Previous calculations removed from this review; re-solve.":"No current analysis; solve this model.";
     qhead.textContent=result?"Overall screening: "+(result.analysis_status||"NOT_REPORTED")+" · frame "+(result.frame_analysis_status||"NOT_REPORTED")+" · component "+(result.component_design?.status||"NOT_EVALUATED")+" — not design qualification.":revisionLabel;
     renderResultsExplorer(q("results-explorer"),{
-      model:store.getModel(),result:current,selectedId,selectedKind,revisionLabel,
+      model:store.getModel(),result:current,selectedId,selectedKind,revisionLabel,clauseFocus,
+      onClauseSelection:(refs,identity)=>{clauseInputSelection=identity===current?.input_sha256?refs:[];syncInspectorClauseHighlights();},
+      onClauseBenchmark:group=>{
+        // Existing isolated diagnostic panels own the actual source inputs and
+        // calculations. No benchmark overwrites the project or applies settings.
+        if(store.getModel().code_basis!=="AISC360_ASCE7_ACI318"||!["tension","flexure","eg","h","f3-f6-e4"].includes(group)){state("No registered benchmark workspace for this profile.");return;}
+        showHud("settings-box");
+        const panel=q("project-settings").querySelector('[data-us-benchmark="'+group+'"]');
+        if(!panel){state("Benchmark workspace unavailable.");return;}
+        panel.open=true;panel.scrollIntoView({block:"nearest"});
+      },
       canvasControls:{mode:q("canvas-result-overlay"),labels:q("canvas-ur-labels"),legend:q("heat-legend"),svg:q("heat-svg"),png:q("heat-png")},
       onSelect:(id,kind)=>handleSelection(id,kind),onStatus:state,
       onSelectJoint:(id,end)=>{
@@ -1470,6 +1499,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       },
       onOverlay:config=>{view.setResultOverlay(config);if(secondaryEnabled)view2.setResultOverlay(config);}
     });
+    clauseFocus=null;
   }
   function renderHealthCurrent(announce=false){
     return renderWorkbenchHealth(q("health-register"),{model:store.getModel(),result:currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null,
@@ -1977,6 +2007,56 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const apply=ui("button","Apply RC face reinforcement");apply.type="button";apply.onclick=()=>{try{if(!edits.size){state("No face changes.");return;}commitContext(build(),"sleeper_rebar");state("RC reinforcement saved; rerun analysis and review coverage.");}catch(e){state(e.message||String(e));}};box.append(apply);
   }
 
+  function syncInspectorClauseHighlights(){
+    const valid=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev;
+    for(const b of q("inspector")?.querySelectorAll("[data-clause-form-field]")??[]){
+      const active=!!valid&&clauseInputSelection.some(x=>x.entity_kind===selectedKind&&x.owner_id===selectedId&&x.owner_kind===b.dataset.clauseFormOwner&&x.field===b.dataset.clauseFormField);
+      b.classList.toggle("clause-linked",active);b.setAttribute("aria-pressed",String(active));
+    }
+  }
+  function traceInputLabel(label,owner,field){
+    const b=ui("button",label);b.type="button";b.className="secondary clause-ref";
+    b.dataset.clauseFormOwner=owner;b.dataset.clauseFormField=field;b.setAttribute("aria-pressed","false");
+    b.onclick=()=>{
+      if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev){state("No current clause result; solve before tracing this input.");return;}
+      clauseFocus={memberId:selectedId,owner,field,token:++clauseFocusCounter};
+      showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
+      requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
+    };
+    return b;
+  }
+  function renderD2BindingInspector(box,model,m){
+    let panel=box.querySelector("[data-d2-binding-inspector]");
+    const binding=model.code_basis==="AISC360_ASCE7_ACI318"?model.design_opts?.us_tension_bindings?.[m.id]:null;
+    if(!binding){panel?.remove();return;}
+    const signature=JSON.stringify([m.id,m.section,model.grade,binding]);
+    if(panel?.dataset.signature===signature&&panel.clauseModel===model){syncInspectorClauseHighlights();return;}
+    panel?.remove();panel=ui("section");panel.dataset.d2BindingInspector="true";panel.dataset.signature=signature;panel.clauseModel=model;
+    panel.append(ui("h4","Declared D2 tension inputs"),ui("p","Click labels to trace the current clause. Edits require explicit source review and a new solve; H1 model-bound receipts may become stale."));
+    const fields={},refs={};
+    for(const [k,label,unit] of [["ag_mm2","Gross area Ag","mm²"],["an_mm2","Net area An","mm²"],["U","Shear lag U","1"],["fy_mpa","Yield strength Fy","MPa"],["fu_mpa","Tensile strength Fu","MPa"]]){
+      const line=ui("div");line.className="wb-tools";
+      const b=traceInputLabel(label,"D2_BINDING",k);
+      const v=ui("input");v.type="number";v.step="any";v.value=binding[k]??"";v.setAttribute("aria-label",label+" ("+unit+")");fields[k]=v;line.append(b,v,ui("span",unit));panel.append(line);
+    }
+    for(const [k,label] of [["section_reference","Section reference"],["material_reference","Material reference"],["net_area_reference","Net area and shear lag reference"]]){
+      const wrap=ui("label",label);const v=ui("input");v.type="text";v.value=binding[k]??"";wrap.append(v);panel.append(wrap);refs[k]=v;
+    }
+    const wrap=ui("label","Confirm updated D2 section, material and connection input references");const confirm=ui("input");confirm.type="checkbox";wrap.prepend(confirm);panel.append(wrap);
+    const apply=ui("button","Apply declared D2 edits");apply.type="button";apply.onclick=()=>{
+      try{
+        if(jsonEdited||store.getModel()!==model||selectedId!==m.id)throw Error("Model or selection changed; reopen the current binding.");
+        if(!confirm.checked)throw Error("Confirm the updated physical product and input source references.");
+        if(binding.section!==m.section||binding.grade!==model.grade)throw Error("Section or grade mismatches this binding; replace the declared product record explicitly.");
+        const v={};for(const [k,input] of Object.entries(fields)){const n=Number(input.value);if(input.value.trim()===""||input.validity.badInput||!Number.isFinite(n)||n<=0)throw Error("Invalid positive D2 value "+k);v[k]=n;}
+        if(v.an_mm2>v.ag_mm2||v.U>1||v.fy_mpa>v.fu_mpa)throw Error("Require An ≤ Ag, U ≤ 1 and Fy ≤ Fu.");
+        const rr={};for(const [k,input] of Object.entries(refs)){if(!input.value.trim())throw Error("Provide source reference "+k);rr[k]=input.value.trim();}
+        const next=structuredClone(model);
+        next.design_opts.us_tension_bindings[m.id]={...binding,...v,...rr,section_product_verified:true};
+        commitContext(next,"edit_us_d2_binding");state("Declared D2 inputs updated; previous results stale. Re-solve and rebind H1 if required.");
+      }catch(e){state(e.message||String(e));}
+    };panel.append(apply);box.append(panel);syncInspectorClauseHighlights();
+  }
   function renderInspector() {
     const box = q("inspector");
     const model = store.getModel();
@@ -2024,6 +2104,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         }));
       }
       inspectorMember = m;
+      renderD2BindingInspector(box,model,m);syncInspectorClauseHighlights();
       return;
     }
     inspectorMember = m;
@@ -2050,6 +2131,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         <button type="button" data-wb="delete-selected" class="secondary">Delete Member</button>
       </div>`;
 
+    const secInput=q("edit-sec");
+    const secLabel=secInput?.closest("label");
+    if(secLabel){const b=traceInputLabel("Trace section","MODEL","section");secLabel.after(b);}
+    renderD2BindingInspector(box,model,m);syncInspectorClauseHighlights();
     q("insp-size-down").onclick = () => { try { stepMemberSize(-1, [m.id]); } catch (e) { state(String(e.message || e)); } };
     q("insp-size-up").onclick = () => { try { stepMemberSize(1, [m.id]); } catch (e) { state(String(e.message || e)); } };
     q("apply-edit").onclick = () => {

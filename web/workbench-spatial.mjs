@@ -1086,7 +1086,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     const frag=document.createDocumentFragment();
     for(const c of placed.labels){
       const {rect:r,datum:d}=c;
-      const group=el("g",{"data-ur-label-member":d.id,"data-ur-value":d.ratio===null?"":String(d.ratio),"data-ur-status":d.status,
+      const group=el("g",{"data-ur-label-member":d.id,"data-ur-value":d.ratio===null?"":String(d.ratio),"data-ur-status":d.status,...(d.receiptId?{"data-ur-receipt":d.receiptId}:{}),
         "aria-label":heatTitle(d),role:"button",tabindex:toolMode==="select"?"0":"-1","pointer-events":toolMode==="select"?"auto":"none"});
       const title=el("title");title.textContent=heatTitle(d);group.append(title);
       const x=Math.min(Math.max(c.x,r.x),r.x+r.w),y=Math.min(Math.max(c.y,r.y),r.y+r.h);
@@ -1096,13 +1096,23 @@ export function createSpatialView(host, optsOrOnSelect) {
       const choose=()=>{if(toolMode!=="select"||resultOverlay?.mode!=="utilization_heat"||!resultOverlay.utilization.has(d.id))return;
         const kind=d.kind??"members",id=d.selectId??d.id;
         if(kind==="joint_end"){setSelection(id,"members");if(onResultSelect)onResultSelect(d);else onSelect(id,"members");}
-        else{setSelection(id,kind);onSelect(id,kind);}
+        else{setSelection(id,kind);if(d.receiptId&&onResultSelect)onResultSelect(d);else onSelect(id,kind);}
       };
       group.addEventListener("pointerdown",e=>{if(toolMode==="select"&&e.button===0&&!e.shiftKey)e.stopPropagation();});
       group.addEventListener("pointerup",e=>{if(toolMode==="select"&&e.button===0&&!e.shiftKey)e.stopPropagation();});
       group.addEventListener("click",e=>{if(e.button===0&&!e.shiftKey){e.stopPropagation();choose();}});
       group.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();choose();}});
       frag.append(group);
+      if(d.overallFailure&&d.otherFailureLabel){
+        const badge=el("g",{"data-other-clause-failure-member":d.id,role:"button",tabindex:toolMode==="select"?"0":"-1","aria-label":"Another clause failed: "+d.otherFailureLabel,"pointer-events":toolMode==="select"?"auto":"none"});
+        const tx=r.x+r.w-3,ty=r.y+3;
+        badge.append(el("circle",{cx:tx,cy:ty,r:7,fill:"#c5222b",stroke:"white","stroke-width":1.5}));
+        const mark=el("text",{x:tx,y:ty+3.5,"text-anchor":"middle","font-size":10,"font-weight":700,fill:"#fff","pointer-events":"none"});mark.textContent="!";badge.append(mark);
+        const jump=()=>{if(toolMode!=="select")return;const id=d.selectId??d.id;setSelection(id,d.kind??"members");if(d.otherFailureReceiptId&&onResultSelect)onResultSelect({...d,receiptId:d.otherFailureReceiptId});else onSelect(id,d.kind??"members");};
+        badge.addEventListener("pointerdown",e=>e.stopPropagation());badge.addEventListener("pointerup",e=>e.stopPropagation());badge.addEventListener("click",e=>{e.stopPropagation();jump();});
+        badge.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();jump();}});
+        frag.append(badge);
+      }
     }
     heatLabelsLayer.replaceChildren(frag);
     if(focused){const active=[...heatLabelsLayer.children].find(n=>n.getAttribute("data-ur-label-member")===focused);active?.focus?.({preventScroll:true});}
@@ -1809,13 +1819,13 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(dropResultLayer()){baseCam=null;queue(false);}
         return false;
       }
-      const {mode,combo,group,result,scale=1,labelMode="priority",sourceIdentity=null,heatMetric="governing",heatCombo="",heatFilter="all",heatThreshold=.9,heatScope="steel"}=next;
-      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.labelMode===labelMode&&resultOverlay.sourceIdentity===sourceIdentity&&resultOverlay.heatMetric===heatMetric&&resultOverlay.heatCombo===heatCombo&&resultOverlay.heatFilter===heatFilter&&resultOverlay.heatThreshold===heatThreshold&&resultOverlay.heatScope===heatScope)return true;
-      const out={mode,combo,group,result,scale,labelMode,sourceIdentity,heatMetric,heatCombo,heatFilter,heatThreshold,heatScope};
+      const {mode,combo,group,result,scale=1,labelMode="priority",sourceIdentity=null,clauseRegistry=null,heatMetric="governing",heatCombo="",heatFilter="all",heatThreshold=.9,heatScope="steel"}=next;
+      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.labelMode===labelMode&&resultOverlay.sourceIdentity===sourceIdentity&&resultOverlay.clauseRegistry===clauseRegistry&&resultOverlay.heatMetric===heatMetric&&resultOverlay.heatCombo===heatCombo&&resultOverlay.heatFilter===heatFilter&&resultOverlay.heatThreshold===heatThreshold&&resultOverlay.heatScope===heatScope)return true;
+      const out={mode,combo,group,result,scale,labelMode,sourceIdentity,clauseRegistry,heatMetric,heatCombo,heatFilter,heatThreshold,heatScope};
       if(mode==="utilization"){
         out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
       }else if(mode==="utilization_heat"&&result.steel_design?.members){
-        out.utilization=heatScope==="steel"?new Map((currentModel.members||[]).map(m=>[m.id,scopedMemberHeatDatum(result,m.id,{combo:heatCombo,metric:heatMetric})])):new Map(componentHeatData(currentModel,result,heatScope,{combo:heatCombo,metric:heatMetric}).map(d=>[d.id,d]));
+        out.utilization=heatScope==="steel"?new Map((currentModel.members||[]).map(m=>[m.id,scopedMemberHeatDatum(result,m.id,{combo:heatCombo,metric:heatMetric,registry:clauseRegistry?.input_sha256===sourceIdentity?clauseRegistry:null})])):new Map(componentHeatData(currentModel,result,heatScope,{combo:heatCombo,metric:heatMetric}).map(d=>[d.id,d]));
       }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
         out.deflected=new Map();
         for(const m of currentModel.members||[]){

@@ -211,6 +211,7 @@ def check_member_bs5950(
     forces: dict,
     grade: str = "S275",
     use_exact_m_factors: bool = True,
+    *, clause_trace: dict | None = None,
 ) -> dict:
     """Perform BS 5950-1:2000 member check using physical buckling lengths and concurrent forces."""
     actual_E = float(forces.get("E_mpa", 205000.))
@@ -250,6 +251,11 @@ def check_member_bs5950(
     ur_shear_y = abs(forces["Vy_kn"]) / Pv_y
     ur_shear_z = abs(forces["Vz_kn"]) / Pv_z
     ur_shear = max(ur_shear_y, ur_shear_z)
+    if clause_trace is not None:
+        clause_trace.update({"Vy_kn":float(forces["Vy_kn"]),"Vz_kn":float(forces["Vz_kn"]),
+                            "Av_y_m2":Av_y,"Av_z_m2":Av_z,"strength_mpa":py_nom,
+                            "resistance_y_kn":Pv_y,"resistance_z_kn":Pv_z,"ur_y":ur_shear_y,"ur_z":ur_shear_z,"ur":ur_shear})
+
 
     L_seg = max(forces.get("L_m", 1.0), 0.05)
     Le_x = max(forces.get("Le_x_m", L_seg * forces.get("le_factor", 1.0)), 0.05)
@@ -430,6 +436,7 @@ def evaluate_member_combos_bs5950(
     grade: str = "S275",
     use_exact_m_factors: bool = True,
     *, capture_case_checks: bool = False,
+    clause_trace: dict | None = None,
 ) -> dict:
     """Evaluate every concurrent ULS load combination and return the true governing BS 5950 check."""
     combo_map = member_data.get("combo_forces")
@@ -443,7 +450,7 @@ def evaluate_member_combos_bs5950(
         from core.workbench_check_receipt import compact_case_check
     for cname, c_forces in combo_map.items():
         merged = {**member_data, **c_forces, "combo": cname}
-        chk = check_member_bs5950(sec, merged, grade=grade, use_exact_m_factors=use_exact_m_factors)
+        chk = check_member_bs5950(sec, merged, grade=grade, use_exact_m_factors=use_exact_m_factors, clause_trace=clause_trace.setdefault(cname,{}) if clause_trace is not None else None)
         if capture_case_checks:
             case_checks[cname] = compact_case_check(chk)
         if chk.get("Review warnings"): all_warnings.update(chk["Review warnings"].split("; "))

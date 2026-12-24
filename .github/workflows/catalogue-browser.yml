@@ -55,6 +55,10 @@ on:
       - 'tests/test_workbench_pipe_reactions.mjs'
       - 'tests/fixtures/pipe-reactions/**'
       - 'tests/replay_us01_desktop.py'
+      - 'tests/replay_clause_registry_desktop.py'
+      - 'tests/replay_clause_crosscode.py'
+      - 'tests/test_clause_workbench.py'
+      - 'tests/fixtures/us-d2-h1-case-dispatch.json'
       - 'tests/fixtures/us01-workbench-control.json'
       - 'tests/fixtures/us-source-reference-cantilever.json'
       - 'data/us_tension_benchmarks_r01.json'
@@ -87,6 +91,10 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - name: Replay US code profile and AISC published tension diagnostics
         run: python tests/replay_us01_desktop.py --site _site --evidence evidence/us01
+      - name: Replay actual clause input and result links across US, UK and Eurocode
+        run: python tests/replay_clause_registry_desktop.py --site _site --evidence evidence/clauses
+      - name: Replay nine actual industrial models across three code profiles
+        run: python tests/replay_clause_crosscode.py --site _site --evidence evidence/clause-crosscode
       - run: python tests/replay_str_catalogue_autoload.py --site _site --evidence evidence
       - name: Replay converted arrays in desktop WASM
         shell: bash
@@ -181,6 +189,8 @@ jobs:
             !evidence/civil-ux09/**
             !evidence/civil-ux10/**
             !evidence/us01/**
+            !evidence/clauses/**
+            !evidence/clause-crosscode/**
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -198,3 +208,15 @@ jobs:
         with:
           name: civil-ux10-exact-matched
           path: evidence/civil-ux10
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clause-registry-desktop
+          path: |
+            evidence/clauses
+            evidence/candidate-build-manifest.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clause-crosscode-desktop
+          path: evidence/clause-crosscode

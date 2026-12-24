@@ -1,3 +1,4 @@
+import {renderClauseExplorer} from "./workbench-clause-explorer.mjs";
 import {jointMemberAxes} from "./workbench-joint-editor.mjs";
 import {UR_BINS,UR_FILTERS,heatFilterMatches,heatScopes,scopedMemberHeatDatum} from "./workbench-utilization-overlay.mjs";
 import {HEAT_SCOPES,componentScopeOptions,componentHeatData} from "./workbench-component-heat.mjs";
@@ -158,12 +159,13 @@ function plotSamples(rows,component) {
 }
 function comboOptions(result){return ["ULS","SLS"].flatMap(group=>Object.keys(result?.combination_factors?.[group]||{}).map(combo=>({group,combo})));}
 export function renderResultsExplorer(host,{
-  model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},canvasControls=null,
+  model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},canvasControls=null,clauseFocus=null,onClauseSelection=()=>{},onClauseBenchmark=()=>{},
 }={}) {
   const full=raw?.resultExport?detailedEnvelopes.get(raw):null;
   const result=workbenchResultBody(full??raw);
   if(!result){
     states.delete(host);
+    onClauseSelection([],null);
     if(canvasControls){canvasControls.mode.replaceChildren(new Option("Model","off"));canvasControls.mode.disabled=true;canvasControls.labels.disabled=true;canvasControls.legend.hidden=true;if(canvasControls.svg)canvasControls.svg.disabled=true;if(canvasControls.png)canvasControls.png.disabled=true;}
     host.replaceChildren(text("p","No current frame result. "+(revisionLabel||"Solve this model to explore member actions, reactions and displacement.")));
     onOverlay({mode:"off"});return false;
@@ -171,9 +173,10 @@ export function renderResultsExplorer(host,{
   let s=states.get(host);
   if(!s||s.result!==result||s.model!==model)s={result,model,mode:"off",labelMode:"priority",heatScope:"steel",heatCombo:"",heatMetric:"governing",heatFilter:"all",heatThreshold:.9,comboByMember:new Map(),force:0,overlayIndex:0,reactionIndex:0,reactionDirection:"structure",scale:1,reviewSeverity:"all",reviewScope:"all",reviewSearch:"",reviewLimit:50,reviewSort:"severity"};
   states.set(host,s);
+  const cenv=full??raw;const clauseRegistry=cenv?.clause_registry?.input_sha256===cenv?.input_sha256?cenv?.clause_registry:null;
   const comboList=comboOptions(result);
   if(!HEAT_SCOPES.some(v=>v[0]===s.heatScope))s.heatScope="steel";
-  let scopes=s.heatScope==="steel"?heatScopes(result):componentScopeOptions(model,result,s.heatScope,s.heatMetric);
+  let scopes=s.heatScope==="steel"?heatScopes(result,clauseRegistry):componentScopeOptions(model,result,s.heatScope,s.heatMetric);
   if(!scopes.metrics.some(v=>v[0]===s.heatMetric))s.heatMetric=scopes.metrics[0]?.[0]??"governing";
   if(s.heatScope!=="steel")scopes=componentScopeOptions(model,result,s.heatScope,s.heatMetric);
   if(s.heatCombo&&!scopes.combos.includes(s.heatCombo))s.heatCombo="";
@@ -186,12 +189,12 @@ export function renderResultsExplorer(host,{
     // Heat mode is governing assessed member result only. Do not accidentally
     // label it with the first reaction/displacement combination.
     const isHeat=s.mode==="utilization_heat"||s.mode==="utilization";
-    onOverlay(s.mode==="off"?{mode:"off"}:{mode:s.mode,combo:isHeat?null:chosenOverlay?.combo,group:isHeat?null:chosenOverlay?.group,result,model,scale:s.scale,labelMode:s.labelMode,sourceIdentity:identity,heatCombo:s.heatCombo,heatMetric:s.heatMetric,heatFilter:s.heatFilter,heatThreshold:s.heatThreshold,heatScope:s.heatScope});
+    onOverlay(s.mode==="off"?{mode:"off"}:{mode:s.mode,combo:isHeat?null:chosenOverlay?.combo,group:isHeat?null:chosenOverlay?.group,result,model,scale:s.scale,labelMode:s.labelMode,sourceIdentity:identity,clauseRegistry,heatCombo:s.heatCombo,heatMetric:s.heatMetric,heatFilter:s.heatFilter,heatThreshold:s.heatThreshold,heatScope:s.heatScope});
   }
   const repeat=()=>{
     const active=document.activeElement;
     const focused=host.contains(active)?active.getAttribute("aria-label"):null;
-    renderResultsExplorer(host,{model,result:raw,selectedId,selectedKind,revisionLabel,onSelect,onSelectJoint,onOverlay,onStatus,canvasControls});
+    renderResultsExplorer(host,{model,result:raw,selectedId,selectedKind,revisionLabel,onSelect,onSelectJoint,onOverlay,onStatus,canvasControls,clauseFocus,onClauseSelection,onClauseBenchmark});
     if(focused)Array.from(host.querySelectorAll("select")).find(x=>x.getAttribute("aria-label")===focused)?.focus({preventScroll:true});
   };
   const pieces=[text("h3","Visual results explorer")];
@@ -270,7 +273,7 @@ export function renderResultsExplorer(host,{
   pieces.push(selectOf("Result overlay",modes,s.mode,v=>{s.mode=v;s.overlayIndex=0;repeat();}));
   const labelChoices=[["priority","Selected + top 10 / failures"],["all","All visible (bounded)"],["off","Off"]];
   const metricName=scopes.metrics.find(v=>v[0]===s.heatMetric)?.[1]??"Governing member UR";
-  const heatData=s.mode==="utilization_heat"?(s.heatScope==="steel"?(model.members??[]).map(m=>scopedMemberHeatDatum(result,m.id,{combo:s.heatCombo,metric:s.heatMetric})):componentHeatData(model,result,s.heatScope,{combo:s.heatCombo,metric:s.heatMetric})):[];
+  const heatData=s.mode==="utilization_heat"?(s.heatScope==="steel"?(model.members??[]).map(m=>scopedMemberHeatDatum(result,m.id,{combo:s.heatCombo,metric:s.heatMetric,registry:clauseRegistry})):componentHeatData(model,result,s.heatScope,{combo:s.heatCombo,metric:s.heatMetric})):[];
   const filteredHeat=heatData.filter(d=>heatFilterMatches(d,s.heatFilter,s.heatThreshold));
   const heatSettings=()=>{const div=text("div","");div.className="wb-heat-selectors";
     div.append(selectOf("Heat map scope",HEAT_SCOPES,s.heatScope,v=>{s.heatScope=v;s.heatMetric="governing";s.heatCombo="";s.comboByMember.clear();repeat();}),
@@ -299,8 +302,10 @@ export function renderResultsExplorer(host,{
     const ordered=filteredHeat.slice().sort((a,b)=>Number(b.fail)-Number(a.fail)||(b.ratio??-1)-(a.ratio??-1)||a.id.localeCompare(b.id));
     const makePage=(count)=>{const old=scoped.querySelector("table");if(old)old.remove();const next=scoped.querySelector("button[data-more-heat]");next?.remove();
       const table=text("table",""),hdr=table.createTHead().insertRow();for(const title of ["Entity","Reported UR","Status","Actual case"])hdr.append(text("th",title));const tb=table.createTBody();
-      for(const d of ordered.slice(0,count)){const row=tb.insertRow(),button=text("button",d.id);button.type="button";button.className="secondary";button.onclick=()=>{if(d.combo)s.comboByMember.set(d.selectId??d.id,d.combo);if(d.kind==="joint_end")onSelectJoint(d.selectId,d.end);else onSelect(d.selectId??d.id,d.kind??"members");};
-        row.insertCell().append(button);row.insertCell().textContent=d.label;row.insertCell().textContent=d.status;row.insertCell().textContent=d.combo??"Not reported";}
+      for(const d of ordered.slice(0,count)){const row=tb.insertRow(),button=text("button",d.id);button.type="button";button.className="secondary";button.onclick=()=>{if(d.combo)s.comboByMember.set(d.selectId??d.id,d.combo);if(d.receiptId){s.clause??={};s.clause.identity=cenv.input_sha256;s.clause.selectedEntity=d.id;s.clause.selection={kind:"receipt",id:d.receiptId};}if(d.kind==="joint_end")onSelectJoint(d.selectId,d.end);else onSelect(d.selectId??d.id,d.kind??"members");};
+        row.insertCell().append(button);row.insertCell().textContent=d.label;const statusCell=row.insertCell();statusCell.textContent=d.status;
+        if(d.overallFailure){const other=text("button","! Another check failed");other.type="button";other.className="secondary";other.title=d.otherFailureLabel??"Another known member failure";other.onclick=()=>{if(d.otherFailureReceiptId){s.clause??={};s.clause.identity=cenv.input_sha256;s.clause.selectedEntity=d.id;s.clause.selection={kind:"receipt",id:d.otherFailureReceiptId};}onSelect(d.id,"members");};statusCell.append(other);}
+        row.insertCell().textContent=d.combo??"Not reported";}
       scoped.append(table);if(ordered.length>count){const more=text("button","Show next 50");more.type="button";more.dataset.moreHeat="1";more.onclick=()=>makePage(count+50);scoped.append(more);}};
     makePage(50);pieces.push(scoped);
   }
@@ -327,7 +332,7 @@ export function renderResultsExplorer(host,{
     const selectedHeading=text("h4","Member "+selectedId+" · "+member.section);selectedHeading.dataset.reviewSelected=selectedId;pieces.push(selectedHeading);
     pieces.push(text("p",`${UTILIZATION_KEYS[u.category].symbol} ${u.status} · Governing UR ${u.lowerBound?"≥ ":""}${format(u.ur)}${u.combo?" · "+u.combo:" · governing combination not reported"}`));
     if(u.warning)pieces.push(text("p",u.warning));
-    const selectedHeat=s.mode==="utilization_heat"&&s.heatScope==="steel"?scopedMemberHeatDatum(result,selectedId,{combo:s.heatCombo,metric:s.heatMetric}):null;
+    const selectedHeat=s.mode==="utilization_heat"&&s.heatScope==="steel"?scopedMemberHeatDatum(result,selectedId,{combo:s.heatCombo,metric:s.heatMetric,registry:clauseRegistry}):null;
     if(selectedHeat)pieces.push(text("p","Selected heat-map check: "+selectedHeat.label+" · "+selectedHeat.scope+" · "+(selectedHeat.combo||"case not reported")+(selectedHeat.warning?" · "+selectedHeat.warning:"")));
     const source=sourceSteelDetails(result,selectedId);
     if(source.length){
@@ -386,6 +391,22 @@ export function renderResultsExplorer(host,{
   const btn=text("button","Select ID");btn.type="submit";jump.append(jLabel,btn);
   jump.onsubmit=e=>{e.preventDefault();const id=input.value.trim();const kinds=["members","supports","joint_ports"].filter(key=>(model?.[key]||[]).some(r=>r.id===id));if(kinds.length===1)onSelect(id,kinds[0]);else onStatus(kinds.length?"ID is shared by entity types; pick the exact entity in the model.":"No matching entity ID.");};
   pieces.unshift(jump);
+  // Optional additive contract in the actual solver envelope. Never reconstruct
+  // a clause from utilization display fields or attach stale source links.
+  const clauseHost=text("section","");
+  clauseHost.className="wb-clause-register";clauseHost.dataset.clauseRegister="true";
+  s.clause??={};
+  const clauseEnvelope=full??raw;
+  if(clauseFocus&&s.clause.focusToken!==clauseFocus.token&&clauseEnvelope?.clause_registry?.input_sha256===clauseEnvelope?.input_sha256){
+    const found=clauseFocus.receiptId?(clauseEnvelope.clause_registry.receipts??[]).find(x=>x.receipt_id===clauseFocus.receiptId&&x.entity_id===clauseFocus.memberId):Object.values(clauseEnvelope.clause_registry.inputs??{}).find(x=>x.entity_kind===selectedKind&&x.owner_id===clauseFocus.memberId&&x.owner_kind===clauseFocus.owner&&x.field===clauseFocus.field);
+    s.clause.identity=clauseEnvelope.input_sha256;s.clause.selectedEntity=selectedId;s.clause.focusToken=clauseFocus.token;
+    s.clause.selection=found?clauseFocus.receiptId?{kind:"receipt",id:found.receipt_id}:{kind:"input",id:found.input_id}:null;
+    if(found)s.clause.pendingFocus=clauseFocus.receiptId?["clauseReceiptSelect",found.receipt_id]:["clauseInput",found.input_id];
+    s.clause.relatedOnly=false;
+    if(!found)onStatus("No verified dependency for this field in the current result.");
+  }
+  renderClauseExplorer(clauseHost,{registry:clauseEnvelope?.clause_registry,identity:clauseEnvelope?.input_sha256,selectedId,selectedKind,state:s.clause,onSelect,onSelection:onClauseSelection,onBenchmark:onClauseBenchmark});
+  pieces.splice(3,0,clauseHost);
   host.replaceChildren(...pieces);
   emit();
   return true;
