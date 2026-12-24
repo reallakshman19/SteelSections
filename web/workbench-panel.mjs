@@ -69,6 +69,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </div>
   <div class="wb-tools" data-wb="view-tools">
     <label>View <select data-wb="view"><option>iso</option><option>rear_iso</option><option>front</option><option>back</option><option>left</option><option>right</option><option>top</option><option>bottom</option></select></label>
+    <label>Result <select data-wb="canvas-result-overlay" aria-label="Canvas result overlay" disabled><option value="off">Model</option></select></label>
+    <label>Labels <select data-wb="canvas-ur-labels" aria-label="Canvas utilization labels" disabled><option value="priority">Selected + top 10</option><option value="all">All visible</option><option value="off">Off</option></select></label>
     <button data-wb="fit" type="button">Fit</button>
     <button data-wb="plus" type="button">Zoom +</button>
     <button data-wb="minus" type="button">Zoom −</button>
@@ -108,6 +110,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div class="wb-tools" data-wb="draw-snap-choice" hidden><label>Overlapping port <select data-wb="draw-snap" aria-label="Choose explicit snap target"></select></label><button data-wb="draw-confirm-snap" type="button">Use this point</button></div>
   </div>
   <div data-wb="mini-toolbar" class="wb-mini-toolbar" role="toolbar" aria-label="Selection quick actions" hidden></div>
+  <div data-wb="heat-legend" class="wb-heat-legend" aria-label="Utilization heat map legend" hidden></div>
   <div class="wb-viewports">
     <div data-wb="canvas" class="wb-canvas-main"></div>
     <div data-wb="canvas2-wrap" class="wb-canvas-side is-tab-hidden">
@@ -310,7 +313,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const projectContext=document.createElement("div");projectContext.className="wb-project-context";
   const projectStatus=document.createElement("span");projectStatus.dataset.wb="workspace-state";projectStatus.setAttribute("role","status");
   projectContext.append(q("project-basis"),projectStatus);projectStrip.prepend(projectContext);host.append(projectStrip);
-  stage.append(toolStrip(q("view-tools"),"view controls"),toolStrip(toolBar,"model tools"),q("draw-tools"),q("mini-toolbar"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
+  stage.append(toolStrip(q("view-tools"),"view controls"),toolStrip(toolBar,"model tools"),q("draw-tools"),q("mini-toolbar"),q("heat-legend"),viewport,q("glyph-help"),q("hover-coord"),q("status"));
   for(const node of nodes) if(node.tagName==="DETAILS") hudBody.append(node);
   for(const node of nodes) if(node.classList.contains("wb-status-bar")) node.remove();
   const restore=document.createElement("button");
@@ -1414,6 +1417,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     qhead.textContent=result?"Overall screening: "+(result.analysis_status||"NOT_REPORTED")+" · frame "+(result.frame_analysis_status||"NOT_REPORTED")+" · component "+(result.component_design?.status||"NOT_EVALUATED")+" — not design qualification.":revisionLabel;
     renderResultsExplorer(q("results-explorer"),{
       model:store.getModel(),result:current,selectedId,selectedKind,revisionLabel,
+      canvasControls:{mode:q("canvas-result-overlay"),labels:q("canvas-ur-labels"),legend:q("heat-legend")},
       onSelect:(id,kind)=>handleSelection(id,kind),onStatus:state,
       onSelectJoint:(id,end)=>{
         const m=store.getModel().members.find(v=>v.id===id);
