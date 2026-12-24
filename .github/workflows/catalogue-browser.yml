@@ -23,6 +23,7 @@ on:
       - 'tests/replay_pilot07_sections.py'
       - 'tests/replay_civil_ux01_workflow.py'
       - 'tests/replay_svg_overlay_links.py'
+      - 'tests/replay_svg_model_labels.py'
       - 'tests/replay_civil_ux01_native_zoom.py'
       - 'tests/replay_civil_ux02_loads.py'
       - 'tests/replay_civil_ux03_pipe_reactions.py'
@@ -129,6 +130,12 @@ jobs:
           cp _site/build-manifest.json evidence/svg-overlay-links/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/svg-overlay-links/commit-tree.txt
           (cd evidence/svg-overlay-links && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify exact model, grade, local release, global restraint and spring labels
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_model_labels.py --site _site --evidence evidence/svg-model-labels
+          cp _site/build-manifest.json evidence/svg-model-labels/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-model-labels/commit-tree.txt
+          (cd evidence/svg-model-labels && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Replay Civil UX workflow routing and compact desktop layout
         run: CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_civil_ux01_workflow.py --site _site --evidence evidence/civil-ux01
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
@@ -213,6 +220,7 @@ jobs:
           path: |
             evidence
             !evidence/svg-overlay-links/**
+            !evidence/svg-model-labels/**
             !evidence/civil-ux09/**
             !evidence/civil-ux10/**
             !evidence/environmental-ws02/**
@@ -244,3 +252,8 @@ jobs:
         with:
           name: svg-overlay-links-exact
           path: evidence/svg-overlay-links
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-model-labels-exact
+          path: evidence/svg-model-labels

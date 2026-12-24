@@ -802,11 +802,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
 
   function highlightLabelControl(target,{focus=false}={}){
-    for(const node of q("inspector").querySelectorAll(".wb-linked-input"))node.classList.remove("wb-linked-input");
+    for(const node of host.querySelectorAll(".wb-linked-input"))node.classList.remove("wb-linked-input");
     const link=resolveOverlayTarget(store.getModel(),target);
-    if(!link||selectedId!==link.target.id||selectedKind!==link.target.kind||activeHudKey!==link.route)return false;
+    if(!link||selectedId!==link.target.id||selectedKind!==link.target.kind||link.route!=="move-port"&&activeHudKey!==link.route)return false;
     const control=q(link.field.control);
-    if(!control||!q("inspector").contains(control))return false;
+    if(!control||!host.contains(control))return false;
     control.classList.add("wb-linked-input");
     if(focus){control.focus({preventScroll:true});control.scrollIntoView({block:"nearest",inline:"nearest"});}
     return true;
@@ -814,9 +814,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function activateInputLabel(target){
     const link=resolveOverlayTarget(store.getModel(),target);
     if(!link)return state("Label target no longer available.");
-    if(q("tool").value!=="select")return;
+    if(q("tool").value!=="select"&&!(link.route==="move-port"&&q("tool").value==="move-port"))return;
     if(selectedId!==link.target.id||selectedKind!==link.target.kind)handleSelection(link.target.id,link.target.kind);
-    showHud(link.route);
+    if(link.route==="move-port"){changeTool("move-port");q("move-xyz").value=String(link.value);}else showHud(link.route);
     if(highlightLabelControl(link.target,{focus:true})){
       view.setLabelHighlight(link.target);view2.setLabelHighlight(link.target);
     }
@@ -1390,7 +1390,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const host=q("project-settings"),fields=ui("div");fields.className="wb-entity-fields";
     const hint=ui("p","Project choices are explicit. Changing code does not replace saved material properties, connection resistance or other inputs. Review separately; applying changes invalidates results.");hint.className="muted";
     const code=inputField(fields,"Design basis",{options:[["BS5950_BS8110_LEGACY","BS 5950 / BS 8110"],["EUROCODE_EN1993_EN1992","EN 1993 / EN 1992"]],value:model.code_basis});
-    const grade=inputField(fields,"Steel grade",{options:[["S275","S275"],["S355","S355"]],value:model.grade});
+    const grade=inputField(fields,"Steel grade",{options:[["S275","S275"],["S355","S355"]],value:model.grade});grade.dataset.wb="overlay-project-grade";
     const propertyDefs=[["elastic_modulus_mpa","Elastic modulus (MPa)"],["poisson_ratio","Poisson ratio"],["gravity_m_s2","Gravity (m/s²)"],["cantilever_deflection_ratio","Cantilever L / δ limit"],["portal_deflection_ratio","Portal L / δ limit"]];
     const properties=Object.fromEntries(propertyDefs.map(([key,label])=>[key,inputField(fields,label,{type:"number",value:model.analysis?.[key]??""})]));
     const weight=inputField(fields,"Include self-weight",{options:[["yes","Yes"],["no","No"]],value:model.metadata?.include_self_weight===false?"no":"yes"});
@@ -2003,24 +2003,31 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
 
   q("input-labels").addEventListener("change",()=>{
+    host.classList.toggle("wb-input-labels-enabled",q("input-labels").checked);
     view.setInputLabels(q("input-labels").checked);view2.setInputLabels(q("input-labels").checked);
     if(!q("input-labels").checked)highlightLabelControl(null);
   });
-  const inputTarget=e=>selectedKind==="members"&&q("inspector").contains(e.target)
-    ?targetForControl(store.getModel(),selectedId,e.target.dataset.wb):null;
-  q("inspector").addEventListener("focusin",e=>{const target=inputTarget(e);if(target&&q("input-labels").checked)hoverInputLabel(target);});
-  q("inspector").addEventListener("focusout",e=>{if(inputTarget(e))hoverInputLabel(null);});
-  q("inspector").addEventListener("pointerover",e=>{const target=inputTarget(e);if(target&&q("input-labels").checked)hoverInputLabel(target);});
-  q("inspector").addEventListener("pointerout",e=>{if(inputTarget(e)&&document.activeElement!==e.target)hoverInputLabel(null);});
-  for(const event of ["input","change"])q("inspector").addEventListener(event,e=>{
+  const inputTarget=e=>selectedId&&e.target?.dataset?.wb
+    ?targetForControl(store.getModel(),selectedId,e.target.dataset.wb,selectedKind):null;
+  host.addEventListener("focusin",e=>{const target=inputTarget(e);if(target&&q("input-labels").checked)hoverInputLabel(target);});
+  host.addEventListener("focusout",e=>{if(inputTarget(e))hoverInputLabel(null);});
+  host.addEventListener("pointerover",e=>{const target=inputTarget(e);if(target&&q("input-labels").checked)hoverInputLabel(target);});
+  host.addEventListener("pointerout",e=>{if(inputTarget(e)&&document.activeElement!==e.target)hoverInputLabel(null);});
+  for(const event of ["input","change"])host.addEventListener(event,e=>{
     const target=inputTarget(e);if(!target||!q("input-labels").checked)return;
-    const value=e.target.value;
+    const link=resolveOverlayTarget(store.getModel(),target);if(link?.field.readOnly)return;
+    const value=e.target.type==="checkbox"?e.target.checked:e.target.value;
     view.setLabelPreview(target,value);view2.setLabelPreview(target,value);
   });
-  q("inspector").addEventListener("keydown",e=>{
+  host.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&inputTarget(e)&&q("input-labels").checked){
       const link=resolveOverlayTarget(store.getModel(),inputTarget(e));
-      if(link){e.target.value=String(link.value);view.setLabelPreview(link.target,undefined);view2.setLabelPreview(link.target,undefined);hoverInputLabel(null);e.preventDefault();e.stopPropagation();}
+      if(link&&!link.field.readOnly){
+        if(e.target.type==="checkbox")e.target.checked=Boolean(link.value);else e.target.value=String(link.value);
+        // Existing entity inspector owns a dirty patch; keep it synchronized.
+        if(link.target.kind==="supports")e.target.dispatchEvent(new Event(e.target.type==="checkbox"?"change":"input",{bubbles:true}));
+        view.setLabelPreview(link.target,undefined);view2.setLabelPreview(link.target,undefined);hoverInputLabel(null);e.preventDefault();e.stopPropagation();
+      }
     }
   });
   function renderInspector() {
@@ -2051,6 +2058,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         inspectorMember.nj_port === m.nj_port && q("edit-sec")) {
       // Keep the Inspector controls and datalist mounted when the selected
       // member is unchanged. Only the displayed values need to follow Undo.
+      q("overlay-member-id").value=m.id;
+      q("overlay-member-length").value=String(Math.hypot(m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m));
       q("edit-sec").value = m.section;
       q("edit-role").value = m.role;
       q("edit-rot").value = Number(m.rotation_deg || 0);
@@ -2076,6 +2085,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const secNames = getSections().slice(0, 120).map((s) => s.name);
     if (!secNames.includes(m.section)) secNames.unshift(m.section);
     box.innerHTML = `
+      <div class="wb-overlay-model-reference"><label>Member ID (read only) <input data-wb="overlay-member-id" readonly value="${escapeHtml(m.id)}"></label><label>Centreline length (m; derived) <input data-wb="overlay-member-length" readonly value="${Math.hypot(m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m)}"></label></div>
       <div class="wb-tools" style="margin:.25rem 0">
         <strong>${escapeHtml(m.id)}</strong> (${escapeHtml(m.ni_port)} → ${escapeHtml(m.nj_port)})
         <label>Section <input data-wb="edit-sec" list="wb-sec-list" value="${escapeHtml(m.section)}"></label>
