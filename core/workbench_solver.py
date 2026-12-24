@@ -243,6 +243,7 @@ def _evaluate_steel_members(
     sec_db: dict[str, BSSection],
     code_basis: str,
     grade: str,
+    clause_trace: dict | None = None,
 ) -> dict[str, Any]:
     """Run non-blended BS 5950 or Eurocode 3 member screening on solved member envelopes."""
     if code_basis == "EUROCODE_EN1993_EN1992":
@@ -265,7 +266,7 @@ def _evaluate_steel_members(
             checks[m_name] = {"Status":"NOT_EVALUATED","Gov. UR":None,"reason":"Published elastic-reference carrier; section resistance not qualified"}
             unassessed += 1
             continue
-        out = fn(sec, m_res, grade, capture_case_checks=True)
+        out = fn(sec, m_res, grade, capture_case_checks=True, clause_trace=clause_trace.setdefault(m_name,{}) if clause_trace is not None else None)
         checks[m_name] = out
         ur = float(out.get("Gov. UR", 0.0))
         max_ur = max(max_ur, ur)
@@ -285,6 +286,7 @@ def solve_workbench_v2(
     sections: dict[str, BSSection] | None = None,
     *,
     analysis_method: str | None = None,
+    clause_trace_sink: dict | None = None,
 ) -> dict[str, Any]:
     """Compile a canonical workbench-v2 ProjectModel directly into global XYZ FEModel3D and solve."""
     t0 = time.perf_counter()
@@ -672,11 +674,11 @@ def solve_workbench_v2(
     steel_design = (
         {"status": "NOT_EVALUATED", "reason": "Skipped on synthetic scalability run", "members": {}}
         if model.metadata.get("skip_steel_design", False)
-        else _evaluate_steel_members(member_results, sec_db, model.code_basis, model.grade)
+        else _evaluate_steel_members(member_results, sec_db, model.code_basis, model.grade, clause_trace=clause_trace_sink.setdefault("legacy",{}) if clause_trace_sink is not None else None)
     )
     from core.us_code_basis import US_CODE, evaluate_us_steel, us_receipt
     if model.code_basis == US_CODE:
-        steel_design = evaluate_us_steel(model,member_results,sec_db,convergence=p_delta_convergence)
+        steel_design = evaluate_us_steel(model,member_results,sec_db,convergence=p_delta_convergence,clause_trace=clause_trace_sink.setdefault("d2",{}) if clause_trace_sink is not None else None)
     equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db, deformed_fe=fe if use_p_delta else None)
     t7 = time.perf_counter()
 

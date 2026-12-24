@@ -1,3 +1,4 @@
+import {renderClauseExplorer} from "./workbench-clause-explorer.mjs";
 import {jointMemberAxes} from "./workbench-joint-editor.mjs";
 import {UR_BINS,UR_FILTERS,heatFilterMatches,heatScopes,scopedMemberHeatDatum} from "./workbench-utilization-overlay.mjs";
 import {HEAT_SCOPES,componentScopeOptions,componentHeatData} from "./workbench-component-heat.mjs";
@@ -158,12 +159,13 @@ function plotSamples(rows,component) {
 }
 function comboOptions(result){return ["ULS","SLS"].flatMap(group=>Object.keys(result?.combination_factors?.[group]||{}).map(combo=>({group,combo})));}
 export function renderResultsExplorer(host,{
-  model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},canvasControls=null,
+  model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},canvasControls=null,clauseFocus=null,onClauseSelection=()=>{},
 }={}) {
   const full=raw?.resultExport?detailedEnvelopes.get(raw):null;
   const result=workbenchResultBody(full??raw);
   if(!result){
     states.delete(host);
+    onClauseSelection([],null);
     if(canvasControls){canvasControls.mode.replaceChildren(new Option("Model","off"));canvasControls.mode.disabled=true;canvasControls.labels.disabled=true;canvasControls.legend.hidden=true;if(canvasControls.svg)canvasControls.svg.disabled=true;if(canvasControls.png)canvasControls.png.disabled=true;}
     host.replaceChildren(text("p","No current frame result. "+(revisionLabel||"Solve this model to explore member actions, reactions and displacement.")));
     onOverlay({mode:"off"});return false;
@@ -191,7 +193,7 @@ export function renderResultsExplorer(host,{
   const repeat=()=>{
     const active=document.activeElement;
     const focused=host.contains(active)?active.getAttribute("aria-label"):null;
-    renderResultsExplorer(host,{model,result:raw,selectedId,selectedKind,revisionLabel,onSelect,onSelectJoint,onOverlay,onStatus,canvasControls});
+    renderResultsExplorer(host,{model,result:raw,selectedId,selectedKind,revisionLabel,onSelect,onSelectJoint,onOverlay,onStatus,canvasControls,clauseFocus,onClauseSelection});
     if(focused)Array.from(host.querySelectorAll("select")).find(x=>x.getAttribute("aria-label")===focused)?.focus({preventScroll:true});
   };
   const pieces=[text("h3","Visual results explorer")];
@@ -386,6 +388,21 @@ export function renderResultsExplorer(host,{
   const btn=text("button","Select ID");btn.type="submit";jump.append(jLabel,btn);
   jump.onsubmit=e=>{e.preventDefault();const id=input.value.trim();const kinds=["members","supports","joint_ports"].filter(key=>(model?.[key]||[]).some(r=>r.id===id));if(kinds.length===1)onSelect(id,kinds[0]);else onStatus(kinds.length?"ID is shared by entity types; pick the exact entity in the model.":"No matching entity ID.");};
   pieces.unshift(jump);
+  // Optional additive contract in the actual solver envelope. Never reconstruct
+  // a clause from utilization display fields or attach stale source links.
+  const clauseHost=text("section","");
+  clauseHost.className="wb-clause-register";clauseHost.dataset.clauseRegister="true";
+  s.clause??={};
+  const clauseEnvelope=full??raw;
+  if(clauseFocus&&s.clause.focusToken!==clauseFocus.token&&clauseEnvelope?.clause_registry?.input_sha256===clauseEnvelope?.input_sha256){
+    const found=Object.values(clauseEnvelope.clause_registry.inputs??{}).find(x=>x.owner_id===clauseFocus.memberId&&x.owner_kind===clauseFocus.owner&&x.field===clauseFocus.field);
+    s.clause.identity=clauseEnvelope.input_sha256;s.clause.selectedEntity=selectedId;s.clause.focusToken=clauseFocus.token;
+    s.clause.selection=found?{kind:"input",id:found.input_id}:null;
+    s.clause.relatedOnly=false;
+    if(!found)onStatus("No verified dependency for this field in the current result.");
+  }
+  renderClauseExplorer(clauseHost,{registry:clauseEnvelope?.clause_registry,identity:clauseEnvelope?.input_sha256,selectedId:selectedKind==="members"?selectedId:null,state:s.clause,onSelect,onSelection:onClauseSelection});
+  pieces.splice(2,0,clauseHost);
   host.replaceChildren(...pieces);
   emit();
   return true;

@@ -1,0 +1,120 @@
+"""Actual static WASM/Chromium source-linked clause journeys."""
+import argparse,json,math,os
+from pathlib import Path
+from functools import partial
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+from threading import Thread
+from playwright.sync_api import sync_playwright,expect
+FIX=Path(__file__).parent/"fixtures"
+
+def main():
+ p=argparse.ArgumentParser();p.add_argument("--site",type=Path,required=True);p.add_argument("--evidence",type=Path,required=True);a=p.parse_args();a.evidence.mkdir(parents=True,exist_ok=True)
+ class Handler(SimpleHTTPRequestHandler):
+  def log_message(self,*args):pass
+ server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(a.site.resolve())))
+ Thread(target=server.serve_forever,daemon=True).start()
+ with sync_playwright() as pw:
+  browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),args=["--no-sandbox","--disable-dev-shm-usage"])
+  page=browser.new_page(viewport={"width":1440,"height":900},accept_downloads=True)
+  errors=[];page.on("pageerror",lambda e:errors.append(str(e)));page.on("dialog",lambda d:d.accept())
+  page.goto(f"http://127.0.0.1:{server.server_port}/web/index.html");page.get_by_role("button",name="3D Workbench",exact=True).click()
+  q=lambda k:page.locator(f'[data-wb="{k}"]')
+  page.wait_for_function("document.querySelector('#engine').textContent.includes('PyNite ready')",timeout=120000)
+  journeys=[]
+  def check(name):journeys.append(name)
+  def hud(key):
+   page.locator(f'[data-hud="{key}"]').click()
+  def select():
+   q("entity-kind").select_option("members");q("entity-id").fill("M")
+   page.get_by_role("button",name="Select and inspect",exact=True).click()
+  def solve(name):
+   q("solve").click();expect(q("download-result")).to_be_visible(timeout=180000)
+   with page.expect_download() as d:q("download-result").click()
+   f=a.evidence/(name+".json");d.value.save_as(f)
+   data=json.loads(f.read_text())
+   assert data["clause_registry"]["input_sha256"]==data["input_sha256"]
+   assert all(v["status"]=="PASS" for v in data["result"]["equilibrium_by_combo"].values())
+   return data
+  q("file").set_input_files(FIX/"us-d2-h1-case-dispatch.json");expect(q("status")).to_contain_text("Draft model loaded")
+  if q("method").input_value()!="p_delta":q("method").select_option("p_delta")
+  hud("settings-box");settings=q("project-settings")
+  settings.get_by_text("Bind project-reviewed H1 capacities to a 3D member",exact=True).click()
+  bind=settings.locator('[data-us-benchmark="h-binding"]');bind.get_by_label("H1 model member ID").fill("M");bind.get_by_label("H1 current ULS combination").select_option("ULS-C")
+  for label,value in [("H1 available compression (kN)","1000"),("H1 available tension (kN)","1000"),("H1 available major bending (kN·m)","100"),("H1 available minor bending (kN·m)","100"),("H1 section and material reference","TEST ONLY"),("H1 available capacity reference","TEST ONLY"),("H1 project Chapter C basis reference","TEST ONLY")]:bind.get_by_label(label,exact=True).fill(value)
+  bind.get_by_label("H1 project scope and source confirmed").check();bind.get_by_role("button",name="Bind H1 capacity record").click()
+  expect(q("status")).to_contain_text("Stored project-declared H1 binding",timeout=120000)
+  data=solve("US-clause-actual")
+  r=data["clause_registry"];assert len([c for c in r["receipts"] if c["evaluation"]=="EVALUATED"])==3
+  assert data["result"]["steel_design"]["members"]["M"]["Status"]=="FAIL"
+  check("actual_US_receipts")
+  select();hud("inspector-box");insp=q("inspector");raw=q("json").input_value()
+  insp.get_by_role("button",name="Net area An",exact=True).click()
+  register=q("results-explorer").locator('[data-clause-register="true"]')
+  expect(register).to_be_visible()
+  net=register.locator('[data-clause-check="US.D2.RUPTURE"][data-clause-case="ULS-T"]')
+  gross=register.locator('[data-clause-check="US.D2.YIELD"][data-clause-case="ULS-T"]')
+  h=register.locator('[data-clause-check="US.H1"][data-clause-case="ULS-C"]')
+  expect(net).to_have_attribute("data-clause-linked","true")
+  expect(gross).to_have_attribute("data-clause-linked","false");expect(h).to_have_attribute("data-clause-linked","false")
+  assert q("json").input_value()==raw;check("An_label_links_only_net_rupture")
+  expect(register.locator('[data-clause-step="effective_area"]')).to_have_attribute("data-clause-linked","true")
+  page.screenshot(path=str(a.evidence/"An-forward-link.png"));check("actual_formula_term_link")
+  gross.locator("button").click()
+  expect(gross).to_have_attribute("data-clause-linked","true")
+  expect(register.locator('button[data-clause-input-field="ag_mm2"][data-clause-input]')).to_have_attribute("aria-pressed","true")
+  expect(register.locator('button[data-clause-input-field="an_mm2"][data-clause-input]')).to_have_attribute("aria-pressed","false")
+  check("gross_result_reverse_link")
+  h.locator("button").click()
+  expect(h).to_have_attribute("data-clause-linked","true")
+  expect(register.locator('button[data-clause-input-field="axial_compression_kn"][data-clause-input]')).to_have_attribute("aria-pressed","true")
+  expect(register.locator('button[data-clause-input-field="an_mm2"][data-clause-input]')).to_have_attribute("aria-pressed","false")
+  check("H1_distinct_case_and_capacity_links")
+  net.locator("button").click();hud("inspector-box")
+  expect(insp.get_by_role("button",name="Net area An",exact=True)).to_have_attribute("aria-pressed","true")
+  expect(insp.get_by_role("button",name="Gross area Ag",exact=True)).to_have_attribute("aria-pressed","false")
+  check("result_links_actual_inspector_label")
+  assert q("json").input_value()==raw
+  insp.get_by_role("button",name="Net area An",exact=True).click()
+  register.get_by_role("button",name="Related only",exact=True).click()
+  expect(register.locator("[data-clause-receipt]")).to_have_count(1)
+  register.get_by_role("button",name="Clear highlights",exact=True).click()
+  expect(register.locator("[data-clause-receipt]")).to_have_count(3)
+  check("related_filter_and_clear")
+  assert q("json").input_value()==raw
+  hud("inspector-box")
+  insp.get_by_label("Net area An (mm²)",exact=True).fill("500")
+  insp.get_by_text("Confirm updated D2 section, material and connection input references",exact=True).locator("input").check()
+  insp.get_by_role("button",name="Apply declared D2 edits",exact=True).click()
+  expect(q("status")).to_contain_text("previous results stale")
+  model=json.loads(q("json").input_value());assert model["design_opts"]["us_tension_bindings"]["M"]["an_mm2"]==500
+  hud("results-box");expect(q("result-headline")).to_contain_text("STALE")
+  expect(q("results-explorer").locator("[data-clause-receipt]")).to_have_count(0)
+  check("explicit_edit_invalidates_old_trace")
+  updated=solve("US-edited-clause")
+  rs=updated["clause_registry"]["receipts"]
+  edited=next(c for c in rs if c["check_id"]=="US.D2.RUPTURE" and c["combo_id"]=="ULS-T")
+  assert math.isclose(edited["utilization"],160/168.75,abs_tol=1e-6)
+  assert edited["status"]=="REVIEW"
+  assert next(c for c in rs if c["check_id"]=="US.H1" and c["combo_id"]=="ULS-C")["evaluation"]=="NOT_EVALUATED"
+  check("resolve_uses_new_net_area_and_h1_stale")
+  # Existing physical gravity model for independent legacy shear witnesses.
+  q("file").set_input_files(FIX/"us01-workbench-control.json");expect(q("status")).to_contain_text("Draft model loaded")
+  if q("method").input_value()!="linear":q("method").select_option("linear")
+  for profile,cid in [("BS5950_BS8110_LEGACY","BS.SHEAR"),("EUROCODE_EN1993_EN1992","EC.SHEAR")]:
+   if profile.startswith("EUROCODE"):
+    hud("settings-box");settings.get_by_label("Design basis",exact=True).select_option(profile)
+    settings.get_by_label("Steel grade",exact=True).select_option("S275")
+    settings.get_by_role("button",name="Apply project settings").click();expect(q("status")).to_contain_text("Project settings applied")
+   actual=solve(profile)
+   c=next(c for c in actual["clause_registry"]["receipts"] if c["check_id"]==cid and c["combo_id"]=="US-ULS")
+   assert math.isclose(c["utilization"],actual["result"]["steel_design"]["members"]["M"]["case_checks"]["US-ULS"]["Shear UR"],abs_tol=.0005)
+   select();hud("inspector-box");insp.get_by_role("button",name="Trace section",exact=True).click()
+   row=q("results-explorer").locator(f'[data-clause-check="{cid}"][data-clause-case="US-ULS"]')
+   expect(row).to_have_attribute("data-clause-linked","true")
+   page.screenshot(path=str(a.evidence/(profile+"-source-link.png")))
+   check(profile+"_same_contract_and_trace")
+  assert not errors,errors
+  (a.evidence/"receipt.json").write_text(json.dumps({"journeys":journeys,"count":len(journeys),"page_errors":errors,"source_scope":"Actual native-WASM member check receipts; not full code qualification."},indent=2))
+  browser.close()
+ server.shutdown()
+if __name__=="__main__":main()

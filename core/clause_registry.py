@@ -1,0 +1,135 @@
+"""Versioned clause receipt projection. Never substitute or re-evaluate code capacities.
+
+Initial member scope: exact D2/D3 tension and H1 sampled evaluation receipts,
+and exact legacy shear trace captured at the original calculation sites.
+Unimplemented obligations are explicit UNKNOWN/NOT_EVALUATED.
+"""
+from __future__ import annotations
+import hashlib
+import json
+import math
+
+SCHEMA="steel-sections/clauses/1"
+PROFILES={
+ "BS5950_BS8110_LEGACY":{"id":"UK_LEGACY","version":1,"editions":{"steel":"BS 5950-1:2000","concrete":"BS 8110 legacy (edition not independently confirmed)"},"adoption":"PROJECT_REVIEW_REQUIRED"},
+ "EUROCODE_EN1993_EN1992":{"id":"EUROCODE","version":1,"editions":{"steel":"EN 1993-1-1 (existing screening; edition/annex not independently verified)","concrete":"EN 1992 (existing screening)"},"adoption":"NATIONAL_ANNEX_REVIEW_REQUIRED"},
+ "AISC360_ASCE7_ACI318":{"id":"US_DEVELOPMENT","version":1,"editions":{"steel":"AISC 360-22","loads":"ASCE 7-22","concrete":"ACI 318-19"},"adoption":"PROJECT_REVIEW_REQUIRED"},
+}
+# Fixed source adapter definitions, not a generic expression interpreter.
+DEFINITIONS={
+ "UK_LEGACY":(("BS.SHEAR","MEMBER.SHEAR","4.2.3","BS 5950-1:2000"),),
+ "EUROCODE":(("EC.SHEAR","MEMBER.SHEAR","6.2.6","EN 1993-1-1"),),
+ "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22")),
+}
+# These are broad outstanding mechanism families, not assertions of applicability.
+MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
+ "EUROCODE":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
+ "US_DEVELOPMENT":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.SHEAR","MEMBER.TORSION","MEMBER.STABILITY","MEMBER.CONNECTION")}
+def _key(*parts):
+    return json.dumps(parts,separators=(",",":"),ensure_ascii=True)
+
+def _finite(value):
+    return isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value)
+
+def _number(value):
+    return float(value) if _finite(value) else None
+
+def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
+    profile=PROFILES.get(model.code_basis)
+    if not profile:
+        z={"schema":SCHEMA,"input_sha256":identity,"profile":None,"definitions":[],"inputs":{},"receipts":[],
+           "coverage_complete":False,"reason":"Unsupported profile: no cross-code fallback."}
+        return z
+    package=profile["id"]
+    definitions=[{"check_id":i,"mechanism_id":m,"clause":c,"code":code,"method":"CODE_FORMULA_SCREEN",
+                  "validation":"IMPLEMENTED_SCOPE_NOT_FULLY_QUALIFIED","source_status":"EXISTING_IMPLEMENTATION_SOURCE_REVIEW_REQUIRED"}
+                 for i,m,c,code in DEFINITIONS[package]]
+    definitions.extend({"check_id":package+".GAP."+m,"mechanism_id":m,"clause":None,
+                        "code":profile["editions"]["steel"],"method":"NOT_EVALUATED","validation":"UNVERIFIED_SCOPE","source_status":"SOURCE_OR_ADAPTER_PENDING"} for m in MISSING[package])
+    defmap={d["check_id"]:d for d in definitions}
+    inputs={};receipts=[]
+    def make_input(mid,owner,field,label,value,unit,source,case=None,ref=None):
+        # Shared physical or declared fields have the same ID across exact cases;
+        # case-scoped actions and H1 bindings have different IDs.
+        iid=_key(owner,mid,field,case)
+        val={"input_id":iid,"owner_kind":owner,"owner_id":mid,"field":field,"label":label,"value":value,
+             "unit":unit,"source_class":source,"case_id":case,"source_ref":ref,"editable":False}
+        if iid in inputs and inputs[iid]!=val:
+            raise ValueError("Clause input identity collision: "+iid)
+        inputs[iid]=val
+        return iid
+    def emit(mid,cname,cid,*,status="NOT_EVALUATED",applicability="UNKNOWN",ur=None,demand=None,resistance=None,
+             input_ids=(),steps=(),reason=None,lower=False,station=None,clause=None,validation="IMPLEMENTED_SCOPE_NOT_FULLY_QUALIFIED",source=None):
+        d=defmap[cid]
+        receipts.append({**d,"receipt_id":_key(identity,cid,"members",mid,cname),"entity_kind":"members","entity_id":mid,
+                         "combo_id":cname,"station":station,"clause":clause or d["clause"],
+                         "status":status,"applicability":applicability,
+                         "evaluation":"EVALUATED" if ur is not None else "NOT_EVALUATED",
+                         "validation":validation,"utilization":_number(ur),"ratio_kind":"SAMPLED_LOWER_BOUND" if lower else ("SCOPED" if ur is not None else "UNAVAILABLE"),
+                         "demand":demand,"resistance":resistance,"input_ids":list(input_ids),"steps":list(steps),
+                         "dependencies":[{"input_id":i,"kind":"DIRECT","step_ids":[s["id"] for s in steps if i in s["input_ids"]]} for i in input_ids],
+                         "reason":reason,"source":source})
+    def step(sid,label,value,unit,*ids):
+        return {"id":sid,"label":label,"value":_number(value),"unit":unit,"input_ids":list(ids)}
+    for member in model.members:
+        mid=member.id
+        actual=result.get("members",{}).get(mid,{})
+        design=result.get("steel_design",{}).get("members",{}).get(mid,{})
+        combos=actual.get("combo_forces",{})
+        # An expected member check cannot vanish because an action/case is missing.
+        declared=result.get("combination_factors",{}).get("ULS",{})
+        for cname in dict.fromkeys([*declared,*combos]):
+            if package=="US_DEVELOPMENT":
+                raw=d2_trace.get(mid,{}).get(cname)
+                if raw:
+                    b=model.design_opts["us_tension_bindings"][mid]
+                    d=make_input(mid,"FEA_ACTION","F_tens_kn","Tension demand",raw["demand_kn"],"kN","NATIVE_MEMBER_ENVELOPE",cname)
+                    ag=make_input(mid,"D2_BINDING","ag_mm2","Gross area Ag",raw["Ag_mm2"],"mm²","PROJECT_DECLARED",ref=b["section_reference"])
+                    fy=make_input(mid,"D2_BINDING","fy_mpa","Yield strength Fy",raw["Fy_mpa"],"MPa","PROJECT_DECLARED",ref=b["material_reference"])
+                    an=make_input(mid,"D2_BINDING","an_mm2","Net area An",raw["An_mm2"],"mm²","PROJECT_DECLARED",ref=b["net_area_reference"])
+                    lag=make_input(mid,"D2_BINDING","U","Shear lag U",raw["U"],"1","PROJECT_DECLARED",ref=b["net_area_reference"])
+                    fu=make_input(mid,"D2_BINDING","fu_mpa","Tensile strength Fu",raw["Fu_mpa"],"MPa","PROJECT_DECLARED",ref=b["material_reference"])
+                    y=make_input(mid,"CODE_FACTOR","D2-1.phi","Yielding resistance factor",raw["yielding_factor"],"1","EXISTING_CODE_FORMULA")
+                    r=make_input(mid,"CODE_FACTOR","D2-2.phi","Rupture resistance factor",raw["rupture_factor"],"1","EXISTING_CODE_FORMULA")
+                    source={"url":raw["reference"],"class":"PUBLISHED_WORKED_EXAMPLE_REFERENCE_NOT_NORMATIVE_CUSTODY"}
+                    emit(mid,cname,"US.D2.YIELD",status=raw["yielding_status"],applicability="IN_SCOPE",ur=raw["yielding_ur"],demand={"value":raw["demand_kn"],"unit":"kN"},resistance={"value":raw["yielding_available_kn"],"unit":"kN"},input_ids=(ag,fy,y,d),steps=(step("nominal","Ag × Fy / 1000",raw["yielding_nominal_kn"],"kN",ag,fy),step("resistance","Nominal × factor",raw["yielding_available_kn"],"kN",ag,fy,y),step("ur","Demand / available resistance",raw["yielding_ur"],"1",ag,fy,y,d)),source=source)
+                    emit(mid,cname,"US.D2.RUPTURE",status=raw["rupture_status"],applicability="IN_SCOPE",ur=raw["rupture_ur"],demand={"value":raw["demand_kn"],"unit":"kN"},resistance={"value":raw["rupture_available_kn"],"unit":"kN"},input_ids=(an,lag,fu,r,d),steps=(step("effective_area","An × U",raw["Ae_mm2"],"mm²",an,lag),step("nominal","Ae × Fu / 1000",raw["rupture_nominal_kn"],"kN",an,lag,fu),step("resistance","Nominal × factor",raw["rupture_available_kn"],"kN",an,lag,fu,r),step("ur","Demand / available resistance",raw["rupture_ur"],"1",an,lag,fu,r,d)),source=source)
+                else:
+                    reason=design.get("combo_checks",{}).get(cname,{}).get("reason") or design.get("reason") or "No valid D2-only case receipt"
+                    for cid in ("US.D2.YIELD","US.D2.RUPTURE"):
+                        emit(mid,cname,cid,reason=reason)
+                h=design.get("h1_case_checks",{}).get(cname) or design.get("case_checks",{}).get(cname,{}).get("method_checks",{}).get("H1") or design.get("case_checks",{}).get(cname,{})
+                rows=h.get("station_checks") or []
+                if rows and h.get("H1 Interaction UR") is not None:
+                    gov=max(rows,key=lambda row:row["check"]["ur"])
+                    g=gov["check"];station={"x_m":gov["x_m"],"side":gov["sample_side"]}
+                    ids=[]
+                    for field,label,value,unit in (("axial_magnitude_kn","Axial magnitude",g["signed_demands"]["axial_magnitude_kn"],"kN"),("m_major_knm","Major signed moment",g["signed_demands"]["m_major_knm"],"kN·m"),("m_minor_knm","Minor signed moment",g["signed_demands"]["m_minor_knm"],"kN·m")):
+                        ids.append(make_input(mid,"FEA_STATION",_key(field,station["x_m"],station["side"]),label,value,unit,"NATIVE_SIGNED_STATION",cname))
+                    for field,label,value,unit in (("axial_"+g["axial_kind"]+"_kn","Available "+g["axial_kind"],g["available"]["axial_kn"],"kN"),("major_knm","Available major moment",g["available"]["major_knm"],"kN·m"),("minor_knm","Available minor moment",g["available"]["minor_knm"],"kN·m")):
+                        ids.append(make_input(mid,"H1_BINDING",field,label,value,unit,"PROJECT_DECLARED",cname,h["capacity_reference"]))
+                    steps=(step("axial_ratio","Axial demand / available",g["p_ratio"],"1",ids[0],ids[3]),step("major_ratio","Major moment / available",g["mx_ratio"],"1",ids[1],ids[4]),step("minor_ratio","Minor moment / available",g["my_ratio"],"1",ids[2],ids[5]),step("ur","Concurrent H1 interaction",g["ur"],"1",*ids))
+                    emit(mid,cname,"US.H1",status=h["Status"],applicability="IN_SCOPE",ur=g["ur"],input_ids=ids,steps=steps,lower=True,station=station,clause=g["clause"],reason=h.get("scope"),source={"class":h["source_class"],"reference":h["capacity_reference"],"sample_count":h["station_count"]})
+                else:emit(mid,cname,"US.H1",reason=h.get("reason") or "No converged case-specific H1 receipt")
+            else:
+                raw=legacy_trace.get(mid,{}).get(cname)
+                cid=DEFINITIONS[package][0][0]
+                if raw:
+                    # Actual exact source evaluator trace, not parsed rounded display text.
+                    y=make_input(mid,"FEA_ACTION","Vy_kn","Shear Vy",raw["Vy_kn"],"kN","NATIVE_MEMBER_ENVELOPE",cname)
+                    z=make_input(mid,"FEA_ACTION","Vz_kn","Shear Vz",raw["Vz_kn"],"kN","NATIVE_MEMBER_ENVELOPE",cname)
+                    grade=make_input(mid,"MODEL","grade","Declared steel grade",model.grade,"—","PROJECT_MODEL")
+                    area_y=make_input(mid,"DERIVED_SECTION","Av_y","Effective shear area y",raw["Av_y_m2"],"m²","EXISTING_EVALUATOR_DERIVED")
+                    area_z=make_input(mid,"DERIVED_SECTION","Av_z","Effective shear area z",raw["Av_z_m2"],"m²","EXISTING_EVALUATOR_DERIVED")
+                    steel=make_input(mid,"DERIVED_STRENGTH","fy","Nominal design strength",raw["strength_mpa"],"MPa","EXISTING_EVALUATOR_DERIVED")
+                    section=make_input(mid,"MODEL","section","Member section",member.section,"—","PROJECT_MODEL")
+                    ids=(y,z,grade,area_y,area_z,steel,section)
+                    steps=(step("resistance_y","Reported y shear resistance",raw["resistance_y_kn"],"kN",grade,area_y,steel,section),step("resistance_z","Reported z shear resistance",raw["resistance_z_kn"],"kN",grade,area_z,steel,section),step("ur_y","Vy / resistance y",raw["ur_y"],"1",y,grade,area_y,steel,section),step("ur_z","Vz / resistance z",raw["ur_z"],"1",z,grade,area_z,steel,section),step("ur","Maximum reported biaxial shear ratio",raw["ur"],"1",*ids))
+                    emit(mid,cname,cid,status="FAIL" if raw["ur"]>1 else "REVIEW",applicability="IN_SCOPE",ur=raw["ur"],input_ids=ids,steps=steps,source={"class":"EXISTING_SCREENING_EVALUATOR","note":"Derived areas and strength retained; upstream catalogue relationship not independently qualified."})
+                else:emit(mid,cname,cid,reason=design.get("reason") or "No exact shear trace returned")
+            for mechanism in MISSING[package]:
+                emit(mid,cname,package+".GAP."+mechanism,validation="UNVERIFIED_SCOPE",reason="Clause-level applicability and source trace not implemented; existing aggregate screening, if any, remains separate.")
+    manifest={"profile":profile,"definitions":definitions}
+    return {"schema":SCHEMA,"input_sha256":identity,**manifest,
+            "manifest_sha256":hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest(),
+            "inputs":inputs,"receipts":receipts,"coverage_complete":False,"reason":"Initial bounded member registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}
