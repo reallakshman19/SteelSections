@@ -14,8 +14,9 @@ test("exact station sample identity, local signs, duplicate station, null distin
 });
 test("envelope is named scalar sampled extrema, not a concurrent vector or fake continuous shape",()=>{
  const r=stationSampleEnvelope(result,m,["U1","U2"],"Fy_kn");assert.deepEqual(r.map(s=>[s.value,s.caseId,s.station,s.sourceIndex]),[[-7,"U2",5,1],[5,"U2",0,0]]);
- assert.match(r[0].basis,/not a concurrent vector/);assert.equal(stationSampleEnvelope(result,m,["U1","U2"],"Fy_kn","absolute")[0].value,-7);
+ assert.match(r[0].basis,/PARTIAL.*not a concurrent vector/);assert.equal(r[0].coverage.complete,false);assert.equal(r[0].coverage.missingComponents,1);assert.equal(r[0].coverage.rejectedStations,1);assert.equal(stationSampleEnvelope(result,m,["U1","U2"],"Fy_kn","absolute")[0].value,-7);
  assert.deepEqual(stationSampleEnvelope(result,m,["U1","S1"],"Fy_kn"),[]);
+ assert.equal(stationSampleEnvelope(result,m,["U2"],"Fy_kn")[0].coverage.complete,true);
 });
 test("SLS displacement actual six DOFs, unit conversions and no inferred missing resultant",()=>{
  assert.equal(displacementSample(result,port,"S1","DY").value,-2);assert.equal(displacementSample(result,port,"S1","D").value,3);

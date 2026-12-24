@@ -45,11 +45,24 @@ export function stationSamples(result,member,caseId,component){
 export function stationSampleEnvelope(result,member,caseIds,component,mode="minmax"){
  if(!Array.isArray(caseIds)||!caseIds.length||new Set(caseIds).size!==caseIds.length||caseIds.some(c=>!exactCase(result,"ULS",c))||
     !["minmax","absolute"].includes(mode))return [];
- const rows=caseIds.flatMap(c=>stationSamples(result,member,c,component)).filter(s=>s.value!==null);
+ const byCase=caseIds.map(c=>{
+  const samples=stationSamples(result,member,c,component);
+  const raw=own(own(result?.members,member.id)?.combo_forces,c)?.signed_station_actions;
+  return {caseId:c,samples,returned:Array.isArray(raw)?raw.length:0,missing:samples.filter(s=>s.value===null).length};
+ });
+ const rows=byCase.flatMap(c=>c.samples).filter(s=>s.value!==null);
  if(!rows.length)return [];
+ const coverage={
+  complete:byCase.every(c=>c.returned>0&&c.samples.length===c.returned&&c.missing===0),
+  requestedCases:[...caseIds],casesWithValues:byCase.filter(c=>c.samples.some(s=>s.value!==null)).map(c=>c.caseId),
+  missingCases:byCase.filter(c=>!c.samples.some(s=>s.value!==null)).map(c=>c.caseId),
+  missingComponents:byCase.reduce((n,c)=>n+c.missing,0),
+  rejectedStations:byCase.reduce((n,c)=>n+c.returned-c.samples.length,0),
+ };
+
  let lo=rows[0],hi=rows[0],abs=rows[0];
  for(const row of rows){if(row.value<lo.value)lo=row;if(row.value>hi.value)hi=row;if(Math.abs(row.value)>Math.abs(abs.value))abs=row;}
- const tagged=(row,extremum)=>({...row,extremum,basis:row.basis+" · scalar "+extremum+" of returned samples across selected ULS cases; not a concurrent vector"});
+ const tagged=(row,extremum)=>({...row,extremum,coverage,basis:row.basis+" · "+(coverage.complete?"":"PARTIAL ")+"scalar "+extremum+" of returned samples across selected ULS cases; not a concurrent vector"});
  return mode==="absolute"?[tagged(abs,"maximum absolute (signed source)")]:lo===hi?[tagged(lo,"minimum = maximum")]:[tagged(lo,"minimum"),tagged(hi,"maximum")];
 }
 export function displacementSample(result,port,caseId,component){
