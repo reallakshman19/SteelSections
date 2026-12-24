@@ -91,6 +91,19 @@ def main():
   expect(hp.get_by_role('status')).to_contain_text('Confirm H1 applicability');expect(hp.locator('pre')).to_be_empty()
   hp.get_by_label('H1 capacity and second-order basis confirmed').check();hp.get_by_role('button',name='Check H1 interaction').click()
   expect(hp.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(hp.locator('pre').inner_text())['reference'] is None
+  settings.get_by_text('AISC F3/F6/E4: local buckling, minor-axis bending and tee compression',exact=True).click()
+  ex=settings.locator('[data-us-benchmark="f3-f6-e4"]');pk=ex.get_by_label('AISC F3/F6/E4 published benchmark');expect(pk.locator('option')).to_have_count(5,timeout=120000)
+  extra_checks=[]
+  for cid in ('F.3B','F.5','H.3-F6','H.4-F6','E.7'):
+   for m in ('LRFD','ASD'):
+    pk.select_option(cid);ex.get_by_label('F3/F6/E4 design method').select_option(m)
+    ex.get_by_role('button',name='Load F3/F6/E4 benchmark').click();ex.get_by_role('button',name='Check F3/F6/E4').click()
+    expect(ex.locator('pre')).to_contain_text('"engineering_qualified": false',timeout=120000)
+    rr=json.loads(ex.locator('pre').inner_text());assert rr['reference']['id']==cid and rr['current']['method']==m and rr['reference']['available_error_pct']<1
+    extra_checks.append(rr)
+  page.screenshot(path=str(a.evidence/'AISC-f3-f6-e4.png'))
+  ex.get_by_label('Stem depth/thickness ratio',exact=True).fill('100');ex.get_by_label('F3/F6/E4 scope confirmed').check()
+  ex.get_by_role('button',name='Check F3/F6/E4').click();expect(ex.get_by_role('status')).to_contain_text('Slender tee elements');expect(ex.locator('pre')).to_be_empty()
   q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
   with page.expect_download() as d:q('download-result').click()
   d.value.save_as(a.evidence/'us01-analysis.json');r=json.loads((a.evidence/'us01-analysis.json').read_text())['result']
@@ -134,7 +147,7 @@ def main():
   d.value.save_as(a.evidence/'us-h-stale-binding-control.json');stale=json.loads((a.evidence/'us-h-stale-binding-control.json').read_text())['result']['steel_design']['members']['M']
   assert stale['Status']=='NOT_EVALUATED' and stale['Gov. UR'] is None
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()
