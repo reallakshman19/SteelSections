@@ -33,7 +33,7 @@ try:
     html=a.evidence/"synthetic-301-report.html";dl.value.save_as(html);content=html.read_text()
     section=content.split("<h3>Member screening: governing checks reported by solver</h3>")[1].split("<h3>Exhausted bending")[0]
     assert "M-0300" in section and "First 300" not in section and section.count("<tr>")==302
-    assert "No residual capacity" in content or "exhausted bending resistance" in content
+    assert "no residual bending resistance" in content.lower() and "hard failure" in content.lower()
     assert "Complete actionable exception and coverage register" in content and "S-0300" in content
     # Test ambiguous raw topology via the actual draft quantity interface.
     d=json.loads(json.dumps(m));d["joint_ports"].insert(0,{**d["joint_ports"][0],"xyz_m":[99,0,0]});bad=a.evidence/"duplicate-port-model.json";bad.write_text(json.dumps(d))
