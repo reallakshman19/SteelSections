@@ -100,22 +100,23 @@ def evaluate_us_steel(model,member_results,sections,convergence=None):
     hb=model.design_opts.get("us_h_bindings",{})
     basis=model_basis_sha(model) if isinstance(hb,dict) and hb else None
     for mid,m in member_results.items():
-        if basis:
-            h=bound_h_member_review(model,mid,m,convergence or {},basis)
-            if h is not None:
-                checks[mid]=h
-                if h["Gov. UR"] is not None:urs.append(h["Gov. UR"])
-                continue
+        h=bound_h_member_review(model,mid,m,convergence or {},basis) if basis else None
         b=bindings.get(mid) if isinstance(bindings,dict) else None
         hold={"Status":"NOT_EVALUATED","Gov. UR":None,"reason":"AISC member resistance not yet evaluated for this geometry, material and action state"}
         from core.published_supplement import is_elastic_reference
         if is_elastic_reference(m["section"]) or not isinstance(b,dict) or b.get("section_product_verified") is not True or model.grade=="PROJECT_UNVERIFIED" or b.get("section")!=m["section"] or b.get("grade")!=model.grade or not all(isinstance(b.get(k),str) and b[k].strip() for k in ("material_reference","section_reference","net_area_reference")):
-            checks[mid]=hold;continue
+            checks[mid]=h if h is not None else hold
+            if h is not None and b is not None: checks[mid]={**h,"d2_binding_review":hold}
+            if checks[mid]["Gov. UR"] is not None: urs.append(checks[mid]["Gov. UR"])
+            continue
         sec=sections[m["section"]]
         # User confirms physical product identity and exact section geometry.
         # Explicit source-backed Ag must match actual solver geometry (rounding only).
         if not _positive(b.get("ag_mm2")) or not math.isclose(b["ag_mm2"],sec.A*1e6,rel_tol=.001,abs_tol=1e-6):
-            checks[mid]={**hold,"reason":"Declared gross area disagrees with solved section; no substitution"};continue
+            hold={**hold,"reason":"Declared gross area disagrees with solved section; no substitution"}
+            checks[mid]={**h,"d2_binding_review":hold} if h is not None else hold
+            if checks[mid]["Gov. UR"] is not None: urs.append(checks[mid]["Gov. UR"])
+            continue
         cases={}
         for name,forces in m["combo_forces"].items():
             # No classification by peak envelope alone; retain all concurrent cases.
@@ -129,11 +130,62 @@ def evaluate_us_steel(model,member_results,sections,convergence=None):
         assessed=[(k,v) for k,v in cases.items() if "ur" in v]
         worst=max(assessed,key=lambda kv:kv[1]["ur"],default=(None,None))
         ur=worst[1]["ur"] if worst[1] is not None else None
-        if ur is not None:urs.append(ur)
         status="FAIL" if any(v["status"]=="FAIL" for v in cases.values()) else "NOT_EVALUATED" if len(assessed)!=len(cases) or not assessed else "REVIEW"
         case_checks={k:{"Status":v["status"],"Gov. UR":v.get("ur"),"Gov. Combo":k,"D2 Tension UR":v.get("ur"),"code":"AISC 360-22 D2/D3","scope":v.get("scope",v.get("reason"))} for k,v in cases.items()}
-        checks[mid]={"Status":status,"Gov. UR":ur,"Gov. Combo":worst[0],"code":"AISC 360-22 D2/D3","combo_checks":cases,"case_checks":case_checks,"engineering_qualified":False,
+        d={"Status":status,"Gov. UR":ur,"Gov. Combo":worst[0],"code":"AISC 360-22 D2/D3","combo_checks":cases,"case_checks":case_checks,"engineering_qualified":False,
                     "reason":"Bounded member tension review only; all connection limit states and general stability remain unqualified."}
+        checks[mid]=_combine_d2_h1(d,h,m) if h is not None else d
+        if checks[mid]["Gov. UR"] is not None: urs.append(checks[mid]["Gov. UR"])
     return {"status":"FAIL" if any(v["Status"]=="FAIL" for v in checks.values()) else "NOT_EVALUATED",
             "code_basis":US_CODE,"grade":model.grade,"members":checks,"max_ur":max(urs,default=None),
-            "reason":"Bounded D2 tension or explicitly project-declared H1 sampled screen; no overall AISC compliance."}
+            "reason":"Bounded case-specific D2 tension and/or project-declared H1 sampled screen; no overall AISC compliance."}
+
+
+def _combine_d2_h1(d,h,m):
+    """Preserve each independent case and method receipt; never suppress a failure.
+
+    D2 and H1 are not independent contributions to be added. Use the maximum
+    observed ratio, retaining the full H1 lower-bound and D2 scoped semantics.
+    If both evaluate a pure-tension case and their tensile resistances or
+    outcomes disagree, require reconciliation; H1-1b may legitimately halve
+    the pure axial ratio. No design approval.
+    """
+    cases={}; conflicts=[]
+    for name in m["combo_forces"]:
+        dc=d["case_checks"].get(name)
+        hc=h["case_checks"].get(name)
+        scoped={k:v for k,v in (("D2",dc),("H1",hc)) if v is not None}
+        assessed=[v for v in scoped.values() if v.get("Gov. UR") is not None]
+        winner=max(assessed,key=lambda v:v["Gov. UR"],default=None)
+        item=dict(winner) if winner is not None else {"Status":"NOT_EVALUATED","Gov. UR":None,"Gov. Combo":name}
+        if winner is None: item["reason"]="Neither scoped method evaluated this combination; inspect separate method receipts."
+        item["method_checks"]=scoped
+        if dc is not None: item["D2 Tension UR"]=dc.get("D2 Tension UR")
+        if hc is not None: item["H1 Interaction UR"]=hc.get("H1 Interaction UR")
+        item["metric_lower_bounds"]={"D2 Tension UR":False,"H1 Interaction UR":bool(hc and hc.get("Gov. UR is lower bound"))}
+        if any(v["Status"]=="FAIL" for v in scoped.values()): item["Status"]="FAIL"
+        if any(v.get("Gov. UR is lower bound") is True for v in assessed): item["Gov. UR is lower bound"]=True
+        # H1-1b and D2 ratios need not be equal even with identical strengths.
+        # Compare the actual tensile resistance in the signed H1 samples.
+        capacities=[row["check"]["available"]["axial_kn"] for row in (hc or {}).get("station_checks",[])
+                    if row["check"]["axial_kind"]=="tension"]
+        d2_available=d["combo_checks"].get(name,{}).get("available_kn")
+        conflict=len(assessed)==2 and (dc["Status"]!=hc["Status"] or any(
+            not math.isclose(c,d2_available,rel_tol=1e-6,abs_tol=1e-8) for c in capacities))
+        if conflict:
+            warning="D2 and H1 disagree for the same pure-tension case; reconcile the declared tensile capacity and sample basis. Both results retained; known failure governs."
+            conflicts.append(name)
+            item["Review warnings"]=warning
+            item["scope"]=warning
+        cases[name]=item
+    assessed=[v for v in cases.values() if v.get("Gov. UR") is not None]
+    worst=max(assessed,key=lambda v:v["Gov. UR"],default=None)
+    status="FAIL" if any(v["Status"]=="FAIL" for v in cases.values()) else "NOT_EVALUATED" if len(assessed)!=len(cases) or not assessed else "REVIEW"
+    reason="Bounded case-specific D2 and H1 reviews; no complete design qualification."
+    if conflicts: reason+=" D2/H1 capacity or sampled-action conflict: "+", ".join(conflicts)+"."
+    return {"Status":status,"Gov. UR":worst["Gov. UR"] if worst else None,
+            "Gov. Combo":worst["Gov. Combo"] if worst else None,
+            "Gov. UR is lower bound":any(v.get("Gov. UR is lower bound") is True for v in assessed),
+            "code":"AISC 360-22 D2/D3 and H1 bounded review","case_checks":cases,
+            "combo_checks":d["combo_checks"],"h1_case_checks":h["case_checks"],
+            "basis_conflict_cases":conflicts,"engineering_qualified":False,"reason":reason}
