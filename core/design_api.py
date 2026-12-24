@@ -101,6 +101,9 @@ def design_json(payload):
         sections=with_selected(sections,workbench_names(pm))
         result=assess_support_components(pm,{},ul,sl,sections)
         return json.dumps(_to_native_scalars({"schema":pm.schema,"hashes":compute_model_hashes(pm),"model_gaps":gaps,"component_design":result}),allow_nan=False)
+    if command == "workbench_shear_frame":
+        from core.workbench_shear_frame import solve_shear_frame
+        return json.dumps(_to_native_scalars(solve_shear_frame(obj["workbench"], obj.get("options"))),allow_nan=False)
     if command == "workbench_staad_export":
         from core.staad_export import export_staad
         return json.dumps(_to_native_scalars(export_staad(obj["workbench"], obj.get("options"))),allow_nan=False)
