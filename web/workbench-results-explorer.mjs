@@ -39,6 +39,7 @@ export function utilizationFor(result,id) {
   const r=own(result?.steel_design?.members,id);
   const ur=finite(r?.["Gov. UR"])&&r["Gov. UR"]>=0?r["Gov. UR"]:null;
   const status=r?.Status;
+  if(r?.demand_integrity_status==="PHYSICAL_EQUILIBRIUM_FAIL")return {category:status==="FAIL"?"fail":"missing",status,ur:null,combo:r["Gov. Combo"]??null,lowerBound:false,warning:r["Review warnings"]};
   const category=status==="FAIL"?"fail":!["PASS","REVIEW"].includes(status)||ur===null?"missing":
     ur>1?"fail":status==="PASS"?"pass":"review";
   return {category,status:typeof status==="string"?status:(result?.steel_design?.status==="NOT_EVALUATED"?"NOT_EVALUATED":"NOT_REPORTED"),ur,
@@ -158,6 +159,18 @@ function plotSamples(rows,component) {
   return f;
 }
 function comboOptions(result){return ["ULS","SLS"].flatMap(group=>Object.keys(result?.combination_factors?.[group]||{}).map(combo=>({group,combo})));}
+// The heat click is a one-shot focus token. Persist its exact typed member-end
+// scope across subsequent HUD redraws, not the token itself.
+export function currentClauseEntity(state,selectedId,selectedKind,focus){
+ if(focus){
+   if(focus.entityKind==="member_end"&&focus.selectId===selectedId&&selectedKind==="members"){
+     state.jointClauseScope={memberId:selectedId,entityId:focus.memberId};
+   }else delete state.jointClauseScope;
+ }
+ const joint=state.jointClauseScope;
+ if(joint&&(selectedKind!=="members"||selectedId!==joint.memberId))delete state.jointClauseScope;
+ return state.jointClauseScope?{entityId:state.jointClauseScope.entityId,entityKind:"member_end"}:{entityId:selectedId,entityKind:selectedKind};
+}
 export function renderResultsExplorer(host,{
   model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},canvasControls=null,clauseFocus=null,onClauseSelection=()=>{},onClauseBenchmark=()=>{},
 }={}) {
@@ -175,7 +188,8 @@ export function renderResultsExplorer(host,{
   states.set(host,s);
   const cenv=full??raw;const clauseRegistry=cenv?.clause_registry?.input_sha256===cenv?.input_sha256?cenv?.clause_registry:null;
   const comboList=comboOptions(result);
-  if(!HEAT_SCOPES.some(v=>v[0]===s.heatScope))s.heatScope="steel";
+  const availableHeatScopes=HEAT_SCOPES.filter(v=>v[0]!=="aci_breakout"||model.code_basis==="AISC360_ASCE7_ACI318");
+  if(!availableHeatScopes.some(v=>v[0]===s.heatScope))s.heatScope="steel";
   let scopes=s.heatScope==="steel"?heatScopes(result,clauseRegistry):componentScopeOptions(model,result,s.heatScope,s.heatMetric);
   if(!scopes.metrics.some(v=>v[0]===s.heatMetric))s.heatMetric=scopes.metrics[0]?.[0]??"governing";
   if(s.heatScope!=="steel")scopes=componentScopeOptions(model,result,s.heatScope,s.heatMetric);
@@ -273,10 +287,10 @@ export function renderResultsExplorer(host,{
   pieces.push(selectOf("Result overlay",modes,s.mode,v=>{s.mode=v;s.overlayIndex=0;repeat();}));
   const labelChoices=[["priority","Selected + top 10 / failures"],["all","All visible (bounded)"],["off","Off"]];
   const metricName=scopes.metrics.find(v=>v[0]===s.heatMetric)?.[1]??"Governing member UR";
-  const heatData=s.mode==="utilization_heat"?(s.heatScope==="steel"?(model.members??[]).map(m=>scopedMemberHeatDatum(result,m.id,{combo:s.heatCombo,metric:s.heatMetric,registry:clauseRegistry})):componentHeatData(model,result,s.heatScope,{combo:s.heatCombo,metric:s.heatMetric})):[];
+  const heatData=s.mode==="utilization_heat"?(s.heatScope==="steel"?(model.members??[]).map(m=>scopedMemberHeatDatum(result,m.id,{combo:s.heatCombo,metric:s.heatMetric,registry:clauseRegistry})):componentHeatData(model,result,s.heatScope,{combo:s.heatCombo,metric:s.heatMetric,registry:clauseRegistry})):[];
   const filteredHeat=heatData.filter(d=>heatFilterMatches(d,s.heatFilter,s.heatThreshold));
   const heatSettings=()=>{const div=text("div","");div.className="wb-heat-selectors";
-    div.append(selectOf("Heat map scope",HEAT_SCOPES,s.heatScope,v=>{s.heatScope=v;s.heatMetric="governing";s.heatCombo="";s.comboByMember.clear();repeat();}),
+    div.append(selectOf("Heat map scope",availableHeatScopes,s.heatScope,v=>{s.heatScope=v;s.heatMetric="governing";s.heatCombo="";s.comboByMember.clear();repeat();}),
       selectOf("Heat map case",[["","Governing envelope"],...scopes.combos.map(n=>[n,n])],s.heatCombo,v=>{s.heatCombo=v;s.comboByMember.clear();repeat();}),
       selectOf("Heat map measure",scopes.metrics.map(([k,l])=>[k,l]),s.heatMetric,v=>{s.heatMetric=v;s.comboByMember.clear();repeat();}),
       selectOf("Heat map filter",UR_FILTERS,s.heatFilter,v=>{s.heatFilter=v;repeat();}));
@@ -397,15 +411,17 @@ export function renderResultsExplorer(host,{
   clauseHost.className="wb-clause-register";clauseHost.dataset.clauseRegister="true";
   s.clause??={};
   const clauseEnvelope=full??raw;
+  const {entityId:clauseEntityId,entityKind:clauseEntityKind}=currentClauseEntity(s.clause,selectedId,selectedKind,s.clause.focusToken!==clauseFocus?.token?clauseFocus:null);
   if(clauseFocus&&s.clause.focusToken!==clauseFocus.token&&clauseEnvelope?.clause_registry?.input_sha256===clauseEnvelope?.input_sha256){
-    const found=clauseFocus.receiptId?(clauseEnvelope.clause_registry.receipts??[]).find(x=>x.receipt_id===clauseFocus.receiptId&&x.entity_id===clauseFocus.memberId):Object.values(clauseEnvelope.clause_registry.inputs??{}).find(x=>x.entity_kind===selectedKind&&x.owner_id===clauseFocus.memberId&&x.owner_kind===clauseFocus.owner&&x.field===clauseFocus.field);
-    s.clause.identity=clauseEnvelope.input_sha256;s.clause.selectedEntity=selectedId;s.clause.focusToken=clauseFocus.token;
+    const found=clauseFocus.receiptId?(clauseEnvelope.clause_registry.receipts??[]).find(x=>x.receipt_id===clauseFocus.receiptId&&x.entity_id===clauseFocus.memberId):Object.values(clauseEnvelope.clause_registry.inputs??{}).find(x=>x.entity_kind===selectedKind&&x.owner_id===clauseFocus.memberId&&x.owner_kind===clauseFocus.owner&&x.field===clauseFocus.field&&(!clauseFocus.caseId||x.case_id===clauseFocus.caseId));
+    s.clause.identity=clauseEnvelope.input_sha256;s.clause.selectedEntity=clauseEntityId;s.clause.selectedKind=clauseEntityKind;s.clause.focusToken=clauseFocus.token;
     s.clause.selection=found?clauseFocus.receiptId?{kind:"receipt",id:found.receipt_id}:{kind:"input",id:found.input_id}:null;
     if(found)s.clause.pendingFocus=clauseFocus.receiptId?["clauseReceiptSelect",found.receipt_id]:["clauseInput",found.input_id];
     s.clause.relatedOnly=false;
     if(!found)onStatus("No verified dependency for this field in the current result.");
   }
-  renderClauseExplorer(clauseHost,{registry:clauseEnvelope?.clause_registry,identity:clauseEnvelope?.input_sha256,selectedId,selectedKind,state:s.clause,onSelect,onSelection:onClauseSelection,onBenchmark:onClauseBenchmark});
+  renderClauseExplorer(clauseHost,{registry:clauseEnvelope?.clause_registry,identity:clauseEnvelope?.input_sha256,selectedId:clauseEntityId,selectedKind:clauseEntityKind,state:s.clause,onSelect,onSelection:onClauseSelection,onBenchmark:onClauseBenchmark});
+  if(clauseEntityKind==="member_end"){const back=text("button","Show member clauses");back.type="button";back.onclick=()=>{delete s.clause.jointClauseScope;s.clause.selection=null;repeat();};clauseHost.prepend(back);}
   pieces.splice(3,0,clauseHost);
   host.replaceChildren(...pieces);
   emit();

@@ -10,6 +10,7 @@ import json
 import math
 from pathlib import Path
 from functools import lru_cache
+from core.us_source_intake import source_register
 
 SCHEMA="steel-sections/clauses/1"
 PROFILES={
@@ -21,20 +22,24 @@ PROFILES={
 DEFINITIONS={
  "UK_LEGACY":(("BS.SHEAR","MEMBER.SHEAR","4.2.3","BS 5950-1:2000"),),
  "EUROCODE":(("EC.SHEAR","MEMBER.SHEAR","6.2.6","EN 1993-1-1"),),
- "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22")),
+ "US_DEVELOPMENT":(("US.D2.YIELD","MEMBER.TENSION.GROSS_YIELDING","D2-1","AISC 360-22"),("US.D2.RUPTURE","MEMBER.TENSION.NET_RUPTURE","D2-2 / D3-1","AISC 360-22"),("US.H1","MEMBER.INTERACTION.AXIAL_BIAXIAL","H1","AISC 360-22"),("US.G2.MAJOR","MEMBER.SHEAR.MAJOR_WEB","G2.1(a)/(b)","AISC 360-22"),("US.G6.MINOR","MEMBER.SHEAR.MINOR_FLANGE","G6-1","AISC 360-22"),("US.E3","MEMBER.COMPRESSION.FLEXURAL_BUCKLING","E3","AISC 360-22"),("US.F2Y","MEMBER.FLEXURE.MAJOR_YIELDING","F2-1","AISC 360-22"),("US.F2LTB","MEMBER.FLEXURE.MAJOR_LTB_SEGMENTS","F2","AISC 360-22"),("US.F3","MEMBER.FLEXURE.MAJOR_LOCAL_BUCKLING","F3-1","AISC 360-22"),("US.F6","MEMBER.FLEXURE.MINOR_YIELDING","F6-1","AISC 360-22"),("US.E4","MEMBER.COMPRESSION.TEE_TORSIONAL_FLEXURAL","E4-3","AISC 360-22"),("US.H3T","MEMBER.TORSION.ROUND_HSS","H3-1","AISC 360-22"),("US.H3C","MEMBER.INTERACTION.ROUND_HSS_COMBINED","H3-6","AISC 360-22"),("US.J2.WELD","CONNECTION.WELD.METAL_RUPTURE","J2-4 / J2-1","AISC 360-22"),("US.J2.BASE","CONNECTION.WELD.BASE_SHEAR_RUPTURE","J2-2","AISC 360-22"),("US.J3.SHEAR","CONNECTION.BOLT.SHEAR_RUPTURE","J3-1","AISC 360-22"),("US.J3.TENSION","CONNECTION.BOLT.COMBINED_TENSION","J3-2 / J3-3a","AISC 360-22"),("US.ACI.TENSION","ANCHOR.CONCRETE.TENSION_BREAKOUT","17.6.2","ACI 318M-19"),("US.ACI.SHEAR","ANCHOR.CONCRETE.SHEAR_BREAKOUT","17.7.2","ACI 318M-19"),("US.ACI.STEEL.TENSION","ANCHOR.STEEL.TENSION","17.6.1.2","ACI 318M-19"),("US.ACI.STEEL.SHEAR","ANCHOR.STEEL.SHEAR","17.7.1.2","ACI 318M-19"),("US.ACI.PRYOUT","ANCHOR.CONCRETE.PRYOUT","17.7.3.1b","ACI 318M-19"),("US.ACI.BEARING","CONCRETE.BEARING","22.8.3.2","ACI 318M-19"),("US.ACI.INTERACTION","ANCHOR.INTERACTION","17.8.2 / 17.8.3","ACI 318M-19"),("US.ACI.PAD.FLEXURE.X","FOUNDATION.BENDING.X","22.3 / 21.2.2","ACI 318M-19"),("US.ACI.PAD.FLEXURE.Z","FOUNDATION.BENDING.Z","22.3 / 21.2.2","ACI 318M-19"),("US.ACI.PAD.SHEAR.X","FOUNDATION.ONE_WAY_SHEAR.X","22.5.5.1(c)","ACI 318M-19"),("US.ACI.PAD.SHEAR.Z","FOUNDATION.ONE_WAY_SHEAR.Z","22.5.5.1(c)","ACI 318M-19"),("US.ACI.PAD.PUNCHING","FOUNDATION.PUNCHING","22.6.5.2","ACI 318M-19"),("US.ACI.PAD.BEARING","FOUNDATION.BEARING","13.2.6.1","ACI 318M-19"),("US.ACI.SLEEPER.FLEXURE","SLEEPER.BENDING","22.3 / 21.2.2","ACI 318M-19"),("US.ACI.SLEEPER.SHEAR","SLEEPER.SHEAR","22.5.5.1(c) / 9.6.3.1","ACI 318M-19"),("US.ACI.PULLOUT","ANCHOR.PULLOUT","17.6.3","ACI 318M-19")),
 }
 # These are broad outstanding mechanism families, not assertions of applicability.
 MISSING={"UK_LEGACY":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
  "EUROCODE":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.INTERACTION","MEMBER.TORSION"),
- "US_DEVELOPMENT":("MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.SHEAR","MEMBER.TORSION","MEMBER.STABILITY","MEMBER.CONNECTION")}
+ "US_DEVELOPMENT":("MEMBER.TENSION","MEMBER.COMPRESSION","MEMBER.FLEXURE","MEMBER.SHEAR","MEMBER.TORSION","MEMBER.INTERACTION","MEMBER.STABILITY","MEMBER.CONNECTION")}
 # References to the actual independent source datasets already wired in the app.
 # Other code packages add their own registered groups; never borrow US evidence.
 _GROUPS={
  "tension":("us_tension_benchmarks_r01.json",("US.D2.YIELD","US.D2.RUPTURE")),
- "flexure":("us_flexure_benchmarks_r01.json",()),
- "eg":("us_eg_benchmarks_r01.json",()),
+ "flexure":("us_flexure_benchmarks_r01.json",("US.F2Y","US.F2LTB")),
+ "eg":("us_eg_benchmarks_r01.json",("US.G2.MAJOR","US.G6.MINOR","US.E3")),
  "h":("us_h_benchmarks_r01.json",("US.H1",)),
- "f3-f6-e4":("us_f3_f6_e4_benchmarks_r01.json",()),
+ "f3-f6-e4":("us_f3_f6_e4_benchmarks_r01.json",("US.F3","US.F6","US.E4")),
+ "aci-breakout":("us_aci_breakout_benchmarks_r01.json",("US.ACI.TENSION","US.ACI.SHEAR")),
+ "aci-product":("us_aci_product_limits_benchmarks_r01.json",("US.ACI.STEEL.TENSION","US.ACI.STEEL.SHEAR","US.ACI.PRYOUT")),
+ "asce-wind":("us_asce_wind_benchmarks_r01.json",()),
+ "joint-limits":("us_joint_limits_benchmarks_r01.json",("US.J2.WELD","US.J2.BASE","US.J3.SHEAR","US.J3.TENSION")),
 }
 @lru_cache(maxsize=4)
 def benchmark_groups(package):
@@ -43,7 +48,13 @@ def benchmark_groups(package):
     for group,(name,checks) in _GROUPS.items():
         data=(Path(__file__).resolve().parents[1]/"data"/name).read_bytes()
         doc=json.loads(data)
-        controls=[{"case_id":case["id"],"methods":[k for k in ("LRFD","ASD") if k in case.get("expected",{})]} for case in doc["cases"]]
+        controls=[{"case_id":case["id"],"source_class":case.get("case_type","PUBLISHED_WORKED_EXAMPLE"),"methods":(["STATIC_STRENGTH_DIAGNOSTIC"] if group=="aci-breakout" and "expected_factored_kn" in case else ["SOURCE_PRODUCT_LIMIT_DIAGNOSTIC"] if group=="aci-product" and "expected_factored_kn" in case else ["PRESSURE_DIAGNOSTIC"] if group=="asce-wind" and "expected_psf" in case else [k for k in ("LRFD","ASD") if k in case.get("expected",{})])} for case in doc["cases"]]
+        if group=="joint-limits":
+            for control,case in zip(controls,doc["cases"]):
+                control["linked_check_ids"]={"WELD":["US.J2.WELD","US.J2.BASE"],"BOLT":["US.J3.SHEAR","US.J3.TENSION"]}[case["kind"]]
+        if group=="f3-f6-e4":
+            for control,case in zip(controls,doc["cases"]):
+                control["linked_check_ids"]={"F3":["US.F3"],"F6":["US.F6"],"E4":["US.E4"]}.get(case["kind"],[])
         # Some existing source datasets spell the expectations differently:
         # no invented method coverage if the explicit expected map is absent.
         out.append({"group_id":group,"dataset":name,"dataset_sha256":hashlib.sha256(data).hexdigest(),"source":doc["source"],
@@ -55,7 +66,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_chapter_c.py","us_h_binding.py","us_h1_bounds.py","us_h3_round.py","us_h3_combined.py","us_joint_limits.py","workbench_joint_connections.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py","us_member_binding.py","us_binding_basis.py","us_flexure.py","us_flexure_torsion.py","us_ltb_segments.py","us_aci_group_binding.py","us_aci_base_binding.py","us_aci_base_limits.py","us_aci_foundation_binding.py","us_aci_foundation_limits.py","us_aci_sleeper_binding.py","us_aci_support_actions.py","us_aci_breakout.py","us_aci_product_limits.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 
@@ -102,7 +113,12 @@ def scope_obligations(model,result,profile,identity):
     for j in component.get("joint_connections",{}).get("checks",[]):
         if j.get("member_id") and j.get("end") in ("i","j"):
             append("member_end",_key(j["member_id"],j["end"]),("CONNECTION.JOINT_MEMBER_END",),j)
-    append("project",model.project_id,_SCOPE_FAMILIES["project"],{"status":result.get("frame_analysis_status","NOT_EVALUATED")})
+    project_screen={"status":result.get("frame_analysis_status","NOT_EVALUATED")}
+    applied=((result.get("us_code_receipt") or {}).get("asce_seismic_factor_receipt") or (result.get("us_code_receipt") or {}).get("asce_basic_factor_receipt")) if profile["id"]=="US_DEVELOPMENT" else None
+    if applied:
+        project_screen["basis"]=applied.get("status","NOT_EVALUATED")
+        project_screen["reason"]="Basic ASCE factor receipt only; special combinations, load generation and adoption remain unqualified."
+    append("project",model.project_id,_SCOPE_FAMILIES["project"],project_screen)
     return out
 
 def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
@@ -112,8 +128,9 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
            "coverage_complete":False,"reason":"Unsupported profile: no cross-code fallback."}
         return z
     package=profile["id"]
+    intake=source_register(package)
     definitions=[{"check_id":i,"mechanism_id":m,"clause":c,"code":code,"method":"CODE_FORMULA_SCREEN",
-                  "validation":"IMPLEMENTED_SCOPE_NOT_FULLY_QUALIFIED","source_status":"EXISTING_IMPLEMENTATION_SOURCE_REVIEW_REQUIRED"}
+                  "validation":"IMPLEMENTED_SCOPE_NOT_FULLY_QUALIFIED","source_status":"FORMULA_REVIEWED_BOUNDED" if i in intake["reviewed_formulae"] else "EXISTING_IMPLEMENTATION_SOURCE_REVIEW_REQUIRED"}
                  for i,m,c,code in DEFINITIONS[package]]
     definitions.extend({"check_id":package+".GAP."+m,"mechanism_id":m,"clause":None,
                         "code":profile["editions"]["steel"],"method":"NOT_EVALUATED","validation":"UNVERIFIED_SCOPE","source_status":"SOURCE_OR_ADAPTER_PENDING"} for m in MISSING[package])
@@ -130,9 +147,9 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
         inputs[iid]=val
         return iid
     def emit(mid,cname,cid,*,status="NOT_EVALUATED",applicability="UNKNOWN",ur=None,demand=None,resistance=None,
-             input_ids=(),steps=(),reason=None,lower=False,station=None,clause=None,validation="IMPLEMENTED_SCOPE_NOT_FULLY_QUALIFIED",source=None):
+             input_ids=(),steps=(),reason=None,lower=False,station=None,clause=None,validation="IMPLEMENTED_SCOPE_NOT_FULLY_QUALIFIED",source=None,entity_kind="members"):
         d=defmap[cid]
-        receipts.append({**d,"receipt_id":_key(identity,cid,"members",mid,cname),"entity_kind":"members","entity_id":mid,
+        receipts.append({**d,"receipt_id":_key(identity,cid,entity_kind,mid,cname),"entity_kind":entity_kind,"entity_id":mid,
                          "combo_id":cname,"station":station,"clause":clause or d["clause"],
                          "status":status,"applicability":applicability,
                          "evaluation":"EVALUATED" if ur is not None else "NOT_EVALUATED",
@@ -180,8 +197,136 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     for field,label,value,unit in (("axial_"+g["axial_kind"]+"_kn","Available "+g["axial_kind"],g["available"]["axial_kn"],"kN"),("major_knm","Available major moment",g["available"]["major_knm"],"kN·m"),("minor_knm","Available minor moment",g["available"]["minor_knm"],"kN·m")):
                         ids.append(make_input(mid,"H1_BINDING",field,label,value,unit,"PROJECT_DECLARED",cname,h["capacity_reference"]))
                     steps=(step("axial_ratio","Axial demand / available",g["p_ratio"],"1",ids[0],ids[3]),step("major_ratio","Major moment / available",g["mx_ratio"],"1",ids[1],ids[4]),step("minor_ratio","Minor moment / available",g["my_ratio"],"1",ids[2],ids[5]),step("ur","Concurrent H1 interaction",g["ur"],"1",*ids))
-                    emit(mid,cname,"US.H1",status=h["Status"],applicability="IN_SCOPE",ur=g["ur"],input_ids=ids,steps=steps,lower=True,station=station,clause=g["clause"],reason=h.get("scope"),source={"class":h["source_class"],"reference":h["capacity_reference"],"sample_count":h["station_count"]})
+                    emit(mid,cname,"US.H1",status=h["Status"],applicability="IN_SCOPE",ur=g["ur"],input_ids=ids,steps=steps,lower=True,station=station,clause=g["clause"],reason=h.get("scope"),source={"class":h["source_class"],"reference":h["capacity_reference"],"sample_count":h["station_count"],"continuous_enclosure":{**h["continuous_enclosure"],"physical_equilibrium_status":result.get("equilibrium_by_combo",{}).get(cname,{}).get("status","NOT_EVALUATED")} if h.get("continuous_enclosure") else None})
                 else:emit(mid,cname,"US.H1",reason=h.get("reason") or "No converged case-specific H1 receipt")
+                g=design.get("g2_case_checks",{}).get(cname,{})
+                if g.get("G2 Major Shear UR") is not None:
+                    c=g["check"];b=g["source_binding"];bounds=g["signed_major_shear_kn"]
+                    lo=make_input(mid,"FEA_ACTION","G2.min_Vy_kn","Minimum signed major-web section shear",bounds["min"],"kN","NATIVE_SECTION_EXTREMA",cname)
+                    hi=make_input(mid,"FEA_ACTION","G2.max_Vy_kn","Maximum signed major-web section shear",bounds["max"],"kN","NATIVE_SECTION_EXTREMA",cname)
+                    d=make_input(mid,"DERIVED_SECTION","G2.solved_d_mm","Actual solved depth (declared source matched)",g["solved_depth_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname,b["section_reference"])
+                    t=make_input(mid,"DERIVED_SECTION","G2.solved_tw_mm","Actual solved web thickness (declared source matched)",g["solved_web_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname,b["section_reference"])
+                    fy=make_input(mid,"G2_BINDING","fy_mpa","Yield strength",b["fy_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"])
+                    e=make_input(mid,"G2_BINDING","e_mpa","Analysis elastic modulus",b["e_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"])
+                    htw=make_input(mid,"G2_BINDING","h_tw","Web slenderness used",c["web_ratio"],"1",c["web_ratio_basis"],cname,b["clear_web_reference"])
+                    phi=make_input(mid,"CODE_FACTOR","G2.phi."+c["clauses"][0],"LRFD resistance factor",c["phi"],"1","EXISTING_CODE_FORMULA")
+                    ids=(lo,hi,d,t,fy,e,htw,phi)
+                    steps=(step("demand","Maximum absolute signed major-web shear",c["demand_kn"],"kN",lo,hi),step("web_limit_a","G2.1(a) slenderness limit",c["g21a_limit"],"1",e,fy,htw),step("web_limit_b","Cv1=1 slenderness limit",c["g21b_cv1_limit"],"1",e,fy,htw),step("shear_area","Web shear area",c["shear_area_mm2"],"mm²",d,t),step("nominal","Nominal shear resistance",c["nominal_kn"],"kN",d,t,fy),step("resistance","LRFD available resistance",c["available_kn"],"kN",d,t,fy,phi),step("ur","Demand / available resistance",c["ur"],"1",*ids))
+                    emit(mid,cname,"US.G2.MAJOR",status=g["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":c["demand_kn"],"unit":"kN"},resistance={"value":c["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=c["clauses"][0],reason=g["scope"],source={"class":g["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"web_ratio_reference":b["clear_web_reference"]})
+                else:emit(mid,cname,"US.G2.MAJOR",reason=g.get("reason") or "No current source-declared G2 major-web binding")
+                added=design.get("additional_member_case_checks",{}).get(cname,{})
+                for kind,cid in (("G6","US.G6.MINOR"),("E3","US.E3"),("F2Y","US.F2Y"),("F2LTB","US.F2LTB"),("F3","US.F3"),("F6","US.F6"),("E4","US.E4"),("H3T","US.H3T"),("H3C","US.H3C")):
+                    a=added.get(kind,{})
+                    if a.get("Gov. UR") is None:
+                        emit(mid,cname,cid,reason=a.get("reason") or "No current source-declared "+kind+" binding");continue
+                    if kind=="H3C":
+                        c=a["check"];b=a["source_binding"];st=a["station"];bound=a["enclosure"];ids=[];act={};caps={}
+                        for k,v in st["section"].items():
+                            u="kN·m" if k.endswith("_knm") else "kN"
+                            act[k]=make_input(mid,"FEA_STATION",_key("H3C."+k,st["x_m"],st["sample_side"]),k,v,u,"NATIVE_SIGNED_CONCURRENT_STATION",cname);ids.append(act[k])
+                        from core.us_h3_combined import CAPACITY_KEYS
+                        for k in CAPACITY_KEYS:
+                            caps[k]=make_input(mid,"H3_CAPACITY","H3C."+k,k,b[k],"kN·m" if k.endswith("_knm") else "kN","SOURCE_FORMULA_H3_1" if k=="torsion_available_knm" else "PROJECT_DECLARED",cname,b["wall_thickness_reference"] if k=="torsion_available_knm" else b["h3_capacity_reference"]);ids.append(caps[k])
+                        od=make_input(mid,"MEMBER_SOURCE","H3C.od_mm","Actual HSS diameter",a["actual_geometry"]["d_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname,b["section_reference"])
+                        wall=make_input(mid,"MEMBER_SOURCE","H3C.wall_mm","Actual design wall",a["actual_geometry"]["tw_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname,b["wall_thickness_reference"])
+                        length=make_input(mid,"MODEL","H3C.length_mm","Complete actual physical length",b["length_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname)
+                        fy=make_input(mid,"MEMBER_SOURCE","H3C.fy","Source yield strength",b["fy_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"])
+                        e=make_input(mid,"MEMBER_SOURCE","H3C.e","Analysis E",b["e_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"])
+                        ids.extend((od,wall,length,fy,e))
+                        steps=[step("torsion_resistance","H3.1 torsional available strength",b["torsion_available_knm"],"kN·m",od,wall,length,fy,e,caps["torsion_available_knm"]),step("axial_ratio","Absolute axial / applicable strength",c["axial_ratio"],"1",act["N_compression_kn"],caps["axial_compression_kn"],caps["axial_tension_kn"]),step("major_ratio","Major moment ratio",c["major_ratio"],"1",act["M_major_knm"],caps["major_available_knm"]),step("minor_ratio","Minor moment ratio",c["minor_ratio"],"1",act["M_minor_knm"],caps["minor_available_knm"]),step("shear_ratio","Maximum concurrent directional shear ratio",c["shear_ratio"],"1",act["Vy_kn"],act["Vz_kn"],caps["major_shear_available_kn"],caps["minor_shear_available_kn"]),step("torsion_ratio","Torsion ratio and 0.2 branch",c["torsion_ratio"],"1",act["T_knm"],caps["torsion_available_knm"]),step("ur","Concurrent interaction governing screen",c["ur"],"1",*ids)]
+                        high=bound["upper_bound_ur"];low=bound["lower_bound_ur"]
+                        continuous={**bound,"threshold_status":"DEMONSTRATED_FAILURE" if low>1 else "BOUNDED_AT_OR_BELOW_UNITY" if high<=1 else "STRADDLES_UNITY","physical_equilibrium_status":result.get("equilibrium_by_combo",{}).get(cname,{}).get("status","NOT_EVALUATED")}
+                        emit(mid,cname,cid,status=a["Status"],applicability="IN_SCOPE",ur=c["ur"],input_ids=ids,steps=steps,lower=True,station={"x_m":st["x_m"],"side":st["sample_side"]},clause=c["clause"],reason=a["scope"],source={"class":a["source_class"],"reference":b["h3_capacity_reference"],"chapter_c_reference":b["chapter_c_reference"],"wall_reference":b["wall_thickness_reference"],"branch":c["branch"],"continuous_enclosure":continuous})
+                        continue
+                    c=a["check"];b=a["source_binding"];unit="kN·m" if kind in ("F2Y","F2LTB","F3","F6","H3T") else "kN"
+                    ids=[]
+                    d=make_input(mid,"FEA_ACTION",kind+"."+a["native_action_field"],"Exact native governing interval maximum moment" if kind=="F2LTB" else "Exact native section demand envelope",a["native_action_value"],unit,"NATIVE_MEMBER_ENVELOPE",cname);ids.append(d)
+                    fy=make_input(mid,"MEMBER_SOURCE",kind+".fy","Yield strength",b["fy_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"]);ids.append(fy)
+                    e=make_input(mid,"MEMBER_SOURCE",kind+".e","Analysis E",b["e_mpa"],"MPa","PROJECT_DECLARED",cname,b["material_reference"]);ids.append(e)
+                    geo={}
+                    for field,value in a["actual_geometry"].items():
+                        u="mm³" if field in ("zx_mm3","sx_mm3","zy_mm3","sy_mm3") else "mm²" if field=="ag_mm2" else "mm⁴" if field in ("j_mm4","ix_mm4","iy_mm4") else "mm"
+                        geo[field]=make_input(mid,"DERIVED_SECTION",kind+"."+field,"Actual solved "+field,value,u,"NATIVE_SECTION_GEOMETRY",cname,b["section_reference"]);ids.append(geo[field])
+                    phi=make_input(mid,"CODE_FACTOR",kind+".phi","LRFD resistance factor",c["phi"],"1","EXISTING_CODE_FORMULA");ids.append(phi)
+                    extras=[]
+                    if kind=="G6":
+                        tor=make_input(mid,"FEA_ACTION","G6.T_knm","Exact native torsion envelope",a["native_torsion_knm"],"kN·m","NATIVE_MEMBER_ENVELOPE",cname);ids.append(tor)
+                        extras.extend((step("torsion_scope","Torsion scope check",a["native_torsion_knm"],"kN·m",tor),step("flange_ratio","Flange width / two thicknesses",c["flange_ratio"],"1",geo["bf_mm"],geo["tf_mm"]),step("cv2_limit","Cv2=1 slenderness limit",c["cv2_limit"],"1",e,fy),step("shear_area","Two flange shear areas",c["shear_area_mm2"],"mm²",geo["bf_mm"],geo["tf_mm"])))
+                        nominal=c["nominal_kn"];available=c["available_kn"];clause="G6-1";nomids=(fy,geo["bf_mm"],geo["tf_mm"])
+                    elif kind=="H3T":
+                        length=make_input(mid,"MODEL","H3T.length_mm","Actual complete physical member length",b["length_mm"],"mm","NATIVE_SECTION_GEOMETRY",cname);ids.append(length)
+                        nt=make_input(mid,"MEMBER_SOURCE","H3T.nominal_wall_mm","Source nominal wall thickness",b["nominal_wall_mm"],"mm","PROJECT_DECLARED",cname,b["wall_thickness_reference"]);ids.append(nt)
+                        extras.extend((step("design_wall","B4.2 design wall (source rounded)",a["actual_geometry"]["tw_mm"],"mm",nt,geo["tw_mm"]),step("dt","Diameter / design wall",c["dt"],"1",geo["d_mm"],geo["tw_mm"]),step("ld","Physical length / diameter",c["ld"],"1",length,geo["d_mm"]),step("fcr_a","H3-2a elastic torsional buckling",c["fcr_a_mpa"],"MPa",e,length,geo["d_mm"],geo["tw_mm"]),step("fcr_b","H3-2b elastic torsional buckling",c["fcr_b_mpa"],"MPa",e,geo["d_mm"],geo["tw_mm"]),step("yield_cap","0.6 Fy limit",c["yield_cap_mpa"],"MPa",fy),step("fcr","Critical stress, maximum elastic branches capped by yield",c["fcr_mpa"],"MPa",e,fy,length,geo["d_mm"],geo["tw_mm"]),step("C","Conservative H3 torsional constant C",c["C_mm3"],"mm³",geo["d_mm"],geo["tw_mm"])))
+                        # B/tf confirm circular section; design I/J remain exact source geometry, not formula inputs.
+                        extras.append(step("circle_scope","Actual circular geometry confirmed",1,"1",geo["bf_mm"],geo["tf_mm"],geo["ix_mm4"],geo["iy_mm4"],geo["j_mm4"]))
+                        nominal=c["nominal_knm"];available=c["available_knm"];clause=c["clause"];nomids=(fy,e,length,geo["d_mm"],geo["tw_mm"])
+                    elif kind=="E4":
+                        lengths={}
+                        for f in ("lx_eff_mm","ly_eff_mm","lz_eff_mm"):
+                            lengths[f]=make_input(mid,"MEMBER_SOURCE",kind+"."+f,f,b[f],"mm","PROJECT_DECLARED",cname,b["restraint_reference"]);ids.append(lengths[f])
+                        gg=make_input(mid,"MEMBER_SOURCE","E4.g_mpa","Actual analysis shear modulus",b["g_mpa"],"MPa","PROJECT_DECLARED_MATCHED_ANALYSIS",cname,b["material_reference"])
+                        cw=make_input(mid,"MEMBER_SOURCE","E4.cw_mm6","Source warping constant",b["cw_mm6"],"mm⁶","PROJECT_DECLARED",cname,b["tee_property_reference"])
+                        yo=make_input(mid,"MEMBER_SOURCE","E4.y0_mm","Source shear-center offset from centroid",b["y0_mm"],"mm","PROJECT_DECLARED",cname,b["tee_property_reference"])
+                        ids.extend((gg,cw,yo));le_x,le_y,le_z=(lengths[f] for f in ("lx_eff_mm","ly_eff_mm","lz_eff_mm"))
+                        extras.extend((step("flange_ratio","Flange width / two thicknesses",c["flange_ratio"],"1",geo["bf_mm"],geo["tf_mm"]),step("flange_limit","Nonslender flange limit",c["flange_limit"],"1",e,fy),step("stem_ratio","Tee depth / stem thickness",c["stem_ratio"],"1",geo["d_mm"],geo["tw_mm"]),step("stem_limit","Nonslender stem limit",c["stem_limit"],"1",e,fy),step("polar_radius_sq","Polar radius squared",c["polar_radius_sq_mm2"],"mm²",geo["ix_mm4"],geo["iy_mm4"],geo["ag_mm2"],yo),step("H","Shear-center factor H",c["H"],"1",geo["ix_mm4"],geo["iy_mm4"],geo["ag_mm2"],yo),step("Fex","Elastic flexural buckling, source x-x",c["elastic_modes_mpa"]["FLEXURAL_X"],"MPa",e,le_x,geo["rx_mm"]),step("Fey","Elastic flexural buckling, source y-y",c["elastic_modes_mpa"]["FLEXURAL_Y"],"MPa",e,le_y,geo["ry_mm"]),step("Fez","Uncoupled elastic torsional stress",c["torsional_uncoupled_mpa"],"MPa",e,gg,cw,le_z,geo["j_mm4"],geo["ag_mm2"],geo["ix_mm4"],geo["iy_mm4"],yo),step("Fe_coupled","Flexural-torsional low root",c["elastic_modes_mpa"]["FLEXURAL_TORSIONAL_YZ"],"MPa",e,gg,cw,le_z,le_y,geo["ry_mm"],geo["j_mm4"],geo["ag_mm2"],geo["ix_mm4"],geo["iy_mm4"],yo)))
+                        nomids=(fy,e,gg,cw,yo,le_x,le_y,le_z,geo["rx_mm"],geo["ry_mm"],geo["ag_mm2"],geo["ix_mm4"],geo["iy_mm4"],geo["j_mm4"])
+                        extras.append(step("Fn","Governing nominal compression stress",c["fn_mpa"],"MPa",*nomids))
+                        nominal=c["nominal_kn"];available=c["available_kn"];clause=c["clause"]
+                    elif kind=="F6":
+                        tor=make_input(mid,"FEA_ACTION","F6.T_knm","Exact native torsion envelope",a["native_torsion_knm"],"kN·m","NATIVE_MEMBER_ENVELOPE",cname);ids.append(tor)
+                        extras.extend((step("torsion_scope","Torsion scope check",a["native_torsion_knm"],"kN·m",tor),step("flange_ratio","Flange width / two thicknesses",c["flange_ratio"],"1",geo["bf_mm"],geo["tf_mm"]),step("flange_limit","Compact flange limit",c["flange_limit"],"1",e,fy),step("plastic","Minor plastic moment",c["plastic_knm"],"kN·m",fy,geo["zy_mm3"]),step("elastic_cap","1.6 times minor elastic yield moment",c["elastic_cap_knm"],"kN·m",fy,geo["sy_mm3"])))
+                        nominal=c["nominal_knm"];available=c["available_knm"];clause="F6-1";nomids=(fy,geo["zy_mm3"],geo["sy_mm3"])
+                    else:
+                        htw=make_input(mid,"MEMBER_SOURCE",kind+".h_tw","Web ratio used",c["web_ratio"],"1",c["web_ratio_basis"],cname,b["clear_web_reference"]);ids.append(htw)
+                        lengths={}
+                        for field in ("lx_eff_mm","ly_eff_mm") if kind=="E3" else ("lb_mm",) if kind=="F2Y" else ():
+                            lengths[field]=make_input(mid,"MEMBER_SOURCE",kind+"."+field,field,b[field],"mm","PROJECT_DECLARED",cname,b["restraint_reference"]);ids.append(lengths[field])
+                        extras.extend((step("flange_ratio","Flange width/thickness",c["flange_ratio"],"1",geo["bf_mm"],geo["tf_mm"]),step("flange_limit","Applicable flange limit",c["flange_limit"],"1",e,fy),step("web_ratio","Web width/thickness and gross bound",c["web_ratio"],"1",htw,geo["d_mm"],geo["tw_mm"]),step("web_limit","Applicable web limit",c["web_limit"],"1",e,fy)))
+                        if kind=="E3":
+                            for axis,ax in c["axes"].items():
+                                rad=geo["r"+axis+"_mm"];length=lengths["l"+axis+"_eff_mm"]
+                                extras.extend((step("slenderness_"+axis,"Effective length/r "+axis,ax["slenderness"],"1",length,rad),step("Fe_"+axis,"Elastic buckling stress "+axis,ax["fe_mpa"],"MPa",e,length,rad),step("Fn_"+axis,"Nominal buckling stress "+axis,ax["fn_mpa"],"MPa",fy,e,length,rad),step("Pn_"+axis,"Nominal compression "+axis,ax["nominal_kn"],"kN",fy,e,length,rad,geo["ag_mm2"])))
+                            nominal=c["nominal_kn"];available=c["available_kn"];clause="E3-1 / E3-2 / E3-3 / E3-4";nomids=(fy,e,geo["ag_mm2"],geo["rx_mm"],geo["ry_mm"],lengths["lx_eff_mm"],lengths["ly_eff_mm"])
+                        elif kind=="F2LTB":
+                            seg=a["governing_interval"];p=seg["peak"]
+                            start=make_input(mid,"MEMBER_SOURCE","F2LTB.brace_start_m","Reviewed interval start",seg["start_m"],"m","PROJECT_DECLARED",cname,b["restraint_reference"])
+                            end=make_input(mid,"MEMBER_SOURCE","F2LTB.brace_end_m","Reviewed interval end",seg["end_m"],"m","PROJECT_DECLARED",cname,b["restraint_reference"])
+                            rts=make_input(mid,"MEMBER_SOURCE","F2LTB.rts_mm","Source rts",b["rts_mm"],"mm","PROJECT_DECLARED",cname,b["section_reference"])
+                            ho=make_input(mid,"MEMBER_SOURCE","F2LTB.ho_mm","Source ho",b["ho_mm"],"mm","PROJECT_DECLARED",cname,b["section_reference"])
+                            ids.extend((start,end,rts,ho));quarterids=[]
+                            for j,q in enumerate(seg["quarters"]):
+                                qi=make_input(mid,"FEA_STATION","F2LTB.M"+str(j+1),"Exact interval quarter moment at "+str(round(q["x_m"],5))+" m",q["moment_knm"],"kN·m","NATIVE_SIGNED_STATION",cname)
+                                ids.append(qi);quarterids.append(qi)
+                                extras.append(step("quarter_ratio_"+str(j+1),"Absolute quarter / exact segment maximum",c["quarter_ratios"][j],"1",d,qi))
+                            extras.extend((step("lb","Unbraced interval length",c["lb_mm"],"mm",start,end),step("cb","Actual unbraced interval Cb",c["cb"],"1",d,*quarterids),step("lp","Yielding-only limit Lp",c["lp_mm"],"mm",e,fy,geo["ry_mm"]),step("lr","Inelastic LTB limit Lr",c["lr_mm"],"mm",e,fy,rts,ho,geo["sx_mm3"],geo["j_mm4"])))
+                            if c["fcr_mpa"] is not None:extras.append(step("fcr","Elastic LTB critical stress",c["fcr_mpa"],"MPa",d,*quarterids,e,rts,start,end,ho,geo["sx_mm3"],geo["j_mm4"]))
+                            nominal=c["nominal_knm"];available=c["available_knm"];clause=c["clauses"][1]
+                            nomids=(fy,e,geo["zx_mm3"],geo["sx_mm3"],geo["ry_mm"],geo["j_mm4"],rts,ho,start,end,d,*quarterids)
+                        elif kind=="F3":
+                            restraint=make_input(mid,"MEMBER_SOURCE","F3.continuous_brace_coverage","Reviewed continuous flange/twist and end twist coverage",b["continuous_brace_coverage"],"1","PROJECT_DECLARED",cname,b["restraint_reference"]);ids.append(restraint)
+                            tor=make_input(mid,"FEA_ACTION","F3.T_knm","Exact native torsion envelope",a["native_torsion_knm"],"kN·m","NATIVE_MEMBER_ENVELOPE",cname);ids.append(tor)
+                            extras.extend((step("restraint_scope","Explicit continuous bracing scope (1 = declared)",1,"1",restraint),step("torsion_scope","Torsion scope check",a["native_torsion_knm"],"kN·m",tor),step("lambda_p","Compact flange boundary",c["lambda_p"],"1",e,fy),step("lambda_r","Slender flange boundary",c["lambda_r"],"1",e,fy),step("plastic","Major plastic moment",c["plastic_knm"],"kN·m",fy,geo["zx_mm3"])))
+                            nominal=c["nominal_knm"];available=c["available_knm"];clause="F3-1";nomids=(fy,e,geo["zx_mm3"],geo["sx_mm3"],geo["bf_mm"],geo["tf_mm"])
+                        else:
+                            extras.append(step("lp","Maximum yielding-only unbraced length Lp",c["lp_mm"],"mm",e,fy,geo["ry_mm"]))
+                            extras.append(step("lb_scope","Reviewed maximum unbraced length Lb",c["lb_mm"],"mm",lengths["lb_mm"]))
+                            nominal=c["nominal_knm"];available=c["available_knm"];clause="F2-1 / F2-5";nomids=(fy,geo["zx_mm3"])
+                    steps=tuple(extras)+(step("nominal","Nominal resistance",nominal,unit,*nomids),step("available","LRFD available resistance",available,unit,*nomids,phi),step("ur","Demand / available resistance",c["ur"],"1",*dict.fromkeys((d,*nomids,phi))))
+                    source={"class":a["source_class"],"reference":b["section_reference"],"material_reference":b["material_reference"],"restraint_reference":b["restraint_reference"]}
+                    station=None
+                    if kind=="H3T":source["wall_thickness_reference"]=b["wall_thickness_reference"];source["regime"]=c["regime"]
+                    if kind=="E4":source["tee_property_reference"]=b["tee_property_reference"];source["source_axis_basis"]="CENTROIDAL_X_X_Y_Y";source["governing_mode"]=c["governing_mode"]
+                    if kind=="F2LTB":
+                        station={"kind":"NATIVE_EXACT_EXTREMUM","x_m":p["x_m"],"side":"native interval "+str(p["native_interval_m"])}
+                        source["unbraced_intervals"]=[{"start_m":v["segment"]["start_m"],"end_m":v["segment"]["end_m"],"peak_x_m":v["segment"]["peak"]["x_m"],"demand_knm":v["check"]["demand_knm"],"capacity_knm":v["check"]["available_knm"],"cb":v["check"]["cb"],"ur":v["check"]["ur"],"status":v["check"]["status"],"regime":v["check"]["regime"], "governing":v["segment"]==a["governing_interval"],
+                            "native_major_axis":v["segment"]["native_major_axis"],
+                            "signed_min_knm":v["segment"]["signed_min"]["moment_knm"],
+                            "signed_max_knm":v["segment"]["signed_max"]["moment_knm"],
+                            "compression_flange_sides":v["segment"]["compression_flange_sides"],
+                            "brace_side_status":v["brace_side_status"],"brace_start_coverage":v["brace_start_coverage"],
+                            "brace_end_coverage":v["brace_end_coverage"]} for v in a["interval_checks"]]
+                    emit(mid,cname,cid,status=a["Status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":a["native_action_value"],"unit":unit},resistance={"value":available,"unit":unit},input_ids=ids,steps=steps,clause=clause,station=station,reason=a["scope"],source=source)
+
             else:
                 raw=legacy_trace.get(mid,{}).get(cname)
                 cid=DEFINITIONS[package][0][0]
@@ -198,6 +343,159 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                     steps=(step("resistance_y","Reported y shear resistance",raw["resistance_y_kn"],"kN",grade,area_y,steel,section),step("resistance_z","Reported z shear resistance",raw["resistance_z_kn"],"kN",grade,area_z,steel,section),step("ur_y","Vy / resistance y",raw["ur_y"],"1",y,grade,area_y,steel,section),step("ur_z","Vz / resistance z",raw["ur_z"],"1",z,grade,area_z,steel,section),step("ur","Maximum reported biaxial shear ratio",raw["ur"],"1",*ids))
                     emit(mid,cname,cid,status="FAIL" if raw["ur"]>1 else "REVIEW",applicability="IN_SCOPE",ur=raw["ur"],input_ids=ids,steps=steps,source={"class":"EXISTING_SCREENING_EVALUATOR","note":"Derived areas and strength retained; upstream catalogue relationship not independently qualified."})
                 else:emit(mid,cname,cid,reason=design.get("reason") or "No exact shear trace returned")
+    # Source-declared support clauses are separate from steel and combined anchor coverage.
+    if package=="US_DEVELOPMENT":
+        for sp in model.supports:
+            component=result.get("component_design",{}).get("connections",{}).get(sp.id,{})
+            cc=component.get("aci_breakout_cases")
+            if not isinstance(cc,dict):continue
+            for cname,a in cc.items():
+                for mode,cid in (("TENSION","US.ACI.TENSION"),("SHEAR","US.ACI.SHEAR")):
+                    if a.get("mode")!=mode or a.get("gov_ur") is None:
+                        emit(sp.id,cname,cid,entity_kind="supports",reason=a.get("reason") or "No applicable isolated "+mode+" breakout case declaration");continue
+                    b=a["binding"];g=b["geometry"];c=a["capacity"];action=a["action"];st=c["steps"];ids=[]
+                    def inp(owner,field,label,value,unit,src,ref=None):
+                        i=make_input(sp.id,owner,field,label,value,unit,src,cname,ref,entity_kind="supports");ids.append(i);return i
+                    axis="Fy_kn" if mode=="TENSION" else "Fx_kn" if b["edge_direction"] in ("+X","-X") else "Fz_kn"
+                    reaction=inp("FEA_REACTION","ACI."+axis,"Actual signed frame support reaction",action["native_frame_reaction"][axis],"kN","NATIVE_CONCURRENT_SUPPORT_REACTION",b["load_path_reference"])
+                    demand=inp("DERIVED_LOAD","ACI.group_demand_kn","Structure-on-host isolated anchor-group demand",action["anchor_group_demand_kn"],"kN","EXPLICIT_SOLE_CONCENTRIC_PATH",b["load_path_reference"])
+                    provenance=b["action_provenance"]
+                    role_inputs=[inp("LOAD_SCOPE","ACI.action_scope."+k,"Factored action "+k+" ("+str(provenance["nonzero_factors"][k])+")",v,"—",provenance["origin"],provenance["reference"]) for k,v in provenance["action_roles"].items()]
+                    edge=inp("ACI_HOST","ACI.edge_mm","Near concrete edge",g["edge_mm"],"mm","DERIVED_DECLARED_HOST_GEOMETRY",b["host_reference"])
+                    space=inp("ACI_HOST","ACI.spacing_mm","Anchor spacing",g["spacing_mm"],"mm","DERIVED_DECLARED_HOST_GEOMETRY",b["host_reference"])
+                    side=inp("ACI_HOST","ACI.side_edge_mm","Minimum remote side edge",g["side_edge_mm"],"mm","DERIVED_DECLARED_HOST_GEOMETRY",b["host_reference"])
+                    opp=inp("ACI_HOST","ACI.opposite_edge_mm","Opposite edge",g["opposite_edge_mm"],"mm","DERIVED_DECLARED_HOST_GEOMETRY",b["host_reference"])
+                    thick=inp("ACI_HOST","ACI.thickness_mm","Host thickness",g["thickness_mm"],"mm","DERIVED_DECLARED_HOST_GEOMETRY",b["host_reference"])
+                    surface=inp("ACI_HOST","ACI.surface_y_m","Declared group transfer plane Y",g["surface_y_m"],"m","PROJECT_DECLARED",b["host_reference"])
+                    support_y=inp("MODEL","ACI.support_y_m","Actual support resultant Y",g["support_y_m"],"m","PROJECT_MODEL")
+
+                    hef=inp("ACI_SOURCE","ACI.hef_mm","Effective embedment",b["hef_mm"],"mm","PROJECT_DECLARED",b["product_reference"])
+                    fc=inp("ACI_SOURCE","ACI.fc_mpa","Concrete cylinder strength",b["fc_mpa"],"MPa","PROJECT_DECLARED",b["source_reference"])
+                    phi=inp("ACI_SOURCE","ACI.phi","Source resistance factor",b["phi"],"1","PROJECT_DECLARED",b["source_reference"])
+                    lam=inp("ACI_SOURCE","ACI.lambda_a","Normal-weight modification factor",b["lambda_a"],"1","PROJECT_DECLARED",b["source_reference"])
+                    product=inp("ACI_PRODUCT","ACI.product_id","Source-specific declared product",b["product_id"],"—","PROJECT_DECLARED",b["product_reference"])
+                    common=[edge,space,side,opp,thick,hef]
+                    steps=[step("nonseismic_scope","Source-declared nonseismic case gate (1 = confirmed)",1,"1",*role_inputs),step("group_action","Signed support reaction projected to isolated group demand",action["anchor_group_demand_kn"],"kN",reaction,demand),
+                           step("min_spacing","ESR-2691 Table 4 coupled minimum spacing",g["min_product_spacing_mm"],"mm",product,edge,side,opp,space),
+                           step("min_thickness","ESR-2691 minimum member thickness",g["min_product_thickness_mm"],"mm",product,thick),
+                           step("plane_offset","Declared group plane minus support reaction Y",g["surface_y_m"]-g["support_y_m"],"m",surface,support_y),
+
+                           step("projected_area","Clipped group projected concrete area",st["projected_area_mm2"],"mm²",*common),step("single_area","Single projected area",st["single_projected_area_mm2"],"mm²",hef if mode=="TENSION" else edge)]
+                    if mode=="SHEAR":
+                        da=inp("ACI_SOURCE","ACI.da_mm","Anchor diameter",b["da_mm"],"mm","PROJECT_DECLARED",b["product_reference"])
+                        le=inp("ACI_SOURCE","ACI.le_mm","Effective bearing length",b["le_mm"],"mm","PROJECT_DECLARED",b["product_reference"])
+                        steps.extend((step("basic_a","Basic shear branch A",st["basic_a_kn"],"kN",fc,da,le,edge,lam),step("basic_b","Basic shear branch B",st["basic_b_kn"],"kN",fc,edge,lam)))
+                        basicids=(fc,da,le,edge,lam)
+                    else:basicids=(fc,hef,lam)
+                    steps.extend((step("basic","Basic breakout capacity",st["basic_kn"],"kN",*basicids),step("nominal","Scoped nominal concrete breakout",st["nominal_kn"],"kN",*dict.fromkeys((*common,*basicids))),step("resistance","Factored concrete breakout capacity",st["factored_kn"],"kN",*dict.fromkeys((*common,*basicids,phi))),step("ur","Isolated actual group demand / factored breakout",a["gov_ur"],"1",*dict.fromkeys((demand,*common,*basicids,phi)))))
+                    emit(sp.id,cname,cid,entity_kind="supports",status=a["status"],applicability="IN_SCOPE",ur=a["gov_ur"],demand={"value":action["anchor_group_demand_kn"],"unit":"kN"},resistance={"value":st["factored_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=c["clause"],reason=a["scope"]+" SI errata not received; no complete anchorage or product qualification.",source={"class":b["source_class"],"reference":b["source_reference"],"product_reference":b["product_reference"],"host_reference":b["host_reference"],"load_path_reference":b["load_path_reference"],"action_provenance":b["action_provenance"],"source_correction_status":c["source_correction_status"],"url":c["reference"],"anchor_layout":{"host_rect":b["host_rect"],"anchor_points_xz_m":b["anchor_points_xz_m"],"edge_direction":b["edge_direction"],"support_xz_m":[sp.xyz_m[0],sp.xyz_m[2]],"geometry":g}})
+                for kind,cid in (("STEEL_TENSION","US.ACI.STEEL.TENSION"),("STEEL_SHEAR","US.ACI.STEEL.SHEAR"),("PRYOUT","US.ACI.PRYOUT"),("PULLOUT","US.ACI.PULLOUT")):
+                    acheck=a.get("product_limit_checks",{}).get(kind,{})
+                    if acheck.get("ur") is None:
+                        emit(sp.id,cname,cid,entity_kind="supports",reason=acheck.get("reason") or a.get("reason") or "Separate explicit reviewed product/equal participation declaration and applicable mode required");continue
+                    b=a["binding"];g=b["geometry"];action=a["action"];ids=[]
+                    def pi(owner,field,label,value,unit,src,ref=None):
+                        i=make_input(sp.id,owner,field,label,value,unit,src,cname,ref,entity_kind="supports");ids.append(i);return i
+                    d=pi("DERIVED_LOAD","ACI.group_demand_kn","Structure-on-host isolated anchor-group demand",action["anchor_group_demand_kn"],"kN","EXPLICIT_SOLE_CONCENTRIC_PATH",b["load_path_reference"])
+                    provenance=b["action_provenance"]
+                    role_inputs=[pi("LOAD_SCOPE","ACI.action_scope."+k,"Factored action "+k+" ("+str(provenance["nonzero_factors"][k])+")",v,"—",provenance["origin"],provenance["reference"]) for k,v in provenance["action_roles"].items()]
+                    product=pi("ACI_PRODUCT","ACI.product_id","Source-specific declared product",b["product_id"],"—","PROJECT_DECLARED",b["product_reference"])
+                    ph=pi("ACI_PRODUCT_LIMIT","ACI."+kind+".phi","Source product resistance factor",acheck["phi"],"1","SOURCE_PRODUCT_TABLE",b["product_limits_reference"])
+                    es=acheck["steps"];steps=[step("nonseismic_scope","Source-declared nonseismic case gate (1 = confirmed)",1,"1",*role_inputs)]
+                    if kind.startswith("STEEL"):
+                        n=pi("ACI_PRODUCT_LIMIT","ACI."+kind+".n","Actual declared equal participating anchor count",es["anchor_count"],"1","EXPLICIT_GROUP_DECLARATION",b["product_limits_reference"])
+                        per=pi("ACI_PRODUCT_LIMIT","ACI."+kind+".per_anchor_kn","Table 3 published per-anchor nominal steel resistance",es["published_per_anchor_kn"],"kN","ESR2691_TABLE_3",b["product_limits_reference"])
+                        nomids=(product,n,per)
+                        steps.append(step("group_nominal","Two-anchor group nominal steel strength",acheck["nominal_kn"],"kN",*nomids))
+                    else:
+                        fc=pi("ACI_SOURCE","ACI.fc_mpa","Concrete cylinder strength",b["fc_mpa"],"MPa","PROJECT_DECLARED",b["source_reference"])
+                        hef=pi("ACI_SOURCE","ACI.hef_mm","Effective embedment",b["hef_mm"],"mm","PROJECT_DECLARED",b["product_reference"])
+                        lam=pi("ACI_SOURCE","ACI.lambda_a","Normal-weight modification factor",b["lambda_a"],"1","PROJECT_DECLARED",b["source_reference"])
+                        edge=pi("ACI_HOST","ACI.edge_mm","Near concrete edge",g["edge_mm"],"mm","DERIVED_DECLARED_HOST_GEOMETRY",b["host_reference"])
+                        space=pi("ACI_HOST","ACI.spacing_mm","Anchor spacing",g["spacing_mm"],"mm","DERIVED_DECLARED_HOST_GEOMETRY",b["host_reference"])
+                        side=pi("ACI_HOST","ACI.side_edge_mm","Minimum remote side edge",g["side_edge_mm"],"mm","DERIVED_DECLARED_HOST_GEOMETRY",b["host_reference"])
+                        opp=pi("ACI_HOST","ACI.opposite_edge_mm","Opposite edge",g["opposite_edge_mm"],"mm","DERIVED_DECLARED_HOST_GEOMETRY",b["host_reference"])
+                        thick=pi("ACI_HOST","ACI.thickness_mm","Host thickness",g["thickness_mm"],"mm","DERIVED_DECLARED_HOST_GEOMETRY",b["host_reference"])
+                        kcp=pi("ACI_PRODUCT_LIMIT","ACI.PRYOUT.kcp","Source pryout coefficient kcp",es["kcp"],"1","ESR2691_TABLE_3",b["product_limits_reference"])
+                        areaids=(edge,space,side,opp,thick,hef);basicids=(fc,hef,lam)
+                        nt=tuple(dict.fromkeys((*areaids,*basicids)))
+                        steps.extend((step("tension_area","Nominal tension group projected area",es["tension_projection_steps"]["projected_area_mm2"],"mm²",*areaids),step("tension_basic","Basic tension breakout resistance",es["tension_projection_steps"]["basic_kn"],"kN",*basicids),step("nominal_tension","Nominal tension group breakout, not factored tension strength",es["nominal_tension_group_kn"],"kN",*nt),step("kcp","Product pryout coefficient",es["kcp"],"1",hef,kcp,product),step("nominal_pryout","Nominal pryout resistance",acheck["nominal_kn"],"kN",*nt,kcp,product)))
+                        nomids=(*nt,kcp,product)
+                    steps.extend((step("resistance","Factored isolated product limit resistance",acheck["available_kn"],"kN",*nomids,ph),step("ur","Actual group demand / available resistance",acheck["ur"],"1",d,*nomids,ph)))
+                    emit(sp.id,cname,cid,entity_kind="supports",status=acheck["status"],applicability="IN_SCOPE",ur=acheck["ur"],demand={"value":acheck["demand_kn"],"unit":"kN"},resistance={"value":acheck["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=acheck["clause"],reason=acheck["scope"],source={"class":"PROJECT_DECLARED_SOURCE_PRODUCT_TABLE","reference":acheck["source_reference"],"url":acheck["reference"],"source_correction_status":acheck["source_correction_status"],"action_provenance":b["action_provenance"]})
+    if package=="US_DEVELOPMENT":
+        for sl in model.sleepers:
+            r=result.get("component_design",{}).get("sleepers",{}).get(sl.id,{})
+            if r.get("screen_tier")!="aci_isolated_sleeper" or not r.get("binding"):continue
+            b=r["binding"];cname=b["case_id"]
+            for name,cid in (("flexure","US.ACI.SLEEPER.FLEXURE"),("shear","US.ACI.SLEEPER.SHEAR")):
+                c=r["checks"][name];ids=[make_input(sl.id,"DERIVED_LOAD","ACI.sleeper.actions","Actual factored sleeper point loads",r["actual_loads"],"kN / m","CANONICAL_NAMED_INTERFACE",cname,b["source_reference"],entity_kind="sleepers")]
+                ids.append(make_input(sl.id,"DERIVED_LOAD","ACI.sleeper.weight","Explicit factored sleeper weight",r["factored_weight_kn_m"],"kN/m","PROJECT_DECLARED",cname,b["source_reference"],entity_kind="sleepers"))
+                for k,v in b["inputs"].items():
+                    ids.append(make_input(sl.id,"ACI_SLEEPPER_DECLARATION",k,k.replace("_"," "),v,"MPa" if k.endswith("_mpa") else "mm²" if k.endswith("_mm2") else "mm","PROJECT_DECLARED",cname,b["reinforcement_reference"],entity_kind="sleepers"))
+                steps=[step("demand","Actual simple-span sectional demand",c["demand"],c["unit"],*ids)]
+                steps.extend(step(k,k.replace("_"," "),v,"—",*ids) for k,v in c["steps"].items() if _finite(v))
+                steps.append(step("ur","Demand / available resistance",c["ur"],"1",*ids))
+                emit(sl.id,cname,cid,entity_kind="sleepers",status=c["status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":c["demand"],"unit":c["unit"]},resistance={"value":c["resistance"],"unit":c["unit"]},input_ids=ids,steps=steps,clause=c["clause"],reason=r["scope"],source={"class":"PROJECT_DECLARED_ACI_SOURCE_SCOPE","reference":b["source_reference"],"action_provenance":b["action_provenance"]})
+    if package=="US_DEVELOPMENT":
+        pad_ids={"flexure_x":"US.ACI.PAD.FLEXURE.X","flexure_z":"US.ACI.PAD.FLEXURE.Z","shear_x":"US.ACI.PAD.SHEAR.X","shear_z":"US.ACI.PAD.SHEAR.Z","punching":"US.ACI.PAD.PUNCHING","bearing_sls":"US.ACI.PAD.BEARING"}
+        for f in model.foundations:
+            r=result.get("component_design",{}).get("foundations",{}).get(f.id,{})
+            if r.get("screen_tier")!="aci_isolated_square_pad" or not r.get("binding"):continue
+            b=r["binding"]
+            for name,cid in pad_ids.items():
+                c=r["checks"][name];cname=b["sls_case"] if name=="bearing_sls" else b["uls_case"];rr=r["sls_reaction"] if name=="bearing_sls" else r["uls_reaction"]
+                ids=[make_input(f.id,"DERIVED_LOAD","ACI.pad.reaction","Actual named concentric support reaction",rr["Fy_kn"],"kN","NATIVE_NAMED_ACTION",cname,b["source_reference"],entity_kind="foundations")]
+                for k,v in {**b["geometry"],**b["inputs"]}.items():
+                    unit="mm²/m" if k.endswith("_mm2_m") else "m" if k.endswith("_m") else "mm" if k.endswith("_mm") else "MPa" if k.endswith("_mpa") else "kPa" if k.endswith("_kpa") else "kN/m³" if k.endswith("_kn_m3") else "1"
+                    ids.append(make_input(f.id,"ACI_PAD_DECLARATION",k,k.replace("_"," "),v,unit,"PROJECT_DECLARED",cname,b["reinforcement_reference"],entity_kind="foundations"))
+                steps=[step("soil_pressure","Actual uniform gross SLS soil pressure" if name=="bearing_sls" else "Net factored structural soil pressure",r["gross_sls_kpa"] if name=="bearing_sls" else r["net_structural_kpa"],"kPa",*ids)]
+                steps.extend(step(k,k.replace("_"," "),v,"—",*ids) for k,v in c["steps"].items() if _finite(v))
+                steps.extend((step("resistance","Available scoped resistance",c["resistance"],c["unit"],*ids),step("ur","Demand / resistance",c["ur"],"1",*ids)))
+                emit(f.id,cname,cid,entity_kind="foundations",status=c["status"],applicability="IN_SCOPE",ur=c["ur"],demand={"value":c["demand"],"unit":c["unit"]},resistance={"value":c["resistance"],"unit":c["unit"]},input_ids=ids,steps=steps,clause=c["clause"],reason=r["scope"],source={"class":"PROJECT_DECLARED_ACI_SOURCE_SCOPE","reference":b["source_reference"],"action_provenance":b["action_provenance"]})
+    if package=="US_DEVELOPMENT":
+        for sp in model.supports:
+            rows=result.get("component_design",{}).get("connections",{}).get(sp.id,{}).get("aci_base_limit_cases",{})
+            for cname,c in rows.items():
+                if not c.get("check_id"):continue
+                cid=c["check_id"];
+                if "binding" not in c:
+                    emit(sp.id,cname,cid,entity_kind="supports",reason=c.get("reason") or "Current applicable base limit declaration required");continue
+                b=c["binding"];ids=[]
+                d=make_input(sp.id,"DERIVED_LOAD","ACI.signed_support_actions","Signed structure-on-host force [Fx,Fy,Fz]",c["structure_on_host_kn"],"kN","NATIVE_NAMED_ACTION",cname,b["load_path_reference"],entity_kind="supports");ids.append(d)
+                for k,v in b["geometry"].items():
+                    ids.append(make_input(sp.id,"ACI_HOST",k,k.replace("_"," "),v,"mm","PROJECT_DECLARED",cname,b["source_reference"],entity_kind="supports"))
+                for k in ("fc_mpa","tension_available_kn","shear_available_kn","anchor_points_xz_m","edge_direction"):
+                    if k in b:ids.append(make_input(sp.id,"ACI_SOURCE",k,k.replace("_"," "),b[k],"MPa" if k.endswith("_mpa") else "kN" if k.endswith("_kn") else "m" if k.endswith("_m") else "—","PROJECT_DECLARED",cname,b["source_reference"],entity_kind="supports"))
+                ids.append(make_input(sp.id,"ACI_HOST","host_depth_mm","Host thickness",b["host_rect"]["thickness_mm"],"mm","PROJECT_DECLARED",cname,b["source_reference"],entity_kind="supports"))
+                steps=[step(k,k.replace("_"," "),v,"mm²" if k.endswith("_mm2") else "mm" if k.endswith("_mm") else "1",*ids) for k,v in c["steps"].items() if _finite(v)]
+                if "available_kn" in c:steps.append(step("bearing_resistance","Factored concrete bearing capacity",c["available_kn"],"kN",*ids))
+                steps.append(step("ur","Isolated utilization",c.get("ur"),"1",*ids))
+                emit(sp.id,cname,cid,entity_kind="supports",status=c["status"],applicability="IN_SCOPE",ur=c.get("ur"),input_ids=ids,steps=steps,demand={"value":c["demand_kn"],"unit":"kN"} if "demand_kn" in c else {"value":[c["tension_kn"],c["shear_kn"]],"unit":"kN"},resistance={"value":c["available_kn"],"unit":"kN"} if "available_kn" in c else {"value":[b["tension_available_kn"],b["shear_available_kn"]],"unit":"kN"},reason=c["scope"],source={"class":"PROJECT_DECLARED_ACI_SOURCE_SCOPE","reference":b["source_reference"],"action_provenance":b["action_provenance"]})
+                if c.get("diagnostic_ur") is not None:receipts[-1].update(diagnostic_utilization=c["diagnostic_ur"],ratio_kind="DIAGNOSTIC_UNBALANCED",demand_integrity=c.get("demand_integrity"))
+    if package=="US_DEVELOPMENT":
+        for conn in result.get("component_design",{}).get("joint_connections",{}).get("checks",[]):
+            if conn.get("end") not in ("i","j") or not conn.get("member_id"):continue
+            mid=_key(conn["member_id"],conn["end"])
+            check_ids={"us_longitudinal_fillet":("US.J2.WELD","US.J2.BASE"),"us_single_bearing_bolt":("US.J3.SHEAR","US.J3.TENSION")}.get(conn.get("type"),())
+            for cname in result.get("combination_factors",{}).get("ULS",{}):
+                c=conn.get("cases",{}).get(cname,{})
+                for cid in check_ids:
+                    row=c.get("clause_checks",{}).get(cid,{})
+                    if not row:
+                        emit(mid,cname,cid,entity_kind="member_end",reason=c.get("reason") or conn.get("reason") or "Explicit applicable source-declared member-end path required")
+                        continue
+                    ids=[]
+                    a=make_input(mid,"DERIVED_LOAD","face_actions","Signed member-on-connection face [N,u,v,Mn,Mu,Mv]",c["face_actions"],"kN / kNm","NATIVE_NAMED_ACTION",cname,conn.get("reference"),entity_kind="member_end");ids.append(a)
+                    for k,v in c["declared_inputs"].items():
+                        unit="mm" if k.endswith("_mm") else "MPa" if k.endswith("_mpa") else "—"
+                        ids.append(make_input(mid,"JOINT_DECLARATION",k,k.replace("_"," "),v,unit,"PROJECT_DECLARED",cname,conn.get("reference"),entity_kind="member_end"))
+                    steps=[step(k,k.replace("_"," "),v,"—",*ids) for k,v in row.get("steps",{}).items() if _finite(v)]
+                    steps.append(step("resistance","Available isolated resistance",row["available_kn"],"kN",*ids))
+                    steps.append(step("ratio","Demand / available resistance",row.get("ur",row.get("diagnostic_ur")),"1",*ids))
+                    emit(mid,cname,cid,entity_kind="member_end",status=row["status"],applicability="IN_SCOPE",ur=row.get("ur"),demand={"value":row["demand_kn"],"unit":"kN"},resistance={"value":row["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=row["clause"],reason=row["scope"],source={"class":"PROJECT_DECLARED_AISC_CHAPTER_J","reference":conn.get("reference"),"joint_balance":c.get("joint_balance")})
+                    if row.get("diagnostic_ur") is not None:
+                        receipts[-1].update(diagnostic_utilization=row["diagnostic_ur"],ratio_kind="DIAGNOSTIC_UNBALANCED",demand_integrity=c.get("demand_integrity"),demand_integrity_status="UNBALANCED_OR_UNVERIFIED")
     # Expose the project-specific normative/source gap independently of
     # existing code-specific aggregate status and preserve actual conflicts.
     adoption=result.get("us_code_receipt",{}).get("jurisdiction_applicability",{}) if package=="US_DEVELOPMENT" else {}
@@ -206,10 +504,20 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
         if r["combo_id"] in d.get("basis_conflict_cases",[]) and r["check_id"] in ("US.D2.YIELD","US.D2.RUPTURE","US.H1"):
             r["basis_conflict"]=True
             r["reason"]=(r.get("reason") or "")+" Same-case D2/H1 capacity or sample basis requires reconciliation; neither method erases a known failure."
+    if package=="US_DEVELOPMENT":
+        for r in receipts:
+            eq=result.get("equilibrium_by_combo",{}).get(r["combo_id"],{})
+            if eq.get("status")!="FAIL" or r["utilization"] is None:continue
+            value=r["utilization"];r.update(diagnostic_utilization=value,diagnostic_original_status=r["status"],status="FAIL" if value>1 or r["status"]=="FAIL" else "NOT_EVALUATED",
+                    utilization=None,evaluation="NOT_EVALUATED",ratio_kind="DIAGNOSTIC_UNBALANCED",demand_integrity_status="PHYSICAL_EQUILIBRIUM_FAIL",demand_integrity=eq)
+            r["reason"]="Physical equilibrium FAILED for this named ULS; retained numeric screen is diagnostic only. "+(r.get("reason") or "")
     groups=benchmark_groups(package)
     for d in definitions:d["benchmark_group_ids"]=[g["group_id"] for g in groups if d["check_id"] in g["linked_check_ids"]]
-    manifest={"profile":profile,"definitions":definitions,"benchmark_groups":groups,"evaluator_source_sha256":evaluator_sources(package)}
+    manifest={"profile":profile,"definitions":definitions,"benchmark_groups":groups,"evaluator_source_sha256":evaluator_sources(package),
+              "source_intake":intake}
 
-    return {"schema":SCHEMA,"input_sha256":identity,**manifest,
+    from core.us_chapter_c import review as chapter_c_review
+    chapter_c=chapter_c_review(model,result) if package=="US_DEVELOPMENT" else None
+    return {"schema":SCHEMA,"input_sha256":identity,**manifest,**({"chapter_c_review":chapter_c} if chapter_c else {}),
             "manifest_sha256":hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest(),
-            "inputs":inputs,"receipts":receipts,"scope_obligations":scope_obligations(model,result,profile,identity),"adoption_review":adoption,"analysis_method":result.get("analysis_method"),"coverage_complete":False,"reason":"Initial bounded member registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}
+            "inputs":inputs,"receipts":receipts,"scope_obligations":scope_obligations(model,result,profile,identity),"asce_basic_factor_receipt":(result.get("us_code_receipt") or {}).get("asce_basic_factor_receipt") if package=="US_DEVELOPMENT" else None,"asce_seismic_factor_receipt":(result.get("us_code_receipt") or {}).get("asce_seismic_factor_receipt") if package=="US_DEVELOPMENT" else None,"adoption_review":adoption,"analysis_method":result.get("analysis_method"),"coverage_complete":False,"reason":"Initial bounded member and component registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}

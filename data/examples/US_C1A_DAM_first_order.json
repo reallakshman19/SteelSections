@@ -1,0 +1,3899 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "US_C1A_DAM_first_order",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "ASTM A992",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 159958.36920150596,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "B0",
+      "xyz_m": [
+        0,
+        0.0,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B1",
+      "xyz_m": [
+        0,
+        1.524,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B2",
+      "xyz_m": [
+        0,
+        3.048,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B3",
+      "xyz_m": [
+        0,
+        4.572,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B4",
+      "xyz_m": [
+        0,
+        6.096,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "C0",
+      "xyz_m": [
+        9.144,
+        0.0,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "C1",
+      "xyz_m": [
+        9.144,
+        1.524,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "C2",
+      "xyz_m": [
+        9.144,
+        3.048,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "C3",
+      "xyz_m": [
+        9.144,
+        4.572,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "C4",
+      "xyz_m": [
+        9.144,
+        6.096,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "L0",
+      "xyz_m": [
+        13.716000000000001,
+        0.0,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "L1",
+      "xyz_m": [
+        13.716000000000001,
+        1.524,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "L2",
+      "xyz_m": [
+        13.716000000000001,
+        3.048,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "L3",
+      "xyz_m": [
+        13.716000000000001,
+        4.572,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "L4",
+      "xyz_m": [
+        13.716000000000001,
+        6.096,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "beamnode1",
+      "xyz_m": [
+        2.286,
+        6.096,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "beamnode2",
+      "xyz_m": [
+        4.572,
+        6.096,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "beamnode3",
+      "xyz_m": [
+        6.8580000000000005,
+        6.096,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "Bcol0",
+      "ni_port": "B0",
+      "nj_port": "B1",
+      "xi_m": 0,
+      "yi_m": 0.0,
+      "zi_m": 0,
+      "xj_m": 0,
+      "yj_m": 1.524,
+      "zj_m": 0,
+      "section": "TEST W12X65",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Bcol0",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Bcol1",
+      "ni_port": "B1",
+      "nj_port": "B2",
+      "xi_m": 0,
+      "yi_m": 1.524,
+      "zi_m": 0,
+      "xj_m": 0,
+      "yj_m": 3.048,
+      "zj_m": 0,
+      "section": "TEST W12X65",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Bcol1",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Bcol2",
+      "ni_port": "B2",
+      "nj_port": "B3",
+      "xi_m": 0,
+      "yi_m": 3.048,
+      "zi_m": 0,
+      "xj_m": 0,
+      "yj_m": 4.572,
+      "zj_m": 0,
+      "section": "TEST W12X65",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Bcol2",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Bcol3",
+      "ni_port": "B3",
+      "nj_port": "B4",
+      "xi_m": 0,
+      "yi_m": 4.572,
+      "zi_m": 0,
+      "xj_m": 0,
+      "yj_m": 6.096,
+      "zj_m": 0,
+      "section": "TEST W12X65",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Bcol3",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Ccol0",
+      "ni_port": "C0",
+      "nj_port": "C1",
+      "xi_m": 9.144,
+      "yi_m": 0.0,
+      "zi_m": 0,
+      "xj_m": 9.144,
+      "yj_m": 1.524,
+      "zj_m": 0,
+      "section": "TEST W12X65",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Ccol0",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Ccol1",
+      "ni_port": "C1",
+      "nj_port": "C2",
+      "xi_m": 9.144,
+      "yi_m": 1.524,
+      "zi_m": 0,
+      "xj_m": 9.144,
+      "yj_m": 3.048,
+      "zj_m": 0,
+      "section": "TEST W12X65",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Ccol1",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Ccol2",
+      "ni_port": "C2",
+      "nj_port": "C3",
+      "xi_m": 9.144,
+      "yi_m": 3.048,
+      "zi_m": 0,
+      "xj_m": 9.144,
+      "yj_m": 4.572,
+      "zj_m": 0,
+      "section": "TEST W12X65",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Ccol2",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Ccol3",
+      "ni_port": "C3",
+      "nj_port": "C4",
+      "xi_m": 9.144,
+      "yi_m": 4.572,
+      "zi_m": 0,
+      "xj_m": 9.144,
+      "yj_m": 6.096,
+      "zj_m": 0,
+      "section": "TEST W12X65",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Ccol3",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Lcol0",
+      "ni_port": "L0",
+      "nj_port": "L1",
+      "xi_m": 13.716000000000001,
+      "yi_m": 0.0,
+      "zi_m": 0,
+      "xj_m": 13.716000000000001,
+      "yj_m": 1.524,
+      "zj_m": 0,
+      "section": "TEST W12X65 proxy",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Lcol0",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Lcol1",
+      "ni_port": "L1",
+      "nj_port": "L2",
+      "xi_m": 13.716000000000001,
+      "yi_m": 1.524,
+      "zi_m": 0,
+      "xj_m": 13.716000000000001,
+      "yj_m": 3.048,
+      "zj_m": 0,
+      "section": "TEST W12X65 proxy",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Lcol1",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Lcol2",
+      "ni_port": "L2",
+      "nj_port": "L3",
+      "xi_m": 13.716000000000001,
+      "yi_m": 3.048,
+      "zi_m": 0,
+      "xj_m": 13.716000000000001,
+      "yj_m": 4.572,
+      "zj_m": 0,
+      "section": "TEST W12X65 proxy",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Lcol2",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "Lcol3",
+      "ni_port": "L3",
+      "nj_port": "L4",
+      "xi_m": 13.716000000000001,
+      "yi_m": 4.572,
+      "zi_m": 0,
+      "xj_m": 13.716000000000001,
+      "yj_m": 6.096,
+      "zj_m": 0,
+      "section": "TEST W12X65 proxy",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "Lcol3",
+      "Le_x_m": 1.524,
+      "Le_y_m": 1.524,
+      "L_ltb_m": 1.524,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "beam0",
+      "ni_port": "B4",
+      "nj_port": "beamnode1",
+      "xi_m": 0,
+      "yi_m": 6.096,
+      "zi_m": 0,
+      "xj_m": 2.286,
+      "yj_m": 6.096,
+      "zj_m": 0,
+      "section": "TEST W18X40",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "beam0",
+      "Le_x_m": 2.286,
+      "Le_y_m": 2.286,
+      "L_ltb_m": 2.286,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "beam1",
+      "ni_port": "beamnode1",
+      "nj_port": "beamnode2",
+      "xi_m": 2.286,
+      "yi_m": 6.096,
+      "zi_m": 0,
+      "xj_m": 4.572,
+      "yj_m": 6.096,
+      "zj_m": 0,
+      "section": "TEST W18X40",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "beam1",
+      "Le_x_m": 2.286,
+      "Le_y_m": 2.286,
+      "L_ltb_m": 2.286,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "beam2",
+      "ni_port": "beamnode2",
+      "nj_port": "beamnode3",
+      "xi_m": 4.572,
+      "yi_m": 6.096,
+      "zi_m": 0,
+      "xj_m": 6.8580000000000005,
+      "yj_m": 6.096,
+      "zj_m": 0,
+      "section": "TEST W18X40",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "beam2",
+      "Le_x_m": 2.2860000000000005,
+      "Le_y_m": 2.2860000000000005,
+      "L_ltb_m": 2.2860000000000005,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "beam3",
+      "ni_port": "beamnode3",
+      "nj_port": "C4",
+      "xi_m": 6.8580000000000005,
+      "yi_m": 6.096,
+      "zi_m": 0,
+      "xj_m": 9.144,
+      "yj_m": 6.096,
+      "zj_m": 0,
+      "section": "TEST W18X40",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "beam3",
+      "Le_x_m": 2.2859999999999996,
+      "Le_y_m": 2.2859999999999996,
+      "L_ltb_m": 2.2859999999999996,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "tie",
+      "ni_port": "C4",
+      "nj_port": "L4",
+      "xi_m": 9.144,
+      "yi_m": 6.096,
+      "zi_m": 0,
+      "xj_m": 13.716000000000001,
+      "yj_m": 6.096,
+      "zj_m": 0,
+      "section": "TEST W18X40 proxy",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "tie",
+      "Le_x_m": 4.572000000000001,
+      "Le_y_m": 4.572000000000001,
+      "L_ltb_m": 4.572000000000001,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S-B0",
+      "port_id": "B0",
+      "xyz_m": [
+        0,
+        0.0,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-B1",
+      "port_id": "B1",
+      "xyz_m": [
+        0,
+        1.524,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-B2",
+      "port_id": "B2",
+      "xyz_m": [
+        0,
+        3.048,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-B3",
+      "port_id": "B3",
+      "xyz_m": [
+        0,
+        4.572,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-B4",
+      "port_id": "B4",
+      "xyz_m": [
+        0,
+        6.096,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-C0",
+      "port_id": "C0",
+      "xyz_m": [
+        9.144,
+        0.0,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-C1",
+      "port_id": "C1",
+      "xyz_m": [
+        9.144,
+        1.524,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-C2",
+      "port_id": "C2",
+      "xyz_m": [
+        9.144,
+        3.048,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-C3",
+      "port_id": "C3",
+      "xyz_m": [
+        9.144,
+        4.572,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-C4",
+      "port_id": "C4",
+      "xyz_m": [
+        9.144,
+        6.096,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-L0",
+      "port_id": "L0",
+      "xyz_m": [
+        13.716000000000001,
+        0.0,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-L1",
+      "port_id": "L1",
+      "xyz_m": [
+        13.716000000000001,
+        1.524,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-L2",
+      "port_id": "L2",
+      "xyz_m": [
+        13.716000000000001,
+        3.048,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-L3",
+      "port_id": "L3",
+      "xyz_m": [
+        13.716000000000001,
+        4.572,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-L4",
+      "port_id": "L4",
+      "xyz_m": [
+        13.716000000000001,
+        6.096,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-beamnode1",
+      "port_id": "beamnode1",
+      "xyz_m": [
+        2.286,
+        6.096,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-beamnode2",
+      "port_id": "beamnode2",
+      "xyz_m": [
+        4.572,
+        6.096,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S-beamnode3",
+      "port_id": "beamnode3",
+      "xyz_m": [
+        6.8580000000000005,
+        6.096,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "udl-0",
+      "label": "udl-0",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        0.057150000000000006,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.025,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-1",
+      "label": "udl-1",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        0.17145,
+        6.096000000000001,
+        0.0
+      ],
+      "station_ratio": 0.075,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-2",
+      "label": "udl-2",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        0.28575,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.125,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-3",
+      "label": "udl-3",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        0.40004999999999996,
+        6.095999999999999,
+        0.0
+      ],
+      "station_ratio": 0.175,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-4",
+      "label": "udl-4",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        0.51435,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.225,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-5",
+      "label": "udl-5",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        0.62865,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.275,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-6",
+      "label": "udl-6",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        0.74295,
+        6.096000000000001,
+        0.0
+      ],
+      "station_ratio": 0.325,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-7",
+      "label": "udl-7",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        0.8572500000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.375,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-8",
+      "label": "udl-8",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        0.97155,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.425,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-9",
+      "label": "udl-9",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        1.08585,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.475,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-10",
+      "label": "udl-10",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        1.20015,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.525,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-11",
+      "label": "udl-11",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        1.31445,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.575,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-12",
+      "label": "udl-12",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        1.42875,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.625,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-13",
+      "label": "udl-13",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        1.54305,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.675,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-14",
+      "label": "udl-14",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        1.6573499999999999,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.725,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-15",
+      "label": "udl-15",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        1.7716500000000002,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.775,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-16",
+      "label": "udl-16",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        1.88595,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.825,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-17",
+      "label": "udl-17",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        2.00025,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.875,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-18",
+      "label": "udl-18",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        2.11455,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.925,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-19",
+      "label": "udl-19",
+      "target_type": "member",
+      "target_id": "beam0",
+      "xyz_m": [
+        2.22885,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.975,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-20",
+      "label": "udl-20",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        2.34315,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.02499999999999991,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-21",
+      "label": "udl-21",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        2.4574499999999997,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.07499999999999996,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-22",
+      "label": "udl-22",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        2.5717499999999998,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.125,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-23",
+      "label": "udl-23",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        2.6860500000000003,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.17500000000000004,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-24",
+      "label": "udl-24",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        2.80035,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.2250000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-25",
+      "label": "udl-25",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        2.91465,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.2749999999999999,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-26",
+      "label": "udl-26",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        3.02895,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.32499999999999996,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-27",
+      "label": "udl-27",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        3.14325,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.375,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-28",
+      "label": "udl-28",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        3.25755,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.42500000000000004,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-29",
+      "label": "udl-29",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        3.3718500000000002,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.4750000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-30",
+      "label": "udl-30",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        3.48615,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.5249999999999999,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-31",
+      "label": "udl-31",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        3.60045,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.575,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-32",
+      "label": "udl-32",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        3.71475,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.625,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-33",
+      "label": "udl-33",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        3.82905,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.675,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-34",
+      "label": "udl-34",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        3.9433500000000006,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.7250000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-35",
+      "label": "udl-35",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        4.05765,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.7749999999999999,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-36",
+      "label": "udl-36",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        4.17195,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.825,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-37",
+      "label": "udl-37",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        4.28625,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.875,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-38",
+      "label": "udl-38",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        4.40055,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.925,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-39",
+      "label": "udl-39",
+      "target_type": "member",
+      "target_id": "beam1",
+      "xyz_m": [
+        4.514850000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.9750000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-40",
+      "label": "udl-40",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        4.62915,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.02499999999999991,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-41",
+      "label": "udl-41",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        4.74345,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.07500000000000018,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-42",
+      "label": "udl-42",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        4.857749999999999,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.125,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-43",
+      "label": "udl-43",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        4.972049999999999,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.17499999999999982,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-44",
+      "label": "udl-44",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        5.08635,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.2250000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-45",
+      "label": "udl-45",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        5.20065,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.2749999999999999,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-46",
+      "label": "udl-46",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        5.3149500000000005,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.3250000000000002,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-47",
+      "label": "udl-47",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        5.42925,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.375,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-48",
+      "label": "udl-48",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        5.54355,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.4249999999999998,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-49",
+      "label": "udl-49",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        5.657850000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.4750000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-50",
+      "label": "udl-50",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        5.77215,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.5249999999999999,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-51",
+      "label": "udl-51",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        5.886450000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.5750000000000002,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-52",
+      "label": "udl-52",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        6.000750000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.625,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-53",
+      "label": "udl-53",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        6.11505,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.6749999999999998,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-54",
+      "label": "udl-54",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        6.229350000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.7250000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-55",
+      "label": "udl-55",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        6.34365,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.7749999999999999,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-56",
+      "label": "udl-56",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        6.45795,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.8250000000000002,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-57",
+      "label": "udl-57",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        6.57225,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.875,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-58",
+      "label": "udl-58",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        6.68655,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.9249999999999998,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-59",
+      "label": "udl-59",
+      "target_type": "member",
+      "target_id": "beam2",
+      "xyz_m": [
+        6.8008500000000005,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.9750000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-60",
+      "label": "udl-60",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        6.915150000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.02499999999999991,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-61",
+      "label": "udl-61",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        7.029450000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.07500000000000018,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-62",
+      "label": "udl-62",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        7.14375,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.125,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-63",
+      "label": "udl-63",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        7.25805,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.17499999999999982,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-64",
+      "label": "udl-64",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        7.372350000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.2250000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-65",
+      "label": "udl-65",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        7.486650000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.2749999999999999,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-66",
+      "label": "udl-66",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        7.600950000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.3250000000000002,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-67",
+      "label": "udl-67",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        7.715250000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.375,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-68",
+      "label": "udl-68",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        7.829549999999999,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.4249999999999998,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-69",
+      "label": "udl-69",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        7.94385,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.4750000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-70",
+      "label": "udl-70",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        8.058150000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.5249999999999999,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-71",
+      "label": "udl-71",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        8.172450000000001,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.5750000000000002,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-72",
+      "label": "udl-72",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        8.28675,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.625,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-73",
+      "label": "udl-73",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        8.40105,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.6749999999999998,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-74",
+      "label": "udl-74",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        8.515350000000002,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.7250000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-75",
+      "label": "udl-75",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        8.62965,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.7749999999999999,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-76",
+      "label": "udl-76",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        8.743950000000002,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.8250000000000002,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-77",
+      "label": "udl-77",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        8.85825,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.875,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-78",
+      "label": "udl-78",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        8.97255,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.9249999999999998,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "udl-79",
+      "label": "udl-79",
+      "target_type": "member",
+      "target_id": "beam3",
+      "xyz_m": [
+        9.086850000000002,
+        6.096,
+        0.0
+      ],
+      "station_ratio": 0.9750000000000001,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -4.00339945373445
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "Bgrav",
+      "label": "Bgrav",
+      "target_type": "port",
+      "target_id": "B4",
+      "xyz_m": [
+        0,
+        6.096,
+        0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -160.135978149378
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "Cgrav",
+      "label": "Cgrav",
+      "target_type": "port",
+      "target_id": "C4",
+      "xyz_m": [
+        9.144,
+        6.096,
+        0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -160.135978149378
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "Lgrav",
+      "label": "Lgrav",
+      "target_type": "port",
+      "target_id": "L4",
+      "xyz_m": [
+        13.716000000000001,
+        6.096,
+        0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FY": -640.543912597512
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "notional",
+      "label": "notional",
+      "target_type": "port",
+      "target_id": "B4",
+      "xyz_m": [
+        0,
+        6.096,
+        0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "LOAD": {
+          "FX": 2.562175650390048
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "C1A": {
+        "LOAD": 1
+      }
+    },
+    "SLS": {
+      "SVC": {
+        "LOAD": 1
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "name": "TEST W12X65",
+      "section_type": "UB",
+      "mass_kg_m": 96.730656332021,
+      "D": 0.30734,
+      "B": 0.30479999999999996,
+      "t": 0.009906,
+      "T": 0.015366999999999999,
+      "A": 0.012322556,
+      "Ixx": 0.00022185134984479995,
+      "Iyy": 7.242426805439999e-05,
+      "Zxx": 0.0014404229256,
+      "Zyy": 0.0004768635624,
+      "Sxx": 0.0015862677952,
+      "Syy": 0.0007226695224,
+      "rxx": 0.134112,
+      "ryy": 0.076708,
+      "J": 9.073845078079999e-07,
+      "u": 0.85,
+      "x": 15,
+      "source_line": "CMCcomb v16 derived geometry; TEST C.1A source moment frame, noncontrolling lean proxy"
+    },
+    {
+      "name": "TEST W18X40",
+      "section_type": "UB",
+      "mass_kg_m": 59.52655774278216,
+      "D": 0.45465999999999995,
+      "B": 0.152908,
+      "t": 0.008001,
+      "T": 0.013335,
+      "A": 0.007612888,
+      "Ixx": 0.00025473363246719997,
+      "Iyy": 7.950020228959999e-06,
+      "Zxx": 0.0011208751776,
+      "Zyy": 0.00010405785639999998,
+      "Sxx": 0.0012847458176,
+      "Syy": 0.00016387063999999998,
+      "rxx": 0.183134,
+      "ryy": 0.032258,
+      "J": 3.3714745473599995e-07,
+      "u": 0.85,
+      "x": 15,
+      "source_line": "CMCcomb v16 derived geometry; TEST C.1A source moment frame, noncontrolling lean proxy"
+    },
+    {
+      "name": "TEST W12X65 proxy",
+      "section_type": "UB",
+      "mass_kg_m": 96.730656332021,
+      "D": 0.30734,
+      "B": 0.30479999999999996,
+      "t": 0.009906,
+      "T": 0.015366999999999999,
+      "A": 0.012322556,
+      "Ixx": 0.00022185134984479995,
+      "Iyy": 7.242426805439999e-05,
+      "Zxx": 0.0014404229256,
+      "Zyy": 0.0004768635624,
+      "Sxx": 0.0015862677952,
+      "Syy": 0.0007226695224,
+      "rxx": 0.134112,
+      "ryy": 0.076708,
+      "J": 9.073845078079999e-07,
+      "u": 0.85,
+      "x": 15,
+      "source_line": "TEST proxy with area/inertia scaled; source diagram doesn't specify leaning/tie section"
+    },
+    {
+      "name": "TEST W18X40 proxy",
+      "section_type": "UB",
+      "mass_kg_m": 59.52655774278216,
+      "D": 0.45465999999999995,
+      "B": 0.152908,
+      "t": 0.008001,
+      "T": 0.013335,
+      "A": 0.007612888,
+      "Ixx": 0.00025473363246719997,
+      "Iyy": 7.950020228959999e-06,
+      "Zxx": 0.0011208751776,
+      "Zyy": 0.00010405785639999998,
+      "Sxx": 0.0012847458176,
+      "Syy": 0.00016387063999999998,
+      "rxx": 0.183134,
+      "ryy": 0.032258,
+      "J": 3.3714745473599995e-07,
+      "u": 0.85,
+      "x": 15,
+      "source_line": "TEST proxy with area/inertia scaled; source diagram doesn't specify leaning/tie section"
+    }
+  ],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "TEST ONLY",
+      "combination_reference": "AISC E.7 published 20 kip D, 60 kip L; actual combinations 1.2D+1.6L TEST"
+    },
+    "us_chapter_c_review": {
+      "confirmed": true,
+      "model_basis_sha256": "2561630a4eb5965b826c08a50a73c152a99c81f79e2ee9082f935e610d3e1c7d",
+      "source": "AISC v16.0 Companion C.1A pp. C-2\u2013C-6; test source-equivalent reduced moment frame; UDL midpoint point-load refinement (80); leaning member/tie section are declared proxies, unqualified physical support; no self-weight double count.",
+      "case": "C1A",
+      "nominal_e_mpa": 199947.96150188247,
+      "fy_mpa": 344.73786465841806,
+      "level_y_m": 6.096,
+      "direction": "+X",
+      "gravity_load_ids": [
+        "udl-0",
+        "udl-1",
+        "udl-2",
+        "udl-3",
+        "udl-4",
+        "udl-5",
+        "udl-6",
+        "udl-7",
+        "udl-8",
+        "udl-9",
+        "udl-10",
+        "udl-11",
+        "udl-12",
+        "udl-13",
+        "udl-14",
+        "udl-15",
+        "udl-16",
+        "udl-17",
+        "udl-18",
+        "udl-19",
+        "udl-20",
+        "udl-21",
+        "udl-22",
+        "udl-23",
+        "udl-24",
+        "udl-25",
+        "udl-26",
+        "udl-27",
+        "udl-28",
+        "udl-29",
+        "udl-30",
+        "udl-31",
+        "udl-32",
+        "udl-33",
+        "udl-34",
+        "udl-35",
+        "udl-36",
+        "udl-37",
+        "udl-38",
+        "udl-39",
+        "udl-40",
+        "udl-41",
+        "udl-42",
+        "udl-43",
+        "udl-44",
+        "udl-45",
+        "udl-46",
+        "udl-47",
+        "udl-48",
+        "udl-49",
+        "udl-50",
+        "udl-51",
+        "udl-52",
+        "udl-53",
+        "udl-54",
+        "udl-55",
+        "udl-56",
+        "udl-57",
+        "udl-58",
+        "udl-59",
+        "udl-60",
+        "udl-61",
+        "udl-62",
+        "udl-63",
+        "udl-64",
+        "udl-65",
+        "udl-66",
+        "udl-67",
+        "udl-68",
+        "udl-69",
+        "udl-70",
+        "udl-71",
+        "udl-72",
+        "udl-73",
+        "udl-74",
+        "udl-75",
+        "udl-76",
+        "udl-77",
+        "udl-78",
+        "udl-79",
+        "Bgrav",
+        "Cgrav",
+        "Lgrav"
+      ],
+      "notional_load_ids": [
+        "notional"
+      ],
+      "reference_comparison": {
+        "drift_port_ids": [
+          "B4",
+          "C4"
+        ],
+        "drift_mm": 4.5973999999999995
+      }
+    }
+  },
+  "metadata": {
+    "include_self_weight": false,
+    "analysis_method": "linear"
+  },
+  "revision": 1
+}

@@ -511,7 +511,7 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
         raise ValueError("Invalid analytical model: " + "; ".join(invalid))
     sec_db = dict(BS_SECTIONS)
     for c in model.custom_sections:
-        sec = validate_custom_section(c)
+        sec = validate_custom_section(c, allow_us_wt=model.code_basis=="AISC360_ASCE7_ACI318",allow_us_hss=model.code_basis=="AISC360_ASCE7_ACI318")
         sec_db[sec.name] = sec
     verify_declared(bindings(workbench_names(model)),model.metadata.get("published_section_bindings"))
     sec_db=with_selected(sec_db,workbench_names(model))

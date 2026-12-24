@@ -1090,7 +1090,10 @@ export function createSpatialView(host, optsOrOnSelect) {
         "aria-label":heatTitle(d),role:"button",tabindex:toolMode==="select"?"0":"-1","pointer-events":toolMode==="select"?"auto":"none"});
       const title=el("title");title.textContent=heatTitle(d);group.append(title);
       const x=Math.min(Math.max(c.x,r.x),r.x+r.w),y=Math.min(Math.max(c.y,r.y),r.y+r.h);
-      group.append(el("line",{x1:c.x.toFixed(2),y1:c.y.toFixed(2),x2:x.toFixed(2),y2:y.toFixed(2),stroke:UR_STYLES[d.style].stroke,"stroke-width":"1","pointer-events":"none","vector-effect":"non-scaling-stroke"}));
+      // Keep the decorative leader outside the semantic button. Its
+      // bounding box otherwise extends past the painted label: the centre
+      // of the button may be empty SVG and cannot receive a real click.
+      frag.append(el("line",{"data-ur-label-leader":d.id,"aria-hidden":"true",x1:c.x.toFixed(2),y1:c.y.toFixed(2),x2:x.toFixed(2),y2:y.toFixed(2),stroke:UR_STYLES[d.style].stroke,"stroke-width":"1","pointer-events":"none","vector-effect":"non-scaling-stroke"}));
       group.append(el("rect",{x:r.x,y:r.y,width:r.w,height:r.h,rx:3,fill:"#fff","fill-opacity":".94",stroke:c.selected?"#1768a6":d.overallFailure?"#c5222b":UR_STYLES[d.style].stroke,"stroke-width":c.selected||d.overallFailure?"1.7":"0.7","vector-effect":"non-scaling-stroke"}));
       const t=el("text",{x:r.x+r.w/2,y:r.y+r.h*.73,"text-anchor":"middle","font-size":font,"font-weight":c.selected||d.fail?"700":"600",fill:"#182c3e","pointer-events":"none"});t.textContent=d.label;group.append(t);
       const choose=()=>{if(toolMode!=="select"||resultOverlay?.mode!=="utilization_heat"||!resultOverlay.utilization.has(d.id))return;
@@ -1108,7 +1111,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         const tx=r.x+r.w-3,ty=r.y+3;
         badge.append(el("circle",{cx:tx,cy:ty,r:7,fill:"#c5222b",stroke:"white","stroke-width":1.5}));
         const mark=el("text",{x:tx,y:ty+3.5,"text-anchor":"middle","font-size":10,"font-weight":700,fill:"#fff","pointer-events":"none"});mark.textContent="!";badge.append(mark);
-        const jump=()=>{if(toolMode!=="select")return;const id=d.selectId??d.id;setSelection(id,d.kind??"members");if(d.otherFailureReceiptId&&onResultSelect)onResultSelect({...d,receiptId:d.otherFailureReceiptId});else onSelect(id,d.kind??"members");};
+        const jump=()=>{if(toolMode!=="select")return;const id=d.selectId??d.id;setSelection(id,d.kind==="joint_end"?"members":d.kind??"members");if(d.otherFailureReceiptId&&onResultSelect)onResultSelect({...d,receiptId:d.otherFailureReceiptId});else onSelect(id,d.kind??"members");};
         badge.addEventListener("pointerdown",e=>e.stopPropagation());badge.addEventListener("pointerup",e=>e.stopPropagation());badge.addEventListener("click",e=>{e.stopPropagation();jump();});
         badge.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();jump();}});
         frag.append(badge);
@@ -1825,7 +1828,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       if(mode==="utilization"){
         out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
       }else if(mode==="utilization_heat"&&result.steel_design?.members){
-        out.utilization=heatScope==="steel"?new Map((currentModel.members||[]).map(m=>[m.id,scopedMemberHeatDatum(result,m.id,{combo:heatCombo,metric:heatMetric,registry:clauseRegistry?.input_sha256===sourceIdentity?clauseRegistry:null})])):new Map(componentHeatData(currentModel,result,heatScope,{combo:heatCombo,metric:heatMetric}).map(d=>[d.id,d]));
+        out.utilization=heatScope==="steel"?new Map((currentModel.members||[]).map(m=>[m.id,scopedMemberHeatDatum(result,m.id,{combo:heatCombo,metric:heatMetric,registry:clauseRegistry?.input_sha256===sourceIdentity?clauseRegistry:null})])):new Map(componentHeatData(currentModel,result,heatScope,{combo:heatCombo,metric:heatMetric,registry:clauseRegistry?.input_sha256===sourceIdentity?clauseRegistry:null}).map(d=>[d.id,d]));
       }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
         out.deflected=new Map();
         for(const m of currentModel.members||[]){

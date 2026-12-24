@@ -54,11 +54,73 @@ def design_json(payload):
         fn={"E3":e3_flexural_compression,"G":g21_g6_yielding_shear}.get(obj.get("kind"))
         if fn is None:raise ValueError("Unsupported E/G check scope")
         return json.dumps(fn(**obj["input"]),allow_nan=False)
+    if command=="us_asce_seismic_witness":
+        from core.us_asce_seismic import generate_seismic_strength
+        doc=json.loads((Path(__file__).resolve().parents[1]/"data/us_asce_seismic_witness_r01.json").read_text())
+        case=doc["case"];r=generate_seismic_strength(**case["input"])
+        actual=[v["factors"] for v in r["rows"] if v["stage"]=="ORDINARY_SEISMIC"]
+        controls=[{"expected":v,"exact_match":v in actual} for v in case["expected_rows"]]
+        return json.dumps({"source":doc["source"],"source_url":doc["source_url"],"source_custody":doc["source_custody"],"scope":doc["scope"],"case_id":case["id"],"current":r,"coefficient_controls":controls,"vertical_match":abs(r["vertical_D_multiplier"]-case["expected_vertical_D_multiplier"])<1e-12,"horizontal_match":r["horizontal_multiplier"]==case["expected_horizontal_multiplier"],"engineering_qualified":False},allow_nan=False)
+    if command=="us_asce_seismic_generate":
+        from core.us_asce_seismic import generate_seismic_strength
+        return json.dumps(generate_seismic_strength(**obj["input"]),allow_nan=False)
+    if command=="us_asce_basic_generate":
+        from core.us_asce_combinations import generate_basic_strength
+        return json.dumps(generate_basic_strength(**obj["input"]),allow_nan=False)
+    if command=="us_asce_wind_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_asce_wind_benchmarks_r01.json").read_text()
+    if command=="us_asce_wind_check":
+        from core.us_asce_wind import wind_pressure
+        return json.dumps(wind_pressure(**obj["input"]),allow_nan=False)
+    if command=="us_aci_product_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_aci_product_limits_benchmarks_r01.json").read_text()
+    if command=="us_aci_product_check":
+        from core.us_aci_product_limits import product_limits
+        return json.dumps(product_limits(**obj["input"]),allow_nan=False)
+    if command=="us_aci_sleeper_prepare_binding":
+        from core.us_aci_sleeper_binding import prepare_binding
+        from core.workbench_schema import ProjectModel
+        return json.dumps(prepare_binding(ProjectModel.from_dict(obj["model"]),obj["sleeper_id"],obj["case_id"],**obj["input"]),allow_nan=False)
+    if command=="us_aci_foundation_prepare_binding":
+        from core.us_aci_foundation_binding import prepare_binding
+        from core.workbench_schema import ProjectModel
+        return json.dumps(prepare_binding(ProjectModel.from_dict(obj["model"]),obj["foundation_id"],obj["uls_case"],obj["sls_case"],**obj["input"]),allow_nan=False)
+    if command=="us_aci_base_prepare_binding":
+        from core.us_aci_base_binding import prepare_binding
+        from core.workbench_schema import ProjectModel
+        return json.dumps(prepare_binding(ProjectModel.from_dict(obj["model"]),obj["support_id"],obj["case_id"],**obj["input"]),allow_nan=False)
+    if command=="us_aci_group_prepare_binding":
+        from core.us_aci_group_binding import prepare_group_binding
+        from core.workbench_schema import ProjectModel
+        model=ProjectModel.from_dict(obj["model"])
+        return json.dumps(prepare_group_binding(model,obj["support_id"],obj["case_id"],**obj["input"]),allow_nan=False)
+    if command=="us_aci_breakout_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_aci_breakout_benchmarks_r01.json").read_text()
+    if command=="us_aci_breakout_check":
+        from core.us_aci_breakout import two_anchor_static_breakout
+        return json.dumps(two_anchor_static_breakout(**obj["input"]),allow_nan=False)
+    if command=="us_joint_limits_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_joint_limits_benchmarks_r01.json").read_text()
+    if command=="us_joint_limits_source":
+        from core.us_joint_limits import source_control
+        return json.dumps(source_control(obj["case_id"],obj["method"]),allow_nan=False)
     if command=="us_h_catalogue":
         return (Path(__file__).resolve().parents[1]/"data/us_h_benchmarks_r01.json").read_text()
     if command=="us_h_check":
         from core.us_interaction import h1_interaction
         return json.dumps(h1_interaction(**obj["input"]),allow_nan=False)
+    if command=="us_member_prepare_binding":
+        from core.us_member_binding import prepare_member_binding
+        from core.workbench_schema import ProjectModel
+        model=ProjectModel.from_dict(obj["model"])
+        if any(k in obj["input"] for k in ("sections","basis")):raise ValueError("Internal source-binding fields are not public inputs")
+        return json.dumps(prepare_member_binding(model,obj["member_id"],obj["case_id"],**obj["input"]),allow_nan=False)
+    if command=="us_g2_prepare_binding":
+        from core.us_g2_binding import prepare_g2_binding
+        from core.workbench_schema import ProjectModel
+        model=ProjectModel.from_dict(obj["model"])
+        if any(k in obj["input"] for k in ("sections","basis")):raise ValueError("Internal source-binding fields are not public inputs")
+        return json.dumps(prepare_g2_binding(model,obj["member_id"],obj["case_id"],**obj["input"]),allow_nan=False)
     if command=="us_h_prepare_binding":
         from core.us_h_binding import prepare_h_binding
         from core.workbench_schema import ProjectModel,validate_solve_ready

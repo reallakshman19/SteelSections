@@ -13,31 +13,52 @@ def sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
+def bundle_source_paths(root: Path) -> list[str]:
+    """One deterministic source inventory for ZIP and raw-checkout hydration."""
+    return [p.relative_to(root).as_posix() for folder in ("core","data")
+            for p in sorted((root/folder).rglob("*")) if p.is_file()
+            and "__pycache__" not in p.parts and p.suffix!=".pyc"]
+
+
+def sync_worker_source_paths(root: Path, *, write: bool = False) -> None:
+    """Generate/check the raw preview's literal paths from the ZIP inventory.
+
+    Explicit raw checkout works without a server or generated manifest; the
+    committed literal is generated, and a stale literal fails before packaging.
+    """
+    worker=root/"web/analysis-worker.mjs"
+    text=worker.read_text(encoding="utf-8")
+    match=re.search(r"const sourcePaths = \[.*?\];", text, re.S)
+    if not match:raise ValueError("Raw solver worker sourcePaths declaration missing")
+    generated="const sourcePaths = "+json.dumps(bundle_source_paths(root),indent=2)+";"
+    if match.group(0)==generated:return
+    if not write:raise ValueError("Stale raw solver source inventory; run python scripts/build_pages.py --sync-worker-source-paths")
+    worker.write_text(text[:match.start()]+generated+text[match.end():],encoding="utf-8")
+
+
 def build_steel_bundle(root: Path, out_zip: Path) -> int:
     """Create a deterministic zip archive of core/ and data/ for Pyodide unpackArchive."""
-    count = 0
+    paths=bundle_source_paths(root)
     with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        for folder in ("core", "data"):
-            base = root / folder
-            for path in sorted(base.rglob("*")):
-                if not path.is_file():
-                    continue
-                if "__pycache__" in path.parts or path.suffix == ".pyc":
-                    continue
-                rel = path.relative_to(root).as_posix()
-                info = zipfile.ZipInfo(rel, date_time=_DETERMINISTIC_ZIP_TIME)
-                info.compress_type = zipfile.ZIP_DEFLATED
-                info.external_attr = 0o644 << 16
-                zf.writestr(info, path.read_bytes())
-                count += 1
-    return count
+        for rel in paths:
+            info = zipfile.ZipInfo(rel, date_time=_DETERMINISTIC_ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, (root/rel).read_bytes())
+    return len(paths)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--sync-worker-source-paths",action="store_true",help="Regenerate raw checkout worker inventory from canonical solver bundle inputs")
     for a in ("runtime", "wheels", "out"):
-        parser.add_argument("--" + a, type=Path, required=True)
+        parser.add_argument("--" + a, type=Path)
     args = parser.parse_args()
+    if args.sync_worker_source_paths:
+        sync_worker_source_paths(ROOT,write=True)
+        return
+    if any(getattr(args,a) is None for a in ("runtime","wheels","out")):parser.error("--runtime, --wheels and --out are required for a build")
+    sync_worker_source_paths(ROOT)
     manifest = json.loads((ROOT / "web/runtime-manifest.json").read_text(encoding="utf-8"))
     if sha(args.runtime / "pyodide-lock.json") != manifest["lock_sha256"]:
         raise ValueError("Pyodide lock hash mismatch")

@@ -1,7 +1,18 @@
+import { mountUSACIPadPanel, mountUSACISleeperPanel } from "./us-aci-pad-panel.mjs";
+import { mountUSACIBasePanel } from "./us-aci-base-panel.mjs";
+import { mountUSJointLimitPanel } from "./us-joint-limits-panel.mjs";
 import { mountUSExtraMemberPanel } from "./us-f3-f6-e4-panel.mjs";
 import { mountUSHBindingPanel } from "./us-h-binding-panel.mjs";
 import { mountUSHPanel } from "./us-h-panel.mjs";
 import { mountUSEGPanel } from "./us-eg-panel.mjs";
+import { mountUSACIProductPanel } from "./us-aci-product-panel.mjs";
+import { mountUSACIGroupBindingPanel } from "./us-aci-group-binding-panel.mjs";
+import { mountUSMemberBindingPanel } from "./us-member-binding-panel.mjs";
+import { mountUSG2BindingPanel } from "./us-g2-binding-panel.mjs";
+import { mountUSASCEWindPanel } from "./us-asce-wind-panel.mjs";
+import { mountUSACIBreakoutPanel } from "./us-aci-breakout-panel.mjs";
+import { mountUSASCEBasicPanel } from "./us-asce-basic-panel.mjs";
+import { mountUSASCESeismicPanel } from "./us-asce-seismic-panel.mjs";
 import { mountUSFlexurePanel } from "./us-flexure-panel.mjs";
 import { mountUSTensionPanel } from "./us-tension-panel.mjs";
 import {inspectRawWorkbench,assertRawWorkbench,previewRawRepair,applyRawRepair} from "./workbench-raw-contract.mjs";
@@ -63,6 +74,24 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <option value="T1_2Tier_Rack_BS5950">T1: 2-Tier Rack + Overrides/Detach (BS 5950)</option>
       <option value="T2_Mixed_Sleeper_Corridor_EC3">T2: Mixed Sleeper Corridor (EC3/EC2)</option>
       <option value="T3_Equipment_Combined_Footing_Plate2D_EC3">T3: Combined Footing + 2D Plate (EC3/EC2)</option>
+      <optgroup label="US source benchmarks (test models, not approved designs)">
+      <option value="US_F3_W21x48_F3B">F3-1: W21x48 flange local buckling (F.3B)</option>
+      <option value="US_F6_W12x58_F5">F6-1: W12x58 minor yielding (F.5)</option>
+      <option value="US_E4_WT7x34_E7">E4: WT7x34 axial compression (E.7)</option>
+      <option value="US_C1A_DAM_first_order">Chapter C: C.1A first-order reference</option>
+      <option value="US_C1A_DAM_second_order">Chapter C: C.1A second-order diagnostic</option>
+      <option value="US_H1_interior_maximum">H1: exact interior failure (analytical witness)</option>
+      <option value="US_H3_round_HSS_handcheck">H3.1: round HSS torsion (analytical witness)</option>
+      <option value="US_H3_combined_high_torque">H3.2: combined round HSS high torsion (test)</option>
+      <option value="US_H3_combined_low_torque">H3.2: low torsion H1 branch (test)</option>
+      <option value="US_J2_longitudinal_fillet">J2: longitudinal fillet J.1 (test)</option>
+      <option value="US_J3_single_bearing_bolt">J3: bearing bolt J.3 (test)</option>
+      <option value="US_ACI_square_bearing">ACI 22.8: square bearing hand-check (test)</option>
+      <option value="US_ACI_anchor_interaction">ACI 17.8: interaction hand-check (test)</option>
+      <option value="US_ACI_square_pad">ACI 13/22: isolated square pad hand-check (test)</option>
+      <option value="US_ACI_RC_sleeper">ACI RC simply supported sleeper (test)</option>
+      <option value="US_H1_paired_demand_integrity">H1: named-case equilibrium guard (test)</option>
+      </optgroup>
     </select></label>
     <label>Open model <input data-wb="file" type="file" accept=".json,application/json"></label>
     <button type="button" data-wb="render">Update view</button>
@@ -238,7 +267,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <span data-wb="joint-bound" class="muted"></span>
     </div>
     <div class="wb-tools">
-      <label>Type <select data-wb="joint-type"><option value="">Select</option><option value="weld">Fillet weld group</option><option value="bolt">Bolt group</option></select></label>
+      <label>Type <select data-wb="joint-type"><option value="">Select</option><option value="weld">Fillet weld group</option><option value="bolt">Bolt group</option><option value="us_longitudinal_fillet">AISC J2 · two longitudinal fillets</option><option value="us_single_bearing_bolt">AISC J3 · single Group 120 N bolt</option></select></label>
       <label>Plane normal <select data-wb="joint-plane"><option value="">Select</option><option value="x">End face x</option><option value="y">Side y</option><option value="z">Side z</option></select></label>
       <label>Offset n,u,v (mm) <input data-wb="joint-offset" placeholder="e.g. 0,0,0"></label>
       <label>Resistance reference <input data-wb="joint-reference"></label>
@@ -255,7 +284,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       </div>
     </details>
     <div data-wb="joint-templates"></div>
-    <div data-wb="joint-template-review" hidden><label><input type="checkbox" data-wb="joint-template-confirm"> I reviewed the actual effective geometry, declared outline and face datum; resistance values have a documented basis.</label><button type="button" data-wb="joint-template-discard" class="secondary">Discard staged geometry</button></div>
+    <div data-wb="joint-template-review" hidden><label><input type="checkbox" data-wb="joint-template-confirm"> I reviewed the actual effective geometry, declared outline and face datum; resistance values have a documented basis. For AISC J2/J3 I confirm the sole concentric load path and stated weld or bolt conditions.</label><button type="button" data-wb="joint-template-discard" class="secondary">Discard staged geometry</button></div>
     <div data-wb="joint-geometry-table"></div>
     <details><summary>Advanced: geometry coordinate text</summary><label data-wb="joint-geometry-label">Effective geometry rows<textarea data-wb="joint-geometry" rows="4" placeholder="Each line: u1,v1,u2,v2 (weld) or u,v (bolt)"></textarea></label></details>
     <div data-wb="joint-parameters" class="wb-tools"></div>
@@ -1025,8 +1054,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function handleHeatPoint(d){
     if(d.receiptId){
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev)return;
-      clauseFocus={memberId:d.id,receiptId:d.receiptId,token:++clauseFocusCounter};
-      handleSelection(d.id,"members");showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
+      clauseFocus={memberId:d.entityId??d.id,entityKind:d.kind==="joint_end"?"member_end":null,selectId:d.selectId??d.id,receiptId:d.receiptId,token:++clauseFocusCounter};
+      handleSelection(d.selectId??d.id,d.kind==="joint_end"?"members":d.kind??"members");showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
       return;
     }
@@ -1468,7 +1497,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
-    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSHPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
+    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIPadPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACISleeperPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }
   function refreshResultExplorer(){
     const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;
@@ -1482,7 +1511,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       onClauseBenchmark:group=>{
         // Existing isolated diagnostic panels own the actual source inputs and
         // calculations. No benchmark overwrites the project or applies settings.
-        if(store.getModel().code_basis!=="AISC360_ASCE7_ACI318"||!["tension","flexure","eg","h","f3-f6-e4"].includes(group)){state("No registered benchmark workspace for this profile.");return;}
+        if(store.getModel().code_basis!=="AISC360_ASCE7_ACI318"||!["tension","flexure","eg","h","f3-f6-e4","aci-breakout","aci-product","asce-wind","joint-limits"].includes(group)){state("No registered benchmark workspace for this profile.");return;}
         showHud("settings-box");
         const panel=q("project-settings").querySelector('[data-us-benchmark="'+group+'"]');
         if(!panel){state("Benchmark workspace unavailable.");return;}
@@ -1736,7 +1765,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   const bearingStale=(model,spec)=>spec?.type==="bolt"&&Array.isArray(spec.bearing_parts)&&spec.bearing_parts.length>0&&
     !sameBearingBasis(spec.bearing_context,bearingContext(model,spec.port_id));
-  const jointParams=(type,code)=>type==="bolt"?[["shear_capacity_kn","Bolt shear resistance kN"],["tension_capacity_kn","Bolt tension resistance kN"]]:
+  const usJointType=type=>["us_longitudinal_fillet","us_single_bearing_bolt"].includes(type);
+  const geometryType=type=>type==="us_longitudinal_fillet"?"weld":type==="us_single_bearing_bolt"?"bolt":type;
+  const jointParams=(type,code)=>type==="us_longitudinal_fillet"?[["leg_mm","Fillet leg mm"],["plate_thickness_mm","Thinnest plate mm"],["edge_plate_mm","Welded edge plate mm"],["plate_fu_mpa","Common connected plate Fu MPa"],["electrode_mpa","Electrode FEXX MPa"]]:
+    type==="us_single_bearing_bolt"?[["diameter_mm","Bolt nominal diameter mm (3/4 in = 19.05)"]]:type==="bolt"?[["shear_capacity_kn","Bolt shear resistance kN"],["tension_capacity_kn","Bolt tension resistance kN"]]:
     type==="weld"?[["throat_mm","Effective throat mm"],...(code==="EUROCODE_EN1993_EN1992"?[["fu_mpa","Weaker part fu MPa"],["beta_w","Beta w"],["gamma_m2","Gamma M2"]]:[["allowable_mpa","Project weld stress MPa"]])]:[];
   const outlineKeys=["joint-plate-umin","joint-plate-umax","joint-plate-vmin","joint-plate-vmax"];
   const jointOutline=()=>parsePlateOutline(outlineKeys.map(k=>q(k).value),q("joint-plate-reference").value);
@@ -1757,7 +1789,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     refreshJointDemand();
   }
   function renderJointGeometryControls(){
-    const area=q("joint-geometry-table"),type=q("joint-type").value;
+    const area=q("joint-geometry-table"),type=geometryType(q("joint-type").value);
     area.replaceChildren();jointGeometryCanvas=null;
     if(!["weld","bolt"].includes(type))return;
     const n=type==="weld"?4:2,headers=type==="weld"?["u1 mm","v1 mm","u2 mm","v2 mm"]:["u mm","v mm"];
@@ -1784,6 +1816,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const box=q("joint-parameters");box.replaceChildren();
     q("joint-bearing-wrap").hidden=q("joint-type").value!=="bolt";
     q("joint-bearing").value=(Array.isArray(spec.bearing_parts)?spec.bearing_parts:[]).map(p=>[p.name,p.u_pos??"",p.u_neg??"",p.v_pos??"",p.v_neg??""].join(",")).join("\n");
+    if(usJointType(q("joint-type").value)){
+      const info=document.createElement("p");info.textContent=q("joint-type").value==="us_longitudinal_fillet"?
+        "AISC 360-22 J2. Two equal longitudinal lines parallel to v and centred on face datum. US-customary dimensional thresholds; connected plates share the declared Fu. No eccentricity, fatigue, full joint or plate design.":
+        "AISC 360-22 J3. Exactly one bolt at (0,0), Group 120, thread condition N, one shear plane, 3/4 inch. No prying, bearing, tearout, slip or full joint design.";
+      box.append(info);
+    }
     for(const [key,label] of jointParams(q("joint-type").value,store.getModel().code_basis)) {
       const wrap=document.createElement("label");wrap.textContent=label+" ";
       const i=document.createElement("input");i.type="number";i.min="0";i.step="any";i.dataset.jointParam=key;i.setAttribute("aria-label",label);i.addEventListener("input",markJointDraft);i.style.width="90px";i.value=spec[key]??"";
@@ -1806,6 +1844,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const currentJointTemplateOptions=()=>({model:store.getModel(),member:q("joint-member").value.trim(),end:q("joint-end").value,plane:q("joint-plane").value,offset:q("joint-offset").value,sections:getSections()});
   function clearJointStage(){stagedJointBasis=null;q("joint-template-review").hidden=true;q("joint-template-confirm").checked=false;}
   function refreshJointTemplates(){
+    if(store.getModel().code_basis==="AISC360_ASCE7_ACI318"){q("joint-templates").replaceChildren();return;}
     renderJointTemplates(q("joint-templates"),{...currentJointTemplateOptions(),getCurrent:currentJointTemplateOptions,onStatus:state,onStage:(type,rows,basis)=>{
       if(q("joint-type").value!==type){q("joint-type").value=type;q("joint-reference").value="";renderJointParams();}
       q("joint-geometry").value=rows.map(r=>r.join(",")).join("\n");
@@ -1861,6 +1900,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         throw Error("Select a non-baseplate internal joint.");
       const type=q("joint-type").value,plane=q("joint-plane").value,reference=q("joint-reference").value.trim();
       if(!type||!plane||!reference)throw Error("Specify type, plane and resistance reference.");
+      if(usJointType(type)!==(model.code_basis==="AISC360_ASCE7_ACI318"))throw Error("Select a connection check matching the current code profile.");
       if(stagedJointBasis){
         if(!sameJointTemplateBasis(stagedJointBasis,jointTemplateBasis(currentJointTemplateOptions())))throw Error("Staged geometry belongs to a changed face or section. Restage or discard it.");
         if(!q("joint-template-confirm").checked)throw Error("Review the candidate coordinates as actual effective weld/bolt geometry before applying.");
@@ -1868,17 +1908,27 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const parse=(s,n)=>{const a=s.split(",").map(v=>v.trim());if(a.length!==n||a.some(v=>v===""||!Number.isFinite(Number(v))))throw Error("Enter "+n+" finite comma-separated numbers per row.");return a.map(Number);};
       if(jointDraftChanged()&&!q("joint-template-confirm").checked)throw Error("Review and confirm the actual effective geometry and face datum before applying.");
       const offset=parse(q("joint-offset").value,3),outline=jointOutline();
-      const rows=validateEffectiveGeometry(q("joint-geometry").value.trim().split(/\r?\n/).map(v=>parse(v,type==="weld"?4:2)),type,outline);
+      const gt=geometryType(type),rows=validateEffectiveGeometry(q("joint-geometry").value.trim().split(/\r?\n/).map(v=>parse(v,gt==="weld"?4:2)),gt,outline);
       const axis=[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m],len=Math.hypot(...axis);
       if(!len||!Number.isFinite(len))throw Error("Invalid member axis.");
       const spec={member_id:m.id,end,port_id:port,section:m.section,axis_xyz:axis.map(v=>v/len),rotation_deg:Number(m.rotation_deg||0),
         rotated_90:Boolean(m.rotated_90),code_basis:model.code_basis,type,plane,reference,offset_nuv_mm:offset};
-      spec[type==="weld"?"segments_uv_mm":"bolts_uv_mm"]=rows;
+      spec[gt==="weld"?"segments_uv_mm":"bolts_uv_mm"]=rows;
       if(outline){spec.detail_plate_bounds_uv_mm=outline.bounds;spec.detail_plate_reference=outline.reference;}
       for(const [key] of jointParams(type,model.code_basis)) {
         const raw=host.querySelector("[data-joint-param="+key+"]").value.trim(),v=Number(raw);
         if(!raw||!Number.isFinite(v)||v<=0)throw Error("All declared resistance values must be positive.");
         spec[key]=v;
+      }
+      if(usJointType(type)){
+        if(!q("joint-template-confirm").checked)throw Error("Confirm the sole concentric force path, actual coordinates, material and detailing basis.");
+        spec.sole_concentric_path=true;
+        if(type==="us_longitudinal_fillet")spec.dimensional_basis="US_CUSTOMARY";
+        else Object.assign(spec,{group:"120",threads:"N",shear_planes:1});
+        await loadBearingCatalog();
+        if(store.getModel()!==model)throw Error("Model changed while preparing connection context.");
+        spec.connection_context=bearingContext(model,port);
+        if(!spec.connection_context?.sections_sha256)throw Error("Connection context unavailable.");
       }
       if(type==="bolt"&&q("joint-bearing").value.trim()) {
         spec.bearing_parts=q("joint-bearing").value.trim().split(/\r?\n/).map(row=>{
@@ -2010,16 +2060,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function syncInspectorClauseHighlights(){
     const valid=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev;
     for(const b of q("inspector")?.querySelectorAll("[data-clause-form-field]")??[]){
-      const active=!!valid&&clauseInputSelection.some(x=>x.entity_kind===selectedKind&&x.owner_id===selectedId&&x.owner_kind===b.dataset.clauseFormOwner&&x.field===b.dataset.clauseFormField);
+      const active=!!valid&&clauseInputSelection.some(x=>x.entity_kind===selectedKind&&x.owner_id===selectedId&&x.owner_kind===b.dataset.clauseFormOwner&&x.field===b.dataset.clauseFormField&&(!b.dataset.clauseFormCase||x.case_id===b.dataset.clauseFormCase));
       b.classList.toggle("clause-linked",active);b.setAttribute("aria-pressed",String(active));
     }
   }
-  function traceInputLabel(label,owner,field){
+  function traceInputLabel(label,owner,field,caseId=null){
     const b=ui("button",label);b.type="button";b.className="secondary clause-ref";
-    b.dataset.clauseFormOwner=owner;b.dataset.clauseFormField=field;b.setAttribute("aria-pressed","false");
+    b.dataset.clauseFormOwner=owner;b.dataset.clauseFormField=field;if(caseId)b.dataset.clauseFormCase=caseId;b.setAttribute("aria-pressed","false");
     b.onclick=()=>{
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev){state("No current clause result; solve before tracing this input.");return;}
-      clauseFocus={memberId:selectedId,owner,field,token:++clauseFocusCounter};
+      clauseFocus={memberId:selectedId,owner,field,caseId,token:++clauseFocusCounter};
       showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
     };
@@ -2057,6 +2107,20 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }catch(e){state(e.message||String(e));}
     };panel.append(apply);box.append(panel);syncInspectorClauseHighlights();
   }
+  function renderACIGroupInspector(box,model){
+    if(selectedKind!=="supports"||model.code_basis!=="AISC360_ASCE7_ACI318")return;
+    const records=model.design_opts?.us_aci_breakout_bindings?.[selectedId];if(!records||typeof records!=="object")return;
+    const panel=ui("section");panel.dataset.aciSupportInspector="true";panel.append(ui("h5","Source-declared ACI support group · exact clause links"));
+    for(const [caseId,b]of Object.entries(records)){
+      if(!b?.geometry)continue;
+      const c=ui("details");c.open=true;c.append(ui("summary",caseId+" · "+b.mode+" · "+b.product_id));
+      for(const [k,label]of [["edge_mm","Near edge (mm)"],["spacing_mm","Anchor spacing (mm)"],["side_edge_mm","Remote side edge (mm)"],["opposite_edge_mm","Opposite edge (mm)"],["thickness_mm","Host thickness (mm)"],["surface_y_m","Group transfer plane Y (m)"]]){
+        const row=ui("div");row.className="clause-input-row";row.append(traceInputLabel(label,"ACI_HOST","ACI."+k,caseId),ui("span",String(b.geometry[k])));c.append(row);
+      }
+      c.append(ui("p","Declared independent host; no whole anchor qualification. Re-solve after source/model edits."));panel.append(c);
+    }
+    box.append(panel);syncInspectorClauseHighlights();
+  }
   function renderInspector() {
     const box = q("inspector");
     const model = store.getModel();
@@ -2077,7 +2141,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           const target = q(key);
           showHud(key);
         },
-      })) return;
+      })) {renderACIGroupInspector(box,model);return;}
       box.textContent = "No entity selected.";
       return;
     }
@@ -2606,7 +2670,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const resp = await fetch(`../data/examples/${name}.json`);
     if (!resp.ok) throw new Error(`Failed to fetch example ${name} (HTTP ${resp.status})`);
     const raw = await resp.json();
-    load(raw.model ?? raw, `Loaded industrial prototype ${name}; solve separately.`);
+    load(raw.model ?? raw, name.startsWith("US_")?`Loaded US source benchmark ${name}; test model, solve separately.`:`Loaded industrial prototype ${name}; solve separately.`);
   });
   q("file").onchange = run(async () => {
     const input = q("file");

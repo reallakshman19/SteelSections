@@ -1,4 +1,4 @@
-{"schema":"steel-sections/us-f3-f6-e4-benchmarks/1","source":"AISC v16.0 Companion Vol.1 F.3B (F-24–25), F.5 (F-28–29), H.3 (H-10), H.4 (H-15), E.7 (E-49–53)","source_url":"https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf",
+{"schema":"steel-sections/us-f3-f6-e4-benchmarks/1","source":"AISC v16.0 Companion Vol.1 F.3B (F-24–25), F.5 (F-28–29), H.3 (H-10), H.4 (H-15), E.7 (E-49–53)","source_url":"https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/",
 "scope":"Source-specific numerical checks only; no source catalogue substitution. E.7 uses the published rounded hand-capacity value, not the alternative manual table value.",
 "cases":[
 {"id":"F.3B","kind":"F3","section":"W21x48","Fy":50,"E":29000,"S":93,"Z":107,"lambda":9.47,"expected":{"LRFD":{"demand":396,"available":398},"ASD":{"demand":250,"available":265}}},

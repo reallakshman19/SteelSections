@@ -60,6 +60,9 @@ on:
       - 'tests/test_clause_workbench.py'
       - 'tests/fixtures/us-d2-h1-case-dispatch.json'
       - 'tests/fixtures/us01-workbench-control.json'
+      - 'tests/fixtures/us-g2-major-control.json'
+      - 'tests/fixtures/us-member-*-control.json'
+      - 'tests/fixtures/us-aci-group-*.json'
       - 'tests/fixtures/us-source-reference-cantilever.json'
       - 'data/us_tension_benchmarks_r01.json'
       - 'data/us_flexure_benchmarks_r01.json'
@@ -79,7 +82,7 @@ permissions:
 jobs:
   desktop:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -92,7 +95,13 @@ jobs:
       - name: Replay US code profile and AISC published tension diagnostics
         run: python tests/replay_us01_desktop.py --site _site --evidence evidence/us01
       - name: Replay actual clause input and result links across US, UK and Eurocode
-        run: python tests/replay_clause_registry_desktop.py --site _site --evidence evidence/clauses
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/cmccomb/structural-shapes/afacff69cc69fb098d8eee6a26b11022a81a5c50/data/aisc-v16.csv -o "$RUNNER_TEMP/aisc-v16.csv"
+          echo "4748bc7fa63fddcd9d2460515e49ed0a91a9ae7c18dfb025cf8cf98870f1d3d2  $RUNNER_TEMP/aisc-v16.csv" | sha256sum -c
+          STR_INTERIM_CSV="$RUNNER_TEMP/aisc-v16.csv" node --test tests/test_us_section_intake.mjs
+          python tests/replay_clause_registry_desktop.py --site _site --evidence evidence/clauses --interim-csv "$RUNNER_TEMP/aisc-v16.csv"
       - name: Replay nine actual industrial models across three code profiles
         run: python tests/replay_clause_crosscode.py --site _site --evidence evidence/clause-crosscode
       - run: python tests/replay_str_catalogue_autoload.py --site _site --evidence evidence
