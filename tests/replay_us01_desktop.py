@@ -324,6 +324,9 @@ def main():
   assert asce_receipt["engineering_qualified"] is False
   with page.expect_download() as d:asce.get_by_role("button",name="Download factor receipt").click()
   d.value.save_as(a.evidence/"ASCE-basic-factor-receipt.json")
+  expect(asce.locator("[data-asce-factor-row]")).to_have_count(len(asce_receipt["rows"]))
+  assert asce.locator("table").first.evaluate("(el) => el.getBoundingClientRect().width <= el.closest('details').getBoundingClientRect().width + 2")
+  asce.locator("[data-asce-factor-matrix]").scroll_into_view_if_needed()
   page.screenshot(path=str(a.evidence/"ASCE-basic-preview.png"))
   asce.get_by_role("button",name="Apply preview to ULS only").click()
   expect(q("status")).to_contain_text("Applied preview to ULS only")
@@ -345,8 +348,79 @@ def main():
    comparisons.append({"case":name,"hand_reaction_kn":exp,"actual_reaction_kn":actual["Fy_kn"],"hand_moment_knm":2*exp,"actual_moment_knm":abs(actual["Mz_knm"])})
   assert all(x["status"]=="PASS" for x in ab["equilibrium_by_combo"].values())
   asce_result={"comparisons":comparisons,"unchanged_service":True,"no_default_change":True,"engineering_qualified":False}
+  # Exact user-visible seismic coefficient witness + actual model application.
+  seismic_model=json.loads((Path(__file__).parent/"fixtures/us-source-reference-cantilever.json").read_text())
+  seismic_model["interface_loads"][0]["actions_by_case"].update({"Q+":{"FZ":4.},"Q-":{"FZ":-4.}})
+  seismic_model["load_combinations"]["SLS"]={"SERVICE-QPLUS":{"D":1,"L":1,"Q+":1},"SERVICE-QMINUS":{"D":1,"L":1,"Q-":1}}
+  seismic_fixture=a.evidence/"ASCE-seismic-control-model.json";seismic_fixture.write_text(json.dumps(seismic_model))
+  q("file").set_input_files(seismic_fixture);expect(q("status")).to_contain_text("Draft model loaded")
+  page.locator('[data-hud="settings-box"]').click() if not settings.is_visible() else None
+  sx=settings.locator('[data-asce-seismic="true"]');sx.locator("summary").click()
+  before_seismic=json.loads(q("json").input_value())
+  sx.get_by_role("button",name="Load FEMA coefficient witness (preview only)").click()
+  expect(sx.locator("pre")).to_contain_text("FEMA-P2192-V1-4.5-ORDINARY",timeout=120000)
+  witness=json.loads(sx.locator("pre").inner_text());assert all(x["exact_match"] for x in witness["coefficient_controls"]) and witness["vertical_match"] and witness["horizontal_match"]
+  expect(sx.get_by_role("button",name="Apply ordinary seismic ULS only")).to_be_disabled()
+  assert json.loads(q("json").input_value())==before_seismic
+  for case,typ in (("D","D"),("L","L"),("Q+","HORIZ"),("Q-","HORIZ")):sx.get_by_label("Seismic action type "+case,exact=True).select_option(typ)
+  sx.get_by_label("Seismic horizontal input basis").select_option("RAW_QE_ORDINARY")
+  sx.get_by_label("Seismic vertical input basis").select_option("DERIVED_SDS_D")
+  sx.get_by_label("Seismic design category").select_option("D")
+  sx.get_by_label("Seismic redundancy rho").fill("1")
+  sx.get_by_label("Seismic SDS").fill("1.1")
+  sx.get_by_label("Seismic horizontal source reference").fill("FEMA P2192 rho 1.0; signed test actions")
+  sx.get_by_label("Seismic vertical source reference").fill("ASCE 12.4.2.2 SDS 1.1")
+  sx.get_by_label("Seismic project design basis").fill("TEST only, scope limited, supplemental cantilever check separate")
+  sx.get_by_label("Seismic combination 6 live load factor").select_option("reduced")
+  sx.get_by_label("Applicable original Lo (psf)").fill("40")
+  sx.get_by_label("Garage or public assembly occupancy").select_option("no")
+  sx.get_by_label("Live-load exception source").fill("FEMA residential coefficient witness")
+  sx.get_by_label("Confirm limited seismic source and scope").check()
+  sx.get_by_role("button",name="Preview ASCE seismic factors").click()
+  expect(sx.locator("pre")).to_contain_text("CODE_FORMULA_LRFD_SEISMIC_FACTORS",timeout=120000)
+  ordinary=json.loads(sx.locator("pre").inner_text());assert ordinary["ordinary_apply_eligible"] and abs(ordinary["vertical_D_multiplier"]-.22)<1e-12 and ordinary["horizontal_multiplier"]==1
+  assert json.loads(q("json").input_value())==before_seismic
+  with page.expect_download() as d:sx.get_by_role("button",name="Download seismic factor receipt").click()
+  d.value.save_as(a.evidence/"ASCE-seismic-ordinary-factor-receipt.json")
+  expect(sx.locator("[data-asce-factor-row]")).to_have_count(len(ordinary["rows"]))
+  assert sx.locator("table").first.evaluate("(el) => el.getBoundingClientRect().width <= el.closest('details').getBoundingClientRect().width + 2")
+  sx.locator("[data-asce-factor-matrix]").scroll_into_view_if_needed()
+  page.screenshot(path=str(a.evidence/"ASCE-seismic-ordinary-preview.png"))
+  # Overstrength is a separate preview; never apply to ordinary ULS globally.
+  sx.get_by_label("Seismic horizontal input basis").select_option("RAW_QE_OVERSTRENGTH")
+  sx.get_by_label("Seismic overstrength Omega0").fill("2.5")
+  sx.get_by_label("Capacity-limited requirement (overstrength only)").select_option("no")
+  sx.get_by_label("Confirm limited seismic source and scope").check()
+  sx.get_by_role("button",name="Preview ASCE seismic factors").click()
+  expect(sx.get_by_role("status")).to_contain_text("preview only",timeout=120000)
+  over=json.loads(sx.locator("pre").inner_text());assert over["horizontal_multiplier"]==2.5 and not over["ordinary_apply_eligible"] and over["input"]["rho"] is None
+  expect(sx.get_by_role("button",name="Apply ordinary seismic ULS only")).to_be_disabled()
+  assert json.loads(q("json").input_value())==before_seismic
+  sx.get_by_label("Seismic horizontal input basis").select_option("RAW_QE_ORDINARY")
+  sx.get_by_label("Seismic redundancy rho").fill("1")
+  sx.get_by_label("Confirm limited seismic source and scope").check()
+  sx.get_by_role("button",name="Preview ASCE seismic factors").click()
+  expect(sx.locator("pre")).to_contain_text('"ordinary_apply_eligible": true',timeout=120000)
+  sx.get_by_role("button",name="Apply ordinary seismic ULS only").click()
+  expect(q("status")).to_contain_text("Applied ordinary seismic ULS")
+  changed=json.loads(q("json").input_value())
+  assert changed["load_combinations"]["ULS"]==ordinary["combinations"] and changed["load_combinations"]["SLS"]==before_seismic["load_combinations"]["SLS"]
+  assert changed["analysis"]==before_seismic["analysis"] and changed["interface_loads"]==before_seismic["interface_loads"]
+  q("solve").click();expect(q("download-result")).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q("download-result").click()
+  d.value.save_as(a.evidence/"ASCE-seismic-actual-analysis.json")
+  sr=json.loads((a.evidence/"ASCE-seismic-actual-analysis.json").read_text())["result"]
+  assert sr["us_code_receipt"]["asce_seismic_factor_receipt"]["status"]=="EXACT_ORDINARY_SEISMIC_FACTOR_REPLAY"
+  eqchecks=[]
+  for name,f in ordinary["combinations"].items():
+   vy=10*f.get("D",0)+20*f.get("L",0);vz=-4*f.get("Q+",0)+4*f.get("Q-",0);actual=sr["reactions"]["A"]["ULS_combos"][name]
+   assert math.isclose(actual["Fy_kn"],vy,abs_tol=1e-6) and math.isclose(actual["Fz_kn"],vz,abs_tol=1e-6)
+   assert math.isclose(abs(actual["Mz_knm"]),2*abs(vy),abs_tol=1e-5) and math.isclose(abs(actual["My_knm"]),2*abs(vz),abs_tol=1e-5)
+   eqchecks.append({"case":name,"hand_Fy_kn":vy,"actual_Fy_kn":actual["Fy_kn"],"hand_Fz_kn":vz,"actual_Fz_kn":actual["Fz_kn"]})
+  assert all(v["status"]=="PASS" for v in sr["equilibrium_by_combo"].values())
+  asce_seismic_control={"source_witness":witness,"overstrength_preview":over,"statics":eqchecks,"unchanged_service":True,"no_default_change":True,"engineering_qualified":False}
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'aci_breakout_benchmarks':aci_checks,'asce_basic_factor_control':asce_result,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'d2_h1_case_dispatch':dispatch_receipt,'us_manufacturer_geometry_control':us_geom_receipt,'oman_adoption_control':{'status':oa['status'],'references':oa['references'],'reaction_unchanged':True,'member_status':oman['steel_design']['members']['M']['Status']},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'aci_breakout_benchmarks':aci_checks,'asce_basic_factor_control':asce_result,'asce_seismic_factor_control':asce_seismic_control,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'d2_h1_case_dispatch':dispatch_receipt,'us_manufacturer_geometry_control':us_geom_receipt,'oman_adoption_control':{'status':oa['status'],'references':oa['references'],'reaction_unchanged':True,'member_status':oman['steel_design']['members']['M']['Status']},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()

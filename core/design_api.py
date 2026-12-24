@@ -54,6 +54,16 @@ def design_json(payload):
         fn={"E3":e3_flexural_compression,"G":g21_g6_yielding_shear}.get(obj.get("kind"))
         if fn is None:raise ValueError("Unsupported E/G check scope")
         return json.dumps(fn(**obj["input"]),allow_nan=False)
+    if command=="us_asce_seismic_witness":
+        from core.us_asce_seismic import generate_seismic_strength
+        doc=json.loads((Path(__file__).resolve().parents[1]/"data/us_asce_seismic_witness_r01.json").read_text())
+        case=doc["case"];r=generate_seismic_strength(**case["input"])
+        actual=[v["factors"] for v in r["rows"] if v["stage"]=="ORDINARY_SEISMIC"]
+        controls=[{"expected":v,"exact_match":v in actual} for v in case["expected_rows"]]
+        return json.dumps({"source":doc["source"],"source_url":doc["source_url"],"source_custody":doc["source_custody"],"scope":doc["scope"],"case_id":case["id"],"current":r,"coefficient_controls":controls,"vertical_match":abs(r["vertical_D_multiplier"]-case["expected_vertical_D_multiplier"])<1e-12,"horizontal_match":r["horizontal_multiplier"]==case["expected_horizontal_multiplier"],"engineering_qualified":False},allow_nan=False)
+    if command=="us_asce_seismic_generate":
+        from core.us_asce_seismic import generate_seismic_strength
+        return json.dumps(generate_seismic_strength(**obj["input"]),allow_nan=False)
     if command=="us_asce_basic_generate":
         from core.us_asce_combinations import generate_basic_strength
         return json.dumps(generate_basic_strength(**obj["input"]),allow_nan=False)

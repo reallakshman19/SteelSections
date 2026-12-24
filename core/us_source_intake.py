@@ -38,6 +38,7 @@ _RECORDS=(
     _record("PROJECT_ADOPTION","Applicable project design basis and adopted amendments","PROJECT_INPUT_REQUIRED",None,scope="Independent of edition selection and availability.",required="Authority, editions, amendments, design method, load type and applicability."),
     _record("ICC_ES_2691","ICC-ES ESR-2691 April 2025; SI breakout example subresults","BYTES_VERIFIED","https://cdn-v2.icc-es.org/wp-content/uploads/report-directory/ESR-2691.pdf","f9bcd0f566a1ef153925d8edf60997fbc70d3939ca3bbb3db08123a61e3c9f55",scope="Two product-specific static concrete-breakout controls; printed roundings and conflicts disclosed. Not generic anchor qualification."),
     _record("ACI_BENCHMARKS","Independent ACI SI concrete and anchor worked examples","MISSING_SOURCE",None,scope="Two bounded static breakout subresults available; broader independent controls needed for each other failure mode.",required="Additional source-qualified steel, pullout, pryout, interaction, foundation and concrete examples."),
+    _record("FEMA_P2192_V1","FEMA P-2192-V1 ordinary seismic coefficient witness","PUBLISHER_RECORD_VERIFIED","https://www.fema.gov/sites/default/files/documents/fema_nehrp_design-examples-training-materials_volume-1.pdf#page=147",scope="Published §4.5.1.2–1.6 coefficient witness; publisher text inspected, original raw PDF not retained. Not entire frame response validation."),
     _record("ASCE_BENCHMARKS","Independent ASCE 7-22 wind/seismic/load examples","MISSING_SOURCE",None,scope="Basic gravity source controls available; independent wind/seismic and broader loading examples outstanding.",required="Edition-qualified hazard and special load calculations with actual inputs/results."),
 )
 _STEEL=["AISC_360_22","AISC_360_22_ERR_2025","AISC_360_22_ERR_2026"]
@@ -74,9 +75,9 @@ GAPS={
  "SLEEPER.BENDING":_gap("ACI 318M-19","22.3",_CONCRETE,"Section, reinforcement and load path."),
  "SLEEPER.SHEAR":_gap("ACI 318M-19","22.5",_CONCRETE,"Shear geometry, concrete and reinforcement."),
  "SLEEPER.BEARING":_gap("ACI 318M-19","22.8",_CONCRETE,"Bearing areas and local contact."),
- "LOAD.COMBINATIONS":_gap("ASCE 7-22","Chapter 2",_LOADS,"Explicit action types, applicable combinations and project adoption. Basic LRFD preview/application available; special combinations and hazard coverage remain unresolved."),
+ "LOAD.COMBINATIONS":_gap("ASCE 7-22","Chapter 2",_LOADS,"Explicit action types, applicable combinations and project adoption. Basic and ordinary seismic LRFD factor preview/application; overstrength/capacity-limited preview only. Hazard and other special combinations remain unresolved."),
  "LOAD.WIND":_gap("ASCE 7-22","Chapters 26–30",_LOADS,"Site hazard, exposure, geometry and applicable industrial provisions."),
- "LOAD.SEISMIC":_gap("ASCE 7-22","Chapters 11–15",_LOADS,"Hazard, site class, system, mass and applicability."),
+ "LOAD.SEISMIC":_gap("ASCE 7-22","2.3.6; Chapters 11–15",_LOADS,"Hazard, site class, system, mass and applicability; source-declared factor preview does not generate loads."),
  "FRAME.STABILITY":_gap("AISC 360-22","Chapter C",_SECTIONS,"Applicable second-order method, stiffness reductions and notional loads."),
 }
 # Checked formula terms only, not material/shape data, H1 applicability,

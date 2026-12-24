@@ -175,11 +175,11 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
  }
  host.append(catalogue);
  const sourceIntake=renderSourceIntake(registry,state);if(sourceIntake)host.append(sourceIntake);
- const asce=registry.asce_basic_factor_receipt;
+ const asce=registry.asce_seismic_factor_receipt??registry.asce_basic_factor_receipt;
  if(asce){
-  const info=node("details");info.dataset.asceFactorReceipt="true";info.append(node("summary","Project ASCE basic LRFD receipt · "+asce.status),node("p",asce.scope??asce.reason??"Basic scope only; no code qualification."));
-  if(asce.status==="EXACT_BASIC_LRFD_FACTOR_REPLAY"){const tbl=node("table");tbl.className="wb-data-table";const head=tbl.createTHead().insertRow();for(const h of ["Load combination","Source variants","Actual applied factors"]){const th=node("th",h);th.scope="col";head.append(th);}
-   const body=tbl.createTBody();for(const r of asce.rows??[]){const tr=body.insertRow();tr.append(cell(r.case_id),cell([...new Set(r.origins.map(x=>x.clause))].join(", ")),cell(Object.entries(r.factors).map(([k,v])=>k+" × "+v).join(", ")));}info.append(tbl,node("small",asce.source_locator+" · "+asce.factors_sha256));}
+  const info=node("details");info.dataset.asceFactorReceipt="true";info.append(node("summary","Project ASCE LRFD factor receipt · "+asce.status),node("p",asce.scope??asce.reason??"Basic scope only; no code qualification."));
+  if(["EXACT_BASIC_LRFD_FACTOR_REPLAY","EXACT_ORDINARY_SEISMIC_FACTOR_REPLAY"].includes(asce.status)){const tbl=node("table");tbl.className="wb-data-table";const head=tbl.createTHead().insertRow();for(const h of ["Load combination","Source variants","Actual applied factors"]){const th=node("th",h);th.scope="col";head.append(th);}
+   const body=tbl.createTBody();for(const r of asce.rows??[]){const tr=body.insertRow();tr.append(cell(r.case_id),cell([...new Set(r.origins.map(x=>x.clause))].join(", ")),cell(Object.entries(r.factors).map(([k,v])=>k+" × "+v).join(", ")));}info.append(tbl,node("small",asce.source_locator+" · "+asce.factors_sha256));for(const w of asce.warnings??[])info.append(node("p",w));}
   host.append(info);
  }
 

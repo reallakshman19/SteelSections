@@ -57,7 +57,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 
@@ -105,7 +105,7 @@ def scope_obligations(model,result,profile,identity):
         if j.get("member_id") and j.get("end") in ("i","j"):
             append("member_end",_key(j["member_id"],j["end"]),("CONNECTION.JOINT_MEMBER_END",),j)
     project_screen={"status":result.get("frame_analysis_status","NOT_EVALUATED")}
-    applied=(result.get("us_code_receipt") or {}).get("asce_basic_factor_receipt") if profile["id"]=="US_DEVELOPMENT" else None
+    applied=((result.get("us_code_receipt") or {}).get("asce_seismic_factor_receipt") or (result.get("us_code_receipt") or {}).get("asce_basic_factor_receipt")) if profile["id"]=="US_DEVELOPMENT" else None
     if applied:
         project_screen["basis"]=applied.get("status","NOT_EVALUATED")
         project_screen["reason"]="Basic ASCE factor receipt only; special combinations, load generation and adoption remain unqualified."
@@ -221,4 +221,4 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
 
     return {"schema":SCHEMA,"input_sha256":identity,**manifest,
             "manifest_sha256":hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest(),
-            "inputs":inputs,"receipts":receipts,"scope_obligations":scope_obligations(model,result,profile,identity),"asce_basic_factor_receipt":(result.get("us_code_receipt") or {}).get("asce_basic_factor_receipt") if package=="US_DEVELOPMENT" else None,"adoption_review":adoption,"analysis_method":result.get("analysis_method"),"coverage_complete":False,"reason":"Initial bounded member registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}
+            "inputs":inputs,"receipts":receipts,"scope_obligations":scope_obligations(model,result,profile,identity),"asce_basic_factor_receipt":(result.get("us_code_receipt") or {}).get("asce_basic_factor_receipt") if package=="US_DEVELOPMENT" else None,"asce_seismic_factor_receipt":(result.get("us_code_receipt") or {}).get("asce_seismic_factor_receipt") if package=="US_DEVELOPMENT" else None,"adoption_review":adoption,"analysis_method":result.get("analysis_method"),"coverage_complete":False,"reason":"Initial bounded member registry; load, stability, connection and foundation clause obligations incomplete. Not a design approval."}

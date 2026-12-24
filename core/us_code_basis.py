@@ -60,10 +60,13 @@ def us_basis_gaps(model):
 
 def us_receipt(model):
     from core.us_asce_combinations import assess_applied_basic
+    from core.us_asce_seismic import assess_applied_seismic
     asce_basic=assess_applied_basic(model)
+    asce_seismic=assess_applied_seismic(model)
     return {"code_basis":US_CODE,"editions":dict(PROFILE),"declared_basis":model.design_opts.get("us_code_basis",{}),
             "load_basis":"PROJECT_DECLARED_EXPLICIT_COMBINATIONS_NOT_CODE_CERTIFIED",
             "asce_basic_factor_receipt":asce_basic,
+            "asce_seismic_factor_receipt":asce_seismic,
             "jurisdiction_applicability":jurisdiction_applicability(model),
             "scope":"Elastic or existing P-Delta analysis; AISC Chapter C direct analysis, ASCE hazard/combination completeness, AISC complete E/F/G/H/J, ACI 318 strength/detailing not qualified; optional project-declared H1 sampled review is bounded.",
             "engineering_qualified":False,"status":"NOT_EVALUATED"}

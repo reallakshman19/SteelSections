@@ -1,0 +1,11 @@
+{
+ "schema":"steel-sections/asce-seismic-witness/1",
+ "source":"FEMA P-2192-V1, 2020 NEHRP Design Examples §4.5.1.2–1.6, printed pp.145–147",
+ "source_url":"https://www.fema.gov/sites/default/files/documents/fema_nehrp_design-examples-training-materials_volume-1.pdf#page=147",
+ "source_custody":"PUBLISHER_TEXT_INSPECTED_NOT_RAW_HASHED",
+ "scope":"Independent published coefficient witness, not a complete building response benchmark. Signed QE+ and QE- labels are illustrative existing action pattern witnesses only. The original figure does not execute overstrength.",
+ "case":{"id":"FEMA-P2192-V1-4.5-ORDINARY","input":{
+  "active_case_ids":["D","L","Q+","Q-"],"basic_patterns":{"D":[["D"]],"F":[],"L":[["L"]],"Lr":[],"S":[],"R":[],"W":[],"WT":[]},"absent_types":["F","Lr","S","R","W","WT"],"special_absent":["H","Fa","Di","Wi","T","N","other_special"],
+  "confirmed":true,"project_reference":"FEMA P-2192-V1 §4.5.1.2–1.6, coefficient witness only","horizontal_basis":"RAW_QE_ORDINARY","horizontal_patterns":[["Q+"],["Q-"]],"horizontal_reference":"FEMA §4.5.1.6 rho 1.0; signed pattern labels illustrative","vertical_basis":"DERIVED_SDS_D","vertical_cases":[],"vertical_reference":"FEMA §4.5.1.2 SDS 1.10, §4.5.1.4 Ev relation","sdc":"D","rho":1.0,"sds":1.1,"live_reduction":true,"live_lo_psf":40,"garage_or_public_assembly":false,"live_reference":"FEMA residential Lo 40 psf and example combined live factor 0.5"},
+  "expected_vertical_D_multiplier":0.22,"expected_horizontal_multiplier":1.0,"expected_rows":[{"D":1.42,"L":0.5,"Q+":1},{"D":0.68,"Q+":1},{"D":1.42,"L":0.5,"Q-":1},{"D":0.68,"Q-":1}]}
+}
