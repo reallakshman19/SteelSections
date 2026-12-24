@@ -49,7 +49,7 @@ export function memberHeatDatum(result,id){
     warning:r?.resistance_limit?.reason??r?.["Review warnings"]??r?.reason??null};
 }
 
-export function heatTitle(d){return [d.id,d.code,d.status,d.ratio===null?"No comparable reported ratio":(d.lowerBound?"UR ≥ ":"UR ")+String(d.ratio),d.combo??"Governing case not reported",d.warning,d.scope].filter(Boolean).join(" · ");}
+export function heatTitle(d){return [d.id,d.code,d.status,d.ratio===null?"No comparable reported ratio":(d.lowerBound?"UR ≥ ":"UR ")+String(d.ratio),d.combo??"Governing case not reported",d.warning,d.scope,d.sourcePath].filter(Boolean).join(" · ");}
 
 /** Deterministic screen-space labels, independent of physical model and code.
  * Candidate is an actual projected member midpoint. Label location may move;
@@ -142,11 +142,11 @@ export function scopedMemberHeatDatum(result,id,{combo="",metric="governing"}={}
    scope:title+" (source returned; not a separate design approval)",
    warning:(knownFail?"Known member check failure in selected scope (not necessarily this ratio). ":"")+(incomplete?"Some selected combinations lack a meaningful family ratio; shown maximum is a lower bound. ":"")+"Family ratio taken from original reported value, which may be source-rounded. No missing term is inferred."};
 }
-export const UR_FILTERS=[["all","All members"],["fail","Known failure"],["high","≥0.75 + failures"],["missing","N/E + failures"],["review","Review + failures"]];
-export function heatFilterMatches(d,filter){
+export const UR_FILTERS=[["all","All entities"],["fail","Known failure"],["high","Above threshold + failures"],["missing","N/E + failures"],["review","Review + failures"]];
+export function heatFilterMatches(d,filter,threshold=.9){
  if(filter==="all"||d.fail)return true;
  if(filter==="fail")return false;
- if(filter==="high")return d.ratio!==null&&d.ratio>=.75;
+ if(filter==="high")return d.ratio!==null&&d.ratio>=threshold;
  if(filter==="missing")return d.ratio===null;
  if(filter==="review")return d.review||d.status==="REVIEW";
  return false;

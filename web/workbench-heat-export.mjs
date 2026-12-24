@@ -8,18 +8,18 @@ export function heatExportSource(snapshot,model,resultIdentity,revision){
  if(!box||box.length!==4||!box.every(Number.isFinite)||box[2]<=0||box[3]<=0)throw Error("Current SVG view dimensions unavailable");
  const w=Math.max(box[2],1000), h=box[3], header=105;
  const root=el("svg",{width:w,height:h+header,viewBox:"0 0 "+w+" "+(h+header),role:"img","aria-label":"Current utilization overlay with source identity"});
- const data={schema:"steel-sections/heat-view-export/1",project_id:model.project_id??null,revision,canonical_sha256:resultIdentity,code_basis:model.code_basis??null,
- scope:snapshot.scope,metric:snapshot.metric,combo:snapshot.combo,filter:snapshot.filter,labels:snapshot.labels,view:snapshot.view,count:snapshot.count,engineering_qualified:false};
+ const data={schema:"steel-sections/heat-view-export/1",project_id:model.project_id??null,revision,canonical_sha256:resultIdentity,model_input_sha256:resultIdentity,code_basis:model.code_basis??null,
+ scope:snapshot.scope,metric:snapshot.metric,combo:snapshot.combo,filter:snapshot.filter,threshold:snapshot.threshold,labels:snapshot.labels,view:snapshot.view,count:snapshot.count,engineering_qualified:false};
  root.append(el("metadata",{},JSON.stringify(data)),el("rect",{x:0,y:0,width:w,height:h+header,fill:"#fff"}));
  const label=(y,t,fs=14)=>root.append(el("text",{x:14,y,fill:"#17324c","font-family":"Arial, sans-serif","font-size":fs},t));
  label(18,"SteelSections · "+String(model.project_id??"Unnamed model")+" · revision "+revision+" · "+String(model.code_basis??"Code basis not reported"));
- label(38,(HEAT_SCOPES.find(v=>v[0]===snapshot.scope)?.[1]??snapshot.scope)+" · "+snapshot.metric+" · "+snapshot.combo+" · filter "+snapshot.filter);
- label(56,"Model/result canonical SHA-256: "+resultIdentity,12);
+ label(38,(HEAT_SCOPES.find(v=>v[0]===snapshot.scope)?.[1]??snapshot.scope)+" · "+snapshot.metric+" · "+snapshot.combo+" · filter "+snapshot.filter+(snapshot.filter==="high"?" ≥"+snapshot.threshold:""));
+ label(56,"Model input SHA-256: "+resultIdentity,12);
  let x=14;for(const bin of UR_BINS){
   root.append(el("line",{x1:x,y1:72,x2:x+22,y2:72,stroke:bin.stroke,"stroke-width":5}));
   root.append(el("text",{x:x+27,y:76,fill:"#26384a","font-size":12,"font-family":"Arial, sans-serif"},bin.label));x+=125;
  }
- label(94,"* / dashed = review or scoped · ≥ lower bound · red FAIL / ! = known failure · gray N/E · view only, NOT design approval",12);
+ label(94,"* / dashed = review or scoped · ≥ lower bound · red FAIL / ! = known (possibly other metric) failure · gray N/E · view only, NOT design approval",12);
  original.setAttribute("x",(w-box[2])/2);original.setAttribute("y",header);original.setAttribute("width",box[2]);original.setAttribute("height",h);original.removeAttribute("tabindex");
  root.append(original);
  return {source:new XMLSerializer().serializeToString(root),width:w,height:h+header,metadata:data};

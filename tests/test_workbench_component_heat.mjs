@@ -21,3 +21,11 @@ test("connection and sleeper scoped statuses, explicit missing no shadow source"
  const rc=componentHeatData(model,result,"sleepers",{metric:"rc_flexure"})[0];assert.equal(rc.ratio,.4);assert.equal(rc.lowerBound,true);
  const bearing=componentHeatData(model,result,"sleepers",{metric:"bearing"})[0];assert.equal(bearing.ratio,.3);assert.equal(bearing.combo,"S1");assert.equal(bearing.lowerBound,true);
 });
+
+test("overall footing failure does not fabricate failure in selected missing or low metric",()=>{
+ const changed=structuredClone(result);changed.component_design.foundations.F.structural_design={status:"FAIL","Flexure UR":.2,"Shear UR":1.31,"Punching UR":null};
+ const get=metric=>componentHeatData(model,changed,"footing_rc",{metric})[0];
+ assert.equal(get("flexure").ratio,.2);assert.equal(get("flexure").status,"REVIEW");assert.equal(get("flexure").overallFailure,true);assert.equal(get("flexure").style,"u0-review");
+ assert.equal(get("punching").label,"N/E !");assert.equal(get("punching").status,"NOT_EVALUATED");assert.equal(get("punching").overallFailure,true);
+ assert.equal(get("shear").status,"FAIL");assert.equal(get("shear").ratio,1.31);assert.equal(get("shear").style,"u5");
+});

@@ -20,13 +20,13 @@ export function componentScopeOptions(model,result,scope,metric){
  if(scope==="sleepers")return {metrics:SL_METRICS,combos:Object.keys((metric==="bearing"||metric==="sliding"?factors.SLS:factors.ULS)??{})};
  return {metrics:[],combos:[]};
 }
-function datum({id,kind,selectId=id,end=null,code,scope,source,status="NOT_EVALUATED",ratio=null,combo=null,lower=false,warning="",knownFail=false,anchor}){
+function datum({id,kind,selectId=id,end=null,code,scope,source,status="NOT_EVALUATED",ratio=null,combo=null,lower=false,warning="",knownFail=false,scopeStatus=null,anchor}){
  status=textStatus(status);ratio=finite(ratio)?ratio:null;
  const fail=knownFail||status==="FAIL"||ratio!==null&&ratio>1;
- const hard=fail&&ratio===null;const review=ratio!==null&&!fail;
- let label=ratio===null?(fail?"FAIL":"N/E"):(fail&&ratio<=1?"! ":"")+(lower?"≥":"")+String(urBin(Number(ratio.toPrecision(3)))!==urBin(ratio)?ratio:Number(ratio.toPrecision(3)))+(review?"*":"");
- return {id,kind,selectId,end,code,scope,sourcePath:source,status:fail?"FAIL":ratio===null?"NOT_EVALUATED":"REVIEW",ratio,rawRatio:ratio,combo,lowerBound:lower,
-  fail,review,hardFailure:hard,style:fail?(ratio!==null&&ratio>1?"u5":"hard"):ratio===null?"missing":urBin(ratio)+"-review",label,warning,anchor};
+ const otherFailure=knownFail&&scopeStatus!==null&&scopeStatus!=="FAIL";const hard=fail&&ratio===null&&!otherFailure;const review=ratio!==null&&!fail;
+ let label=ratio===null?(otherFailure?"N/E !":fail?"FAIL":"N/E"):(fail&&ratio<=1?"! ":"")+(lower?"≥":"")+String(urBin(Number(ratio.toPrecision(3)))!==urBin(ratio)?ratio:Number(ratio.toPrecision(3)))+(review?"*":"");
+ return {id,kind,selectId,end,code,scope,sourcePath:source,status:otherFailure?scopeStatus:fail?"FAIL":ratio===null?"NOT_EVALUATED":"REVIEW",overallFailure:otherFailure,ratio,rawRatio:ratio,combo,lowerBound:lower,
+  fail,review,hardFailure:hard,style:otherFailure?(ratio===null?"missing":urBin(ratio)+"-review"):fail?(ratio!==null&&ratio>1?"u5":"hard"):ratio===null?"missing":urBin(ratio)+"-review",label,warning,anchor};
 }
 function selectMax(cases,names,getRatio,getStatus,acceptPartial=false){
  const values=names.flatMap(n=>{const c=own(cases,n),s=getStatus(c),u=getRatio(c);
@@ -70,8 +70,8 @@ export function componentHeatData(model,result,scope,{combo="",metric="governing
     // flexure = 1 with missing installed bars. Do not expose it as resistance.
     const valid=field&&["REVIEW","PASS","FAIL"].includes(status)&&!struct?.coverage_gaps?.length;
     const u=valid?struct[field]:null;
-    all.push(datum({...base,status,ratio:u,scope:"Reported RC "+(field??"selected limit state")+"; not soil bearing",source:base.source+".structural_design."+field,
-      warning:struct?.reason??((Array.isArray(struct?.coverage_gaps)?struct.coverage_gaps.join("; "):"")||"Concrete screen is bounded; only explicitly covered structural resistance is shown.")}));
+    all.push(datum({...base,status:finite(u)&&u>1?"FAIL":finite(u)?"REVIEW":"NOT_EVALUATED",scopeStatus:finite(u)&&u>1?"FAIL":finite(u)?"REVIEW":"NOT_EVALUATED",knownFail:status==="FAIL",ratio:u,scope:"Reported RC "+(field??"selected limit state")+"; not soil bearing",source:base.source+".structural_design."+field,
+      warning:(status==="FAIL"&&!(finite(u)&&u>1)?"Overall footing structural screen FAILED; selected metric does not establish that failure. ":"")+(struct?.reason??((Array.isArray(struct?.coverage_gaps)?struct.coverage_gaps.join("; "):"")||"Concrete screen is bounded; only explicitly covered structural resistance is shown."))}));
    }
   }
  }else if(scope==="sleepers"){

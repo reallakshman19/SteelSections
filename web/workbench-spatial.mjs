@@ -1046,7 +1046,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"){
       const frag=document.createDocumentFragment();
       for(const d of resultOverlay.utilization.values()){
-        if(!finite3(d.anchor)||!pointMatchesSlice(d.anchor,sliceFilter)||!heatFilterMatches(d,resultOverlay.heatFilter))continue;
+        if(!finite3(d.anchor)||!pointMatchesSlice(d.anchor,sliceFilter)||!heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold))continue;
         const [x,y]=projectWorldPoint(d.anchor,lastCamState);
         if(x<0||x>W||y<0||y>H)continue;
         const v=UR_STYLES[d.style],attrs={stroke:v.stroke,fill:"#fff","fill-opacity":".72","stroke-width":2.4,"stroke-dasharray":v.dash,"vector-effect":"non-scaling-stroke","data-component-id":d.id,"data-component-status":d.status,"data-component-ur":d.ratio===null?"":String(d.ratio)};
@@ -1091,7 +1091,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       const title=el("title");title.textContent=heatTitle(d);group.append(title);
       const x=Math.min(Math.max(c.x,r.x),r.x+r.w),y=Math.min(Math.max(c.y,r.y),r.y+r.h);
       group.append(el("line",{x1:c.x.toFixed(2),y1:c.y.toFixed(2),x2:x.toFixed(2),y2:y.toFixed(2),stroke:UR_STYLES[d.style].stroke,"stroke-width":"1","pointer-events":"none","vector-effect":"non-scaling-stroke"}));
-      group.append(el("rect",{x:r.x,y:r.y,width:r.w,height:r.h,rx:3,fill:"#fff","fill-opacity":".94",stroke:c.selected?"#1768a6":UR_STYLES[d.style].stroke,"stroke-width":c.selected?"1.7":"0.7","vector-effect":"non-scaling-stroke"}));
+      group.append(el("rect",{x:r.x,y:r.y,width:r.w,height:r.h,rx:3,fill:"#fff","fill-opacity":".94",stroke:c.selected?"#1768a6":d.overallFailure?"#c5222b":UR_STYLES[d.style].stroke,"stroke-width":c.selected||d.overallFailure?"1.7":"0.7","vector-effect":"non-scaling-stroke"}));
       const t=el("text",{x:r.x+r.w/2,y:r.y+r.h*.73,"text-anchor":"middle","font-size":font,"font-weight":c.selected||d.fail?"700":"600",fill:"#182c3e","pointer-events":"none"});t.textContent=d.label;group.append(t);
       const choose=()=>{if(toolMode!=="select"||resultOverlay?.mode!=="utilization_heat"||!resultOverlay.utilization.has(d.id))return;
         const kind=d.kind??"members",id=d.selectId??d.id;
@@ -1205,7 +1205,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       viewportGroup.setAttribute("transform", `translate(${tx.toFixed(2)},${ty.toFixed(2)}) scale(${k.toFixed(4)})`);
       svg.setAttribute("shape-rendering", interacting ? "optimizeSpeed" : "auto");
       updateOverlay();
-      lastFrameMs = performance.now() - tDraw0;
+      lastFrameMs = performance.now() - tDraw0;svg.setAttribute("data-last-frame-ms",String(lastFrameMs));
       return;
     }
 
@@ -1278,7 +1278,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       else d3.push(seg);
       if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"&&k<=1){
         const id=idList[ei],d=resultOverlay.utilization.get(id);
-        if(d&&d.kind===packed.kindList[ei]&&heatFilterMatches(d,resultOverlay.heatFilter)){
+        if(d&&d.kind===packed.kindList[ei]&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){
           rpaths[d.style].push(seg);heatComponentsDrawn.add(id);
         }
       }
@@ -1287,7 +1287,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(resultOverlay.mode==="utilization") rpaths[resultOverlay.utilization.get(id)??"missing"].push(seg);
         else if(resultOverlay.mode==="utilization_heat"&&resultOverlay.heatScope==="steel"){
           const d=resultOverlay.utilization.get(id);
-          if(d&&heatFilterMatches(d,resultOverlay.heatFilter)){rpaths[d.style].push(seg);
+          if(d&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){rpaths[d.style].push(seg);
           if(primary[i])heatCandidates.push({datum:d,point:[(coords[b]+coords[b+3])/2,(coords[b+1]+coords[b+4])/2,(coords[b+2]+coords[b+5])/2]});}
         }
         else if(resultOverlay.mode==="deflection"){
@@ -1336,7 +1336,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     paths[4].setAttribute("d", d4.join(""));
     baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], sliceRev, selectedId, selectedKind, selectedMultiKey: [...selectedIds].join(",") };
     updateOverlay();
-    lastFrameMs = performance.now() - tDraw0;
+    lastFrameMs = performance.now() - tDraw0;svg.setAttribute("data-last-frame-ms",String(lastFrameMs));
   }
 
   function queue(isGesture = false) {
@@ -1809,9 +1809,9 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(dropResultLayer()){baseCam=null;queue(false);}
         return false;
       }
-      const {mode,combo,group,result,scale=1,labelMode="priority",sourceIdentity=null,heatMetric="governing",heatCombo="",heatFilter="all",heatScope="steel"}=next;
-      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.labelMode===labelMode&&resultOverlay.sourceIdentity===sourceIdentity&&resultOverlay.heatMetric===heatMetric&&resultOverlay.heatCombo===heatCombo&&resultOverlay.heatFilter===heatFilter&&resultOverlay.heatScope===heatScope)return true;
-      const out={mode,combo,group,result,scale,labelMode,sourceIdentity,heatMetric,heatCombo,heatFilter,heatScope};
+      const {mode,combo,group,result,scale=1,labelMode="priority",sourceIdentity=null,heatMetric="governing",heatCombo="",heatFilter="all",heatThreshold=.9,heatScope="steel"}=next;
+      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.labelMode===labelMode&&resultOverlay.sourceIdentity===sourceIdentity&&resultOverlay.heatMetric===heatMetric&&resultOverlay.heatCombo===heatCombo&&resultOverlay.heatFilter===heatFilter&&resultOverlay.heatThreshold===heatThreshold&&resultOverlay.heatScope===heatScope)return true;
+      const out={mode,combo,group,result,scale,labelMode,sourceIdentity,heatMetric,heatCombo,heatFilter,heatThreshold,heatScope};
       if(mode==="utilization"){
         out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
       }else if(mode==="utilization_heat"&&result.steel_design?.members){
@@ -1844,7 +1844,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       if(resultOverlay?.mode!=="utilization_heat"||!resultOverlay.sourceIdentity)return null;
       draw(true);
       return {svg:svg.cloneNode(true),sourceIdentity:resultOverlay.sourceIdentity,scope:resultOverlay.heatScope,metric:resultOverlay.heatMetric,combo:resultOverlay.heatCombo||"Envelope",
-        filter:resultOverlay.heatFilter,labels:resultOverlay.labelMode,view:{yaw,pitch,zoom,pan:[...pan],slice:{...sliceFilter}},count:{labelled:heatCountLayer.getAttribute("data-labelled"),visible:heatCountLayer.getAttribute("data-visible"),failedOmitted:heatCountLayer.getAttribute("data-failed-omitted")}};
+        filter:resultOverlay.heatFilter,threshold:resultOverlay.heatThreshold,labels:resultOverlay.labelMode,view:{yaw,pitch,zoom,pan:[...pan],slice:{...sliceFilter}},count:{labelled:heatCountLayer.getAttribute("data-labelled"),visible:heatCountLayer.getAttribute("data-visible"),failedOmitted:heatCountLayer.getAttribute("data-failed-omitted")}};
     },
     setLoadCase(caseId, show = true) {
       const nextCase = String(caseId ?? "");

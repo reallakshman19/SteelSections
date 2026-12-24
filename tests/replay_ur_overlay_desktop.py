@@ -107,6 +107,8 @@ try:
      dest=a.evidence/(path.stem+"-heat-export."+kind);dl.value.save_as(dest)
      if kind=="svg":
       tree=ET.parse(dest);meta=json.loads(tree.getroot().find("{http://www.w3.org/2000/svg}metadata").text)
+      assert any("Model input SHA-256: "+envelope["input_sha256"] in (t.text or "") for t in tree.getroot().findall("{http://www.w3.org/2000/svg}text"))
+      assert meta["model_input_sha256"]==envelope["input_sha256"]
       assert meta["canonical_sha256"]==envelope["input_sha256"] and meta["scope"]=="baseplates" and meta["metric"]=="governing" and meta["engineering_qualified"] is False
      else:
       raw=dest.read_bytes();assert raw[:8]==b"\x89PNG\r\n\x1a\n" and min(struct.unpack(">II",raw[16:24]))>0
