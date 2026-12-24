@@ -13,6 +13,16 @@ export function mountUSACIGroupBindingPanel(host,{model,call,getModel,commit,sta
  const hostKeys=["xmin_m","xmax_m","zmin_m","zmax_m","thickness_mm","surface_y_m"];
  for(const [k,l]of [["xmin_m","Host min X (m)"],["xmax_m","Host max X (m)"],["zmin_m","Host min Z (m)"],["zmax_m","Host max Z (m)"],["thickness_mm","Host concrete thickness (mm)"],["surface_y_m","Host top / group transfer plane Y (m)"],["ax","Anchor 1 X (m)"],["az","Anchor 1 Z (m)"],["bx","Anchor 2 X (m)"],["bz","Anchor 2 Z (m)"],["fc_mpa","ACI cylinder concrete strength (MPa)"],["hef_mm","Effective embedment (mm)"],["phi","ACI source resistance factor"],["lambda_a","ACI source concrete modifier"],["da_mm","Anchor diameter for shear (mm)"],["le_mm","Effective shear bearing length (mm)"]])field(k,l,"number");
  for(const [k,l]of [["host_reference","Independent concrete host geometry source"],["product_reference","Actual anchor product / qualification reference"],["source_reference","ACI breakout calculation / factor source"],["load_path_reference","Reviewed sole concentric load-path reference"]])field(k,l);
+ const scopeBox=el("div");scopeBox.className="wb-entity-fields";scopeBox.dataset.aciActionScope="true";grid.append(scopeBox);
+ const hasASCE=["us_asce_basic_receipt","us_asce_seismic_receipt"].some(k=>Object.hasOwn(model.design_opts??{},k));
+ let scopeRoles=Object.create(null),scopeReference=null;
+ function rebuildScope(){scopeBox.replaceChildren();scopeRoles=Object.create(null);scopeReference=null;
+  if(!cs.value)return;
+  if(hasASCE){scopeBox.append(el("p","Static-only load scope: the current ASCE typed factor receipt must replay exactly; seismic or stale scope is withheld."));return;}
+  scopeBox.append(el("p","Static-only scope: classify every nonzero factored action in this ULS. A linear static solution does not establish nonseismic demand."));
+  for(const [id,factor] of Object.entries(model.load_combinations?.ULS?.[cs.value]??{})){if(factor===0)continue;const name="ACI action scope: "+id,w=el("label",name+" ("+factor+")"),i=el("select");i.setAttribute("aria-label",name);i.append(new Option("Unknown / not evaluated","UNKNOWN"),new Option("Source-declared nonseismic","NONSEISMIC"),new Option("Seismic","SEISMIC"));i.onchange=changed;w.append(i);scopeBox.append(w);scopeRoles[id]=i;}
+  const w=el("label","ACI nonseismic action source"),i=el("input");i.setAttribute("aria-label","ACI nonseismic action source");i.oninput=changed;w.append(i);scopeBox.append(w);scopeReference=i;
+ }
  const sole=el("input");sole.type="checkbox";sole.setAttribute("aria-label","ACI sole concentric path confirmed");const soleLabel=el("label","Confirm this group is the sole reviewed concentric path for selected isolated static action; not a distributed or combined anchor force.");soleLabel.prepend(sole);
  const conf=el("input");conf.type="checkbox";conf.setAttribute("aria-label","ACI source scope confirmed");const confLabel=el("label","Confirm actual source geometry, product particulars, cracked normal-weight concrete, no supplementary reinforcement and source-specific breakout factors.");confLabel.prepend(conf);
  const limits=el("input");limits.type="checkbox";limits.setAttribute("aria-label","ACI additional product limit states confirmed");
@@ -37,7 +47,7 @@ export function mountUSACIGroupBindingPanel(host,{model,call,getModel,commit,sta
   draw("text",{x:20,y:204,fill:"#435","font-size":12},"Plan X→ / Z↑ · red = declared free edge · orange = actual support point");
  }
  function changed(){conf.checked=false;sole.checked=false;limits.checked=false;preview();}
- for(const i of Object.values(fields))i.oninput=changed;cs.onchange=changed;edge.onchange=changed;product.onchange=changed;mode.onchange=()=>{fields.da_mm.disabled=mode.value!=="SHEAR";fields.le_mm.disabled=mode.value!=="SHEAR";changed();};
+ for(const i of Object.values(fields))i.oninput=changed;cs.onchange=()=>{rebuildScope();changed();};edge.onchange=changed;product.onchange=changed;mode.onchange=()=>{fields.da_mm.disabled=mode.value!=="SHEAR";fields.le_mm.disabled=mode.value!=="SHEAR";changed();};
  fields.da_mm.disabled=true;fields.le_mm.disabled=true;
  const apply=el("button","Bind ACI support group");apply.type="button";const remove=el("button","Remove selected ACI support group");remove.type="button";
  panel.append(grid,graph,soleLabel,confLabel,limitsLabel,apply,remove,note);host.append(panel);preview();
@@ -47,6 +57,7 @@ export function mountUSACIGroupBindingPanel(host,{model,call,getModel,commit,sta
   for(const pair of [["ax","az"],["bx","bz"]]){if(pair.some(k=>!Number.isFinite(val(k))))throw Error("Supply both actual anchor centres");input.anchor_points_xz_m.push(pair.map(val));}
   for(const k of ["fc_mpa","hef_mm","phi","lambda_a","da_mm","le_mm"]){if(mode.value!=="SHEAR"&&["da_mm","le_mm"].includes(k)){input[k]=null;continue;}if(!Number.isFinite(val(k)))throw Error("Supply "+k);input[k]=val(k);}
   for(const k of ["host_reference","product_reference","source_reference","load_path_reference"]){if(!fields[k].value.trim())throw Error("Supply "+k);input[k]=fields[k].value.trim();}
+  if(!hasASCE){input.manual_action_roles=Object.fromEntries(Object.entries(scopeRoles).map(([k,v])=>[k,v.value]));input.manual_nonseismic_reference=scopeReference?.value.trim()??"";}
   if(limits.checked){if(!fields.product_limits_reference.value.trim())throw Error("Supply separate product limits/equal participation source");input.product_limits_confirmed=true;input.product_limits_reference=fields.product_limits_reference.value.trim();}
   apply.disabled=true;const b=await call("design",{payload:{command:"us_aci_group_prepare_binding",model,support_id:fields.support.value.trim(),case_id:cs.value,input}});
   if(getModel()!==model)throw Error("Model changed during binding; no record stored.");const next=structuredClone(model);next.design_opts??={};next.design_opts.us_aci_breakout_bindings??={};next.design_opts.us_aci_breakout_bindings[b.support_id]??={};next.design_opts.us_aci_breakout_bindings[b.support_id][b.case_id]=b;commit(next,"us_aci_group_bind");state("Stored source-declared ACI support binding; solve for isolated breakout review.");

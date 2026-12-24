@@ -23,7 +23,11 @@ def inputs(mode):
         "source_reference":"ESR2691 static SI source breakout diagnostic; SI errata unresolved","load_path_reference":"TEST actual linear floor port sole isolated group force transport","confirmed_sole_concentric_path":True,"confirmed":True}
 
 def bind(raw,mode,**changes):
-    i={**inputs(mode),**changes};b=prepare_group_binding(ProjectModel.from_dict(raw),"S","G2-ULS",**i)
+    i={**inputs(mode),**changes}
+    # Fixture action roles are explicit TEST witnesses, not production inference.
+    if "manual_action_roles" not in changes and not any(k in raw["design_opts"] for k in ("us_asce_basic_receipt","us_asce_seismic_receipt")):
+        i.update(manual_action_roles={k:"NONSEISMIC" for k,v in raw["load_combinations"]["ULS"]["G2-ULS"].items() if v!=0},manual_nonseismic_reference="TEST deliberately nonseismic action source")
+    b=prepare_group_binding(ProjectModel.from_dict(raw),"S","G2-ULS",**i)
     assert json.loads(design_json(json.dumps({"command":"us_aci_group_prepare_binding","model":raw,"support_id":"S","case_id":"G2-ULS","input":i})))==b
     raw["design_opts"]["us_aci_breakout_bindings"]={"S":{"G2-ULS":b}};return b
 def run(raw):return json.loads(solve_json(json.dumps(raw)))
@@ -92,3 +96,82 @@ def test_zero_node_moment_does_not_authorize_offset_anchor_plane():
     assert abs(r["Fx_kn"])*.20==pytest.approx(1.6)
     with pytest.raises(ValueError,match="transfer plane"):
         bind(raw,"SHEAR",host_rect=rect)
+
+def named_case_manual(case="QE_X_NEG",factor=1):
+    raw=model("SHEAR");raw["interface_loads"][0]["actions_by_case"]={case:{"FX":-8}}
+    raw["interface_loads"][0]["label"]="TEST actual source-named action"
+    raw["load_combinations"]={"ULS":{"G2-ULS":{case:factor}},"SLS":{"SVC":{case:1}}}
+    return raw
+
+def test_named_seismic_action_withholds_only_aci_not_native_fea():
+    raw=named_case_manual()
+    r=run(raw);assert all(v["status"]=="PASS" for v in r["result"]["equilibrium_by_combo"].values())
+    assert abs(r["result"]["reactions"]["A"]["ULS_combos"]["G2-ULS"]["Fx_kn"])==pytest.approx(8)
+    for role in ("SEISMIC","UNKNOWN"):
+        with pytest.raises(ValueError,match="seismic|Unknown"):
+            bind(raw,"SHEAR",manual_action_roles={"QE_X_NEG":role},manual_nonseismic_reference="TEST source classification")
+    with pytest.raises(ValueError,match="classification"):
+        bind(raw,"SHEAR",manual_action_roles=None,manual_nonseismic_reference=None)
+    # Previous binding without explicit scope is held on reimport, no FEA block.
+    old=model("SHEAR");record=bind(old,"SHEAR");record.pop("manual_action_roles");record.pop("manual_nonseismic_reference");record.pop("action_provenance")
+    r=run(old);a=r["result"]["component_design"]["connections"]["S"]["aci_breakout_cases"]["G2-ULS"]
+    assert a["gov_ur"] is None and "classification" in a["reason"]
+    assert all(v["status"]=="PASS" for v in r["result"]["equilibrium_by_combo"].values())
+
+def test_explicit_nonseismic_alias_and_unrelated_zero_factor_E():
+    raw=named_case_manual("WIND_X_NEG")
+    raw["interface_loads"][0]["actions_by_case"]["E"]={"FX":-25}
+    raw["load_combinations"]["ULS"]["G2-ULS"]["E"]=0
+    raw["load_combinations"]["ULS"]["OTHER-E"]={"E":1}
+    raw["load_combinations"]["SLS"]["SVC"]["E"]=1
+    b=bind(raw,"SHEAR",manual_action_roles={"WIND_X_NEG":"NONSEISMIC"},manual_nonseismic_reference="TEST static wind source")
+    r=run(raw);a=r["result"]["component_design"]["connections"]["S"]["aci_breakout_cases"]["G2-ULS"]
+    assert a["gov_ur"]==pytest.approx(8/CASES[1]["independent_factored_kn"])
+    assert b["action_provenance"]["nonzero_factors"]=={"WIND_X_NEG":1}
+    assert b["action_provenance"]["action_roles"]=={"WIND_X_NEG":"NONSEISMIC"}
+    receipt=next(x for x in r["clause_registry"]["receipts"] if x["check_id"]=="US.ACI.SHEAR")
+    assert receipt["source"]["action_provenance"]==b["action_provenance"]
+    assert all(v["status"]=="PASS" for v in r["result"]["equilibrium_by_combo"].values())
+
+def bind_generated(raw,case,**changes):
+    i={**inputs("SHEAR"),**changes};b=prepare_group_binding(ProjectModel.from_dict(raw),"S",case,**i)
+    raw["design_opts"]["us_aci_breakout_bindings"]={"S":{case:b}}
+    return b
+
+def test_current_basic_typed_wind_and_manual_override_refused():
+    from test_us_asce_basic import inputs as basic_inputs
+    from core.us_asce_combinations import generate_basic_strength
+    raw=named_case_manual("WIND_X_NEG")
+    inp=basic_inputs({"W":[["WIND_X_NEG"]]});g=generate_basic_strength(**inp)
+    raw["load_combinations"]["ULS"]=g["combinations"]
+    raw["design_opts"]["us_asce_basic_receipt"]={"input":inp,"factors_sha256":g["factors_sha256"]}
+    case=next(k for k,v in g["combinations"].items() if v["WIND_X_NEG"]==1)
+    b=bind_generated(raw,case)
+    assert b["action_provenance"]["action_roles"]=={"WIND_X_NEG":"W"}
+    r=run(raw);a=r["result"]["component_design"]["connections"]["S"]["aci_breakout_cases"][case]
+    assert a["gov_ur"]==pytest.approx(8/CASES[1]["independent_factored_kn"])
+    with pytest.raises(ValueError,match="override"):bind_generated(raw,case,manual_action_roles={"WIND_X_NEG":"NONSEISMIC"},manual_nonseismic_reference="TEST")
+    raw["load_combinations"]["ULS"]["MANUAL_COPY"]={"WIND_X_NEG":1}
+    with pytest.raises(ValueError,match="Stale"):bind_generated(raw,"MANUAL_COPY")
+    assert run(raw)["result"]["component_design"]["connections"]["S"]["aci_breakout_cases"][case]["status"]=="NOT_EVALUATED"
+
+def test_current_seismic_generator_basic_case_and_copied_seismic_alias():
+    from test_us_asce_seismic import inputs as seismic_inputs
+    from core.us_asce_seismic import generate_seismic_strength
+    from core.us_asce_combinations import TYPES
+    raw=model("SHEAR");raw["interface_loads"][0]["actions_by_case"]={"D":{"FX":-8},"QE_X_NEG":{"FX":-8}}
+    basic={k:[] for k in TYPES};basic["D"]=[["D"]]
+    inp=seismic_inputs(active_case_ids=["D","QE_X_NEG"],basic_patterns=basic,absent_types=[k for k in TYPES if k!="D"],horizontal_patterns=[["QE_X_NEG"]],live_reduction=False,live_lo_psf=None,garage_or_public_assembly=None,live_reference=None)
+    g=generate_seismic_strength(**inp);raw["load_combinations"]={"ULS":g["combinations"],"SLS":{"SVC":{"D":1,"QE_X_NEG":1}}}
+    raw["design_opts"]["us_asce_seismic_receipt"]={"input":inp,"factors_sha256":g["factors_sha256"]}
+    base=next(row["case_id"] for row in g["rows"] if row["stage"]=="BASIC_NON_SEISMIC")
+    eq=next(row["case_id"] for row in g["rows"] if row["stage"]=="ORDINARY_SEISMIC")
+    b=bind_generated(raw,base);assert b["action_provenance"]["action_roles"]=={"D":"D"}
+    a=run(raw)["result"]["component_design"]["connections"]["S"]["aci_breakout_cases"][base]
+    assert a["gov_ur"]==pytest.approx(8*g["combinations"][base]["D"]/CASES[1]["independent_factored_kn"])
+    with pytest.raises(ValueError,match="seismic"):bind_generated(raw,eq)
+    raw["load_combinations"]["ULS"]["ORDINARY_NAMED_ULS"]=g["combinations"][eq]
+    with pytest.raises(ValueError,match="Stale"):bind_generated(raw,"ORDINARY_NAMED_ULS")
+    with pytest.raises(ValueError,match="override"):bind_generated(raw,"ORDINARY_NAMED_ULS",manual_action_roles={"D":"NONSEISMIC","QE_X_NEG":"NONSEISMIC"},manual_nonseismic_reference="TEST incorrectly overriding typed source")
+    r=run(raw);assert all(v["status"]=="PASS" for v in r["result"]["equilibrium_by_combo"].values())
+    assert r["result"]["component_design"]["connections"]["S"]["aci_breakout_cases"][base]["gov_ur"] is None

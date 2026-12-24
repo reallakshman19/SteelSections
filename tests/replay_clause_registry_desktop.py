@@ -291,10 +291,11 @@ def main():
    check("F2LTB_signed_brace_"+name)
   assert all(math.isclose(a,b,rel_tol=1e-10) for a,b in zip(*witness))
   # Actual support component clauses: source-declared two-anchor independent host, exact signed support ULS.
-  def bind_aci(mode,product_limits=False,offset=0,expect_refusal=False):
+  def bind_aci(mode,product_limits=False,offset=0,expect_refusal=False,action_id="L",action_class="NONSEISMIC",refusal_text=None):
    hud("settings-box");ac=settings.locator('[data-us-benchmark="aci-group-binding"]')
    if not ac.get_by_label("ACI support ID").is_visible():settings.get_by_text("Bind ACI static two-anchor breakout to actual support",exact=True).click()
    ac.get_by_label("ACI support ID").fill("S");ac.get_by_label("ACI support ULS combination").select_option("G2-ULS")
+   ac.get_by_label("ACI action scope: "+action_id,exact=True).select_option(action_class);ac.get_by_label("ACI nonseismic action source",exact=True).fill("TEST explicit action classification")
    ac.get_by_label("ACI group breakout mode").select_option(mode);ac.get_by_label("ACI nearest free-edge direction").select_option("-X");ac.get_by_label("ACI source-specific anchor product").select_option("ESR2691_FHII12S_M8")
    for label,value in [("Host min X (m)","-.08"),("Host max X (m)",".20"),("Host min Z (m)","-.25"),("Host max Z (m)",".25"),("Host concrete thickness (mm)","120"),("Host top / group transfer plane Y (m)",str(offset)),("Anchor 1 X (m)","0"),("Anchor 1 Z (m)","-.05"),("Anchor 2 X (m)","0"),("Anchor 2 Z (m)",".05"),("ACI cylinder concrete strength (MPa)","35"),("Effective embedment (mm)","60"),("ACI source resistance factor",".65" if mode=="TENSION" else ".7"),("ACI source concrete modifier","1"),("Independent concrete host geometry source","ESR2691 TEST geometry with explicit remote edges"),("Actual anchor product / qualification reference","ESR2691 TEST source declaration"),("ACI breakout calculation / factor source","ESR2691 SI Figures 5/7 TEST"),("Reviewed sole concentric load-path reference","Actual test port isolated static force")]:ac.get_by_label(label,exact=True).fill(value)
    if mode=="SHEAR":
@@ -304,7 +305,7 @@ def main():
    ac.get_by_label("ACI sole concentric path confirmed").check();ac.get_by_label("ACI source scope confirmed").check()
    if product_limits:ac.get_by_label("ACI additional product limit states confirmed").check()
    ac.get_by_role("button",name="Bind ACI support group").click()
-   expect(q("status")).to_contain_text("transfer plane" if expect_refusal else "Stored source-declared ACI support binding",timeout=120000)
+   expect(q("status")).to_contain_text(refusal_text or ("transfer plane" if expect_refusal else "Stored source-declared ACI support binding"),timeout=120000)
   def aci_heat(mode,receipt):
    q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")
    q("heat-legend").get_by_label("Heat map scope",exact=True).select_option("aci_breakout")
@@ -366,6 +367,30 @@ def main():
    rr=next(c for c in ap["clause_registry"]["receipts"] if c["check_id"]==cid);assert rr["status"]=="REVIEW" and math.isclose(rr["resistance"]["value"],v,abs_tol=1e-6)
    product_heat(cid,rr,field);page.screenshot(path=str(a.evidence/(cid+"-exact-support-heat.png")));check(cid+"_actual_source_product_heat")
   assert ap["result"]["component_design"]["connections"]["S"]["overall_anchor_status"]=="NOT_EVALUATED"
+  # Same actual signed 8 kN reaction, different explicit action scope.
+  for action_id,classification,eligible in [("QE_X_NEG","SEISMIC",False),("WIND_X_NEG","NONSEISMIC",True)]:
+   manual=json.loads((FIX/"us-aci-group-shear.json").read_text())
+   manual["interface_loads"][0]["actions_by_case"]={action_id:{"FX":-8}}
+   manual["load_combinations"]={"ULS":{"G2-ULS":{action_id:1}},"SLS":{"SVC":{action_id:1}}}
+   path=a.evidence/("ACI-"+action_id+"-input.json");path.write_text(json.dumps(manual,indent=2))
+   q("file").set_input_files(path);expect(q("status")).to_contain_text("Draft model loaded")
+   if q("method").input_value()!="linear":q("method").select_option("linear")
+   if not eligible:
+    before=json.loads(q("json").input_value())
+    bind_aci("SHEAR",action_id=action_id,action_class=classification,refusal_text="Declared seismic action")
+    assert json.loads(q("json").input_value())==before
+    result=solve("ACI-manual-seismic-FEA-continues")
+    assert math.isclose(abs(result["result"]["reactions"]["A"]["ULS_combos"]["G2-ULS"]["Fx_kn"]),8,abs_tol=1e-7)
+    assert not any(x.get("evaluation")=="EVALUATED" and x.get("check_id","").startswith("US.ACI.") for x in result["clause_registry"]["receipts"])
+    check("ACI_named_seismic_action_refused_FEA_retained")
+   else:
+    bind_aci("SHEAR",action_id=action_id,action_class=classification)
+    result=solve("ACI-manual-nonseismic-alias");rr=next(x for x in result["clause_registry"]["receipts"] if x["check_id"]=="US.ACI.SHEAR")
+    assert math.isclose(rr["utilization"],.7981920473371215,abs_tol=1e-9) and rr["source"]["action_provenance"]["action_roles"]=={action_id:"NONSEISMIC"}
+    aci_heat("SHEAR",rr)
+    term=q("results-explorer").locator('button[data-clause-input-field="ACI.action_scope.'+action_id+'"][data-clause-input]');expect(term).to_be_visible();term.click()
+    expect(q("results-explorer").locator('[data-clause-step="nonseismic_scope"]')).to_have_attribute("data-clause-linked","true")
+    page.screenshot(path=str(a.evidence/"ACI-manual-nonseismic-source-trace.png"));check("ACI_named_nonseismic_alias_scope_trace")
   # Existing physical gravity model for independent legacy shear witnesses.
   q("file").set_input_files(FIX/"us01-workbench-control.json");expect(q("status")).to_contain_text("Draft model loaded")
   if q("method").input_value()!="linear":q("method").select_option("linear")

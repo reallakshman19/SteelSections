@@ -52,7 +52,49 @@ def geometry_from_group(sp,rect,points,edge,mode,hef):
     if opp<remote-1e-6 or side<remote-1e-6:raise ValueError("Opposite or side edge affects projected breakout; outside one-edge scope")
     return {"edge_mm":near,"spacing_mm":spacing,"side_edge_mm":side,"opposite_edge_mm":opp,"thickness_mm":th,"surface_y_m":rect["surface_y_m"],"support_y_m":sp.xyz_m[1]}
 
-def prepare_group_binding(model,support_id,case_id,*,mode,edge_direction,host_rect,anchor_points_xz_m,product_id,fc_mpa,hef_mm,phi,lambda_a,da_mm=None,le_mm=None,host_reference,product_reference,source_reference,load_path_reference,confirmed_sole_concentric_path,confirmed,product_limits_confirmed=False,product_limits_reference=None):
+def nonseismic_case_provenance(model,case_id,manual_roles=None,manual_reference=None):
+    """Reject ambiguous action scope without changing the FEA load matrix."""
+    from core.us_asce_combinations import assess_applied_basic
+    from core.us_asce_seismic import assess_applied_seismic
+    factors=model.load_combinations["ULS"][case_id]
+    active={k:v for k,v in factors.items() if v!=0}
+    if not active:raise ValueError("No nonzero case actions for static-only ACI scope")
+    # Existing guards remain conservative safeguards, not positive proof.
+    if "E" in active or case_id.startswith(("ASCE22-EQ-","ASCE22-EM-")):
+        raise ValueError("Known seismic action case outside static-only ACI breakout scope")
+    declared=[k for k in ("us_asce_basic_receipt","us_asce_seismic_receipt") if k in model.design_opts]
+    if len(declared)>1:raise ValueError("Contradictory ASCE factor provenance; static-only ACI scope not established")
+    if declared:
+        if manual_roles is not None or manual_reference is not None:
+            raise ValueError("Do not override retained ASCE typed action provenance with a manual declaration")
+        key=declared[0];is_seismic=key=="us_asce_seismic_receipt"
+        assessment=assess_applied_seismic(model) if is_seismic else assess_applied_basic(model)
+        expected="EXACT_ORDINARY_SEISMIC_FACTOR_REPLAY" if is_seismic else "EXACT_BASIC_LRFD_FACTOR_REPLAY"
+        if not assessment or assessment.get("status")!=expected:
+            raise ValueError("Stale or invalid ASCE factor provenance; static-only ACI scope not established")
+        inp=model.design_opts[key]["input"]
+        if is_seismic:
+            seismic_ids={k for group in inp["horizontal_patterns"] for k in group}|set(inp["vertical_cases"])
+            rows=[r for r in assessment["rows"] if r["case_id"]==case_id]
+            if len(rows)!=1 or rows[0].get("stage")!="BASIC_NON_SEISMIC" or seismic_ids&set(active):
+                raise ValueError("ASCE typed seismic action/effect outside static-only ACI scope")
+        patterns=inp["basic_patterns"] if is_seismic else inp["patterns"]
+        roles={k:role for role,groups in patterns.items() for group in groups for k in group}
+        if not set(active)<=set(roles):raise ValueError("Unclassified ASCE action; static-only ACI scope not established")
+        return {"origin":expected,"case_id":case_id,"action_roles":{k:roles[k] for k in active},"nonzero_factors":active,
+                "reference":inp["project_reference"],"factor_matrix_sha256":assessment["factors_sha256"]}
+    # No inference from action ID names, static solver or free-text load labels.
+    if not isinstance(manual_roles,dict) or set(manual_roles)!=set(active) or not _ref(manual_reference):
+        raise ValueError("Explicit exact case-scoped nonseismic action classification and source required; unknown scope held")
+    if any(v not in ("NONSEISMIC","SEISMIC","UNKNOWN") for v in manual_roles.values()):
+        raise ValueError("Invalid action classification")
+    if any(v=="SEISMIC" for v in manual_roles.values()):
+        raise ValueError("Declared seismic action outside static-only ACI breakout scope")
+    if any(v!="NONSEISMIC" for v in manual_roles.values()):
+        raise ValueError("Unknown action classification; static-only ACI scope not established")
+    return {"origin":"PROJECT_DECLARED_NONSEISMIC_ACTIONS","case_id":case_id,"action_roles":manual_roles,"nonzero_factors":active,"reference":manual_reference}
+
+def prepare_group_binding(model,support_id,case_id,*,mode,edge_direction,host_rect,anchor_points_xz_m,product_id,fc_mpa,hef_mm,phi,lambda_a,da_mm=None,le_mm=None,host_reference,product_reference,source_reference,load_path_reference,confirmed_sole_concentric_path,confirmed,product_limits_confirmed=False,product_limits_reference=None,manual_action_roles=None,manual_nonseismic_reference=None):
     from core.us_code_basis import jurisdiction_applicability
     if model.code_basis!="AISC360_ASCE7_ACI318" or jurisdiction_applicability(model)["status"]=="EDITION_MISMATCH":raise ValueError("Declare matching US code edition profile")
     if mode not in ("TENSION","SHEAR") or confirmed is not True or confirmed_sole_concentric_path is not True or not all(_ref(x) for x in (host_reference,product_reference,source_reference,load_path_reference)):
@@ -63,9 +105,7 @@ def prepare_group_binding(model,support_id,case_id,*,mode,edge_direction,host_re
         raise ValueError("Only separately source-checked ESR2691 factors (tension .65, shear .70, normal-weight 1) are supported")
     if str(model.metadata.get("analysis_method","linear")).lower()!="linear":raise ValueError("Scoped ACI support transfer currently limited to linear static results")
     if case_id not in model.load_combinations.get("ULS",{}):raise ValueError("Select exact current ULS case")
-    factors=model.load_combinations["ULS"][case_id]
-    if factors.get("E",0)!=0 or case_id.startswith(("ASCE22-EQ-","ASCE22-EM-")):
-        raise ValueError("Known seismic action case outside static-only ACI breakout scope")
+    action_provenance=nonseismic_case_provenance(model,case_id,manual_action_roles,manual_nonseismic_reference)
     validate_solve_ready(model)
     sp=next((s for s in model.supports if s.id==support_id),None)
     if sp is None:raise ValueError("Select exact support")
@@ -90,7 +130,9 @@ def prepare_group_binding(model,support_id,case_id,*,mode,edge_direction,host_re
     result={"schema":SCHEMA,"model_basis_sha256":member_basis_sha(model),"support_id":support_id,"case_id":case_id,"port_id":sp.port_id,"method":"LRFD","host_kind":"INDEPENDENT_PROJECT_DECLARED_CONCRETE_HOST",
         "mode":mode,"edge_direction":edge_direction,"host_rect":host_rect,"anchor_points_xz_m":anchor_points_xz_m,"product_id":product_id,"fc_mpa":fc_mpa,"hef_mm":hef_mm,"phi":phi,"lambda_a":lambda_a,"da_mm":da_mm,"le_mm":le_mm,
         "host_reference":host_reference,"product_reference":product_reference,"source_reference":source_reference,"load_path_reference":load_path_reference,"confirmed_sole_concentric_path":True,"confirmed":True,
-        "geometry":g,"source_class":"PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED","source_correction_status":c["source_correction_status"]}
+        "geometry":g,"action_provenance":action_provenance,"source_class":"PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED","source_correction_status":c["source_correction_status"]}
+    if manual_action_roles is not None:
+        result.update(manual_action_roles=manual_action_roles,manual_nonseismic_reference=manual_nonseismic_reference)
     if product_limits_confirmed is True:
         if not _ref(product_limits_reference):raise ValueError("Explicit reviewed product-limit source and equal participation reference required")
         result.update(product_limits_confirmed=True,product_limits_reference=product_limits_reference)
@@ -107,7 +149,7 @@ def evaluate_aci_support_group(model,sp,reactions):
         b=records.get(name);hold={"status":"NOT_EVALUATED","gov_ur":None,"combo":name}
         if not isinstance(b,dict):cases[name]={**hold,"reason":"No scoped ACI anchor group declaration"};continue
         try:
-            extra={k:b[k] for k in ("product_limits_confirmed","product_limits_reference") if k in b}
+            extra={k:b[k] for k in ("product_limits_confirmed","product_limits_reference","manual_action_roles","manual_nonseismic_reference") if k in b}
             derived=prepare_group_binding(model,sp.id,name,**{k:b.get(k) for k in PARAMS},**extra)
             if derived!=b:raise ValueError("ACI anchor geometry, model, case or source binding stale or invalid")
             r=reactions.get(sp.port_id,{}).get("ULS_combos",{}).get(name)
