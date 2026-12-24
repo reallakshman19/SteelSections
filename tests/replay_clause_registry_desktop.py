@@ -275,7 +275,11 @@ def main():
    q("heat-legend").get_by_label("Heat map measure",exact=True).select_option("clause:US.ACI."+mode)
    label=q("canvas").locator('[data-ur-label-member="S"]');expect(label).to_be_visible(timeout=20000);expect(label).to_have_attribute("data-ur-receipt",receipt["receipt_id"])
    assert math.isclose(float(label.get_attribute("data-ur-value")),receipt["utilization"],abs_tol=1e-12)
-   expect(label).to_have_attribute("data-ur-status",receipt["status"]);label.click()
+   expect(label).to_have_attribute("data-ur-status",receipt["status"])
+   # Actual click target must be the painted label, not the bounding box of
+   # a displaced, non-interactive leader line. No force click or DOM event.
+   assert label.evaluate("""g=>{const r=g.querySelector('rect'),a=g.getBBox(),b=r.getBBox();return Math.abs(a.x-b.x)<.1&&Math.abs(a.y-b.y)<.1&&Math.abs(a.width-b.width)<.1&&Math.abs(a.height-b.height)<.1&&!!g.parentNode.querySelector('[data-ur-label-leader="S"]')}""")
+   label.click()
    row=q("results-explorer").locator(f'[data-clause-check="US.ACI.{mode}"][data-clause-case="G2-ULS"]')
    expect(row).to_have_attribute("data-clause-linked","true")
    shape=q("results-explorer").locator('[data-aci-group-geometry="true"]');expect(shape).to_be_visible()
