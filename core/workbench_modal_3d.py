@@ -128,10 +128,21 @@ def solve_modal_3d(raw,options):
         modal_forces=fullmass[:,None]*U*(g*sa)[None,:]
         residual=K@resp-modal_forces;react=-spring[:,None]*resp
         for i in fixed:react[i]+=residual[i]
-        # Sum signed force response and transferred support actions mode-by-mode.
-        force_balance=(modal_forces+react).reshape(-1,6,m)[:,:3,:].sum(axis=0)
-        ferror=float(np.max(abs(force_balance),initial=0.))
-        if ferror>max(1e-7,1e-8*np.max(abs(modal_forces),initial=0.)):raise ValueError("Modal response equilibrium failed")
+        # Independent static-equivalent six-component equilibrium for EACH
+        # signed modal inertia load, before any unsigned spectral combination.
+        # Use the first mesh node as a local datum to avoid translation offset.
+        def equilibrium_terms(actions):
+            a=actions.reshape(-1,6,m)
+            arm=np.asarray(points)-np.asarray(points[0])
+            moment=a[:,3:,:]+np.cross(arm[:,None,:],a[:,:3,:].transpose(0,2,1)).transpose(0,2,1)
+            return np.concatenate([a[:,:3,:],moment],axis=1)
+        inertial_terms=equilibrium_terms(modal_forces)
+        support_terms=equilibrium_terms(react)
+        balance=(inertial_terms+support_terms).sum(axis=0)
+        tolerances=np.maximum(1e-7,1e-8*(abs(inertial_terms)+abs(support_terms)).sum(axis=0))
+        ferror=float(np.max(abs(balance[:3]),initial=0.))
+        merror=float(np.max(abs(balance[3:]),initial=0.))
+        if np.any(abs(balance)>tolerances):raise ValueError("Modal response six-component equilibrium failed")
         endpoints={}
         for e in segments:
             d=e["T"]@resp[e["idx"]]
@@ -139,7 +150,8 @@ def solve_modal_3d(raw,options):
             if e["id"] not in endpoints:endpoints[e["id"]]=[end[:6],end[6:]]
             else:endpoints[e["id"]][1]=end[6:]
         bydir[axis]={"Sa_m_s2":sa.tolist(),"participation_factor":g.tolist(),"modal_base_shear_kn":base_modes.tolist(),"base_shear_peak_kn":bs,
-            "modal_force_balance_max_kn":ferror,
+            "modal_force_balance_max_kn":ferror,"modal_moment_balance_max_knm":merror,
+            "modal_equilibrium_basis":"Each signed modal inertia/support action about mesh datum; no combined signed vector",
             "node_peak_m_rad":{name:peaks[6*i:6*i+6].tolist() for i,name in enumerate(ids)},
             "support_peak_kn_knm":{name:peak(react[6*i:6*i+6].T,rho).tolist() for name,i in supports.items()},
             "member_end_peak_local_kn_knm":{name:peak(np.vstack(v).T,rho).tolist() for name,v in endpoints.items()}}

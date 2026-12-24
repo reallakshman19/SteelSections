@@ -131,13 +131,6 @@ def _workbench_result(obj, sections=None):
     from core.workbench_schema import ProjectModel, compute_model_hashes
     from core.template_converter import solve_workbench_v2
     model = ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
-    effective_method = str(obj.get("analysis_method") if obj.get("analysis_method") is not None else model.metadata.get("analysis_method","linear")).lower()
-    if model.metadata.get("environmental_wind_receipts") and effective_method != "linear":
-        raise ValueError("Environmental wind HOLD: P2 wind witness is linear only")
-    if model.metadata.get("environmental_seismic_receipts") and effective_method != "linear":
-        raise ValueError("Environmental seismic HOLD: static inertia witness is linear only")
-    if model.metadata.get("environmental_external_receipts") and effective_method != "linear":
-        raise ValueError("External environmental HOLD: static input transfer is linear only")
     trace={}
     solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"),clause_trace_sink=trace)
     result = _case_demand_integrity(_workbench_screening_report(solved))

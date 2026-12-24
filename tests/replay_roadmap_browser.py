@@ -50,6 +50,8 @@ try:
     r=json.loads(download("shear-download","modal.json").read_text());assert r["schema"]=="steel-sections/modal-spectrum-candidate/v1"
     err=max(abs(m["frequency_hz"]-v)/v for m,v in zip(r["modes"],fixture["modal_reference_hz"]));assert err<1e-6
     assert r["participation"]["X"]["status"]=="PASS" and r["participation"]["Y"]["status"]=="HOLD_INSUFFICIENT_MASS"
+    assert all(v["modal_force_balance_max_kn"]<1e-7 and v["modal_moment_balance_max_knm"]<1e-7 for v in r["spectrum_directions"].values())
+    expect(q("shear-summary")).to_contain_text("per-mode equilibrium")
     expect(q("modal-mode-label")).to_be_visible();q("modal-mode").select_option("2");expect(q("shear-node-result")).to_contain_text("Normalized mode shape")
     q("shear-status").scroll_into_view_if_needed();page.screenshot(path=a.evidence/"modal.png")
     q("modal-count").fill("1");expect(q("shear-download")).to_be_disabled()
@@ -64,6 +66,6 @@ try:
     assert all(math.isclose(springs[k],v*math.pi/180,rel_tol=1e-10) for k,v in {"RX":53,"RY":127,"RZ":200}.items())
     assert json.loads(q("json").input_value())==original
     assert not errs,errs
-    receipt={"offline_reload":True,"corotational_eq":corr["equilibrium"],"independent_modal_relative_frequency_error":err,"horizontal_mass_participation":{k:r["participation"][k]["cumulative_fraction"] for k in ("X","Z")},"insufficient_mass_hold_verified":True,"legacy_staad_springs_correct":True,"legacy_default_unchanged":True,"page_errors":errs}
+    receipt={"offline_reload":True,"corotational_eq":corr["equilibrium"],"independent_modal_relative_frequency_error":err,"horizontal_mass_participation":{k:r["participation"][k]["cumulative_fraction"] for k in ("X","Z")},"modal_six_component_equilibrium":{k:{"force_kn":v["modal_force_balance_max_kn"],"moment_knm":v["modal_moment_balance_max_knm"]} for k,v in r["spectrum_directions"].items()},"insufficient_mass_hold_verified":True,"legacy_staad_springs_correct":True,"legacy_default_unchanged":True,"page_errors":errs}
     (a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2));print(json.dumps(receipt));b.close()
 finally:s.shutdown()

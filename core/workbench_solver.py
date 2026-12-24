@@ -294,6 +294,15 @@ def solve_workbench_v2(
     req_method = str(analysis_method if analysis_method is not None else model.metadata.get("analysis_method", "linear")).lower()
     if req_method not in {"linear", "p_delta", "p_delta_second_order", "p-delta"}:
         raise ValueError(f"Unsupported workbench analysis method: {req_method}")
+    if req_method != "linear":
+        # Source-reviewed environmental transfers are qualified for linear
+        # statics only. Guard here, not just at the JSON/browser wrapper.
+        for key, reason in (
+            ("environmental_wind_receipts","Environmental wind HOLD: P2 wind witness is linear only"),
+            ("environmental_seismic_receipts","Environmental seismic HOLD: static inertia witness is linear only"),
+            ("environmental_external_receipts","External environmental HOLD: static input transfer is linear only"),
+        ):
+            if model.metadata.get(key):raise ValueError(reason)
     use_p_delta = req_method != "linear"
     from core.workbench_physical_stub import check_physical_stubs
     physical_stubs = check_physical_stubs(model,req_method)

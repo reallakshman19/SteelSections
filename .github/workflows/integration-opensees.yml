@@ -1,0 +1,46 @@
+name: Exact integrated external OpenSees comparison
+on:
+  pull_request:
+    paths:
+      - 'core/workbench_shear_3d.py'
+      - 'core/workbench_corot_3d.py'
+      - 'core/workbench_modal_3d.py'
+      - 'core/workbench_schema.py'
+      - 'core/engineering_db.py'
+      - 'tests/roadmap_*external.py'
+      - 'tests/roadmap_industrial_reference.py'
+      - 'tests/test_integration_method_boundaries.py'
+      - '.github/workflows/integration-opensees.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  independent-external:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install exact mechanics and external solver versions
+        run: python -m pip install -r requirements-native.lock openseespy==3.7.1.2 openseespylinux==3.7.1.2
+      - name: Fresh external reference solves, not frozen fixture replay
+        run: |
+          python tests/roadmap_industrial_reference.py --out evidence/industrial
+          python tests/roadmap_nonlinear_external.py --out evidence/nonlinear
+      - name: Exact qualification evidence manifest
+        if: always()
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD HEAD^{tree} > evidence/commit-tree.txt
+          (cd evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrated-opensees-exact
+          path: evidence/

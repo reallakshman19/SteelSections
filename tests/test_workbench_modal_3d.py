@@ -28,6 +28,7 @@ def test_single_mass_frequency_and_spectral_response():
     assert spec["support_peak_kn_knm"]["SA"][1]==pytest.approx(2.)
     assert spec["support_peak_kn_knm"]["SA"][5]==pytest.approx(4.)
     assert spec["modal_force_balance_max_kn"]<1e-7
+    assert spec["modal_moment_balance_max_knm"]<1e-7
 
 def test_cqc_equal_and_widely_separated_modes():
     rho=cqc([10,10,.001,1000],.05)
@@ -51,5 +52,6 @@ def test_spatial_participation_and_directionality():
     a=np.array(r["spectrum_directions"]["X"]["node_peak_m_rad"]["E"]);b=np.array(r["spectrum_directions"]["Z"]["node_peak_m_rad"]["E"])
     assert r["directional_peak"]["node_peak_m_rad"]["E"]==pytest.approx(np.maximum(a+.3*b,b+.3*a))
     assert r["spectrum_qualification"]=="REVIEW_ONLY"
+    assert all(v["modal_moment_balance_max_knm"]<1e-7 for v in r["spectrum_directions"].values())
     o["modal"]["mode_count"]=1
     r=solve_modal_3d(m,o);assert r["spectrum_qualification"]=="HOLD_INSUFFICIENT_PARTICIPATION"

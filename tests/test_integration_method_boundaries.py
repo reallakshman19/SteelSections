@@ -3,6 +3,8 @@ import copy,json,subprocess
 from pathlib import Path
 import pytest
 from core.solve_api import solve_json
+from core.workbench_solver import solve_workbench_v2
+from core.workbench_schema import ProjectModel
 from core.design_api import design_json
 from core.published_supplement import is_elastic_reference
 from core.aisc_benchmark_sections import PREFIX
@@ -19,6 +21,8 @@ def test_generated_wind_guard_honors_canonical_method_not_only_wrapper():
         request={"schema":bad["schema"],"model":bad} if wrapped else bad
         with pytest.raises(ValueError,match="Environmental wind HOLD"):
             solve_json(json.dumps(request))
+        with pytest.raises(ValueError,match="Environmental wind HOLD"):
+            solve_workbench_v2(ProjectModel.from_dict(bad))
 
 def test_alternative_solver_isolation_keeps_clause_results_separate():
     fixture=json.loads((ROOT/"tests/fixtures/roadmap-industrial-reference.json").read_text())[0]
