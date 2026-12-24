@@ -1,3 +1,4 @@
+import {resultReviewRows,resolveFullResultEnvelope} from "./workbench-results-explorer.mjs";
 import {inspectRawWorkbench} from "./workbench-raw-contract.mjs";
 import {pipeCustodyIssues} from "./workbench-pipe-custody.mjs";
 // Reporting only: no edits, catalogue lookup fallback, factored-load invention,
@@ -35,16 +36,17 @@ function resolveSection(model, locked, custom, key) {
 export function buildWorkbenchSchedules(model,sectionRows=[]) {
   const locked=new Map(arr(sectionRows).filter(r=>r?.name&&!r.custom&&!r.case_custom).map(r=>[r.name,r]));
   const custom=new Map(arr(model.custom_sections).filter(r=>r?.name).map(r=>[r.name,r]));
-  const ports=new Map(arr(model.joint_ports).map(p=>[p.id,p]));
-  const members=[],groups=new Map(),sectionGroups=new Map(),connected=new Map(),ids=new Set();
+  const ports=new Map(),duplicatePorts=new Set(),duplicateMembers=new Set(),seenMembers=new Set();
+  for(const p of arr(model.joint_ports)){if(ports.has(p.id))duplicatePorts.add(p.id);else ports.set(p.id,p);}
+  for(const m of arr(model.members)){if(seenMembers.has(m.id))duplicateMembers.add(m.id);seenMembers.add(m.id);}
+  const members=[],groups=new Map(),sectionGroups=new Map(),connected=new Map();
   const linked=(id,end)=>{if(!connected.has(id))connected.set(id,[]);connected.get(id).push(end);};
   for(const m of arr(model.members)){
     const span=m.physical_span_id||m.id;
     const a=ports.get(m.ni_port)?.xyz_m,b=ports.get(m.nj_port)?.xyz_m;
     const ma=[m.xi_m,m.yi_m,m.zi_m],mb=[m.xj_m,m.yj_m,m.zj_m];
-    const coordsValid=point(a)&&point(b)&&point(ma)&&point(mb)&&norm(a,ma)<=1e-6&&norm(b,mb)<=1e-6&&norm(a,b)>0;
-    const duplicate=ids.has(m.id);
-    ids.add(m.id);
+    const ambiguous=duplicatePorts.has(m.ni_port)||duplicatePorts.has(m.nj_port),duplicate=duplicateMembers.has(m.id);
+    const coordsValid=!ambiguous&&!duplicate&&point(a)&&point(b)&&point(ma)&&point(mb)&&norm(a,ma)<=1e-6&&norm(b,mb)<=1e-6&&norm(a,b)>0;
     const length=coordsValid?norm(a,b):null;
     const src=resolveSection(model,locked,custom,m.section),s=src.record;
     const massPerM=pos(s?.mass_kg_m)?s.mass_kg_m:null;
@@ -53,7 +55,7 @@ export function buildWorkbenchSchedules(model,sectionRows=[]) {
       source:src.source,sourceLine:s?.source_line,binding:src.binding,identity:src.identity,
       depth:s?.D,width:s?.B,area:s?.A,majorInertia:s?.Ixx,minorInertia:s?.Iyy,product:s?.product_standard,
       rotation:m.rotation_deg??0,rotated90:m.rotated_90===true,endI:rels(m.releases_i),endJ:rels(m.releases_j),pin:m.pinned===true,
-      geometry:!coordsValid?"Unresolved endpoint geometry":duplicate?"Duplicate member ID":""};
+      geometry:ambiguous?"Duplicate port ID; ambiguous endpoint geometry":duplicate?"Duplicate member ID; quantities withheld":!coordsValid?"Unresolved endpoint geometry":""};
     members.push(row);
     if(!groups.has(span))groups.set(span,[]);
     groups.get(span).push(row);
@@ -62,6 +64,7 @@ export function buildWorkbenchSchedules(model,sectionRows=[]) {
   const physicalSpans=[];
   for(const [id,segments] of groups){
     let warning=segments.find(m=>m.geometry)?.geometry||"";
+    if(!warning&&segments.length>1&&new Set(segments.map(r=>JSON.stringify([r.section,r.grade,r.identity,r.binding]))).size>1)warning="Mixed section identities within one declared physical span; quantities withheld";
     if(!warning&&segments.length>1){
       const first=segments[0];
       const axis=first.b.map((x,i)=>(x-first.a[i])/first.length);
@@ -82,7 +85,7 @@ export function buildWorkbenchSchedules(model,sectionRows=[]) {
         }
       }
     }
-    if(warning) for(const r of segments)r.geometry=warning;
+    if(warning) for(const r of segments){r.geometry=warning;r.length=null;r.mass=null;}
     const length=warning?null:segments.reduce((n,r)=>n+r.length,0);
     const knownMass=warning?0:segments.reduce((n,r)=>n+(r.mass??0),0);
     const mass=warning||segments.some(r=>r.mass===null)?null:knownMass;
@@ -122,7 +125,8 @@ export function buildWorkbenchSchedules(model,sectionRows=[]) {
     spans:physicalSpans.length,verifiedSpans:physicalSpans.length-excluded,segments:members.length,excluded,
     knownLength:physicalSpans.reduce((n,s)=>n+(s.length??0),0),
     knownMass:physicalSpans.reduce((n,s)=>n+s.knownMass,0),
-    completeMass:physicalSpans.every(s=>s.mass!==null),
+    completeMass:duplicatePorts.size===0&&duplicateMembers.size===0&&physicalSpans.every(s=>s.mass!==null),
+    ...(duplicatePorts.size||duplicateMembers.size?{topologyHold:"Duplicate port or member identities; only uniquely resolved quantities may be shown."}:{}),
   }};
 }
 
@@ -215,12 +219,12 @@ export async function workbenchSnapshotDigest(model){
   return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
 }
 function quantities(t){
-  return `${t.verifiedSpans} physical spans verified · ${t.spans} declared span groups · ${t.segments} canonical member segments · ${displayNumber(t.knownLength)} m known centreline length · ${displayNumber(t.knownMass)} kg ${t.completeMass?"modelled member mass":"known mass subtotal only"}${t.excluded?` · ${t.excluded} span geometries withheld`:""}`;
+  return `${t.topologyHold?"Topology HOLD: "+t.topologyHold+" · ":""}${t.verifiedSpans} physical spans verified · ${t.spans} declared span groups · ${t.segments} canonical member segments · ${displayNumber(t.knownLength)} m known centreline length · ${displayNumber(t.knownMass)} kg ${t.completeMass?"modelled member mass":"known mass subtotal only"}${t.excluded?` · ${t.excluded} span geometries withheld`:""}`;
 }
 
 export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDigest}={}){
   const payload=matchingWorkbenchResult(model,bound);
-  const result=payload?.result;
+  const result=payload?.resultExport?null:payload?.result;
   const sections=SCHEDULES.map(([name,key,columns])=>"<section id=\"schedule-"+key+"\"><h2>"+safe(name)+"</h2>"+table(schedule[key],displayColumns(key,columns),300)+"</section>").join("");
   const parts=[facts([["Project",model.project_id],["Model schema",model.schema],["Model revision",model.revision],["Compiled FE subedges (matching result only)",compiledEdgeCount(model,bound)],["Declared code basis",model.code_basis],["Declared material grade",model.grade],["Units",JSON.stringify(model.units??null)],["Axes",JSON.stringify(model.axes??null)],["Analysis method",model.metadata?.analysis_method??result?.analysis_method],["Report input SHA-256 (sorted JSON)",snapshotDigest??"Not available"],["Verified solver input hash",payload?.input_sha256??"Not available for this snapshot"],...Object.entries(payload?.hashes??{}).filter(([k])=>k!=="canonical_sha256")])];
   const scenario=model.metadata?.pipe_hypothetical_scenario;
@@ -243,7 +247,7 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
       parts.push("<h4>Current independently recomputed raw-case elastic stub response</h4>"+table(cases,[["ID","id"],["Raw case","caseName"],["Host moment kN·m","hostM"],["Relative tip displacement mm","relative"],["Nominal elastic stress components MPa","stress"]]));
     }
   }
-  if(!result)parts.push("<p><strong>Results withheld:</strong> no verified solver result matches this exact model snapshot. Input schedules only.</p>");
+  if(!result)parts.push("<p><strong>Results withheld:</strong> "+(payload?.resultExport?"Large result preview is not the complete verified analysis; export the full report or retain the verified JSON attachment.":"No verified solver result matches this exact model snapshot. Input schedules only.")+"</p>");
   else {
     parts.push(facts([["Overall screening",result.overall_status??result.analysis_status??na],["Frame analysis",result.frame_analysis_status??na],
       ["Component coverage",result.component_design?.status??na],["Steel screening",result.steel_design?.status??na],
@@ -252,14 +256,19 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
     parts.push("<h3>Named load combinations</h3><pre>"+safe(JSON.stringify(result.combination_factors??model.load_combinations??{},null,2))+"</pre>");
     const balances=Object.entries(result.equilibrium_by_combo??{}).map(([combo,v])=>({combo,status:v.status,F:v.force_norm_kn,M:v.moment_norm_kn}));
     parts.push("<h3>Equilibrium</h3>"+table(balances,[["Combination","combo"],["Status","status"],["Force residual (kN)","F"],["Moment residual (kN·m)","M"]]));
-    const checks=Object.entries(result.steel_design?.members??{}).map(([member,v])=>({member,combo:v["Gov. Combo"],ur:v["Gov. UR"],status:v.Status}));
-    parts.push("<h3>Member screening: governing checks reported by solver</h3>"+table(checks,[["Member","member"],["Governing combination","combo"],["UR","ur"],["Status","status"]],300));
+    const completeRegister=resultReviewRows(model,result);
+    const checks=completeRegister.filter(x=>x.scope==="Steel member").map(x=>({member:x.id,combo:x.combo,ur:x.ur,status:x.status,reason:x.hardFailure??x.warning??""}));
+    parts.push("<h3>Member screening: governing checks reported by solver</h3><p>All modeled members are included; hard resistance failures have no manufactured utilization ratio.</p>"+table(checks,[["Member","member"],["Governing combination","combo"],["UR","ur"],["Status","status"],["Reason / review","reason"]]));
+    const exhausted=Object.entries(result.steel_design?.members??{}).filter(([,r])=>r.resistance_limit).map(([id,r])=>({id,combo:r["Gov. Combo"],axes:(r.resistance_limit.axes??[]).join(", "),mx:r.resistance_limit.demand_knm?.major,my:r.resistance_limit.demand_knm?.minor,vy:r.resistance_limit.shear_demand_kn?.y,vz:r.resistance_limit.shear_demand_kn?.z,py:r.resistance_limit.shear_resistance_kn?.y,pz:r.resistance_limit.shear_resistance_kn?.z,reason:r.resistance_limit.reason}));
+    if(exhausted.length)parts.push("<h3>Exhausted bending resistance — hard failure, no meaningful combined UR</h3>"+table(exhausted,[["Member","id"],["Governing combination","combo"],["Exhausted axes","axes"],["Major M demand kN·m","mx"],["Minor M demand kN·m","my"],["Vy demand kN","vy"],["Vz demand kN","vz"],["Vy reported resistance kN (rounded)","py"],["Vz reported resistance kN (rounded)","pz"],["Reason","reason"]]));
+    const exceptions=completeRegister.filter(x=>x.category!=="pass").map(x=>({...x,reason:x.hardFailure??x.warning??"Review reported scope"}));
+    parts.push("<h3>Complete actionable exception and coverage register</h3><p>Missing coverage is not a pass. Each modeled support, foundation and sleeper is accounted for without inferring a physical connection or footing.</p>"+table(exceptions,[["Entity","id"],["Scope","scope"],["Status","status"],["UR","ur"],["Governing case","combo"],["Reason","reason"]]));
     const reactions=[];
     for(const [port,record] of Object.entries(result.reactions??{}))for(const name of ["ULS","SLS"])for(const [combo,v] of Object.entries(record[name+"_combos"]??{})){
       reactions.push({port,limitState:name,combo,...v});
     }
     parts.push("<h3>Signed global support reactions, concurrent by named combination</h3><p>Support on structure. No mixed envelope used.</p>"+
-      table(reactions,[["Port","port"],["State","limitState"],["Combination","combo"],...["Fx_kn","Fy_kn","Fz_kn","Mx_knm","My_knm","Mz_knm"].map((k,i)=>[actionKeys[i]+" ("+units[i]+")",k])],300));
+      table(reactions,[["Port","port"],["State","limitState"],["Combination","combo"],...["Fx_kn","Fy_kn","Fz_kn","Mx_knm","My_knm","Mz_knm"].map((k,i)=>[actionKeys[i]+" ("+units[i]+")",k])]));
     const endRows=[];
     for(const c of checks){
       const a=result.member_local_end_actions?.[c.combo]?.[c.member];
@@ -268,7 +277,7 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
     }
     parts.push("<h3>Signed local member nodal-end actions, at the governing screening combination</h3><p>"+
       safe(result.member_end_action_basis??"Nodal end actions, not section cut forces.")+"</p>"+
-      table(endRows,[["Member","member"],["Combination","combo"],["End","end"],...actionKeys.map((k,i)=>[k+" ("+units[i]+")",k])],300));
+      table(endRows,[["Member","member"],["Combination","combo"],["End","end"],...actionKeys.map((k,i)=>[k+" ("+units[i]+")",k])]));
     parts.push("<h3>Component coverage and model gaps</h3><pre>"+safe(JSON.stringify({model_gaps:result.model_gaps??[],elastic_stability:result.elastic_stability??null,
        component_status:result.component_design?.status??na,component_coverage:result.component_design?.coverage_by_family??null},null,2))+"</pre>");
   }
@@ -308,7 +317,14 @@ export function renderScheduleReport(host,{model,result,sections,getModel,onStat
     }
     const report=element("button","Export printable engineering report (HTML)");report.type="button";
     report.onclick=guarded(async()=>{
-      const current=structuredClone(read()), currentResult=currentlyBound(), svg=getSvg?.()?.cloneNode?.(true);
+      const current=structuredClone(read()), originalBound=currentlyBound(), svg=getSvg?.()?.cloneNode?.(true);
+      let currentResult=originalBound;
+      const matched=matchingWorkbenchResult(current,originalBound);
+      if(matched?.resultExport){
+        const payload=await resolveFullResultEnvelope(matched);
+        if(canonicalWorkbenchJSON(current)!==canonicalWorkbenchJSON(read())||currentlyBound()?.payload!==originalBound.payload)throw Error("Model or result changed while preparing report; export again.");
+        currentResult={model:originalBound.model,payload};
+      }
       const bytes=new TextEncoder().encode(canonicalWorkbenchJSON(current));
       const hash=globalThis.crypto?.subtle?await crypto.subtle.digest("SHA-256",bytes):null;
       const snapshotDigest=hash?Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join(""):null;

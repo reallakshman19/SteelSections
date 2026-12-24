@@ -32,11 +32,73 @@ def parse_input(raw):
         data["pipe_loads"]=tuple(PipeLoad(**p) for p in data["pipe_loads"])
     return SupportInput(**data)
 
+def _workbench_screening_report(result):
+    """Project the already solved result into safe Workbench review fields.
+
+    Do not alter the numerical solver, governing case selection, physical
+    actions, capacities, equilibrium, stability, or internal design status.
+    The existing finite denominator guard is not an engineering ratio.
+    Only already-FAIL rows with an exhausted resistance floor are relabelled
+    in the exported review copy. Source shear check text is retained verbatim.
+    """
+    import math
+    import re
+    steel = result.get("steel_design")
+    if not isinstance(steel, dict):
+        return result
+    members = steel.get("members", {})
+    projected = dict(members)
+    hard = 0
+    comparable = []
+    for mid, check in members.items():
+        zero = [axis for axis, key in (("major","Mcx (kNm)"),("minor","Mcy (kNm)"))
+                if isinstance(check.get(key),(float,int)) and check[key] <= 1e-9]
+        if check.get("Status") != "FAIL" or not zero:
+            ur=check.get("Gov. UR")
+            if type(ur) in (float,int) and math.isfinite(ur):comparable.append(ur)
+            continue
+        hard += 1
+        # These are existing solved concurrent demand values. The resistance
+        # is reported by the original check text (rounded to 0.1 kN there),
+        # not recomputed or substituted by this reporting layer.
+        case = check.get("Gov. Combo")
+        forces = result.get("members",{}).get(mid,{}).get("combo_forces",{}).get(case,{})
+        steps = list(check.get("calc_steps",[]))
+        shear = next((line for line in steps if "Shear: Vy=" in line and "Vz=" in line),"")
+        match = re.search(r"Vy=([-+0-9.eE]+)/([-+0-9.eE]+) kN, Vz=([-+0-9.eE]+)/([-+0-9.eE]+)",shear)
+        resistance = {"y":float(match.group(2)),"z":float(match.group(4))} if match else {"y":None,"z":None}
+        exact_demands = {k:abs(forces.get(key,0.0)) if key in forces else None for k,key in (("y","Vy_kn"),("z","Vz_kn"))}
+        bending = {k:abs(forces.get(key,0.0)) if key in forces else check.get(display) for k,key,display in (("major","Mx_knm","Mx (kN·m)"),("minor","My_knm","My (kN·m)"))}
+        reason = "Reported high-shear screening has no residual bending resistance; denominator floor is not a meaningful combined utilization ratio."
+        row = dict(check)
+        row["resistance_limit"] = {"kind":"NO_RESIDUAL_BENDING_CAPACITY","reason":reason,"axes":zero,
+                                   "demand_knm":bending,"shear_demand_kn":exact_demands,"shear_resistance_kn":resistance,
+                                   "shear_resistance_basis":"Original solver check display, rounded to 0.1 kN; no recomputation.",
+                                   "reported_shear_check":shear}
+        for k in ("Gov. UR","Local UR","Buckling UR","Amplified interaction UR"):
+            if k in row:row[k]=None
+        if "Gov. UR is lower bound" in row:row["Gov. UR is lower bound"]=False
+        if "major" in zero:
+            row["Mcx (kNm)"]=0.0
+            if "Mb (kNm)" in row:row["Mb (kNm)"]=0.0
+        if "minor" in zero:row["Mcy (kNm)"]=0.0
+        if "Amplified interaction status" in row:row["Amplified interaction status"]="NOT_EVALUATED_NO_RESIDUAL_CAPACITY"
+        row["Review warnings"]=reason+" "+row.get("Review warnings","")
+        row["calc_steps"]=[x for x in steps if "Interaction (" not in x and "amplified interaction ur=" not in x.lower() and "Gov UR=" not in x]
+        row["calc_steps"].append(reason)
+        projected[mid]=row
+    if not hard:return result
+    # Exported summary only; the original solved object is left unchanged.
+    return {**result,"steel_design":{**steel,"members":projected,"max_ur":None,
+        "hard_resistance_failure_count":hard,"max_comparable_ur":max(comparable) if comparable else None}}
+
+
 def _workbench_result(obj, sections=None):
     from core.workbench_schema import ProjectModel, compute_model_hashes
     from core.template_converter import solve_workbench_v2
     model = ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
-    result = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"))
+    solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"))
+    result = _workbench_screening_report(solved)
     hashes = compute_model_hashes(model)
     from core.published_supplement import bindings,workbench_names
     published=bindings(workbench_names(model))
@@ -78,7 +140,7 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
         "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit",
     ) if k in r}
     steel = r.get("steel_design", {})
-    small["result"]["steel_design"] = {k:v for k,v in steel.items() if k in ("code_basis","grade","max_ur","status")}
+    small["result"]["steel_design"] = {k:v for k,v in steel.items() if k in ("code_basis","grade","max_ur","status","hard_resistance_failure_count","max_comparable_ur")}
     small["result"]["steel_design"]["member_count"] = len(steel.get("members", {}))
     small["result"]["member_count"] = len(r.get("members", {}))
     small["result"]["support_reaction_count"] = len(r.get("reactions", {}))

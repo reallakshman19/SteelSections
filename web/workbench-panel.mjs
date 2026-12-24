@@ -2054,7 +2054,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (r.steel_design) {
       const sd = r.steel_design;
       const nMem = sd.member_count ?? Object.keys(sd.members || {}).length;
-      const ur=sd.max_ur==null||sd.status==="NOT_EVALUATED"||sd.status==="ERROR"?"not evaluated":Number(sd.max_ur).toFixed(3);
+      const ur=sd.hard_resistance_failure_count?sd.hard_resistance_failure_count+" hard resistance failure(s); no comparable governing ratio":sd.max_ur==null||sd.status==="NOT_EVALUATED"||sd.status==="ERROR"?"not evaluated":Number(sd.max_ur).toFixed(3);
       addRow("Steel Members", `${sd.code_basis || ""} ${sd.grade || ""} — ${nMem} members, max UR=${ur} (${sd.status || "?"})`);
     }
     if (r.component_counts) {

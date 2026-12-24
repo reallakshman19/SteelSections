@@ -12,6 +12,22 @@ export const UTILIZATION_KEYS = {
   pass:{label:"Reported pass",stroke:"#086657",dash:"none",symbol:"●"},
   missing:{label:"Not evaluated / not reported",stroke:"#586475",dash:"8 3 2 3",symbol:"○"},
 };
+// Large solve envelopes preserve a block-verified full JSON Blob. Parse only on
+// explicit review/report action, authenticate it, and bind to the same input.
+const detailedEnvelopes=new WeakMap();
+export async function resolveFullResultEnvelope(raw){
+  if(!raw?.resultExport)return raw;
+  if(detailedEnvelopes.has(raw))return detailedEnvelopes.get(raw);
+  const {blob,bytes,sha256}=raw.resultExport;
+  if(!(blob instanceof Blob)||blob.size!==bytes||!globalThis.crypto?.subtle||typeof sha256!=="string")throw Error("Full analysis export is unavailable or lacks verified identity.");
+  if(bytes>64*1024*1024)throw Error("Full result exceeds the bounded 64 MiB in-browser review limit. Retain the complete verified JSON artifact; use a narrower named-case model for printable review.");
+  const buffer=await blob.arrayBuffer();
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffer)),x=>x.toString(16).padStart(2,"0")).join("");
+  if(digest!==sha256)throw Error("Full analysis export SHA-256 verification failed.");
+  const full=JSON.parse(new TextDecoder().decode(buffer));
+  if(!full.result||full.input_sha256!==raw.input_sha256||full.hashes?.canonical_sha256!==raw.hashes?.canonical_sha256||full.hashes?.canonical_sha256!==full.input_sha256)throw Error("Full analysis export does not match this exact solved input.");
+  detailedEnvelopes.set(raw,full);return full;
+}
 export function workbenchResultBody(raw) {
   if (!raw) return null;
   return raw.result?raw.result:raw.action_contract_version==="WORKBENCH-V2"?raw:null;
@@ -25,6 +41,7 @@ export function utilizationFor(result,id) {
   return {category,status:typeof status==="string"?status:(result?.steel_design?.status==="NOT_EVALUATED"?"NOT_EVALUATED":"NOT_REPORTED"),ur,
     combo:typeof r?.["Gov. Combo"]==="string"?r["Gov. Combo"]:null,
     lowerBound:r?.["Gov. UR is lower bound"]===true,
+    ...(r?.resistance_limit?{hardFailure:r.resistance_limit.reason}:{}),
     warning:typeof r?.["Review warnings"]==="string"?r["Review warnings"]:null};
 }
 // Source-bound review entries: never use the legacy member diagram gov_combo.
@@ -44,6 +61,14 @@ export function resultReviewRows(model,result){
       rows.push({kind,id,scope,status,category:categoryFor(status),ur,combo:typeof r.detail?.["Gov. Combo"]==="string"?r.detail["Gov. Combo"]:null,
         warning:r.reason||r.advisory||r.basis||null,section:null,lowerBound:false});
     }
+    for(const entity of model?.[kind]??[]){
+      if(Object.hasOwn(source,entity.id))continue;
+      const missingScope=kind==="supports"?"Support / host":scope;
+      const reason=kind==="supports"?
+        "Modeled "+(entity.orientation||"support")+" restraint; physical connection/host resistance has not been assessed. No baseplate or foundation inferred.":
+        "Modeled "+scope.toLowerCase()+" has no reported component assessment; review applicable design inputs and resistance.";
+      rows.push({kind,id:entity.id,scope:missingScope,status:"NOT_EVALUATED",category:"missing",ur:null,combo:null,warning:reason,section:null,lowerBound:false});
+    }
   }
   for(const r of result.component_design?.joint_connections?.checks||[]){
     if(typeof r.member_id!=="string"||!["i","j"].includes(r.end))continue;
@@ -51,13 +76,26 @@ export function resultReviewRows(model,result){
     rows.push({kind:"members",id:r.member_id+" / "+r.end,selectId:r.member_id,selectEnd:r.end,scope:"Internal joint",status,category:categoryFor(status),ur:null,combo:null,
       warning:r.reason||r.bearing_basis_reason||r.basis||"Named component cases are available in the connection assessment.",section:r.section||null,lowerBound:false});
   }
-  return rows.sort((a,b)=>severityRank[a.category]-severityRank[b.category]||a.scope.localeCompare(b.scope)||(b.ur??-1)-(a.ur??-1)||a.id.localeCompare(b.id));
+  const declared=model?.design_opts?.joint_connection_checks??[];
+  if(Array.isArray(declared))for(const check of declared){
+    if(typeof check.member_id!=="string"||!["i","j"].includes(check.end)||rows.some(r=>r.scope==="Internal joint"&&r.selectId===check.member_id&&r.selectEnd===check.end))continue;
+    rows.push({kind:"members",id:check.member_id+" / "+check.end,selectId:check.member_id,selectEnd:check.end,scope:"Internal joint",status:"NOT_EVALUATED",category:"missing",ur:null,combo:null,warning:"Declared physical connection has no reported assessment; review its applicable resistance.",section:null,lowerBound:false});
+  }
+  return rows.sort((a,b)=>severityRank[a.category]-severityRank[b.category]||Number(!!b.hardFailure)-Number(!!a.hardFailure)||a.scope.localeCompare(b.scope)||(b.ur??-1)-(a.ur??-1)||a.id.localeCompare(b.id));
 }
 export function sourceSteelDetails(result,id){
   const r=own(result?.steel_design?.members,id);
   if(!r)return [];
   const keys=["F_comp (kN)","Mx (kN·m)","My (kN·m)","T (kN·m)","Shear UR","Torsion UR","Local UR","Buckling UR","Amplified interaction UR","Amplified interaction status","Pc_x (kN)","Pc_y (kN)","Mcx (kNm)","Mcy (kNm)","Mb (kNm)"];
-  return keys.filter(k=>finite(r[k])||typeof r[k]==="string").map(k=>[k,r[k]]);
+  const details=keys.filter(k=>finite(r[k])||typeof r[k]==="string").map(k=>[k,r[k]]);
+  const limit=r.resistance_limit;
+  if(limit){
+    details.push(["Resistance limit",limit.reason],["Shear resistance basis",limit.shear_resistance_basis??"Reported solver check"],["Exhausted axes",(limit.axes??[]).join(", ")]);
+    for(const [label,values,axes] of [["Bending demand (kN·m)",limit.demand_knm,["major","minor"]],["Shear demand (kN)",limit.shear_demand_kn,["y","z"]],["Shear resistance reported (kN; rounded)",limit.shear_resistance_kn,["y","z"]]]){
+      for(const axis of axes)if(finite(values?.[axis]))details.push([label+" · "+axis,values[axis]]);
+    }
+  }
+  return details;
 }
 export function resultCoverage(result){
   const status=v=>typeof v==="string"?v:"NOT_REPORTED";
@@ -120,7 +158,8 @@ function comboOptions(result){return ["ULS","SLS"].flatMap(group=>Object.keys(re
 export function renderResultsExplorer(host,{
   model,result:raw,selectedId=null,selectedKind=null,revisionLabel="",onSelect=()=>{},onSelectJoint=()=>{},onOverlay=()=>{},onStatus=()=>{},
 }={}) {
-  const result=workbenchResultBody(raw);
+  const full=raw?.resultExport?detailedEnvelopes.get(raw):null;
+  const result=workbenchResultBody(full??raw);
   if(!result){
     states.delete(host);
     host.replaceChildren(text("p","No current frame result. "+(revisionLabel||"Solve this model to explore member actions, reactions and displacement.")));
@@ -168,10 +207,15 @@ export function renderResultsExplorer(host,{
     }
   }
   pieces.push(summary);
-  const rows=resultReviewRows(model,result),register=text("section","");register.className="wb-review-register";
+  const previewOnly=!!raw?.resultExport&&!full;
+  const rows=previewOnly?[]:resultReviewRows(model,result),register=text("section","");register.className="wb-review-register";
   register.append(text("h4","Governing results register"));
   const counts=["fail","review","missing","pass"].map(c=>rows.filter(r=>r.category===c).length);
-  register.append(text("p",counts[0]+" fail · "+counts[1]+" review · "+counts[2]+" not evaluated / reported · "+counts[3]+" reported pass"));
+  if(previewOnly){
+    const open=text("button","Load complete verified review details");open.type="button";
+    open.onclick=async()=>{try{open.disabled=true;await resolveFullResultEnvelope(raw);if(states.get(host)?.result===result&&states.get(host)?.model===model)repeat();}catch(e){open.disabled=false;onStatus(e.message||String(e));}};
+    register.append(text("p","Large result preview only; component and member issue counts are withheld until full verified JSON is reviewed."),open);
+  }else register.append(text("p",counts[0]+" fail · "+counts[1]+" review · "+counts[2]+" not evaluated / reported · "+counts[3]+" reported pass"));
   const filter=text("div","");filter.className="wb-review-filters";
   const controls=[["Review severity",[["all","All statuses"],["fail","Fail"],["review","Review"],["missing","Not evaluated / reported"],["pass","Pass"]],"reviewSeverity"],["Review scope",[["all","All scopes"],...Array.from(new Set(rows.map(r=>r.scope))).sort().map(v=>[v,v])],"reviewScope"],["Review order",[["severity","Severity first"],["ur","UR within scope"],["id","Exact ID within scope"]],"reviewSort"]];
   const registerBody=text("div","");registerBody.className="wb-review-table-scroll";
@@ -179,10 +223,10 @@ export function renderResultsExplorer(host,{
   const renderRows=()=>{
     registerBody.replaceChildren();
     const filtered=rows.filter(r=>(s.reviewSeverity==="all"||r.category===s.reviewSeverity)&&(s.reviewScope==="all"||r.scope===s.reviewScope)&&(r.id+" "+(r.section||"")).toLowerCase().includes(s.reviewSearch.toLowerCase()));
-    if(s.reviewSort==="ur")filtered.sort((a,b)=>a.scope.localeCompare(b.scope)||(b.ur??-1)-(a.ur??-1)||a.id.localeCompare(b.id));
+    if(s.reviewSort==="ur")filtered.sort((a,b)=>Number(!!b.hardFailure)-Number(!!a.hardFailure)||a.scope.localeCompare(b.scope)||(b.ur??-1)-(a.ur??-1)||a.id.localeCompare(b.id));
     if(s.reviewSort==="id")filtered.sort((a,b)=>a.scope.localeCompare(b.scope)||a.id.localeCompare(b.id));
     registerBody.append(text("p",filtered.length+" of "+rows.length+" rows · "+({severity:"severity, scope, then descending reported UR",ur:"scope, then descending reported UR",id:"scope, then exact ID"}[s.reviewSort])));
-    if(!filtered.length){registerBody.append(text("p","No matching reported entries; this does not establish safety."));return;}
+    if(!filtered.length){registerBody.append(text("p",previewOnly?"Complete register not loaded. Load verified details above.":"No matching reported entries; this does not establish safety."));return;}
     const table=dataTable(["Entity / scope","Status","Reported UR","Gov. combo"],[]);
     for(const row of filtered.slice(0,s.reviewLimit)){
       const tr=table.tBodies[0].insertRow();tr.dataset.reviewRow=row.id;tr.dataset.reviewKind=row.kind;tr.dataset.reviewCategory=row.category;
@@ -192,8 +236,8 @@ export function renderResultsExplorer(host,{
         b.onclick=()=>{if(row.scope==="Internal joint"){onSelectJoint(targetId,row.selectEnd);return;}if(row.scope==="Steel member"){s.comboByMember.delete(targetId);s.mode="utilization";}onSelect(targetId,row.kind);requestAnimationFrame(()=>host.querySelector("[data-review-selected]")?.scrollIntoView({block:"start"}));};td.append(b);
       }else td.append(text("span",row.id));
       td.append(text("small",row.scope+(row.section?" · "+row.section:"")));
-      for(const v of [row.status,(row.lowerBound?"≥ ":"")+format(row.ur),row.combo||"Not reported"])tr.insertCell().textContent=v;
-      if(row.warning)tr.title=row.warning;
+      for(const v of [row.status,row.hardFailure?"No residual capacity":(row.lowerBound?"≥ ":"")+format(row.ur),row.combo||"Not reported"])tr.insertCell().textContent=v;
+      if(row.hardFailure||row.warning)tr.title=row.hardFailure??row.warning;
     }
     registerBody.append(table);
     if(filtered.length>s.reviewLimit){const more=text("button","Show next 50");more.type="button";more.onclick=()=>{s.reviewLimit+=50;renderRows();};registerBody.append(more);}
@@ -278,7 +322,7 @@ export function renderResultsExplorer(host,{
       if(d)pieces.push(dataTable(["Translation (mm)","Global X","Global Y","Global Z"],[[choice.combo,...d.map(v=>format(v*1000))]]));
     }
   }
-  if(raw?.resultExport)pieces.push(text("p","Large result: only fields available in the browser summary are shown; download full verified JSON for omitted details."));
+  if(previewOnly)pieces.push(text("p","Large result: only fields available in the browser summary are shown; load complete verified review details or download full JSON."));
   const jump = text("form","");
   const jLabel=text("label","Find exact member, support, or joint ID ");
   const input=text("input","");input.type="search";jLabel.append(input);
