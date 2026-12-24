@@ -63,6 +63,8 @@ on:
       - 'data/us_h_benchmarks_r01.json'
       - 'web/us-h-panel.mjs'
       - 'web/us-h-binding-panel.mjs'
+      - 'data/us_f3_f6_e4_benchmarks_r01.json'
+      - 'web/us-f3-f6-e4-panel.mjs'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:

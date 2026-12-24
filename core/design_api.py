@@ -64,6 +64,13 @@ def design_json(payload):
         from core.workbench_schema import ProjectModel,validate_solve_ready
         model=ProjectModel.from_dict(obj["model"]);validate_solve_ready(model)
         return json.dumps(prepare_h_binding(model,obj["member_id"],obj["case_id"],**obj["input"]),allow_nan=False)
+    if command=="us_f3_f6_e4_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_f3_f6_e4_benchmarks_r01.json").read_text()
+    if command=="us_f3_f6_e4_check":
+        from core.us_flexure_torsion import f3_continuously_braced_noncompact, f6_compact_minor, e4_nonslender_tee
+        fn={"F3":f3_continuously_braced_noncompact,"F6":f6_compact_minor,"E4":e4_nonslender_tee}.get(obj.get("kind"))
+        if fn is None:raise ValueError("Unsupported F3/F6/E4 check")
+        return json.dumps(fn(**obj["input"]),allow_nan=False)
     if command=="legacy_reference":
         from core.empirical_reference import from_dict,evaluate_legacy_reference
         return json.dumps(evaluate_legacy_reference(from_dict(obj["legacy_input"])),allow_nan=False)

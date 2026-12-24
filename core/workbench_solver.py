@@ -18,6 +18,7 @@ from core.member_deflection import frame_peak_translation
 from core.signed_actions import (
     fast_member_combo_actions,
     fast_member_diagrams,
+    h1_concurrent_sample_actions,
     recover_member_local_end_forces,
     linear_member_recovery,
     global_reaction,
@@ -551,6 +552,14 @@ def solve_workbench_v2(
                 f_env, q_moms, stations = fast_member_combo_actions(m, cname, rot90)
                 stability_axial[m_name][cname] = physical_axial_segments(m, cname)
                 c_rec: dict[str, Any] = {**f_env, **q_moms, "signed_station_actions": stations}
+                # Only H1-bound US cases need the supplementary sampled cuts;
+                # do not expand legacy diagram/stability/force result contracts.
+                h1 = model.design_opts.get("us_h_bindings", {})
+                member_bind = h1.get(m_name, {}) if isinstance(h1, dict) else {}
+                if (model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(member_bind, dict)
+                        and cname in member_bind):
+                    c_rec["h1_concurrent_sample_actions"] = h1_concurrent_sample_actions(m, cname, rot90, stations)
+
                 tor = [s["local"]["Mx_torsion_knm"] for s in stations]
                 c_rec["st_venant_twist_increment_rad"] = float(L_m * (tor[0] + 2.0 * sum(tor[1:-1]) + tor[-1]) / twist_den)
                 combo_forces[cname] = c_rec

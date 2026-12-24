@@ -116,3 +116,21 @@ def test_lexical_cleanup_on_error_and_no_double_override():
             raise RuntimeError("raised inside evidence control")
     assert _OVERRIDE_NAMES.isdisjoint(vars(sub))
 
+
+
+@pytest.mark.parametrize("split,rotation", [(False,0.),(True,90.)])
+def test_h1_native_boundary_actions_are_concurrent_and_one_sided(split,rotation):
+    from core.signed_actions import h1_concurrent_sample_actions
+    m=physical_fixture(split=split,rotation=rotation)
+    _,_,quarter=fast_member_combo_actions(m,"A1",bool(rotation))
+    rows=h1_concurrent_sample_actions(m,"A1",bool(rotation),quarter)
+    assert [r["x_m"] for r in rows if r["sample_side"]=="native_quarter"] == [0,1,2,3,4]
+    # Physical 19 kN axial point load at 1 m factored 1.2; separate
+    # 14.2 kN transverse point load at 2 m factored 1.4; split at 2 m.
+    for x,key,jump in [(1.,"N_compression_kn",19*1.2),(2.,"Fy_kn",14.2*1.4)]:
+        pair={r["sample_side"]:r["local"] for r in rows if math.isclose(r["x_m"],x,abs_tol=1e-10)}
+        assert math.isclose(abs(pair["left"][key]-pair["right"][key]),jump,abs_tol=1e-7)
+    # Distributed interval endpoints, non-quarter torsion load: both sides.
+    for x in (.2,.6,2.6,3.2,3.3):
+        sides={r["sample_side"] for r in rows if math.isclose(r["x_m"],x,abs_tol=1e-10)}
+        assert {"left","right"} <= sides

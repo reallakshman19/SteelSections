@@ -91,6 +91,19 @@ def main():
   expect(hp.get_by_role('status')).to_contain_text('Confirm H1 applicability');expect(hp.locator('pre')).to_be_empty()
   hp.get_by_label('H1 capacity and second-order basis confirmed').check();hp.get_by_role('button',name='Check H1 interaction').click()
   expect(hp.locator('pre')).to_contain_text('"status": "FAIL"');assert json.loads(hp.locator('pre').inner_text())['reference'] is None
+  settings.get_by_text('AISC F3/F6/E4: local buckling, minor-axis bending and tee compression',exact=True).click()
+  ex=settings.locator('[data-us-benchmark="f3-f6-e4"]');pk=ex.get_by_label('AISC F3/F6/E4 published benchmark');expect(pk.locator('option')).to_have_count(5,timeout=120000)
+  extra_checks=[]
+  for cid in ('F.3B','F.5','H.3-F6','H.4-F6','E.7'):
+   for m in ('LRFD','ASD'):
+    pk.select_option(cid);ex.get_by_label('F3/F6/E4 design method').select_option(m)
+    ex.get_by_role('button',name='Load F3/F6/E4 benchmark').click();ex.get_by_role('button',name='Check F3/F6/E4').click()
+    expect(ex.locator('pre')).to_contain_text('"engineering_qualified": false',timeout=120000)
+    rr=json.loads(ex.locator('pre').inner_text());assert rr['reference']['id']==cid and rr['current']['method']==m and rr['reference']['available_error_pct']<1
+    extra_checks.append(rr)
+  page.screenshot(path=str(a.evidence/'AISC-f3-f6-e4.png'))
+  ex.get_by_label('Stem depth/thickness ratio',exact=True).fill('100');ex.get_by_label('F3/F6/E4 scope confirmed').check()
+  ex.get_by_role('button',name='Check F3/F6/E4').click();expect(ex.get_by_role('status')).to_contain_text('Slender tee elements');expect(ex.locator('pre')).to_be_empty()
   q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
   with page.expect_download() as d:q('download-result').click()
   d.value.save_as(a.evidence/'us01-analysis.json');r=json.loads((a.evidence/'us01-analysis.json').read_text())['result']
@@ -118,7 +131,7 @@ def main():
   d.value.save_as(a.evidence/'us-h-model-binding-control.json');bound=json.loads((a.evidence/'us-h-model-binding-control.json').read_text())['result']
   row=bound['steel_design']['members']['M'];assert row['Status']=='FAIL' and row['Gov. UR is lower bound'] and row['engineering_qualified'] is False
   case=row['case_checks']['US-ULS'];assert case['station_count']==case['station_expected'] and case['station_count']>=5
-  actual=bound['members']['M']['combo_forces']['US-ULS']['signed_station_actions']
+  actual=bound['members']['M']['combo_forces']['US-ULS']['h1_concurrent_sample_actions']
   assert [s['actions'] for s in case['station_checks']]==[s['section'] for s in actual]
   assert math.isclose(row['Gov. UR'],88/50,abs_tol=1e-6)
   assert math.isclose(bound['reactions']['A']['ULS_combos']['US-ULS']['Fy_kn'],44,abs_tol=1e-6)
@@ -133,8 +146,43 @@ def main():
   with page.expect_download() as d:q('download-result').click()
   d.value.save_as(a.evidence/'us-h-stale-binding-control.json');stale=json.loads((a.evidence/'us-h-stale-binding-control.json').read_text())['result']['steel_design']['members']['M']
   assert stale['Status']=='NOT_EVALUATED' and stale['Gov. UR'] is None
+  # Independent hand statics falsifier: simply supported 8 m, factored
+  # point action 80 kN at x=3 m; capacity is test-only, not a product value.
+  q('file').set_input_files(Path(__file__).parent/'fixtures/us-h1-off-quarter-control.json')
+  expect(q('status')).to_contain_text('Draft model loaded')
+  if q('method').input_value()!='p_delta':q('method').select_option('p_delta')
+  if not settings.is_visible():page.locator('[data-hud="settings-box"]').click()
+  bind=settings.locator('[data-us-benchmark="h-binding"]')
+  if not bind.get_by_label('H1 model member ID').is_visible():
+   settings.get_by_text('Bind project-reviewed H1 capacities to a 3D member',exact=True).click()
+  bind.get_by_label('H1 model member ID').fill('M');bind.get_by_label('H1 current ULS combination').select_option('US-ULS')
+  for name,value in [('H1 available compression (kN)','1000'),('H1 available tension (kN)','1000'),('H1 available major bending (kN·m)','135'),('H1 available minor bending (kN·m)','100'),('H1 section and material reference','TEST ONLY: elastic carrier'),('H1 available capacity reference','TEST ONLY: 135 kNm declared hand-check capacity'),('H1 project Chapter C basis reference','TEST ONLY: PDelta transport')]:
+   bind.get_by_label(name,exact=True).fill(value)
+  bind.get_by_label('H1 project scope and source confirmed').check();bind.get_by_role('button',name='Bind H1 capacity record').click()
+  expect(q('status')).to_contain_text('Stored project-declared H1 binding',timeout=120000)
+  q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q('download-result').click()
+  d.value.save_as(a.evidence/'us-h-off-quarter-control.json')
+  off=json.loads((a.evidence/'us-h-off-quarter-control.json').read_text())['result']
+  cr=off['members']['M']['combo_forces']['US-ULS'];quarter=cr['signed_station_actions'];cuts=cr['h1_concurrent_sample_actions']
+  assert len(quarter)==5 and [s['x_m'] for s in quarter]==[0,2,4,6,8]
+  assert math.isclose(max(abs(s['section']['M_major_knm']) for s in quarter),120,abs_tol=1e-5)
+  seat=[s for s in cuts if math.isclose(s['x_m'],3,abs_tol=1e-9)]
+  assert {s['sample_side'] for s in seat}=={'left','right'} and all(math.isclose(abs(s['section']['M_major_knm']),150,abs_tol=1e-5) for s in seat)
+  assert math.isclose(abs(seat[0]['section']['Vy_kn']-seat[1]['section']['Vy_kn']),80,abs_tol=1e-5)
+  assert all(math.isclose(off['reactions'][node]['ULS_combos']['US-ULS']['Fy_kn'],v,abs_tol=1e-5) for node,v in [('A',50),('B',30)])
+  oo=off['steel_design']['members']['M'];case2=oo['case_checks']['US-ULS']
+  assert oo['Status']=='FAIL' and oo['Gov. UR is lower bound'] and math.isclose(oo['Gov. UR'],150/135,abs_tol=1e-6)
+  assert math.isclose(case2['Gov. station_m'],3,abs_tol=1e-9) and [s['actions'] for s in case2['station_checks']]==[s['section'] for s in cuts]
+  q('canvas-result-overlay').select_option('utilization_heat');q('canvas-ur-labels').select_option('all')
+  q('heat-legend').get_by_label('Heat map measure',exact=True).select_option('h1')
+  label=q('canvas').locator('[data-ur-label-member="M"]');expect(label).to_be_visible(timeout=20000)
+  expect(label).to_contain_text('≥');expect(label).to_have_attribute('data-ur-status','FAIL')
+  assert math.isclose(float(label.get_attribute('data-ur-value')),150/135,abs_tol=1e-6)
+  page.screenshot(path=str(a.evidence/'AISC-h1-off-quarter-heat.png'))
+  off_receipt={'quarter_only_ur':120/135,'actual_lower_bound_ur':oo['Gov. UR'],'governing_station_m':case2['Gov. station_m'],'reactions_kn':[50,30],'native_cuts':len(cuts),'status':oo['Status'],'engineering_control_only':True}
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()
