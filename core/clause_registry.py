@@ -10,6 +10,7 @@ import json
 import math
 from pathlib import Path
 from functools import lru_cache
+from core.us_source_intake import source_register
 
 SCHEMA="steel-sections/clauses/1"
 PROFILES={
@@ -55,7 +56,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_h_binding.py","us_interaction.py","us_source_intake.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 
@@ -112,8 +113,9 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
            "coverage_complete":False,"reason":"Unsupported profile: no cross-code fallback."}
         return z
     package=profile["id"]
+    intake=source_register(package)
     definitions=[{"check_id":i,"mechanism_id":m,"clause":c,"code":code,"method":"CODE_FORMULA_SCREEN",
-                  "validation":"IMPLEMENTED_SCOPE_NOT_FULLY_QUALIFIED","source_status":"EXISTING_IMPLEMENTATION_SOURCE_REVIEW_REQUIRED"}
+                  "validation":"IMPLEMENTED_SCOPE_NOT_FULLY_QUALIFIED","source_status":"FORMULA_REVIEWED_BOUNDED" if i in intake["reviewed_formulae"] else "EXISTING_IMPLEMENTATION_SOURCE_REVIEW_REQUIRED"}
                  for i,m,c,code in DEFINITIONS[package]]
     definitions.extend({"check_id":package+".GAP."+m,"mechanism_id":m,"clause":None,
                         "code":profile["editions"]["steel"],"method":"NOT_EVALUATED","validation":"UNVERIFIED_SCOPE","source_status":"SOURCE_OR_ADAPTER_PENDING"} for m in MISSING[package])
@@ -208,7 +210,8 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
             r["reason"]=(r.get("reason") or "")+" Same-case D2/H1 capacity or sample basis requires reconciliation; neither method erases a known failure."
     groups=benchmark_groups(package)
     for d in definitions:d["benchmark_group_ids"]=[g["group_id"] for g in groups if d["check_id"] in g["linked_check_ids"]]
-    manifest={"profile":profile,"definitions":definitions,"benchmark_groups":groups,"evaluator_source_sha256":evaluator_sources(package)}
+    manifest={"profile":profile,"definitions":definitions,"benchmark_groups":groups,"evaluator_source_sha256":evaluator_sources(package),
+              "source_intake":intake}
 
     return {"schema":SCHEMA,"input_sha256":identity,**manifest,
             "manifest_sha256":hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest(),

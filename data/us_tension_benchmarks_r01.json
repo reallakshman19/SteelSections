@@ -1,7 +1,7 @@
 {
   "schema": "steel-sections/us-tension-benchmarks/1",
   "source": "AISC v16.0 Companion, Volume 1, teaching design examples, Chapter D",
-  "source_url": "https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf",
+  "source_url": "https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/",
   "units": {"area": "in2", "stress": "ksi", "load": "kip"},
   "scope": "Published numerical axial resistance controls only, not verified section database or connection design. Source rounded capacities retained.",
   "cases": [

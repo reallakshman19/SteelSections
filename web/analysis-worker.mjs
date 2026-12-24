@@ -47,6 +47,7 @@ const sourcePaths = [
   "core/svg_schematic.py",
   "core/template_converter.py",
   "core/us_code_basis.py",
+  "core/us_source_intake.py",
   "core/us_flexure.py",
   "core/us_member_eg.py",
   "core/us_interaction.py",

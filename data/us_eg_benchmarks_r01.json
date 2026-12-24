@@ -1,5 +1,5 @@
 {"schema":"steel-sections/us-eg-benchmarks/1","source":"AISC v16.0 Companion Vol. 1 E.1C, E.1D, G.1B, G.2B, G.6",
-"source_url":"https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf",
+"source_url":"https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/",
 "scope":"Published numerical benchmarks; source-specific geometry only, no general product DB, torsional or interaction verification.",
 "cases":[
 {"id":"E.1C","printed_pages":"E-8–E-9","kind":"E3","section":"W14x132","Fy":50,"E":29000,"Ag":38.8,"rx":6.28,"ry":3.76,"Lx_ft":30,"Ly_ft":30,"flange_ratio":7.15,"web_ratio":17.7,"axis":"y","expected":{"LRFD":{"demand":840,"available":892},"ASD":{"demand":560,"available":598}}},

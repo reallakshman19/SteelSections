@@ -1,0 +1,92 @@
+"""Source custody and unresolved compliance obligations, never resistance data.
+
+Only publisher locators, checksums and engineering scope metadata are shipped.
+Licensed originals are retained privately by the owner. A custody match is not
+proof of project adoption, applicability, or implementation qualification.
+"""
+from copy import deepcopy
+
+def _record(id, title, state, url, sha=None, *, scope, required=None):
+    return dict(source_id=id, title=title, custody=state, publisher_url=url,
+                sha256=sha, scope=scope, remaining=required,
+                project_adoption="NOT_VERIFIED")
+
+AISC="https://www.aisc.org/aisc/publications/current-standards/aisc-360/"
+AISC_ERRATA="https://www.aisc.org/aisc/publications/revisions-and-errata/"
+ASCE="https://www.asce.org/publications-and-news/asce-7/"
+ACI="https://www.concrete.org/store/productdetail.aspx?ItemID=318U19"
+AISC_EXAMPLES="https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/"
+CATALOGUE="https://www.aisc.org/aisc/publications/steel-construction-manual/aisc-shapes-database-v160/"
+_RECORDS=(
+    _record("AISC_360_22","ANSI/AISC 360-22, Aug 2022 first printing","BYTES_VERIFIED",AISC,"c729ca85fe1d196177dd002631c009a12d80023e79ad3b3ba7c7fb353a6f744a",scope="Normative document; bounded D2/D3 and H1 equations reviewed. Other chapters not qualified."),
+    _record("AISC_360_22_ERR_2025","AISC 360-22 errata, 23 Jan 2025","BYTES_VERIFIED",AISC_ERRATA,"b2c8a9db622f583ebff013be1d1b4ffd3b992f7c7344d6cb815991ed400a1be6",scope="Separate correction; preserve first-printing identity."),
+    _record("AISC_360_22_ERR_2026","AISC 360-22 errata, 23 Sep 2026","BYTES_VERIFIED",AISC_ERRATA,"d53ff5cc753cfcf6af70fd10355895b0120074527946f997084482fb626732e6",scope="Additional correction; H1-2 length unit, not a change to H1-1a/b ratios."),
+    _record("AISC_V16_EXAMPLES","AISC first-semester design examples v16.0","BYTES_VERIFIED",AISC_EXAMPLES,"f1994720c26fc3bb9fbc57f896ae3a93b8d573dd677d76ac283030103d4e6253",scope="Worked benchmark source, not normative text or full capacity coverage."),
+    _record("AISC_V16_A1085","AISC v16.0 ASTM A1085 HSS subset","BYTES_VERIFIED",CATALOGUE,"fcb3ff5e010d05aee3a3480f95aec4ea1893004b31ab5fdcabfb5f56b443ff0b",scope="Official subset only; do not substitute A1085 for A500 or generic pipe."),
+    _record("AISC_V16_INTERIM","cmccomb v16 derivative (US customary; 2,299 entries)","BYTES_VERIFIED","https://github.com/cmccomb/structural-shapes/tree/afacff69cc69fb098d8eee6a26b11022a81a5c50","4748bc7fa63fddcd9d2460515e49ed0a91a9ae7c18dfb025cf8cf98870f1d3d2",scope="Interim third-party geometry reference; no material or code qualification, absent properties remain missing. License file hash ae385e7e558e5b8d50665d9e64b70562741c8e06fa5d9c29dfc5155e84827c86."),
+    _record("AISC_V16_FULL","AISC Shapes Database v16.0, full official workbook","MISSING_SOURCE",CATALOGUE,scope="General shapes catalogue; official independently rounded SI fields and omitted design properties.",required="Authorized original v16.0 Excel workbook, edition and checksum."),
+    _record("AISC_V16_COMPANION","AISC Manual Companion v16.0 full worked examples","MISSING_SOURCE","https://www.aisc.org/aisc/publications/steel-construction-manual/manual-companion-for-16th-edition/",scope="Broader member and connection benchmark coverage.",required="Authorized original companion; independent controls for the proposed check."),
+    _record("AISC_DG1","AISC Design Guide 1, third edition","MISSING_SOURCE","https://www.aisc.org/aisc/publications/design-guides/design-guides-for-download/",scope="Base connection engineering guidance, not substitute for specification.",required="Authorized guide, corrections and base connection independent examples."),
+    _record("ASCE_7_22","ASCE/SEI 7-22 main standard and commentary","MISSING_SOURCE",ASCE,scope="Base load combinations, hazard and nonbuilding loading provisions.",required="Authorized original base text; project-adopted loading scope and jurisdiction."),
+    _record("ASCE_7_22_SUP1","ASCE 7-22 supplement 1","PROVIDER_HASH_MATCH","https://ascelibrary.org/doi/10.1061/9780784415788.sup1","7ea280701588576dc7452c134ee6951534eaec6d6c7f2894a451587bab558120",scope="Separate supplement; publication is not adoption."),
+    _record("ASCE_7_22_SUP2","ASCE 7-22 supplement 2","PROVIDER_HASH_MATCH","https://ascelibrary.org/doi/10.1061/9780784415788.sup2","3388c4d1f86a92144e2fa495cffc6d7c39e5f295919635f5129a0d8240815036",scope="Separate supplement; flood scope and adoption must be established."),
+    _record("ASCE_7_22_SUP3","ASCE 7-22 supplement 3","PROVIDER_HASH_MATCH","https://ascelibrary.org/doi/10.1061/9780784415788.sup3","6b413196fbddcabcf9e35773057d74c40e84c574d047cdcddb8bcd953c7f135b",scope="Separate supplement; adoption not established."),
+    _record("ASCE_7_22_ERR","ASCE 7-22 consolidated errata with supplement 1","PROVIDER_HASH_MATCH","https://ascelibrary.org/doi/10.1061/9780784415788.err","5fe83e8c8b16f4877f37ebe879dfca978a7ccfe840ce4172b3f2a10331fc3030",scope="Separate source receipt; base text still required."),
+    _record("ACI_318M_19","ACI 318M-19 / 318R-19 SI first printing (Oct 2019)","BYTES_VERIFIED",ACI,"306b8fafbbe791c6906720115bf8592ca57daf551ffe5c38db8a84ea59a2ad2e",scope="SI base text available. Not equivalent to qualified revised checks until errata and benchmarks are resolved."),
+    _record("ACI_318M_19_ERR","ACI 318M-19 SI errata (141783)","MISSING_SOURCE","https://www.concrete.org/publications/documenterrata.aspx?id=141783",scope="Printing-specific corrections, not the US customary errata.",required="Authorized SI errata and exact affected-clause review."),
+    _record("PROJECT_ADOPTION","Applicable project design basis and adopted amendments","PROJECT_INPUT_REQUIRED",None,scope="Independent of edition selection and availability.",required="Authority, editions, amendments, design method, load type and applicability."),
+    _record("ACI_BENCHMARKS","Independent ACI SI concrete and anchor worked examples","MISSING_SOURCE",None,scope="Separate actual validation controls for each failure mode.",required="Source-qualified examples and independent expected numerical outcomes."),
+    _record("ASCE_BENCHMARKS","Independent ASCE 7-22 wind/seismic/load examples","MISSING_SOURCE",None,scope="Independent loading and combination controls.",required="Edition-qualified loading calculations with actual inputs/results."),
+)
+_STEEL=["AISC_360_22","AISC_360_22_ERR_2025","AISC_360_22_ERR_2026"]
+_SECTIONS=[*_STEEL,"AISC_V16_FULL","AISC_V16_COMPANION","PROJECT_ADOPTION"]
+_CONNECTION=[*_STEEL,"AISC_DG1","AISC_V16_COMPANION","PROJECT_ADOPTION"]
+_CONCRETE=["ACI_318M_19","ACI_318M_19_ERR","ACI_BENCHMARKS","PROJECT_ADOPTION"]
+_LOADS=["ASCE_7_22","ASCE_7_22_SUP1","ASCE_7_22_SUP2","ASCE_7_22_SUP3","ASCE_7_22_ERR","ASCE_BENCHMARKS","PROJECT_ADOPTION"]
+def _gap(standard, locator, sources, inputs, note=None):
+    return {"standard":standard,"clause_locator":locator,"source_ids":list(dict.fromkeys(sources)),
+            "status":"NOT_EVALUATED","validation":"NOT_RUN",
+            "required_inputs":inputs,"note":note or "Scope/applicability and independent benchmark outstanding."}
+# Locators support migration, not an assertion that each provision applies.
+GAPS={
+ "MEMBER.COMPRESSION":_gap("AISC 360-22","B4.1a; E3/E4/E7",_SECTIONS,"Shape class, effective lengths, stiffness and verified material."),
+ "MEMBER.FLEXURE":_gap("AISC 360-22","B4.1b; Chapter F",_SECTIONS,"Section family, local slenderness, bracing and concurrent moments."),
+ "MEMBER.SHEAR":_gap("AISC 360-22","Chapter G",_SECTIONS,"Axis, shear area, slenderness and stiffeners."),
+ "MEMBER.TORSION":_gap("AISC 360-22","H3 (where applicable)",_SECTIONS,"Section symmetry, J, Cw, C and torsional restraint."),
+ "MEMBER.STABILITY":_gap("AISC 360-22","Chapter C; Appendices 7/8",_SECTIONS,"Second-order method, imperfections, reduced stiffness, stability demonstration."),
+ "MEMBER.CONNECTION":_gap("AISC 360-22","J/K",_CONNECTION,"Connection geometry, fasteners and force transfer."),
+ "CONNECTION.BASEPLATE":_gap("AISC 360-22 / ACI 318M-19","J8; ACI 22.8",[*_CONNECTION,*_CONCRETE],"Plate geometry, signed force/moment, contact and anchor layout."),
+ "CONNECTION.WELD":_gap("AISC 360-22","J2",_CONNECTION,"Weld geometry and consumable, signed force transfer."),
+ "CONNECTION.JOINT_MEMBER_END":_gap("AISC 360-22","J/K",_CONNECTION,"Joint geometry and connection intent."),
+ "ANCHOR.STEEL":_gap("ACI 318M-19","17.6.1; 17.7.1",_CONCRETE,"Anchor steel properties, tensile/shear area and signed actions."),
+ "ANCHOR.CONCRETE.BREAKOUT":_gap("ACI 318M-19","17.6.2; 17.7.2",_CONCRETE,"Embedment, edge distances, spacing, concrete and crack state."),
+ "ANCHOR.PULLOUT":_gap("ACI 318M-19","17.6.3",_CONCRETE,"Anchor type, head or product qualification and concrete strength."),
+ "ANCHOR.PRYOUT":_gap("ACI 318M-19","17.7.3",_CONCRETE,"Embedment, breakout resistance and shear direction."),
+ "ANCHOR.INTERACTION":_gap("ACI 318M-19","17.8",_CONCRETE,"Concurrent tensile/shear ratios with applicable limit states."),
+ "CONCRETE.BEARING":_gap("ACI 318M-19","22.8",_CONCRETE,"Bearing/support areas, concrete strength and contact."),
+ "FOUNDATION.BENDING":_gap("ACI 318M-19","13; 22.3",_CONCRETE,"Footing geometry, reinforcement and pressure distribution."),
+ "FOUNDATION.ONE_WAY_SHEAR":_gap("ACI 318M-19","13; 22.5",_CONCRETE,"Effective depth, reinforcement and signed section action."),
+ "FOUNDATION.PUNCHING":_gap("ACI 318M-19","13; 22.6",_CONCRETE,"Critical perimeter, openings, depth, shear and moment transfer."),
+ "FOUNDATION.BEARING":_gap("Project geotechnical / ACI 318M-19","13.2.6",_CONCRETE,"Source-qualified soil allowable pressure and contact model."),
+ "FOUNDATION.SLIDING_OVERTURNING":_gap("Project geotechnical / ASCE","Project basis",_LOADS,"Soil resistance, signed concurrent load effects and criteria."),
+ "SLEEPER.BENDING":_gap("ACI 318M-19","22.3",_CONCRETE,"Section, reinforcement and load path."),
+ "SLEEPER.SHEAR":_gap("ACI 318M-19","22.5",_CONCRETE,"Shear geometry, concrete and reinforcement."),
+ "SLEEPER.BEARING":_gap("ACI 318M-19","22.8",_CONCRETE,"Bearing areas and local contact."),
+ "LOAD.COMBINATIONS":_gap("ASCE 7-22","Chapter 2",_LOADS,"Explicit action types, applicable combinations and project adoption."),
+ "LOAD.WIND":_gap("ASCE 7-22","Chapters 26–30",_LOADS,"Site hazard, exposure, geometry and applicable industrial provisions."),
+ "LOAD.SEISMIC":_gap("ASCE 7-22","Chapters 11–15",_LOADS,"Hazard, site class, system, mass and applicability."),
+ "FRAME.STABILITY":_gap("AISC 360-22","Chapter C",_SECTIONS,"Applicable second-order method, stiffness reductions and notional loads."),
+}
+# Checked formula terms only, not material/shape data, H1 applicability,
+# Chapter C demands, connection capacity or whole-code qualification.
+REVIEWED={
+ "US.D2.YIELD":("D2-1","16.1-32"),
+ "US.D2.RUPTURE":("D2-2 / D3-1","16.1-33"),
+ "US.H1":("H1-1a / H1-1b; H1.2","16.1-82–83"),
+}
+def source_register(package):
+    if package!="US_DEVELOPMENT": return {"sources":[],"obligation_requirements":{},"reviewed_formulae":{}}
+    return {"sources":list(deepcopy(_RECORDS)),"obligation_requirements":deepcopy(GAPS),
+            "reviewed_formulae":{k:{"source_ids":list(_STEEL),"clause":clause,"locator":page,
+                    "status":"FORMULA_REVIEWED_BOUNDED","validation":"NOT_FULLY_QUALIFIED"}
+                    for k,(clause,page) in REVIEWED.items()}}

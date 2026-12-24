@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright,expect
 FIX=Path(__file__).parent/"fixtures"
 
 def main():
- p=argparse.ArgumentParser();p.add_argument("--site",type=Path,required=True);p.add_argument("--evidence",type=Path,required=True);a=p.parse_args();a.evidence.mkdir(parents=True,exist_ok=True)
+ p=argparse.ArgumentParser();p.add_argument("--site",type=Path,required=True);p.add_argument("--evidence",type=Path,required=True);p.add_argument("--interim-csv",type=Path);a=p.parse_args();a.evidence.mkdir(parents=True,exist_ok=True)
  class Handler(SimpleHTTPRequestHandler):
   def log_message(self,*args):pass
  server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(a.site.resolve())))
@@ -80,6 +80,31 @@ def main():
   register.get_by_role("button",name="Clear highlights",exact=True).click()
   expect(register.locator("[data-clause-receipt]")).to_have_count(3)
   check("related_filter_and_clear")
+  # Source custody and implementation placeholders remain separate from ratios.
+  src=register.locator('[data-source-intake="true"]')
+  src.locator("summary").click()
+  for missing in ("AISC_V16_FULL","ASCE_7_22","ACI_318M_19_ERR"):
+   expect(src.locator(f'[data-source-id="{missing}"]')).to_have_attribute("data-source-custody","MISSING_SOURCE")
+  for held in ("AISC_360_22","ACI_318M_19","AISC_V16_INTERIM"):
+   expect(src.locator(f'[data-source-id="{held}"]')).to_have_attribute("data-source-custody","BYTES_VERIFIED")
+  assert r["coverage_complete"] is False
+  expect(register.locator('[data-normative-formula="US.D2.RUPTURE"]')).to_contain_text("FORMULA_REVIEWED_BOUNDED")
+  check("verified_source_and_explicit_placeholders")
+  if a.interim_csv:
+   src.get_by_label("Load reviewed v16 CSV",exact=True).set_input_files(a.interim_csv)
+   expect(src.locator('[data-interim-status]')).to_contain_text("2299 shape records",timeout=20000)
+   src.get_by_label("Interim shape label",exact=True).fill("HSS34X10X1")
+   expect(src.locator('[data-interim-field="B"]')).to_contain_text("254 mm")
+   expect(src.locator('[data-interim-field="b"]')).to_contain_text("183.134 mm")
+   expect(src.locator('[data-interim-preview]')).to_contain_text("INTERIM_REFERENCE_ONLY")
+   assert q("json").input_value()==raw
+   page.screenshot(path=str(a.evidence/"US-source-intake-HSS.png"))
+   src.get_by_role("button",name="Clear local CSV",exact=True).click()
+   expect(src.locator('[data-interim-status]')).to_contain_text("No local CSV loaded")
+   assert q("json").input_value()==raw
+   check("exact_local_catalogue_B_b_and_no_model_mutation")
+  src.locator("summary").click()
+
   # Dynamic metric comes from the native registry, not hardcoded D2 UI fields.
   q("canvas-result-overlay").select_option("utilization_heat");q("canvas-ur-labels").select_option("all")
   q("heat-legend").get_by_label("Heat map case",exact=True).select_option("ULS-T")

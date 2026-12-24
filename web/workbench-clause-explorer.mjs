@@ -1,5 +1,6 @@
 // Read-only projection of actual, versioned native clause receipts.
 // No UI arithmetic or dependency inference from display labels.
+import {loadInterimCsv, NOT_SUPPLIED} from "./us-section-intake.mjs";
 const indices=new WeakMap();
 export const entityKey=(kind,id)=>JSON.stringify([kind,id]);
 export function clauseSelectionIndex(registry){
@@ -41,6 +42,45 @@ function button(label,selected,click){
 }
 function mark(el,selected){el.classList.toggle("clause-linked",!!selected);el.dataset.clauseLinked=String(!!selected);}
 function cell(label){return node("td",label);}
+function sourceLink(url,label="Publisher"){const a=node("a",label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a;}
+function renderSourceIntake(registry,state){
+ const intake=registry.source_intake;
+ if(!intake?.sources?.length)return null;
+ const box=node("details");box.dataset.sourceIntake="true";box.open=!!state.sourceOpen;box.ontoggle=()=>{state.sourceOpen=box.open;};
+ const unresolved=intake.sources.filter(s=>s.custody==="MISSING_SOURCE"||s.custody==="PROJECT_INPUT_REQUIRED");
+ box.append(node("summary","Source readiness · "+unresolved.length+" open placeholders"),
+ node("p","Source custody, project adoption, clause evaluation and validation are independent. Available documents do not imply a passed check."));
+ const table=node("table");table.className="wb-data-table";
+ const head=table.createTHead().insertRow(),body=table.createTBody();
+ for(const h of ["Source / edition","Custody","Scope / remaining requirement"]){const th=node("th",h);th.scope="col";head.append(th);}
+ for(const s of intake.sources){
+  const tr=body.insertRow();tr.dataset.sourceId=s.source_id;tr.dataset.sourceCustody=s.custody;
+  const title=cell(s.title);if(s.publisher_url)title.append(" ",sourceLink(s.publisher_url));
+  const scope=cell(s.scope);if(s.remaining)scope.append(node("p","Required: "+s.remaining));
+  if(s.sha256){const hash=node("small",s.sha256);hash.style.overflowWrap="anywhere";scope.append(hash);}
+  tr.append(title,cell(s.custody),scope);
+ }
+ box.append(table);
+ const local=node("section");local.dataset.interimCatalogue="true";
+ local.append(node("h5","Interim section reference (local CSV only)"),
+ node("p","Load the reviewed third-party v16 CSV locally. Values are not copied to your model or submitted to any server. Missing J or design fields stay unavailable; no capacity is authorized."));
+ const label=node("label","Load reviewed v16 CSV ");const file=node("input");file.type="file";file.accept=".csv,text/csv";file.setAttribute("aria-label","Load reviewed v16 CSV");label.append(file);local.append(label);
+ const status=node("p");status.dataset.interimStatus="true";const find=node("input");find.type="search";find.placeholder="Exact shape, e.g. W44X408";find.setAttribute("aria-label","Interim shape label");const preview=node("div");preview.dataset.interimPreview="true";
+ const show=()=>{
+  preview.replaceChildren();
+  if(!state.interimCatalog){status.textContent=state.interimError??"No local CSV loaded.";find.disabled=true;return;}
+  const c=state.interimCatalog;status.textContent=c.catalogue.size+" shape records · SHA-256 matched · INTERIM_REFERENCE_ONLY";find.disabled=false;
+  const raw=find.value.trim();const v=c.catalogue.get(raw);if(!v){preview.append(node("p",raw?"Exact shape not found.":"Enter the exact shape designation."));return;}
+  preview.append(node("strong",v.label+" · "+v.family+" · "+v.eligibility),node("p","Missing or not supplied: "+[...v.missing_fields,...NOT_SUPPLIED].join(", ")));
+  const t=node("table");t.className="wb-data-table";const h=t.createTHead().insertRow();for(const x of ["Source property","US supplied","Converted SI"]){const a=node("th",x);a.scope="col";h.append(a);}
+  const b=t.createTBody();for(const [key,val] of Object.entries(v.properties)){const r=b.insertRow();r.dataset.interimField=key;r.append(cell(key),cell(val?.source_value??"NOT_SUPPLIED"),cell(val?fmt(val.si_value)+" "+val.si_unit:"NOT_SUPPLIED"));}
+  preview.append(t);
+ };
+ find.value=state.interimQuery??"";find.oninput=()=>{state.interimQuery=find.value;show();};
+ file.onchange=async()=>{if(!file.files?.length)return;const picked=file.files[0];const token=state.interimLoadToken=(state.interimLoadToken??0)+1;state.interimCatalog=null;state.interimError="Checking exact source bytes…";show();try{const data=await loadInterimCsv(await picked.arrayBuffer());if(state.interimLoadToken!==token)return;state.interimCatalog=data;state.interimError=null;}catch(e){if(state.interimLoadToken!==token)return;state.interimError=String(e.message??e);}show();};
+ const clear=button("Clear local CSV",false,()=>{state.interimLoadToken=(state.interimLoadToken??0)+1;state.interimCatalog=null;state.interimError=null;state.interimQuery="";find.value="";file.value="";show();});
+ local.append(status,find,clear,preview);box.append(local);show();return box;
+}
 export function renderClauseExplorer(host,{registry,identity,selectedId=null,selectedKind="members",state={},onSelect=()=>{},onSelection=()=>{},onInputSelect=()=>{},onBenchmark=()=>{}}={}){
  const active=host.contains(document.activeElement)?document.activeElement:null;
  const focusKey=active?.dataset?.clauseInput?["clauseInput",active.dataset.clauseInput]:active?.dataset?.clauseReceiptSelect?["clauseReceiptSelect",active.dataset.clauseReceiptSelect]:active?.dataset?.clauseTerm?["clauseTerm",active.dataset.clauseTerm]:null;
@@ -49,6 +89,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
  if(!registry||registry.schema!=="steel-sections/clauses/1"||registry.input_sha256!==identity){
   onSelection([],null);host.append(node("p","No current verified clause register. Solve or load the complete result; stale links withheld."));return;
  }
+ if(registry.profile?.id!=="US_DEVELOPMENT"){state.interimLoadToken=(state.interimLoadToken??0)+1;state.interimCatalog=null;state.interimQuery="";state.interimError=null;state.sourceOpen=false;}
  if(state.identity!==identity){state.identity=identity;state.selection=null;state.relatedOnly=false;state.includeUnresolved=false;state.limit=60;}
  const index=clauseSelectionIndex(registry);
  if(state.selectedEntity!==selectedId||state.selectedKind!==selectedKind){state.selectedEntity=selectedId;state.selectedKind=selectedKind;state.limit=60;if(state.selection){
@@ -120,6 +161,8 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   const groups=(registry.benchmark_groups??[]).filter(g=>g.linked_check_ids.includes(chosen.check_id));
   if(groups.length)for(const g of groups)trace.append(button("Open "+g.group_id+" loadable benchmarks",false,()=>onBenchmark(g.group_id)));
   else trace.append(node("p","No source-linked published benchmark registered for this check yet."));
+  const normative=registry.source_intake?.reviewed_formulae?.[chosen.check_id];
+  if(normative){const n=node("p","Normative formula: "+normative.clause+" · "+normative.locator+" · "+normative.status+" (not full qualification)");n.dataset.normativeFormula=chosen.check_id;trace.append(n);}
   if(chosen.source){const src=node("p",chosen.source.class??"Source");if(chosen.source.url){const a=node("a","Open reference");a.href=chosen.source.url;a.target="_blank";a.rel="noopener noreferrer";src.append(" ",a);}if(chosen.source.reference)src.append(" · "+chosen.source.reference);trace.append(src);}
  }else trace.append(node("p","No assessed result in selected scope."));
  grid.append(trace);
@@ -131,13 +174,14 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   for(const g of groups){const section=node("section");section.append(node("strong",g.group_id+" · "+g.method_control_count+" source controls"),node("p",g.source+" · "+g.scope),node("small","Source dataset SHA-256 "+g.dataset_sha256),node("p",g.controls.map(c=>c.case_id+" ("+c.methods.join("/")+")").join(", ")),button("Open "+g.group_id+" benchmark workspace",false,()=>onBenchmark(g.group_id)));catalogue.append(section);}
  }
  host.append(catalogue);
+ const sourceIntake=renderSourceIntake(registry,state);if(sourceIntake)host.append(sourceIntake);
  const coverage=node("details");const obligations=(registry.scope_obligations??[]).filter(o=>!selectedId||o.entity_kind===selectedKind&&o.entity_id===selectedId||o.entity_kind==="project");
  const scopeCount=obligations.reduce((n,o)=>n+(o.mechanism_ids?.length??0),0);
  coverage.append(node("summary","Other code obligations ("+scopeCount+" unresolved in selection)"));
  coverage.append(node("p","Unknown applicability and unimplemented mappings are not passes. Existing component screening is separate."));
- const ot=node("table");const oh=ot.createTHead().insertRow();for(const h of ["Entity","Mechanism","Clause state","Existing screen","Reported screen UR"]){const x=node("th",h);x.scope="col";oh.append(x);}
+ const ot=node("table");const oh=ot.createTHead().insertRow();for(const h of ["Entity","Mechanism","Clause state","Existing screen","Reported screen UR","Source / required inputs"]){const x=node("th",h);x.scope="col";oh.append(x);}
  const ob=ot.createTBody();
- let shown=0;for(const o of obligations){for(const mechanism of o.mechanism_ids??[]){if(shown>=100)break;const tr=ob.insertRow();tr.append(cell(o.entity_id),cell(mechanism),cell(o.status),cell(o.existing_screen?.status??"NOT_REPORTED"),cell(fmt(o.existing_screen?.reported_gov_ur)+(o.existing_screen?.reported_gov_combo?" · "+o.existing_screen.reported_gov_combo:"")));shown++;}if(shown>=100)break;}
+ let shown=0;for(const o of obligations){for(const mechanism of o.mechanism_ids??[]){if(shown>=100)break;const tr=ob.insertRow();tr.append(cell(o.entity_id),cell(mechanism),cell(o.status),cell(o.existing_screen?.status??"NOT_REPORTED"),cell(fmt(o.existing_screen?.reported_gov_ur)+(o.existing_screen?.reported_gov_combo?" · "+o.existing_screen.reported_gov_combo:"")));const req=registry.source_intake?.obligation_requirements?.[mechanism];const td=cell(req?req.standard+" · "+req.clause_locator+" · "+req.validation:"Unmapped");if(req){td.append(node("p",req.required_inputs));const open=req.source_ids.filter(id=>registry.source_intake.sources.some(s=>s.source_id===id&&(s.custody==="MISSING_SOURCE"||s.custody==="PROJECT_INPUT_REQUIRED")));if(open.length)td.append(node("small","Open: "+open.join(", ")));}tr.append(td);shown++;}if(shown>=100)break;}
  coverage.append(ot);
  if(scopeCount>100)coverage.append(node("p","First 100 shown; full obligations retained in analysis JSON."));
  host.append(coverage);

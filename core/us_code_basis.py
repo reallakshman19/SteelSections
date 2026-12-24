@@ -5,7 +5,7 @@ import math
 US_CODE = "AISC360_ASCE7_ACI318"
 PROFILE = {"aisc":"360-22", "asce":"7-22", "aci":"318-19", "reference":"2024 IBC coordinated reference editions"}
 GRADES = ("ASTM A36", "ASTM A992", "ASTM A572 Gr.50", "ASTM A500 Gr.C", "PROJECT_UNVERIFIED")
-SOURCE = "https://www.aisc.org/globalassets/aisc/university-programs/teaching-aids/first-semester-design-examples---v16.0.pdf"
+SOURCE = "https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/"
 
 ADOPTION_CHOICES=("","PROJECT_SPECIFIED","IBC_2024_REFERENCE","OMAN_BUILDING_CODE_2025")
 OMAN_REFERENCE={
