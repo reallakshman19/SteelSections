@@ -2025,7 +2025,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(link&&!link.field.readOnly){
         if(e.target.type==="checkbox")e.target.checked=Boolean(link.value);else e.target.value=String(link.value);
         // Existing entity inspector owns a dirty patch; keep it synchronized.
-        if(link.target.kind==="supports")e.target.dispatchEvent(new Event(e.target.type==="checkbox"?"change":"input",{bubbles:true}));
+        if(["supports","interface_loads"].includes(link.target.kind))e.target.dispatchEvent(new Event(e.target.type==="checkbox"||e.target.tagName==="SELECT"?"change":"input",{bubbles:true}));
         view.setLabelPreview(link.target,undefined);view2.setLabelPreview(link.target,undefined);hoverInputLabel(null);e.preventDefault();e.stopPropagation();
       }
     }
