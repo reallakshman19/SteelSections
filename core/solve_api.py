@@ -40,7 +40,18 @@ def _workbench_result(obj, sections=None):
     hashes = compute_model_hashes(model)
     from core.published_supplement import bindings,workbench_names
     published=bindings(workbench_names(model))
-    return {"schema":"steel-sections/workbench-v2",**({"published_section_bindings":published} if published else {}),"input_sha256":hashes["canonical_sha256"],"hashes":hashes,
+    # Label source custody in the audit envelope, not physical result values.
+    custody = {}
+    if model.metadata.get("pipe_hypothetical_scenario"):
+        scenario=model.metadata["pipe_hypothetical_scenario"]
+        custody={"status":"HYPOTHETICAL_NOT_VERIFIED_SOURCE","reason":scenario["reason"],"project_id":model.project_id,"source_project":scenario.get("source_project")}
+    elif model.metadata.get("pipe_reaction_imports"):
+        active={l.id for l in model.interface_loads}
+        records=[r for r in model.metadata["pipe_reaction_imports"] if any(x["id"] in active for x in r["loadSnapshots"])]
+        custody={"status":"RECONCILED_ACTIVE_SOURCE_ACTIONS" if records else "HISTORICAL_REMOVED_SOURCE_ACTIONS",
+                 "active_source_sha256":sorted({r["source"]["sha256"] for r in records}),
+                 "basis":"Stored reviewed import reconciliation; not proof the upstream piping project is current."}
+    return {"schema":"steel-sections/workbench-v2",**({"published_section_bindings":published} if published else {}),**({"source_action_custody":custody} if custody else {}),"input_sha256":hashes["canonical_sha256"],"hashes":hashes,
             "solver":{"name":"PyNiteFEA","version":importlib.metadata.version("PyNiteFEA")},"result":result}
 
 

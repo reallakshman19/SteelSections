@@ -53,6 +53,7 @@ const sourcePaths = [
   "core/workbench_solver.py",
   "core/workbench_p_delta.py",
   "core/workbench_validation.py",
+  "core/workbench_pipe_custody.py",
   "core/workbench_actions.py",
   "core/workbench_physical_stub.py",
   "core/workbench_arrays.py",

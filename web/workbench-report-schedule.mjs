@@ -226,6 +226,11 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
   if(scenario)parts.push("<p><strong>HYPOTHETICAL STUDY — NOT ORIGINAL VERIFIED SOURCE ACTIONS:</strong> "+safe(scenario.reason)+"</p>");
   const custody=pipeCustodyIssues(model);
   if(custody.length)parts.push("<p><strong>Source action reconciliation HOLD:</strong> "+safe(custody.map(x=>x.detail).join("; "))+"</p>");
+  else if(model.metadata?.pipe_reaction_imports?.length){
+    const active=new Set(arr(model.interface_loads).map(l=>l.id)),records=model.metadata.pipe_reaction_imports.filter(r=>r.loadSnapshots.some(x=>active.has(x.id)));
+    parts.push("<h3>Pipe source action custody</h3><p>"+safe(records.length?"Active source actions reconciled; export freshness does not establish that the upstream project is current.":"Historical source actions removed from current model.")+"</p>"+
+      table(records.map(r=>({file:r.source.fileName,digest:r.source.sha256,axes:r.axes,rows:r.rows.filter(x=>active.has(x.loadId)).length})),[["Original file","file"],["SHA-256","digest"],["Axes mapping","axes"],["Active node-case rows","rows"]]));
+  }
   const stubRecords=Object.entries(model.metadata?.physical_stubs??{});
   if(stubRecords.length){
     const rows=stubRecords.map(([id,r])=>({id,section:r.stub_section,host:r.host_id,station:r.host_station_mm,height:r.height_mm,

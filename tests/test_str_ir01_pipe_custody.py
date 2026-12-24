@@ -81,3 +81,12 @@ def test_actual_native_solve_api_rejects_unreviewed_copy():
     clone=copy.deepcopy(raw["interface_loads"][0]);clone["id"]+="~LOAD";raw["interface_loads"].append(clone)
     with pytest.raises(ValueError,match="Pipe source custody"):
         solve_json(json.dumps(raw))
+
+def test_native_audit_envelope_labels_hypothetical_and_actual_separately():
+    from core.solve_api import solve_json
+    first=json.loads(solve_json(json.dumps(model())))
+    assert first["source_action_custody"]["status"]=="RECONCILED_ACTIVE_SOURCE_ACTIONS"
+    raw=json.loads((FIXTURE.parent/"hypothetical-wall-model.json").read_text())
+    second=json.loads(solve_json(json.dumps(raw)))
+    assert second["source_action_custody"]["status"]=="HYPOTHETICAL_NOT_VERIFIED_SOURCE"
+    assert second["result"]["equilibrium_by_combo"]==first["result"]["equilibrium_by_combo"]
