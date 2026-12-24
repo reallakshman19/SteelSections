@@ -42,7 +42,7 @@ def us_basis_gaps(model):
 def us_receipt(model):
     return {"code_basis":US_CODE,"editions":dict(PROFILE),"declared_basis":model.design_opts.get("us_code_basis",{}),
             "load_basis":"PROJECT_DECLARED_EXPLICIT_COMBINATIONS_NOT_CODE_CERTIFIED",
-            "scope":"Elastic or existing P-Delta analysis; AISC Chapter C direct analysis, ASCE hazard/combination completeness, AISC E/F/G/H/J, ACI 318 strength/detailing not qualified.",
+            "scope":"Elastic or existing P-Delta analysis; AISC Chapter C direct analysis, ASCE hazard/combination completeness, AISC complete E/F/G/H/J, ACI 318 strength/detailing not qualified; optional project-declared H1 sampled review is bounded.",
             "engineering_qualified":False,"status":"NOT_EVALUATED"}
 
 def tension_strength(ag_mm2, an_mm2, shear_lag, fy_mpa, fu_mpa, demand_kn, method):
@@ -67,10 +67,19 @@ def tension_strength(ag_mm2, an_mm2, shear_lag, fy_mpa, fu_mpa, demand_kn, metho
             "ur":demand_kn/cap,"status":"FAIL" if demand_kn>cap else "REVIEW",
             "engineering_qualified":False,"scope":"Axial tensile member capacity only; connection, block shear and non-tension interaction not evaluated","reference":SOURCE}
 
-def evaluate_us_steel(model,member_results,sections):
+def evaluate_us_steel(model,member_results,sections,convergence=None):
     bindings=model.design_opts.get("us_tension_bindings",{})
     checks={}; urs=[]
+    from core.us_h_binding import bound_h_member_review,model_basis_sha
+    hb=model.design_opts.get("us_h_bindings",{})
+    basis=model_basis_sha(model) if isinstance(hb,dict) and hb else None
     for mid,m in member_results.items():
+        if basis:
+            h=bound_h_member_review(model,mid,m,convergence or {},basis)
+            if h is not None:
+                checks[mid]=h
+                if h["Gov. UR"] is not None:urs.append(h["Gov. UR"])
+                continue
         b=bindings.get(mid) if isinstance(bindings,dict) else None
         hold={"Status":"NOT_EVALUATED","Gov. UR":None,"reason":"AISC member resistance not yet evaluated for this geometry, material and action state"}
         from core.published_supplement import is_elastic_reference
@@ -100,4 +109,4 @@ def evaluate_us_steel(model,member_results,sections):
                     "reason":"Bounded member tension review only; all connection limit states and general stability remain unqualified."}
     return {"status":"FAIL" if any(v["Status"]=="FAIL" for v in checks.values()) else "NOT_EVALUATED",
             "code_basis":US_CODE,"grade":model.grade,"members":checks,"max_ur":max(urs,default=None),
-            "reason":"Only explicitly sourced pure tension D2 strength is available; no overall AISC compliance."}
+            "reason":"Bounded D2 tension or explicitly project-declared H1 sampled screen; no overall AISC compliance."}

@@ -50,6 +50,7 @@ const sourcePaths = [
   "core/us_flexure.py",
   "core/us_member_eg.py",
   "core/us_interaction.py",
+  "core/us_h_binding.py",
   "core/weld_geometry.py",
   "core/weld_path.py",
   "core/workbench_schema.py",
