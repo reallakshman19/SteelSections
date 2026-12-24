@@ -1,0 +1,238 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "US-H1-OFF-QUARTER-PIPE-SEAT",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "ASTM A992",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 205000.0,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        8.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 8.0,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "UB 203x133x25",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M",
+      "Le_x_m": 8.0,
+      "Le_y_m": 8.0,
+      "L_ltb_m": 8.0,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S",
+      "port_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S2",
+      "port_id": "B",
+      "xyz_m": [
+        8.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "L",
+      "label": "L",
+      "target_type": "member",
+      "target_id": "M",
+      "xyz_m": [
+        3.0,
+        0.0,
+        0.0
+      ],
+      "station_ratio": 0.375,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "P": {
+          "FY": -80.0
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "US-ULS": {
+        "P": 1.0
+      }
+    },
+    "SLS": {
+      "US-SERVICE": {
+        "P": 1.0
+      }
+    }
+  },
+  "custom_sections": [],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "TEST only, not adoption",
+      "combination_reference": "TEST only: already factored 80 kN point action"
+    }
+  },
+  "metadata": {
+    "include_self_weight": false,
+    "analysis_method": "p_delta"
+  },
+  "revision": 1
+}

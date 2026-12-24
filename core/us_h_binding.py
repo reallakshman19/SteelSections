@@ -54,7 +54,7 @@ def bound_h_member_review(model,member_id,member_result,convergence,basis=None):
             except (ValueError,TypeError,KeyError) as exc:reason=str(exc)
         if reason:
             cases[cname]={**hold,"reason":reason};continue
-        stations=c.get("signed_station_actions")
+        stations=c.get("h1_concurrent_sample_actions",c.get("signed_station_actions"))
         if not isinstance(stations,list) or not stations:
             cases[cname]={**hold,"reason":"No actual signed station actions"};continue
         rows=[]
@@ -65,14 +65,14 @@ def bound_h_member_review(model,member_id,member_result,convergence,basis=None):
                   axial_available_kn=b["axial_compression_kn"] if n>=0 else b["axial_tension_kn"],major_available_knm=b["major_available_knm"],minor_available_knm=b["minor_available_knm"],axial_kind=axis,method="LRFD",confirmed=True)
                 x=station["x_m"]
                 if type(x) not in (int,float) or not math.isfinite(x):raise ValueError("Invalid sample location")
-                rows.append({"x_m":x,"actions":s,"check":h})
+                rows.append({"x_m":x,"sample_side":station.get("sample_side","native_quarter"),"actions":s,"check":h})
             except (ValueError,TypeError,KeyError):
                 # Retain any demonstrated failure, never use partial rows as a full check.
                 continue
         if not rows:cases[cname]={**hold,"reason":"No usable concurrent sample"};continue
         gov=max(rows,key=lambda row:row["check"]["ur"])
         item={"Status":"FAIL" if gov["check"]["ur"]>1 else "REVIEW","Gov. UR":gov["check"]["ur"],"Gov. UR is lower bound":True,"Gov. Combo":cname,
-              "Gov. station_m":gov["x_m"],"H1 Interaction UR":gov["check"]["ur"],"code":"AISC 360-22 H1","H1 clause":gov["check"]["clause"],"source_class":b["source_class"],"capacity_reference":b["capacity_reference"],
+              "Gov. station_m":gov["x_m"],"Gov. station_side":gov["sample_side"],"H1 Interaction UR":gov["check"]["ur"],"code":"AISC 360-22 H1","H1 clause":gov["check"]["clause"],"source_class":b["source_class"],"capacity_reference":b["capacity_reference"],
               "station_count":len(rows),"station_expected":len(stations),"station_checks":rows,"scope":"Sampled H1 checks only: station maximum is a lower bound, not a continuous or full design envelope. Project-declared capacities; Chapter C, E4, shear, torsion, local and connection checks not independently qualified."}
         cases[cname]=item;all_rows.append(item)
     worst=max(all_rows,key=lambda v:v["Gov. UR"],default=None)
