@@ -34,6 +34,8 @@ on:
       - 'tests/replay_environmental_ws03.py'
       - 'tests/replay_environmental_external_ws04.py'
       - 'tests/replay_environmental_review_ws05.py'
+      - 'tests/replay_environmental_ws06_browser.py'
+      - 'tests/ws06_connected_environmental.py'
       - 'tests/test_environmental_review_ws05.mjs'
       - 'tests/fixtures/environmental-review-ws05.mjs'
       - 'tests/test_environmental_external_ws04.mjs'
