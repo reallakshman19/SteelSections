@@ -2,6 +2,7 @@ import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, f
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
 import { memberHeatDatum, scopedMemberHeatDatum, heatFilterMatches, UR_STYLES, placeHeatLabels, heatTitle } from "./workbench-utilization-overlay.mjs";
+import {componentHeatData} from "./workbench-component-heat.mjs";
 const NS = "http://www.w3.org/2000/svg";
 const V = (x, y, z) => [x, y, z];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -452,6 +453,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   const onContext = opts.onContext;
   const onHover = opts.onHover || (() => {});
   const onStatus = opts.onStatus || (() => {});
+  const onResultSelect=opts.onResultSelect||null;
   const onViewChange = opts.onViewChange || (() => {});
   const getSectionDims = opts.getSectionDims || (() => null);
   const onWorkplaneClick = opts.onWorkplaneClick || (() => {});
@@ -488,9 +490,10 @@ export function createSpatialView(host, optsOrOnSelect) {
   let resultOverlay=null;
   let resultPaths={};
   let heatCandidates=[];
+  const heatPointLayer=el("g",{"data-layer":"component-heat-markers","pointer-events":"none","aria-label":"Scoped connection markers at actual model points"});
   const heatLabelsLayer=el("g",{"data-layer":"utilization-labels","aria-label":"Current governing member utilization labels"});
   const heatCountLayer=el("text",{"data-layer":"utilization-label-count","pointer-events":"none",x:8,y:H-8,fill:"#26384a","font-weight":"600","paint-order":"stroke",stroke:"#fff","stroke-width":"3","visibility":"hidden"});
-  function removeHeatLabels(){heatCandidates=[];heatLabelsLayer.replaceChildren();heatCountLayer.textContent="";heatCountLayer.setAttribute("visibility","hidden");}
+  function removeHeatLabels(){heatCandidates=[];heatPointLayer.replaceChildren();heatLabelsLayer.replaceChildren();heatCountLayer.textContent="";heatCountLayer.setAttribute("visibility","hidden");}
 
   function initResultLayer(mode){
     resultLayer.replaceChildren();
@@ -528,7 +531,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   const glyphLayer = el("g", { "data-layer": "entity-glyphs", "aria-label": "Canonical support, joint port and load location markers" });
   const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
   const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
-  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing,heatLabelsLayer,heatCountLayer);
+  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing,heatPointLayer,heatLabelsLayer,heatCountLayer);
   const releaseLayer = el("g", { "data-layer": "release-markers", "pointer-events": "none", "aria-label": "Member end bending releases" });
   const flangeOutlineLayer = el("g", { "data-layer": "flange-outline", "pointer-events": "none", visibility: "hidden", "aria-label": "Member flange orientation outline" });
   const flangeOutlinePath = el("path", { fill: "none", stroke: "#475569", "stroke-width": 1, "stroke-opacity": 0.65 });
@@ -1038,14 +1041,29 @@ export function createSpatialView(host, optsOrOnSelect) {
     geometryGhostLayer.append(frag);
   }
   function renderHeatLabels(){
+    heatPointLayer.replaceChildren();
+    let pointCandidates=[];
+    if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"){
+      const frag=document.createDocumentFragment();
+      for(const d of resultOverlay.utilization.values()){
+        if(!finite3(d.anchor)||!pointMatchesSlice(d.anchor,sliceFilter)||!heatFilterMatches(d,resultOverlay.heatFilter))continue;
+        const [x,y]=projectWorldPoint(d.anchor,lastCamState);
+        if(x<0||x>W||y<0||y>H)continue;
+        const v=UR_STYLES[d.style],attrs={stroke:v.stroke,fill:"#fff","fill-opacity":".72","stroke-width":2.4,"stroke-dasharray":v.dash,"vector-effect":"non-scaling-stroke","data-component-id":d.id,"data-component-status":d.status,"data-component-ur":d.ratio===null?"":String(d.ratio)};
+        const badge=d.kind==="supports"?el("rect",{x:x-7,y:y-7,width:14,height:14,rx:2,...attrs}):el("circle",{cx:x,cy:y,r:6,...attrs});
+        const title=el("title");title.textContent=heatTitle(d);badge.append(title);frag.append(badge);
+        pointCandidates.push({point:d.anchor,datum:d});
+      }
+      heatPointLayer.replaceChildren(frag);
+    }
     if(resultOverlay?.mode!=="utilization_heat"||resultOverlay.labelMode==="off"){
       if(heatLabelsLayer.childElementCount)heatLabelsLayer.replaceChildren();
-      heatCountLayer.setAttribute("visibility","hidden");return;
+      heatCountLayer.setAttribute("visibility","hidden");for(const a of ["data-visible","data-labelled","data-failed-omitted"])heatCountLayer.removeAttribute(a);return;
     }
     // Fast pan/zoom transforms the previously rendered paths; labels follow
     // their exact world midpoint, rebuilt independently so text stays readable.
     const font=Math.min(28,Math.max(12,11.5/Math.max(.25,Math.abs(svg.getScreenCTM()?.a||1))));
-    const candidates=heatCandidates.map(c=>{const [x,y]=projectWorldPoint(c.point,lastCamState);return {x,y,datum:c.datum};});
+    const candidates=[...heatCandidates,...pointCandidates].map(c=>{const [x,y]=projectWorldPoint(c.point,lastCamState);return {x,y,datum:c.datum};});
     const obstacles=[];
     const reserve=(node,offsetX=0,offsetY=0)=>{
       if(!node||node.getAttribute("visibility")==="hidden"||!node.textContent)return;
@@ -1063,7 +1081,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     for(const t of authorDimensions.querySelectorAll("text")){
       try{const b=t.getBBox();if(b.width>0&&b.height>0)obstacles.push({x:b.x,y:b.y,w:b.width,h:b.height});}catch{}
     }
-    const placed=placeHeatLabels(candidates,{width:W,height:H,font,mode:resultOverlay.labelMode,selectedIds:selectedKind==="members"?[...selectedIds]:[],obstacles});
+    const placed=placeHeatLabels(candidates,{width:W,height:H,font,mode:resultOverlay.labelMode,selectedIds:candidates.filter(c=>(c.datum.kind??"members")==="joint_end"?selectedKind==="members"&&c.datum.selectId===selectedId:((c.datum.kind??"members")===selectedKind&&(c.datum.selectId??c.datum.id)===selectedId)||(selectedKind==="members"&&!c.datum.kind&&selectedIds.has(c.datum.id))).map(c=>c.datum.id),obstacles});
     const focused=heatLabelsLayer.contains(document.activeElement)?document.activeElement.getAttribute("data-ur-label-member"):null;
     const frag=document.createDocumentFragment();
     for(const c of placed.labels){
@@ -1075,7 +1093,11 @@ export function createSpatialView(host, optsOrOnSelect) {
       group.append(el("line",{x1:c.x.toFixed(2),y1:c.y.toFixed(2),x2:x.toFixed(2),y2:y.toFixed(2),stroke:UR_STYLES[d.style].stroke,"stroke-width":"1","pointer-events":"none","vector-effect":"non-scaling-stroke"}));
       group.append(el("rect",{x:r.x,y:r.y,width:r.w,height:r.h,rx:3,fill:"#fff","fill-opacity":".94",stroke:c.selected?"#1768a6":UR_STYLES[d.style].stroke,"stroke-width":c.selected?"1.7":"0.7","vector-effect":"non-scaling-stroke"}));
       const t=el("text",{x:r.x+r.w/2,y:r.y+r.h*.73,"text-anchor":"middle","font-size":font,"font-weight":c.selected||d.fail?"700":"600",fill:"#182c3e","pointer-events":"none"});t.textContent=d.label;group.append(t);
-      const choose=()=>{if(toolMode!=="select"||resultOverlay?.mode!=="utilization_heat"||!resultOverlay.utilization.has(d.id))return;setSelection(d.id,"members");onSelect(d.id,"members");};
+      const choose=()=>{if(toolMode!=="select"||resultOverlay?.mode!=="utilization_heat"||!resultOverlay.utilization.has(d.id))return;
+        const kind=d.kind??"members",id=d.selectId??d.id;
+        if(kind==="joint_end"){setSelection(id,"members");if(onResultSelect)onResultSelect(d);else onSelect(id,"members");}
+        else{setSelection(id,kind);onSelect(id,kind);}
+      };
       group.addEventListener("pointerdown",e=>{if(toolMode==="select"&&e.button===0&&!e.shiftKey)e.stopPropagation();});
       group.addEventListener("pointerup",e=>{if(toolMode==="select"&&e.button===0&&!e.shiftKey)e.stopPropagation();});
       group.addEventListener("click",e=>{if(e.button===0&&!e.shiftKey){e.stopPropagation();choose();}});
@@ -1085,7 +1107,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     heatLabelsLayer.replaceChildren(frag);
     if(focused){const active=[...heatLabelsLayer.children].find(n=>n.getAttribute("data-ur-label-member")===focused);active?.focus?.({preventScroll:true});}
     heatCountLayer.setAttribute("font-size",font);
-    heatCountLayer.setAttribute("visibility","visible");heatCountLayer.textContent=placed.labels.length+" / "+placed.visible+" visible member midpoints labelled"+(placed.failedOmitted?" · "+placed.failedOmitted+" failed labels omitted; inspect register":"");
+    heatCountLayer.setAttribute("visibility","visible");heatCountLayer.textContent=placed.labels.length+" / "+placed.visible+" visible "+(resultOverlay.heatScope==="steel"?"member midpoints":"component locations")+" labelled"+(placed.failedOmitted?" · "+placed.failedOmitted+" failed labels omitted; inspect register":"");
     heatCountLayer.setAttribute("data-visible",String(placed.visible));heatCountLayer.setAttribute("data-labelled",String(placed.labels.length));heatCountLayer.setAttribute("data-failed-omitted",String(placed.failedOmitted));
   }
   function updateOverlay() {
@@ -1221,6 +1243,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     const d4 = [];
     const rpaths=resultOverlay?Object.fromEntries(Object.keys(resultPaths).map(k=>[k,[]])):null;
     heatCandidates=[];
+    const heatComponentsDrawn=new Set();
     const useQuantized = interacting && !precise && n > 600;
     const overviewSimplify = n > 1200;
 
@@ -1253,10 +1276,16 @@ export function createSpatialView(host, optsOrOnSelect) {
       else if (k === 1) d1.push(seg);
       else if (k === 2) d2.push(seg);
       else d3.push(seg);
+      if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"&&k<=1){
+        const id=idList[ei],d=resultOverlay.utilization.get(id);
+        if(d&&d.kind===packed.kindList[ei]&&heatFilterMatches(d,resultOverlay.heatFilter)){
+          rpaths[d.style].push(seg);heatComponentsDrawn.add(id);
+        }
+      }
       if(resultOverlay&&k>=2&&packed.kindList[ei]==="members"){
         const id=idList[ei];
         if(resultOverlay.mode==="utilization") rpaths[resultOverlay.utilization.get(id)??"missing"].push(seg);
-        else if(resultOverlay.mode==="utilization_heat"){
+        else if(resultOverlay.mode==="utilization_heat"&&resultOverlay.heatScope==="steel"){
           const d=resultOverlay.utilization.get(id);
           if(d&&heatFilterMatches(d,resultOverlay.heatFilter)){rpaths[d.style].push(seg);
           if(primary[i])heatCandidates.push({datum:d,point:[(coords[b]+coords[b+3])/2,(coords[b+1]+coords[b+4])/2,(coords[b+2]+coords[b+5])/2]});}
@@ -1273,6 +1302,18 @@ export function createSpatialView(host, optsOrOnSelect) {
       if (selectedIdxSet.has(ei)) d4.push(seg);
     }
 
+    if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"){
+      const supportMap=new Map((currentModel?.supports??[]).map(s=>[s.id,s]));
+      const fMap=new Map((currentModel?.foundations??[]).map(f=>[f.id,f]));
+      const sleeperMap=new Map((currentModel?.sleepers??[]).map(s=>[s.id,s]));
+      for(const id of heatComponentsDrawn){
+        const d=resultOverlay.utilization.get(id);let point=null;
+        if(d.kind==="foundations"){const f=fMap.get(id),s=supportMap.get(f?.support_ids?.[0]);
+          if(finite3(s?.xyz_m)&&Array.isArray(f?.center_xz_m)&&f.center_xz_m.every(Number.isFinite)&&Number.isFinite(f.h_m)&&Number.isFinite(f.pedestal_h_m))point=[f.center_xz_m[0],s.xyz_m[1]-f.pedestal_h_m-f.h_m/2,f.center_xz_m[1]];
+        }else if(d.kind==="sleepers"){const s=sleeperMap.get(id);if(finite3(s?.p1_xyz_m)&&finite3(s?.p2_xyz_m))point=scaleVec(add(s.p1_xyz_m,s.p2_xyz_m),.5);}
+        if(finite3(point))heatCandidates.push({datum:d,point});
+      }
+    }
     if(resultOverlay?.mode==="reactions"){
       const r=resultOverlay;
       for(const [point,force]of r.reactions){
@@ -1768,13 +1809,13 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(dropResultLayer()){baseCam=null;queue(false);}
         return false;
       }
-      const {mode,combo,group,result,scale=1,labelMode="priority",sourceIdentity=null,heatMetric="governing",heatCombo="",heatFilter="all"}=next;
-      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.labelMode===labelMode&&resultOverlay.sourceIdentity===sourceIdentity&&resultOverlay.heatMetric===heatMetric&&resultOverlay.heatCombo===heatCombo&&resultOverlay.heatFilter===heatFilter)return true;
-      const out={mode,combo,group,result,scale,labelMode,sourceIdentity,heatMetric,heatCombo,heatFilter};
+      const {mode,combo,group,result,scale=1,labelMode="priority",sourceIdentity=null,heatMetric="governing",heatCombo="",heatFilter="all",heatScope="steel"}=next;
+      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.labelMode===labelMode&&resultOverlay.sourceIdentity===sourceIdentity&&resultOverlay.heatMetric===heatMetric&&resultOverlay.heatCombo===heatCombo&&resultOverlay.heatFilter===heatFilter&&resultOverlay.heatScope===heatScope)return true;
+      const out={mode,combo,group,result,scale,labelMode,sourceIdentity,heatMetric,heatCombo,heatFilter,heatScope};
       if(mode==="utilization"){
         out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
       }else if(mode==="utilization_heat"&&result.steel_design?.members){
-        out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,scopedMemberHeatDatum(result,m.id,{combo:heatCombo,metric:heatMetric})]));
+        out.utilization=heatScope==="steel"?new Map((currentModel.members||[]).map(m=>[m.id,scopedMemberHeatDatum(result,m.id,{combo:heatCombo,metric:heatMetric})])):new Map(componentHeatData(currentModel,result,heatScope,{combo:heatCombo,metric:heatMetric}).map(d=>[d.id,d]));
       }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
         out.deflected=new Map();
         for(const m of currentModel.members||[]){
@@ -1798,6 +1839,12 @@ export function createSpatialView(host, optsOrOnSelect) {
       if(sourceIdentity)resultLayer.setAttribute("data-result-identity",sourceIdentity);else resultLayer.removeAttribute("data-result-identity");
       baseCam=null;queue(false);
       return true;
+    },
+    getHeatExport(){
+      if(resultOverlay?.mode!=="utilization_heat"||!resultOverlay.sourceIdentity)return null;
+      draw(true);
+      return {svg:svg.cloneNode(true),sourceIdentity:resultOverlay.sourceIdentity,scope:resultOverlay.heatScope,metric:resultOverlay.heatMetric,combo:resultOverlay.heatCombo||"Envelope",
+        filter:resultOverlay.heatFilter,labels:resultOverlay.labelMode,view:{yaw,pitch,zoom,pan:[...pan],slice:{...sliceFilter}},count:{labelled:heatCountLayer.getAttribute("data-labelled"),visible:heatCountLayer.getAttribute("data-visible"),failedOmitted:heatCountLayer.getAttribute("data-failed-omitted")}};
     },
     setLoadCase(caseId, show = true) {
       const nextCase = String(caseId ?? "");

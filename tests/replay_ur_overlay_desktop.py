@@ -1,5 +1,5 @@
 """Actual static solver, projected labels and source identity in desktop Chromium."""
-import argparse, json, os, math, functools, http.server, threading
+import argparse, json, os, math, functools, http.server, threading, struct, xml.etree.ElementTree as ET
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 p=argparse.ArgumentParser();p.add_argument("--site",type=Path,required=True);p.add_argument("--evidence",type=Path,required=True);a=p.parse_args()
@@ -75,6 +75,42 @@ try:
     page.screenshot(path=str(a.evidence/(path.stem+"-shear-heat.png")))
     legend.get_by_label("Heat map filter",exact=True).select_option("fail");legend.get_by_label("Heat map filter",exact=True).select_option("all")
     legend.get_by_label("Heat map measure",exact=True).select_option("governing")
+   components=r["component_design"]; component_checks=[]
+   for scope,key,metric in [("baseplates","connections","governing"),("footing_bearing","foundations","bearing"),("footing_rc","foundations","flexure"),("sleepers","sleepers","bearing"),("joints","joint_connections","governing")]:
+    if scope!="joints" and not components.get(key):continue
+    if scope=="joints" and not components.get(key,{}).get("candidate_internal_member_ends"):continue
+    legend.get_by_label("Heat map scope",exact=True).select_option(scope)
+    legend.get_by_label("Heat map measure",exact=True).select_option(metric)
+    expect(labels.first).to_be_visible(timeout=10000)
+    for v in labels.evaluate_all("(ns)=>ns.map(n=>({id:n.getAttribute('data-ur-label-member'),value:n.getAttribute('data-ur-value'),status:n.getAttribute('data-ur-status')}))"):
+     c=components[key].get(v["id"],{});u=None
+     if scope=="baseplates" and c.get("status") in ("PASS","REVIEW","FAIL"):u=c.get("gov_ur")
+     if scope=="footing_bearing":
+      vals=[q["bearing"]["ur"] for q in c.get("cases",{}).values() if q.get("state")=="SLS" and q.get("bearing",{}).get("status") in ("PASS","REVIEW","FAIL") and isinstance(q["bearing"].get("ur"),(int,float))]
+      u=max(vals,default=None)
+     if scope=="footing_rc":
+      rc=c.get("structural_design",{})
+      if rc.get("status",rc.get("Status")) in ("PASS","REVIEW","FAIL") and not rc.get("coverage_gaps"):u=rc.get("Flexure UR")
+     if scope=="sleepers":
+      u=max((q["bearing_ur_sls"] for q in c.get("cases",{}).values() if q.get("state")=="SLS" and isinstance(q.get("bearing_ur_sls"),(int,float))),default=None)
+     if scope=="joints":
+      assert not components[key]["checks"],"Fixture changed: use exact configured joint case receipt"
+     if isinstance(u,(float,int)) and math.isfinite(u) and u>=0:assert math.isclose(float(v["value"]),u,rel_tol=1e-12,abs_tol=1e-12),(scope,v,u)
+     else:assert v["value"]=="",(scope,v,c)
+     component_checks.append({"scope":scope,**v})
+    page.screenshot(path=str(a.evidence/(path.stem+"-"+scope+".png")))
+   legend.get_by_label("Heat map scope",exact=True).select_option("baseplates")
+   if components.get("connections"):
+    expect(labels.first).to_be_visible()
+    for kind in ("svg","png"):
+     with page.expect_download() as dl:q("heat-"+kind).click()
+     dest=a.evidence/(path.stem+"-heat-export."+kind);dl.value.save_as(dest)
+     if kind=="svg":
+      tree=ET.parse(dest);meta=json.loads(tree.getroot().find("{http://www.w3.org/2000/svg}metadata").text)
+      assert meta["canonical_sha256"]==envelope["input_sha256"] and meta["scope"]=="baseplates" and meta["metric"]=="governing" and meta["engineering_qualified"] is False
+     else:
+      raw=dest.read_bytes();assert raw[:8]==b"\x89PNG\r\n\x1a\n" and min(struct.unpack(">II",raw[16:24]))>0
+   legend.get_by_label("Heat map scope",exact=True).select_option("steel")
    q("view").select_option("front");expect(labels.first).to_be_visible(timeout=10000);front=label_values()
    q("view").select_option("iso");q("plus").click();expect(labels.first).to_be_visible(timeout=10000);zoomed=label_values()
    q("fit").click();q("canvas-ur-labels").select_option("off");expect(labels).to_have_count(0)
@@ -85,9 +121,9 @@ try:
    # Reopening an identical geometry still invalidates prior analysis; every
    # label and color is removed before another solver run.
    q("file").set_input_files(path);expect(q("status")).to_contain_text("Draft model loaded");expect(labels).to_have_count(0);expect(layer).to_have_count(0)
-   expect(q("canvas-result-overlay")).to_be_disabled()
+   expect(q("canvas-result-overlay")).to_be_disabled();expect(q("heat-svg")).to_be_disabled();expect(q("heat-png")).to_be_disabled()
    assert model()==before;assert all(v["status"]=="PASS" for v in r["equilibrium_by_combo"].values())
-   receipt["models"].append({"file":path.name,"initial_labels":initial,"scoped_labels":scoped_checks,"front_labels":front,"zoomed_labels":zoomed,"equilibrium":r["equilibrium_by_combo"],"current_result_sha256":envelope["input_sha256"],"stale_cleared":True})
+   receipt["models"].append({"file":path.name,"initial_labels":initial,"scoped_labels":scoped_checks,"component_labels":component_checks,"front_labels":front,"zoomed_labels":zoomed,"equilibrium":r["equilibrium_by_combo"],"current_result_sha256":envelope["input_sha256"],"stale_cleared":True})
    (a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2))
   assert len(receipt["models"])==3 and not errors,errors
   receipt["page_errors"]=errors;(a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2))
