@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {componentRows,componentSourceIdentity,componentStatusCategory} from "../web/workbench-component-overlay.mjs";
+import {componentRows,componentSourceIdentity,componentStatusCategory,buildComponentView,componentCaseGroup,componentCaption,componentLink} from "../web/workbench-component-overlay.mjs";
 const model={members:[{id:"M1",ni_port:"A",nj_port:"B"},{id:"M2",ni_port:"B",nj_port:"C"}],joint_ports:[{id:"A",xyz_m:[0,2,0]},{id:"B",xyz_m:[1,2,0]},{id:"C",xyz_m:[2,2,0]}],supports:[{id:"P",port_id:"A",xyz_m:[0,2,0]},{id:"Q",port_id:"C",xyz_m:[2,2,0]}],foundations:[{id:"F",center_xz_m:[1,0],support_ids:["P","Q"],B_m:4,L_m:2,h_m:.5,pedestal_m:.5,pedestal_h_m:.4}],sleepers:[{id:"SL",p1_xyz_m:[0,0,1],p2_xyz_m:[2,0,1]}]};
 const result={combination_factors:{ULS:{U1:{},U2:{}},SLS:{S1:{}}},component_design:{
  connections:{P:{status:"FAIL",screen_tier:"r",gov_ur:1.1,detail:{"Gov. Combo":"U1"},refined_by_combo:{U1:{status:"REVIEW",ur:null}},analytical_by_combo:{U1:{status:"PASS",ur:.2},U2:{status:"PASS",ur:.3}}}},
@@ -27,4 +27,14 @@ test("exact named joint face component, end identity, no configured/unconfigured
  assert.equal(componentRows(model,result,{mode:"joint-status",metric:"case-ur",caseId:"U1"})[0].value,.7);
  const bad=structuredClone(result);bad.component_design.joint_connections.checks.push(bad.component_design.joint_connections.checks[0]);
  assert.equal(componentRows(model,bad,{mode:"joint-face",metric:"Fn",caseId:"U1"})[0].value,null);
+});
+
+test("component display keeps named scopes, missing and status independent from numbers",()=>{
+ const f=buildComponentView(model,result,{mode:"foundation",metric:"bearing",caseId:"S1"}),r=f.rows[0];
+ assert.equal(r.paintKey,"review");assert.equal(r.value,.22);assert.equal(r.overallStatus,"NOT_EVALUATED");
+ assert.equal(componentCaseGroup("foundation","status"),null);assert.equal(componentCaseGroup("foundation","bearing"),"SLS");assert.equal(componentCaseGroup("baseplate","case"),"ULS");
+ assert.equal(componentLink(r).target.sampleKey,componentSourceIdentity(r));assert.match(componentCaption(r),/0.22 UR/);
+ const j=buildComponentView(model,result,{mode:"joint-face",metric:"Fn",caseId:"U1"});assert.equal(j.rows[0].paintKey,"negative3");assert.equal(j.rows[1].paintKey,"missing");
+ assert.equal(j.byEntity.get("members\u0000M1")[0].end,"j");assert.equal(j.byKey.size,2);
+ assert.equal(buildComponentView(model,result,{mode:"baseplate",metric:"governing"}).rows[0].paintKey,"fail");
 });

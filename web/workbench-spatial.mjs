@@ -1,3 +1,4 @@
+import {COMPONENT_MODES,componentLink} from "./workbench-component-overlay.mjs";
 import {SIGNED_MODES,SIGNED_STYLES,signedColorBin,signedSourceLink} from "./workbench-signed-heatmap.mjs";
 import {reportedURMetric,criticalURRows,urPaintLayers,urResultLink,UR_STYLES,UR_DEFAULT_BANDS,UR_METRICS,validateURBands,validateURRange} from "./workbench-ur-heatmap.mjs";
 import {normalizeLabelConfig,filterLabelLinks,placeOverlayLabels} from "./workbench-overlay-config.mjs";
@@ -498,14 +499,14 @@ export function createSpatialView(host, optsOrOnSelect) {
     paths[4].setAttribute("stroke-width",["utilization","ur"].includes(mode)?"7":"4");
     if(mode==="off"){resultLayer.remove();return;}
     resultLayer.setAttribute("aria-label", mode==="deflection"?"Exaggerated displaced nodal chords; not interior bending shape":
-      mode==="reactions"?"Signed global support force arrows":mode==="ur"?"Reported numerical steel UR with independent status patterns":SIGNED_MODES.includes(mode)?"Exact signed sample markers, no interpolated shape":"Member utilization and review status");
-    const styles=mode==="utilization"?UTILIZATION_KEYS:mode==="ur"?UR_STYLES:SIGNED_MODES.includes(mode)?SIGNED_STYLES:mode==="deflection"?
+      mode==="reactions"?"Signed global support force arrows":mode==="ur"?"Reported numerical steel UR with independent status patterns":SIGNED_MODES.includes(mode)?"Exact signed sample markers, no interpolated shape":COMPONENT_MODES.includes(mode)?"Exact component-specific result markers; joint face markers at canonical port":"Member utilization and review status");
+    const styles=mode==="utilization"?UTILIZATION_KEYS:mode==="ur"?UR_STYLES:SIGNED_MODES.includes(mode)||mode==="joint-face"?SIGNED_STYLES:COMPONENT_MODES.includes(mode)?{...UR_STYLES,...UTILIZATION_KEYS}:mode==="deflection"?
       {deflection:{stroke:"#6e41a5",dash:"5 4"}}:{reactions:{stroke:"#2058a5",dash:"none"}};
     for(const [k,v]of (mode==="ur"?Object.entries(styles).sort(([a],[b])=>Number(["fail","review","lower"].includes(a))-Number(["fail","review","lower"].includes(b))):Object.entries(styles))){
       const path=el("path",{fill:"none",stroke:v.stroke,"stroke-dasharray":v.dash??"none","stroke-width":mode==="ur"&&["review","lower"].includes(k)?"1.6":mode==="ur"&&k==="fail"?"3.6":"2.8","data-result-kind":k});
       resultPaths[k]=path;resultLayer.append(path);
     }
-    if(["utilization","ur",...SIGNED_MODES].includes(mode))viewportGroup.append(resultLayer);else viewportGroup.insertBefore(resultLayer,paths[4]);
+    if(["utilization","ur",...SIGNED_MODES,...COMPONENT_MODES].includes(mode))viewportGroup.append(resultLayer);else viewportGroup.insertBefore(resultLayer,paths[4]);
   }
   function dropResultLayer(){
     if(resultOverlay){resultOverlay=null;initResultLayer("off");return true;}
@@ -566,6 +567,17 @@ export function createSpatialView(host, optsOrOnSelect) {
         candidates.push({link:signedSourceLink(entity,sample),anchor:xy,overview:true});
       }
     }
+    if(enabled&&toolMode==="select"&&labelConfig.groups.includes("results")&&resultOverlay?.componentState){
+      const v=resultOverlay.componentState,selectedRows=selectedKind==="joint_ports"?v.rows.filter(r=>r.portId===selectedId):v.byEntity.get(selectedKind+"\u0000"+selectedId)??[];
+      let rows=labelConfig.scope==="selected"?selectedRows:labelConfig.scope==="critical"?v.rows.filter(r=>["FAIL","REVIEW"].includes(r.status)||r.unit==="UR"&&r.value>1):v.rows;
+      if(labelConfig.scope==="visible"&&selectedRows.length){const set=new Set(selectedRows);rows=[...selectedRows,...rows.filter(r=>!set.has(r))];}
+      for(const row of rows){
+        if(candidates.length>=labelConfig.density*3)break;
+        if(!finite3(row.anchor)||!pointMatchesSlice(row.anchor,sliceFilter)||resultOverlay.statusFilter&&row.paintKey!==resultOverlay.statusFilter)continue;
+        const xy=projectWorldPoint(row.anchor,lastCamState);if(xy[0]<0||xy[0]>W||xy[1]<0||xy[1]>H)continue;
+        candidates.push({link:componentLink(row),anchor:xy,overview:true});
+      }
+    }
     if(enabled&&picked&&(selectedKind!=="members"||selectedIds.size===1)&&
       (labelConfig.scope!=="critical"||selectedKind==="members"&&validCritical(picked.entity))){
       const xy=anchorFor(selectedKind,picked.entity);
@@ -592,7 +604,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     }
     const placed=placeOverlayLabels(candidates,W,H,labelConfig.font,labelConfig.density);
     const links=placed.map(p=>p.link);
-    const signature=JSON.stringify(links.map(link=>[labelIdentity(link.target),link.value,link.field.caption,link.field.readOnly,link.field.unit,link.route,link.resultRow?.status,link.resultRow?.paintKey,link.resultRow?.hardFailure,link.resultRow?.lowerBound,link.signedRow?.value,link.signedRow?.basis]));
+    const signature=JSON.stringify(links.map(link=>[labelIdentity(link.target),link.value,link.field.caption,link.field.readOnly,link.field.unit,link.route,link.resultRow?.status,link.resultRow?.paintKey,link.resultRow?.hardFailure,link.resultRow?.lowerBound,link.signedRow?.value,link.signedRow?.basis,link.componentRow?.status,link.componentRow?.paintKey,link.componentRow?.basis]));
     if(signature!==labelSignature){
       labelSignature=signature;
       labelNodes=links.map(link=>{
@@ -600,6 +612,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         const leader=el("line",{"class":"wb-overlay-leader","pointer-events":"none","stroke":"#71869b","stroke-width":".8","stroke-dasharray":"2 2"});
         const rect=el("rect",{rx:4,ry:4});
         if(link.signedRow){group.classList.add("wb-svg-signed-label");group.setAttribute("data-signed-quantity",link.signedRow.quantity);group.setAttribute("data-signed-index",link.signedRow.sourceIndex??"");group.setAttribute("data-signed-value",link.signedRow.value??"");group.setAttribute("data-signed-direction",link.signedRow.direction??"");}
+        if(link.componentRow){const r=link.componentRow;group.classList.add("wb-svg-result-label");group.setAttribute("data-component-end",r.end??"");group.setAttribute("data-component-status",r.status);group.setAttribute("data-component-value",r.value??"");group.setAttribute("data-component-port",r.portId??"");group.style.setProperty("--wb-result-stroke",(r.mode==="joint-face"?SIGNED_STYLES:({...UR_STYLES,...UTILIZATION_KEYS}))[r.paintKey]?.stroke??"#586475");}
         if(link.resultRow){group.classList.add("wb-svg-result-label");group.setAttribute("data-result-status",link.resultRow.status);group.setAttribute("data-result-band",link.resultRow.band??"missing");group.style.setProperty("--wb-result-stroke",UR_STYLES[link.resultRow.paintKey]?.stroke??"#586475");}
         const caption=el("text",{x:7});
         const title=el("title",{});group.append(rect,caption,title);
@@ -1355,6 +1368,16 @@ export function createSpatialView(host, optsOrOnSelect) {
         rpaths[bin].push(d);
       }
     }
+    if(resultOverlay?.componentState){
+      for(const row of resultOverlay.componentState.rows){
+        if(!finite3(row.anchor)||!pointMatchesSlice(row.anchor,sliceFilter)||resultOverlay.statusFilter&&row.paintKey!==resultOverlay.statusFilter)continue;
+        const [x,y]=projectWorldPoint(row.anchor,lastCamState);if(x<0||x>W||y<0||y>H)continue;
+        const cx=x.toFixed(1),cy=y.toFixed(1),l=(x-8).toFixed(1),r=(x+8).toFixed(1),t=(y-8).toFixed(1),b=(y+8).toFixed(1);
+        // Two member ends may share a port: retain distinct, centered glyphs.
+        const d=row.end==="i"?`M${l},${cy}L${cx},${t}L${r},${cy}`:row.end==="j"?`M${l},${cy}L${cx},${b}L${r},${cy}`:row.kind==="supports"?`M${l},${t}L${r},${t}L${r},${b}L${l},${b}Z`:`M${cx},${t}L${r},${cy}L${cx},${b}L${l},${cy}Z`;
+        rpaths[row.paintKey]?.push(d);
+      }
+    }
     if(rpaths)for(const [k,path]of Object.entries(resultPaths))path.setAttribute("d",rpaths[k].join(""));
     paths[0].setAttribute("d", d0.join(""));
     paths[1].setAttribute("d", d1.join(""));
@@ -1845,16 +1868,16 @@ export function createSpatialView(host, optsOrOnSelect) {
         return false;
       }
       const {mode,combo,group,result,scale=1}=next;
-      const statusFilter=(mode==="utilization"&&Object.hasOwn(UTILIZATION_KEYS,next.statusFilter)||mode==="ur"&&Object.hasOwn(UR_STYLES,next.statusFilter)||SIGNED_MODES.includes(mode)&&Object.hasOwn(SIGNED_STYLES,next.statusFilter))?next.statusFilter:null;
+      const statusFilter=(mode==="utilization"&&Object.hasOwn(UTILIZATION_KEYS,next.statusFilter)||mode==="ur"&&Object.hasOwn(UR_STYLES,next.statusFilter)||SIGNED_MODES.includes(mode)&&Object.hasOwn(SIGNED_STYLES,next.statusFilter)||COMPONENT_MODES.includes(mode)&&Object.hasOwn(mode==="joint-face"?SIGNED_STYLES:{...UR_STYLES,...UTILIZATION_KEYS},next.statusFilter))?next.statusFilter:null;
       const metric=mode==="ur"&&UR_METRICS.some(([key])=>key===next.metric)?next.metric:"Gov. UR";
       let urBands=[...UR_DEFAULT_BANDS],urRange=null;
       if(mode==="ur"){
         try{urBands=validateURBands(next.urBands??UR_DEFAULT_BANDS);urRange=next.urRange?validateURRange("fixed",...next.urRange):null;}catch{return false;}
       }
-      const urKey=JSON.stringify([metric,urBands,urRange]);const signedState=SIGNED_MODES.includes(mode)?next.signedState:null;const signedKey=signedState?.key??null;
+      const urKey=JSON.stringify([metric,urBands,urRange]);const signedState=SIGNED_MODES.includes(mode)?next.signedState:null;const signedKey=signedState?.key??null;const componentState=COMPONENT_MODES.includes(mode)?next.componentState:null,componentKey=componentState?.key??null;
       const reactionMax=mode==="reactions"&&Number.isFinite(next.reactionMax)&&next.reactionMax>0?next.reactionMax:null;
-      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.statusFilter===statusFilter&&resultOverlay.reactionMax===reactionMax&&resultOverlay.urKey===urKey&&resultOverlay.signedKey===signedKey)return true;
-      const out={mode,combo,group,result,scale,statusFilter,reactionMax,urKey,metric,urRange,signedKey};
+      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.statusFilter===statusFilter&&resultOverlay.reactionMax===reactionMax&&resultOverlay.urKey===urKey&&resultOverlay.signedKey===signedKey&&resultOverlay.componentKey===componentKey)return true;
+      const out={mode,combo,group,result,scale,statusFilter,reactionMax,urKey,metric,urRange,signedKey,componentKey};
       if(mode==="utilization"){
         out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
       }else if(mode==="ur"){
@@ -1865,6 +1888,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         out.signedRank=signedState.rows.filter(s=>s.value!==null).slice().sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
         out.signedEntities=new Map();
         for(const kind of ["members","joint_ports"])for(const row of currentModel[kind]??[])out.signedEntities.set(kind+"\u0000"+row.id,row);
+      }else if(COMPONENT_MODES.includes(mode)&&componentState){out.componentState=componentState;
       }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
         out.deflected=new Map();
         for(const m of currentModel.members||[]){

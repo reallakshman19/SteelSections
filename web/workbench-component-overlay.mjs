@@ -1,6 +1,6 @@
 // OV07 preparation: source-only physical component review. Distinct families
 // never share an invented comparable overall resistance or inferred demand.
-import {namedResultCombos} from "./workbench-signed-heatmap.mjs";
+import {namedResultCombos,signedDisplayScale,signedColorBin} from "./workbench-signed-heatmap.mjs";
 const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
 const finite=Number.isFinite;
 const validUR=v=>typeof v==="number"&&finite(v)&&v>=0?v:null;
@@ -45,7 +45,7 @@ function baseplateRow(model,result,s,metric,caseId){
 }
 function foundationRow(model,result,f,metric,caseId){
  const rec=own(result?.component_design?.foundations,f.id),base=rowBase("foundation","foundations",f.id,metric,footingAnchor(f,model),rec,{scope:"Foundation assessment",structuralStatus:status(rec?.structural_design?.Status)});
- if(metric==="status")return {...base,basis:"Reported foundation family status; no aggregate UR inferred",value:validUR(rec?.gov_ur),unit:validUR(rec?.gov_ur)===null?null:"UR"};
+ if(metric==="status")return {...base,basis:"Reported foundation family status; no aggregate UR inferred",value:null,unit:null};
  if(!validCase(result,"SLS",caseId))return {...base,status:"NOT_EVALUATED",reason:"No exact named SLS bearing case",unit:"UR"};
  const c=own(rec?.cases,caseId),b=c?.state==="SLS"?c.bearing:null;
  return {...base,scope:"Foundation SLS allowable bearing only",group:"SLS",caseId,value:b?validUR(b.ur):null,unit:"UR",status:status(b?.status),
@@ -55,7 +55,7 @@ const sleeperSummary={"rc-flexure":"rc_flexure_ur","rc-shear":"rc_shear_ur",slid
 function sleeperRow(model,result,s,metric,caseId){
  const rec=own(result?.component_design?.sleepers,s.id),anchor=point(s.p1_xyz_m)&&point(s.p2_xyz_m)?mid(s.p1_xyz_m,s.p2_xyz_m):null;
  const base=rowBase("sleeper","sleepers",s.id,metric,anchor,rec,{scope:"Sleeper component screen"});
- if(metric==="status")return {...base,basis:"Reported sleeper family status; no overall UR inferred",value:validUR(rec?.gov_ur),unit:validUR(rec?.gov_ur)===null?null:"UR"};
+ if(metric==="status")return {...base,basis:"Reported sleeper family status; no overall UR inferred",value:null,unit:null};
  if(metric==="bearing"){
   if(!validCase(result,"SLS",caseId))return {...base,status:"NOT_EVALUATED",reason:"No exact named SLS bearing case",unit:"UR"};
   const c=own(rec?.cases,caseId);
@@ -69,12 +69,13 @@ const faceKeys=["Fn","Fu","Fv","Mn","Mu","Mv"];
 function jointRows(model,result,mode,metric,caseId){
  const ports=new Map((model.joint_ports??[]).map(p=>[p.id,p])),supportPorts=new Set((model.supports??[]).map(s=>s.port_id)),incidence=new Map();
  for(const m of model.members??[])for(const end of ["i","j"]){const port=end==="i"?m.ni_port:m.nj_port;if(!incidence.has(port))incidence.set(port,[]);incidence.get(port).push({m,end});}
- const records=result?.component_design?.joint_connections?.checks??[],rows=[];
+ const records=result?.component_design?.joint_connections?.checks??[],rows=[],byEnd=new Map();
+ for(const row of records){const key=JSON.stringify([row.member_id,row.end]);if(!byEnd.has(key))byEnd.set(key,[]);byEnd.get(key).push(row);}
  for(const [portId,ends] of incidence){
   if(!ports.has(portId)||supportPorts.has(portId)||ends.length<2)continue;
   const p=ports.get(portId),anchor=point(p.xyz_m)?p.xyz_m:null;
   for(const {m,end}of ends){
-   const matched=records.filter(r=>r.member_id===m.id&&r.end===end);
+   const matched=byEnd.get(JSON.stringify([m.id,end]))??[];
    const rec=matched.length===1?matched[0]:null,validBinding=rec?.port_id===portId;
    const base=rowBase(mode,"members",m.id,metric,anchor,validBinding?rec:null,{end,portId,scope:"Isolated member-end face connection; marker at joint port",reason:matched.length>1?"Duplicate member-end result definitions; no unique receipt":rec?.reason??rec?.bearing_basis_reason??rec?.basis??"Unconfigured member end; no component receipt"});
    if(mode==="joint-status"&&metric==="status"){rows.push({...base,basis:"Reported configured member-end status; unconfigured ends not evaluated"});continue;}
@@ -99,4 +100,37 @@ export function componentStatusCategory(row){
  if(row.status==="REVIEW")return "review";
  if(row.status==="PASS")return "pass";
  return "missing";
+}
+
+export function componentCaseGroup(mode,metric){
+ if(mode==="foundation"||mode==="sleeper")return metric==="bearing"?"SLS":null;
+ if(mode==="baseplate")return metric==="case"?"ULS":null;
+ if(mode==="joint-face"||mode==="joint-status"&&metric!=="status")return "ULS";
+ return null;
+}
+export function componentCaption(r){
+ const v=r.value===null?(r.unit?"Not reported":""):String(r.value)+(r.unit?" "+r.unit:"");
+ return [r.id+(r.end?"/"+r.end:""),r.metric,v,r.group&&r.caseId?r.group+" "+r.caseId:null,r.status,r.scope].filter(Boolean).join(" · ");
+}
+export function componentLink(row){
+ return {target:{kind:row.kind,id:row.id,field:"result_component",caseId:row.caseId,component:row.metric,sampleKey:componentSourceIdentity(row)},field:{caption:row.metric,readOnly:true,control:"component-source",unit:row.unit},value:row.value,route:"results-box",componentRow:row};
+}
+export function componentPaintKey(r,scale,bands=[.5,.8,.95,1]){
+ if(r.mode==="joint-face")return signedColorBin(r.value,scale);
+ const status=componentStatusCategory(r);
+ if(r.metric==="status"||r.metric==="case-status")return status;
+ if(status==="fail"||status==="review"||status==="missing")return status;
+ if(r.value===null)return "missing";
+ if(r.value>1)return "fail";
+ return ["blue","teal","yellow","orange"][bands.findIndex(x=>r.value<=x)]??"missing";
+}
+export function buildComponentView(model,result,{mode,metric,caseId,bands=[.5,.8,.95,1]}={}){
+ const rows=componentRows(model,result,{mode,metric,caseId});
+ const scale=mode==="joint-face"?signedDisplayScale(rows):null,byKey=new Map(),byEntity=new Map();
+ for(const row of rows){
+  row.paintKey=componentPaintKey(row,scale,bands);
+  const key=componentSourceIdentity(row),entity=row.kind+"\u0000"+row.id;
+  byKey.set(key,row);if(!byEntity.has(entity))byEntity.set(entity,[]);byEntity.get(entity).push(row);
+ }
+ return {mode,metric,caseId,rows,scale,bands,byKey,byEntity,key:JSON.stringify([mode,metric,caseId,bands])};
 }

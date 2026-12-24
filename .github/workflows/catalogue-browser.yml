@@ -160,6 +160,12 @@ jobs:
           cp _site/build-manifest.json evidence/svg-signed-heatmap/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/svg-signed-heatmap/commit-tree.txt
           (cd evidence/svg-signed-heatmap && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify separate exact component result sources and signed joint member-end overlays
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_component_overlay.py --site _site --evidence evidence/svg-component-overlay
+          cp _site/build-manifest.json evidence/svg-component-overlay/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-component-overlay/commit-tree.txt
+          (cd evidence/svg-component-overlay && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Replay Civil UX workflow routing and compact desktop layout
         run: CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_civil_ux01_workflow.py --site _site --evidence evidence/civil-ux01
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
@@ -249,6 +255,7 @@ jobs:
             !evidence/svg-overlay-config/**
             !evidence/svg-ur-heatmap/**
             !evidence/svg-signed-heatmap/**
+            !evidence/svg-component-overlay/**
             !evidence/civil-ux09/**
             !evidence/civil-ux10/**
             !evidence/environmental-ws02/**
@@ -305,3 +312,8 @@ jobs:
         with:
           name: svg-signed-heatmap-exact
           path: evidence/svg-signed-heatmap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-component-overlay-exact
+          path: evidence/svg-component-overlay
