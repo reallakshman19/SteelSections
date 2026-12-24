@@ -90,6 +90,8 @@ REVIEWED={
  "US.G6.MINOR":("G6-1, Cv2=1 without torsion","16.1-81"),
  "US.E3":("B4.1a / E3-1 to E3-4","16.1-19–21,40–41"),
  "US.F2Y":("B4.1b / F2-1 / F2-5, Lb<=Lp","16.1-23–26,53–55"),
+ "US.F3":("B4.1b / F3-1, continuously braced noncompact flange","16.1-23–26,55–56"),
+ "US.F6":("B4.1b / F6-1, compact flange minor yielding","16.1-23–26,61–62"),
  "US.F2LTB":("F1-1 / F2-1–F2-8a, exact linear unbraced intervals","16.1-51–55"),
  "US.ACI.TENSION":("17.6.2.1b / 17.6.2.2.1 / 17.6.2.4.1b","ACI 318M-19 Ch.17; ESR-2691 Fig.5 SI p.13"),
  "US.ACI.SHEAR":("17.7.2.1b / 17.7.2.2.1a,b / 17.7.2.1.3","ACI 318M-19 Ch.17; ESR-2691 Fig.7 SI p.15"),

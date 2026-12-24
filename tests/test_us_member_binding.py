@@ -101,3 +101,56 @@ def test_g6_rotated_property_swap_uses_exact_minor_envelope():
     raw["interface_loads"][0]["actions_by_case"]["L"]={"FY":120*KIP}
     bind(raw,case);r=run(raw);g=r["result"]["steel_design"]["members"]["M"]["additional_member_case_checks"]["G2-ULS"]["G6"]["check"]
     assert g["demand_kn"]==pytest.approx(120*KIP) and r["result"]["members"]["M"]["combo_forces"]["G2-ULS"]["Vy_kn"]==pytest.approx(0,abs=1e-7)
+
+# Published F3/F6 formula witnesses, loaded in the actual native frame; the
+# source section and force transport remain distinct from project qualification.
+F36_CASES=[
+ ("F3","W21x48","MZ",396*KIPFT,398*KIPFT,None,None,None,None),
+ ("F6","W12x58","MY",113*KIPFT,122*KIPFT,None,None,None,None),
+ ("F6","W14x82","MY",67.6*KIPFT,168*KIPFT,None,None,None,None),
+ ("F6","W10x33","MY",13.1*KIPFT,52.5*KIPFT,None,None,None,None),
+]
+def f36_inputs(raw,case):
+    i=inputs(raw,case)
+    if case[0]=="F3":i["continuous_brace_coverage"]="BOTH_FLANGES_AND_END_TWIST"
+    else:i["restraint_reference"]=None
+    return i
+
+@pytest.mark.parametrize("case",F36_CASES)
+def test_f36_actual_published_and_trace(case):
+    raw=model(case);bind(raw,case,**f36_inputs(raw,case));r=run(raw);kind=case[0]
+    a=r["result"]["steel_design"]["members"]["M"]["additional_member_case_checks"]["G2-ULS"][kind]
+    assert a["Status"]=="REVIEW",a
+    c=a["check"];assert abs(c["available_knm"]/case[4]-1)<.01 and c["demand_knm"]==pytest.approx(abs(case[3]),abs=1e-6)
+    assert all(x["status"]=="PASS" for x in r["result"]["equilibrium_by_combo"].values())
+    row=next(x for x in r["clause_registry"]["receipts"] if x["check_id"]=="US."+kind)
+    assert row["utilization"]==pytest.approx(c["ur"]);assert row["resistance"]["value"]==c["available_knm"]
+    assert not r["clause_registry"]["coverage_complete"] and all(d["step_ids"] for d in row["dependencies"])
+    by_id=r["clause_registry"]["inputs"];steps={x["id"]:x for x in row["steps"]}
+    def fields(step):return {by_id[i]["field"] for i in steps[step]["input_ids"]}
+    if kind=="F3":assert "F3.continuous_brace_coverage" in fields("restraint_scope") and "F3.sx_mm3" in fields("nominal")
+    else:assert "F6.sy_mm3" in fields("elastic_cap") and "F6.zy_mm3" in fields("plastic")
+    raw["interface_loads"][0]["actions_by_case"]["L"][case[2]]*=1.01
+    assert run(raw)["result"]["steel_design"]["members"]["M"]["additional_member_case_checks"]["G2-ULS"][kind]["Status"]=="NOT_EVALUATED"
+
+def test_f36_rotation_reversal_overload_and_torsion():
+    case=F36_CASES[1]
+    for rotated,axis in [(False,"MY"),(True,"MZ")]:
+        for sign in (-1,1):
+            raw=model(case);raw["members"][0]["rotated_90"]=rotated
+            raw["interface_loads"][0]["actions_by_case"]["L"]={axis:sign*200*KIPFT}
+            bind(raw,case,**f36_inputs(raw,case));r=run(raw);a=r["result"]["steel_design"]["members"]["M"]["additional_member_case_checks"]["G2-ULS"]["F6"]
+            assert a["Status"]=="FAIL" and a["native_action_value"]==pytest.approx(200*KIPFT)
+    for case in F36_CASES[:2]:
+        raw=model(case);raw["interface_loads"][0]["actions_by_case"]["L"]["MX"]=5
+        bind(raw,case,**f36_inputs(raw,case))
+        a=run(raw)["result"]["steel_design"]["members"]["M"]["additional_member_case_checks"]["G2-ULS"][case[0]]
+        assert a["Status"]=="NOT_EVALUATED" and "torsion" in a["reason"]
+
+def test_f36_refuses_unqualified_scope():
+    case=F36_CASES[0];raw=model(case)
+    for change in ({"continuous_brace_coverage":None},{"continuous_brace_coverage":"SECTION_PLUS_Y"},{"clear_web_ratio":100,"clear_web_reference":"exceeds actual gross depth"}):
+        with pytest.raises(ValueError):bind(raw,case,**{**f36_inputs(raw,case),**change})
+    # F3 section is noncompact, so F6-1 must reject it.
+    bad=("F6","W21x48","MY",50*KIPFT,1,None,None,None,None);raw=model(bad)
+    with pytest.raises(ValueError,match="compact flange"):bind(raw,bad,**f36_inputs(raw,bad))

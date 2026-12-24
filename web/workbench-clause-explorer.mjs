@@ -159,7 +159,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
    trace.append(div);
   }
   const groups=(registry.benchmark_groups??[]).filter(g=>g.linked_check_ids.includes(chosen.check_id));
-  if(groups.length)for(const g of groups)trace.append(button("Open "+g.group_id+" loadable benchmarks",false,()=>onBenchmark(g.group_id)));
+  if(groups.length)for(const g of groups){const exact=g.controls.filter(c=>c.linked_check_ids?.includes(chosen.check_id));if(exact.length)trace.append(node("p","Related exact reference cases: "+exact.map(c=>c.case_id).join(", ")));trace.append(button("Open "+g.group_id+" loadable benchmarks",false,()=>onBenchmark(g.group_id)));}
   else trace.append(node("p","No source-linked published benchmark registered for this check yet."));
   const normative=registry.source_intake?.reviewed_formulae?.[chosen.check_id];
   if(normative){const n=node("p","Normative formula: "+normative.clause+" · "+normative.locator+" · "+normative.status+" (not full qualification)");n.dataset.normativeFormula=chosen.check_id;trace.append(n);}
