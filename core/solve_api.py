@@ -97,8 +97,15 @@ def _workbench_result(obj, sections=None):
     from core.workbench_schema import ProjectModel, compute_model_hashes
     from core.template_converter import solve_workbench_v2
     model = ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
+    if model.metadata.get("environmental_wind_receipts") and obj.get("analysis_method") not in (None,"linear"):
+        raise ValueError("Environmental wind HOLD: P2 wind witness is linear only")
     solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"))
     result = _workbench_screening_report(solved)
+    if model.metadata.get("environmental_wind_receipts"):
+        # Reporting boundary only; do not alter displacements, forces, capacities
+        # or internal solver verdicts. Project input is not code qualification.
+        original = result.get("analysis_status","NOT_REPORTED")
+        result = {**result, "environmental_assessment": {"status":"PROJECT_INPUT_WIND_SCREENING_ONLY", "basis":"Reviewed side-only centreline pressure, composite Gauss point-action representation; end-face and aerodynamic torsion excluded; local diagrams discrete; no code or dynamic qualification.", "original_screening_status":original, "cases":[r["case_name"] for r in model.metadata["environmental_wind_receipts"]]}, **({"analysis_status":"REVIEW"} if original=="PASS" else {})}
     hashes = compute_model_hashes(model)
     from core.published_supplement import bindings,workbench_names
     published=bindings(workbench_names(model))
@@ -137,7 +144,7 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
     small = {k:v for k,v in envelope.items() if k != "result"}
     small["result"] = {k:r[k] for k in (
         "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
-        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit",
+        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit", "environmental_assessment",
     ) if k in r}
     steel = r.get("steel_design", {})
     small["result"]["steel_design"] = {k:v for k,v in steel.items() if k in ("code_basis","grade","max_ur","status","hard_resistance_failure_count","max_comparable_ur")}

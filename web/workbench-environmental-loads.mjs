@@ -19,7 +19,7 @@ const numericOrBlank=x=>typeof x==="number"&&Number.isFinite(x)?String(x):"";
 // record a project-bound basis only. Stale drafts never overwrite a newer model.
 export function mountEnvironmentalLoads(host,{getModel,onCommit,onStatus}){
   let base=getModel(),dirty=false,previewed=null;
-  const h=element("p","Record the project load basis first. This phase generates no wind or seismic loads, does not change design code, and does not qualify any code profile.");
+  const h=element("p","Record the project load basis first. This card records basis only; use separate reviewed generation tools. It does not change design code or qualify any code profile.");
   h.className="muted";
   const status=element("p");status.dataset.env="state";status.setAttribute("role","status");
   const fields=element("div");fields.className="wb-entity-fields";
@@ -78,7 +78,7 @@ export function mountEnvironmentalLoads(host,{getModel,onCommit,onStatus}){
     review.input.value=textOrBlank(raw?.review?.note);setHazard(wind,raw?.wind);setHazard(seismic,raw?.seismic);
     resistance.textContent="Existing resistance basis (unchanged): "+String(base?.code_basis??"unknown");
     const s=environmentalBasisState(base);
-    status.textContent=s.status==="ABSENT"?"No environmental basis recorded. No loads generated.":s.status+(s.issues.length?": "+s.issues.map(i=>i.path+" — "+i.description).join("; "):" — no loads generated.");
+    status.textContent=s.status==="ABSENT"?"No environmental basis recorded. No loads generated.":s.status+(s.issues.length?": "+s.issues.map(i=>i.path+" — "+i.description).join("; "):" — basis only; see separate action register.");
   }
   function readHazard(h){
     const mode=h.mode.input.value;

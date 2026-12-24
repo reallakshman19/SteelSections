@@ -1,6 +1,6 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v45-str42";
+const CACHE_VERSION = "steelsections-static-v46-str43";
 const SHELL_ASSETS = [
   "./index.html",
   "./reference-catalogue.html",
@@ -17,6 +17,8 @@ const SHELL_ASSETS = [
   "./workbench-load-editor.mjs",
   "./environmental-code-profile.mjs",
   "./workbench-environmental-loads.mjs",
+  "./environmental-wind.mjs",
+  "./workbench-environmental-wind.mjs",
   "./workbench-bulk-load-register.mjs",
   "./workbench-pipe-reactions.mjs",
   "./workbench-pipe-custody.mjs",
