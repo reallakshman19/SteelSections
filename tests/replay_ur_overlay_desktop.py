@@ -44,7 +44,7 @@ try:
       br=x["rect"];assert ar["x"]>=br["x"]+br["width"] or br["x"]>=ar["x"]+ar["width"] or ar["y"]>=br["y"]+br["height"] or br["y"]>=ar["y"]+ar["height"]
     return rows
    initial=label_values()
-   first=initial[0]["id"];labels.first.click();expect(q("selection")).to_contain_text(first)
+   first=initial[0]["id"];labels.first.locator("rect").click();expect(q("selection")).to_contain_text(first)
    page.screenshot(path=str(a.evidence/(path.stem+"-heat-iso.png")))
    # Actual per-case checks are preserved through the same already evaluated
    # member loop. Verify every displayed selected case, not force envelopes.
@@ -126,12 +126,12 @@ try:
    expect(side_layer).to_have_attribute("data-result-identity",envelope["input_sha256"])
    expect(side.locator("[data-ur-label-member]").first).to_be_visible(timeout=10000)
    side_id=side.locator("[data-ur-label-member]").first.get_attribute("data-ur-label-member")
-   side.locator("[data-ur-label-member]").first.click();expect(q("selection")).to_contain_text(side_id)
+   side.locator("[data-ur-label-member]").first.locator("rect").click();expect(q("selection")).to_contain_text(side_id)
    q("slice-axis").select_option("Z");page.wait_for_timeout(100)
    for v in [layer,side_layer]:expect(v).to_have_attribute("data-result-identity",envelope["input_sha256"])
    q("slice-axis").select_option("all");q("dual-toggle").click()
    # A real section edit and Undo must not resurrect obsolete results.
-   first_id=labels.first.get_attribute("data-ur-label-member");labels.first.click()
+   first_id=labels.first.get_attribute("data-ur-label-member");labels.first.locator("rect").click()
    sect=q("mini-toolbar").get_by_label("Quick assign section");old=sect.input_value()
    different=next(v for v in sect.locator("option").evaluate_all("ns=>ns.map(n=>n.value)") if v and v!=old)
    sect.select_option(different);expect(layer).to_have_count(0);expect(q("heat-svg")).to_be_disabled()
