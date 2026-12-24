@@ -34,10 +34,12 @@ try:
         dest=a.evidence/name;d.value.save_as(dest);return dest
     original=open_model(mfile);q("shear-method").select_option("linear_shear_3d");q("shear-combination").select_option("C")
     q("shear-run").click();expect(q("shear-status")).to_contain_text("both principal effective shear areas required",timeout=180000)
-    expect(q("shear-std")).to_be_disabled()
+    expect(q("shear-std")).to_be_disabled();expect(q("status")).to_contain_text("Shear comparison held:")
+    assert "Traceback" not in q("status").inner_text()
     row=next(iter(fx["options"]["shear_areas"].values()))
     for i,key in enumerate(("major_mm2","minor_mm2","source")):q("shear-area-rows").locator("input").nth(i).fill(str(row[key]))
     q("shear-run").click();expect(q("shear-status")).to_contain_text("physical equilibrium PASS",timeout=180000)
+    expect(q("status")).to_contain_text("Shear-flexible comparison returned")
     result=json.loads(download("shear-download","spatial-result.json").read_text())
     assert result["schema"].endswith("/v2")
     ref=fx["reference"];receipt={}

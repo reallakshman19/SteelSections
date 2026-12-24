@@ -3099,7 +3099,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       q("shear-node").value=vmax[0];q("shear-node").onchange();
       q("shear-download").disabled=false;
       q("shear-std").disabled=q("shear-staad-map").disabled=!reply.staad_comparison?.std_text;
-    }catch(e){invalidateShear(String(e.message||e));throw e;}finally{shearBusy=false;}
+      state("Shear-flexible comparison returned. Legacy analysis unchanged.");
+    }catch(e){
+      const lines=String(e.message||e).trim().split(/\r?\n/);
+      const msg=lines.reverse().find(line=>line.includes("ValueError:"))?.split("ValueError:").at(-1)?.trim()||lines[0];
+      invalidateShear(msg);state("Shear comparison held: "+msg);
+    }finally{shearBusy=false;}
   });
   q("shear-node").onchange=()=>{
     if(!shearReceipt)return;
