@@ -1055,7 +1055,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     canvas.addEventListener("pointerleave",()=>{if(activeViewport===viewport)activeViewport=null;});
     canvas.addEventListener("focusin",()=>{activeViewport=viewport;});
   }
-  
+
   function syncWorkplaneToViews() {
     const plane = q("plane").value;
     const offset = Number(q("plane-offset").value || 0);
@@ -1354,6 +1354,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const prevUS=model.design_opts?.us_code_basis??{};
     usPanel.append(ui("p","US code development only: 360-22 / 7-22 / 318-19 coordinated reference basis; current LRFD workbench. Confirm jurisdiction and combination source. Full ASCE and ACI and general AISC resistance beyond explicitly qualified scope is NOT_EVALUATED. Existing geometry is not automatically an ASTM/AISC product."));
     const jurisdiction=inputField(usPanel,"US jurisdiction / project design basis",{value:prevUS.jurisdiction??""});
+    const adoption=inputField(usPanel,"Declared adoption reference",{options:[["","Not declared — review only"],["PROJECT_SPECIFIED","Project-specific governing basis"],["IBC_2024_REFERENCE","2024 IBC reference editions (review)"],["OMAN_BUILDING_CODE_2025","2025 Oman Building Code — edition mismatch"]],value:prevUS.adoption_reference??""});
+    const adoptionNote=ui("p","");adoptionNote.setAttribute("role","status");
+    const renderAdoptionNote=()=>{adoptionNote.textContent=adoption.value==="OMAN_BUILDING_CODE_2025"?
+      "EDITION_MISMATCH: 2025 Oman Building Code Ch. 35 references AISC 360-16 / ASCE 7-16 + Supplement 1 / ACI 318-19. The current US development profile is not that adopted basis. Elastic analysis with explicit loads remains available; US resistance is NOT_EVALUATED.":
+      "Declared adoption is a reference, not project compliance. No jurisdiction is inferred.";
+    };adoption.onchange=renderAdoptionNote;renderAdoptionNote();usPanel.append(adoptionNote);
+
     const comboReference=inputField(usPanel,"US load combination reference",{value:prevUS.combination_reference??""});
     fields.append(usPanel);
     const propertyDefs=[["elastic_modulus_mpa","Elastic modulus (MPa)"],["poisson_ratio","Poisson ratio"],["gravity_m_s2","Gravity (m/s²)"],["cantilever_deflection_ratio","Cantilever L / δ limit"],["portal_deflection_ratio","Portal L / δ limit"]];
@@ -1436,7 +1443,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       next.metadata={...next.metadata,include_self_weight:weight.value==="yes"};next.load_combinations=combos;
       if(code.value===US){
         if(!combos||!jurisdiction.value.trim()||!comboReference.value.trim())throw Error("US development requires explicit project load combinations, jurisdiction and combination reference.");
-        next.design_opts={...next.design_opts,us_code_basis:{aisc:"360-22",asce:"7-22",aci:"318-19",method:"LRFD",jurisdiction:jurisdiction.value.trim(),combination_reference:comboReference.value.trim()}};
+        next.design_opts={...next.design_opts,us_code_basis:{aisc:"360-22",asce:"7-22",aci:"318-19",method:"LRFD",jurisdiction:jurisdiction.value.trim(),combination_reference:comboReference.value.trim(),...(adoption.value?{adoption_reference:adoption.value}:{})}};
         if(next.analysis.combinations_json?.trim())throw Error("Review and clear legacy analysis.combinations_json in the explicit model before selecting US code.");
       }
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");

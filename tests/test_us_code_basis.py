@@ -74,3 +74,28 @@ def test_explicit_D2_binding_never_reuses_invalid_or_combined_demand():
     assert out["status"]=="NOT_EVALUATED"
     binding["section_product_verified"]=False
     assert evaluate_us_steel(m,result,BS_SECTIONS)["members"]["M"]["Gov. UR"] is None
+
+
+def test_explicit_oman_adoption_is_not_us_development_capacity():
+    from core.us_code_basis import jurisdiction_applicability
+    m=model()
+    assert jurisdiction_applicability(m)['status']=='REVIEW_REQUIRED'
+    unconfirmed=replace(m,design_opts={**m.design_opts,'us_code_basis':{**m.design_opts['us_code_basis'],'jurisdiction':'Oman office (not a project adoption)'}})
+    assert jurisdiction_applicability(unconfirmed)['status']=='REVIEW_REQUIRED'
+    sec=BS_SECTIONS[m.members[0].section]
+    b={"section":sec.name,"section_product_verified":True,"grade":"ASTM A992","material_reference":"test only","section_reference":"test only","net_area_reference":"test only","ag_mm2":sec.A*1e6,"an_mm2":sec.A*1e6*.8,"U":.9,"fy_mpa":345.,"fu_mpa":450.}
+    m=replace(m,grade="ASTM A992",design_opts={**m.design_opts,"us_tension_bindings":{"M":b}})
+    f={"F_comp_kn":0.,"Mx_knm":0.,"My_knm":0.,"Vy_kn":0.,"Vz_kn":0.,"T_knm":0.,"F_tens_kn":100.}
+    forces={"M":{"section":sec.name,"combo_forces":{"tension":f}}}
+    assert evaluate_us_steel(m,forces,BS_SECTIONS)["members"]["M"]["Gov. UR"] is not None
+    om=replace(m,design_opts={**m.design_opts,"us_code_basis":{**m.design_opts["us_code_basis"],"adoption_reference":"OMAN_BUILDING_CODE_2025"}})
+    assert not us_basis_gaps(om) # elasticity remains available without claiming adoption
+    ref=jurisdiction_applicability(om)
+    assert ref['status']=='EDITION_MISMATCH' and ref['references']['asce']=='7-16 with Supplement 1'
+    assert evaluate_us_steel(om,forces,BS_SECTIONS)["members"]["M"]["Gov. UR"] is None
+    before=json.loads(solve_json(m.to_json()))["result"];after=json.loads(solve_json(om.to_json()))["result"]
+    assert before["reactions"]==after["reactions"]
+    assert after["us_code_receipt"]["jurisdiction_applicability"]["status"]=="EDITION_MISMATCH"
+    assert after["steel_design"]["status"]=="NOT_EVALUATED"
+    assert any("US_ADOPTION_EDITION_MISMATCH" in w for w in after["analysis_warnings"])
+    assert all(v["status"]=="PASS" for v in after["equilibrium_by_combo"].values())

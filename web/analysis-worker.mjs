@@ -79,6 +79,7 @@ const sourcePaths = [
   "data/us_f3_f6_e4_benchmarks_r01.json",
   "data/published_supplement_r01.json",
   "data/published_supplement_r02.json",
+  "data/published_us_reference_r01.json",
   "data/examples/T1_2Tier_Rack_BS5950.json",
   "data/examples/T2_Mixed_Sleeper_Corridor_EC3.json",
   "data/examples/T3_Equipment_Combined_Footing_Plate2D_EC3.json"

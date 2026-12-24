@@ -142,6 +142,27 @@ def main():
   expect(label).to_contain_text('≥');expect(label).to_have_attribute('data-ur-status','FAIL')
   expect(q('canvas').locator('[data-layer="result-overlay"]')).to_have_attribute('data-result-identity',json.loads((a.evidence/'us-h-model-binding-control.json').read_text())['input_sha256'])
   page.screenshot(path=str(a.evidence/'AISC-h1-actual-heat.png'))
+  # Explicit Oman adoption is a different source edition, not a location guess.
+  # Preserve actual signed analysis, but the known US-only member check must
+  # be withheld (NOT_EVALUATED), never displayed as a passing value.
+  if not settings.is_visible():page.locator('[data-hud="settings-box"]').click()
+  adoption=settings.get_by_label('Declared adoption reference',exact=True)
+  adoption.select_option('OMAN_BUILDING_CODE_2025');expect(settings.get_by_role('status').filter(has_text='EDITION_MISMATCH')).to_be_visible()
+  settings.get_by_role('button',name='Apply project settings').click();expect(q('status')).to_contain_text('Project settings applied')
+  q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q('download-result').click()
+  d.value.save_as(a.evidence/'us-oman-edition-mismatch-control.json')
+  oman=json.loads((a.evidence/'us-oman-edition-mismatch-control.json').read_text())['result']
+  oa=oman['us_code_receipt']['jurisdiction_applicability'];assert oa['status']=='EDITION_MISMATCH'
+  assert oa['references']['aisc']=='360-16' and oa['references']['asce']=='7-16 with Supplement 1' and oa['references']['aci']=='318-19'
+  assert oa['references']['source_pdf_sha256']=='2687cc9d9301b40a719cf57e1e130a76175eecd3eab9b94378ac1bc8718a6460'
+  assert oman['reactions']==bound['reactions'] and oman['steel_design']['members']['M']['Status']=='NOT_EVALUATED'
+  assert oman['steel_design']['members']['M']['Gov. UR'] is None
+  assert all(v['status']=='PASS' for v in oman['equilibrium_by_combo'].values())
+  page.screenshot(path=str(a.evidence/'Oman-edition-review.png'))
+  if not settings.is_visible():page.locator('[data-hud="settings-box"]').click()
+  settings.get_by_label('Declared adoption reference',exact=True).select_option('')
+  settings.get_by_role('button',name='Apply project settings').click();expect(q('status')).to_contain_text('Project settings applied')
   q('method').select_option('linear');q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
   with page.expect_download() as d:q('download-result').click()
   d.value.save_as(a.evidence/'us-h-stale-binding-control.json');stale=json.loads((a.evidence/'us-h-stale-binding-control.json').read_text())['result']['steel_design']['members']['M']
@@ -181,8 +202,37 @@ def main():
   assert math.isclose(float(label.get_attribute('data-ur-value')),150/135,abs_tol=1e-6)
   page.screenshot(path=str(a.evidence/'AISC-h1-off-quarter-heat.png'))
   off_receipt={'quarter_only_ur':120/135,'actual_lower_bound_ur':oo['Gov. UR'],'governing_station_m':case2['Gov. station_m'],'reactions_kn':[50,30],'native_cuts':len(cuts),'status':oo['Status'],'engineering_control_only':True}
+  # Manufacturer geometry-only catalogue is visible under the explicit US
+  # profile, not the legacy default list. Exact selection changes no loads.
+  q('file').set_input_files(Path(__file__).parent/'fixtures/us-source-reference-cantilever.json')
+  expect(q('status')).to_contain_text('Draft model loaded')
+  premodel=json.loads(q('json').input_value())
+  q('entity-kind').select_option('members');q('entity-id').fill('M')
+  page.get_by_role('button',name='Select and inspect',exact=True).click()
+  page.locator('[data-hud="section-catalogue-box"]').click()
+  cat=q('section-catalogue');expect(cat.locator('[data-cat=count]')).to_contain_text('106 of 106',timeout=20000)
+  cat.get_by_label('Search sections').fill('Nucor Skyline')
+  expect(cat.locator('[data-cat=count]')).to_contain_text('8 of 106')
+  cat.locator('[data-cat=body] button').filter(has_text='W18x50').click()
+  assert json.loads(q('json').input_value())==premodel
+  expect(cat.locator('[data-cat=detail]')).to_contain_text('no steel resistance')
+  page.screenshot(path=str(a.evidence/'US-manufacturer-catalogue.png'))
+  cat.get_by_role('button',name='Apply section to M',exact=True).click()
+  applied=json.loads(q('json').input_value());name='SUP-US01 | W18x50 | Nucor Skyline (elastic reference)'
+  assert applied['members'][0]['section']==name and applied['grade']==premodel['grade'] and applied['interface_loads']==premodel['interface_loads']
+  assert applied['metadata']['published_section_bindings'][name]=='01363d8ae5a937aa803eaed88758c331c0a36ecffd8386e3973d7e34aac9d753'
+  q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
+  with page.expect_download() as d:q('download-result').click()
+  d.value.save_as(a.evidence/'us-manufacturer-source-analysis.json')
+  geom=json.loads((a.evidence/'us-manufacturer-source-analysis.json').read_text())['result']
+  dd=abs(geom['node_displacements_all']['US-SERVICE']['B'][1])*1000
+  hand=30*2**3/(3*205000*1000*800*.0254**4)*1000
+  assert math.isclose(dd,hand,rel_tol=.001),(dd,hand)
+  assert geom['steel_design']['members']['M']['Status']=='NOT_EVALUATED'
+  assert all(v['status']=='PASS' for v in geom['equilibrium_by_combo'].values())
+  us_geom_receipt={'selected':name,'available_geometry_rows':8,'legacy_rows':98,'service_tip_mm':dd,'hand_tip_mm':hand,'status':'NOT_EVALUATED','all_equilibrium':True}
   assert not errors,errors
-  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
+  (a.evidence/'receipt.json').write_text(json.dumps({'benchmarks':checks,'flexure_benchmarks':flex_checks,'eg_benchmarks':eg_checks,'h_benchmarks':h_checks,'f3_f6_e4_benchmarks':extra_checks,'h_binding_control':{'status':row['Status'],'ur':row['Gov. UR'],'station_count':case['station_count'],'source_class':case['source_class'],'stale_status':stale['Status'],'engineering_control_only':True},'off_quarter_h1_control':off_receipt,'us_manufacturer_geometry_control':us_geom_receipt,'oman_adoption_control':{'status':oa['status'],'references':oa['references'],'reaction_unchanged':True,'member_status':oman['steel_design']['members']['M']['Status']},'frame_equilibrium':r['equilibrium_by_combo'],'page_errors':errors,'current_us_qualified':False},indent=2))
   b.close()
  server.shutdown()
 if __name__=='__main__':main()

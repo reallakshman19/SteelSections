@@ -7,6 +7,7 @@ on:
       - 'data/bs_sections_catalog.csv'
       - 'data/published_supplement_r01.json'
       - 'data/published_supplement_r02.json'
+      - 'data/published_us_reference_r01.json'
       - 'data/generic_support_shapes_r02.json'
       - 'tests/replay_str_catalogue_autoload.py'
       - 'tests/replay_str_ir2_examples_browser.py'
@@ -55,6 +56,7 @@ on:
       - 'tests/fixtures/pipe-reactions/**'
       - 'tests/replay_us01_desktop.py'
       - 'tests/fixtures/us01-workbench-control.json'
+      - 'tests/fixtures/us-source-reference-cantilever.json'
       - 'data/us_tension_benchmarks_r01.json'
       - 'data/us_flexure_benchmarks_r01.json'
       - 'web/us-flexure-panel.mjs'
@@ -178,6 +180,14 @@ jobs:
             evidence
             !evidence/civil-ux09/**
             !evidence/civil-ux10/**
+            !evidence/us01/**
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: us-code-desktop-exact
+          path: |
+            evidence/us01
+            evidence/candidate-build-manifest.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
