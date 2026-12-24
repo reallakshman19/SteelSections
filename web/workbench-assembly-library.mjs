@@ -1,3 +1,4 @@
+import {isPipeSourceLoad} from "./workbench-pipe-custody.mjs";
 /** Local, versioned subassemblies with explicit analytical boundaries. */
 import {deriveWorkbenchGrid} from "./workbench-store.mjs";
 import {geometryDiff,renderGeometryDiagram} from "./workbench-geometry-preview.mjs";
@@ -84,6 +85,7 @@ function checkSnapshot(s){
     supported.add(p.id);
   }
   for(const l of s.interface_loads){
+    if(isPipeSourceLoad(l))throw Error("Source-linked pipe actions cannot be copied or mirrored. Capture geometry without loads; re-import original source at the intended location.");
     if(isStubLoad(l))throw Error("A physical-stub equivalent load needs its project receipt and cannot be included in an assembly.");
     const m=members.get(l.target_id), p=ports.get(l.target_id), t=l.station_ratio;
     const x=l.target_type==="member"&&m&&Number.isFinite(t)&&t>=0&&t<=1?
@@ -132,6 +134,7 @@ export function captureAssembly(model,{name:label,memberIds,includeLoads=false,i
   const ports=model.joint_ports.filter(p=>portIds.has(p.id));
   const matchingSupports=model.supports.filter(r=>portIds.has(r.port_id));
   const matchingLoads=model.interface_loads.filter(l=>l.target_type==="member"?ids.has(l.target_id):l.target_type==="port"&&portIds.has(l.target_id));
+  if(includeLoads&&matchingLoads.some(isPipeSourceLoad))throw Error("Source-linked pipe actions cannot be copied or mirrored. Capture geometry without loads; re-import original source at the intended location.");
   const stubLoads=matchingLoads.filter(l=>isStubLoad(l,model.metadata?.physical_stubs));
   if(includeLoads&&stubLoads.length)throw Error("Physical-stub equivalent loads need their project receipts. Capture without loads, then author the stubs in the target if needed.");
   const supportAllowed=r=>!boundary.has(r.port_id)&&r.foundation_id==null&&r.sleeper_id==null&&empty(r.baseplate);

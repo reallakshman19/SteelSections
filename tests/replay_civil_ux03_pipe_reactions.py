@@ -144,8 +144,35 @@ try:
       actual=result['reactions'][port]['ULS_combos']['ULS_'+key]
       assert all(math.isclose(actual[k],v,abs_tol=1e-7) for k,v in zip(reaction_keys,hand)),(actual,hand)
       hand_results[key]={'hand':dict(zip(reaction_keys,hand)),'actual':actual}
+    # F01: direct persisted JSON bypass must fail at actual WASM solve.
+    # Importing a draft stays possible for diagnosis; it must never solve.
+    tampered=json.loads(json.dumps(solved))
+    tampered["interface_loads"][0]["actions_by_case"]["PCD_1c45cdcd_SUS"]["FY"]*=2
+    bad=a.evidence/"held-tampered-model.json";bad.write_text(json.dumps(tampered))
+    q("file").set_input_files(bad);expect(q("status")).to_contain_text("Draft model loaded")
+    q("solve").click();expect(q("status")).to_contain_text("Pipe source custody",timeout=120000)
+    expect(q("download-result")).not_to_be_visible()
+    page.screenshot(path=str(a.evidence/"03-source-custody-hold.png"))
+    q("file").set_input_files(a.evidence/"receiver-model.json")
+    expect(q("status")).to_contain_text("Draft model loaded");assert model()==solved
+    q("solve").click();expect(q("download-result")).to_be_visible(timeout=180000)
+    nav('bulk-load-box')
+    imp=q('pipe-reaction-import')
+    if imp.locator('details.wb-pipe-import').get_attribute('open') is None:
+      imp.get_by_text('Import PipeComponentData support reactions',exact=True).click()
+    imp.get_by_label('Hypothetical scenario reason').fill('Synthetic sensitivity only')
+    imp.get_by_label('Confirm separate hypothetical study').check()
+    with page.expect_download() as d:imp.get_by_role('button',name='Export hypothetical study JSON').click()
+    studyPath=a.evidence/'hypothetical-study.json';d.value.save_as(studyPath)
+    study=json.loads(studyPath.read_text())
+    assert model()==solved and study['project_id'].endswith('-HYPOTHETICAL')
+    assert study['metadata']['pipe_hypothetical_scenario']['original_receipts']==solved['metadata']['pipe_reaction_imports']
+    assert all(c.startswith('HYP_PCD_') for c in study['interface_loads'][0]['actions_by_case'])
+    q('file').set_input_files(studyPath);expect(q('status')).to_contain_text('Draft model loaded')
+    q('solve').click();expect(q('download-result')).to_be_visible(timeout=180000)
+    page.screenshot(path=str(a.evidence/'04-hypothetical-study.png'))
     assert not errors,errors
-    report={'source_sha256':rr['source']['sha256'],'source_fingerprint':rr['source']['fingerprint'],'eligible_node_cases':3,'held_node_cases':13,'stale_json_csv_refused':True,'json_csv_preview_equal':True,'duplicate_refused':True,'source_tag_and_xyz_preserved':True,'no_model_mutation_before_apply':True,'undo_redo_exact':True,'save_reopen_exact':True,'explicit_combinations_required':True,'steel_self_weight_kn':weight,'steel_weight_added_once':True,'equilibrium_checks':len(eq),'reactions':hand_results,'page_errors':errors}
+    report={'source_sha256':rr['source']['sha256'],'source_fingerprint':rr['source']['fingerprint'],'eligible_node_cases':3,'held_node_cases':13,'stale_json_csv_refused':True,'json_csv_preview_equal':True,'duplicate_refused':True,'source_tag_and_xyz_preserved':True,'no_model_mutation_before_apply':True,'undo_redo_exact':True,'save_reopen_exact':True,'explicit_combinations_required':True,'steel_self_weight_kn':weight,'steel_weight_added_once':True,'source_custody_tampered_draft_held':True,'separate_hypothetical_study_reopened_and_solved':True,'equilibrium_checks':len(eq),'reactions':hand_results,'page_errors':errors}
     (a.evidence/'pipe-reaction-browser-receipt.json').write_text(json.dumps(report,indent=2))
     print(json.dumps(report,indent=2));b.close()
 finally:server.shutdown()

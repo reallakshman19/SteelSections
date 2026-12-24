@@ -134,3 +134,60 @@ test('300 exact mapped nodes in one receipt with signed six actions; no automati
   assert.equal(after.metadata.pipe_reaction_imports[0].rows.length,300);
   assert.equal(after.load_combinations,null);assert.equal(base.interface_loads.length,0);
 });
+
+test('F01 active source integrity, copy/edit fail atomically, history preserved, report held',async()=>{
+  const {pipeCustodyIssues}=await import('../web/workbench-pipe-custody.mjs');
+  const {captureAssembly}=await import('../web/workbench-assembly-library.mjs');
+  const {matchingWorkbenchResult,createWorkbenchReportHTML,buildWorkbenchSchedules}=await import('../web/workbench-report-schedule.mjs');
+  const {inspectWorkbenchHealth}=await import('../web/workbench-health.mjs');
+  const raw=JSON.parse(fs.readFileSync(new URL('./fixtures/pipe-reactions/reviewed-wall-model.json',import.meta.url)));
+  assert.deepEqual(pipeCustodyIssues(raw),[]);
+  const member=raw.members[0];const store=createWorkbenchStore(raw);
+  assert.throws(()=>captureAssembly(raw,{name:'Copied source',memberIds:[member.id],includeLoads:true,includeSupports:true}),/cannot be copied/);
+  const edited=structuredClone(raw);edited.interface_loads[0].actions_by_case.PCD_1c45cdcd_SUS.FY*=2;
+  assert.throws(()=>store.applyCanonicalEdit(edited),/source snapshot/);
+  assert.deepEqual(store.getModel(),raw);assert.equal(store.canUndo(),false);
+  assert.ok(inspectWorkbenchHealth(edited).issues.some(i=>i.code==='PIPE_SOURCE_CUSTODY'));
+  const bound={model:edited,payload:{result:{overall_status:'REVIEW'},input_sha256:'synthetic'}};
+  assert.equal(matchingWorkbenchResult(edited,bound),null);
+  assert.match(createWorkbenchReportHTML(edited,buildWorkbenchSchedules(edited,[]),bound,''),/Source action reconciliation HOLD/);
+  const copied=structuredClone(raw);copied.interface_loads.push({...structuredClone(copied.interface_loads[0]),id:'PCD-duplicate'});
+  assert.ok(pipeCustodyIssues(copied).some(x=>x.detail.includes('exactly one original')));
+  assert.throws(()=>store.applyCanonicalEdit(copied),/exactly one original/);
+  const historyEdit=structuredClone(raw);historyEdit.metadata.pipe_reaction_imports[0].source.fileName='changed';
+  assert.throws(()=>store.applyCanonicalEdit(historyEdit),/immutable/);
+  const deletion=structuredClone(raw);deletion.interface_loads=[];deletion.load_combinations=null;
+  store.applyCanonicalEdit(deletion);assert.deepEqual(pipeCustodyIssues(store.getModel()),[]);
+  store.undo();assert.deepEqual(store.getModel(),raw);
+  assert.deepEqual(pipeCustodyIssues(JSON.parse(JSON.stringify(raw))),[]);
+});
+
+test('full content digest prevents same-short-fingerprint source mixing and old ID reuse',async()=>{
+  const {pipeCustodyIssues}=await import('../web/workbench-pipe-custody.mjs');
+  const src=read('json'),o=opts(src);
+  const model=applyPipeReactionImport(base,src,o);
+  const mixed={...src,sha256:'f'.repeat(64),rows:src.rows.map(r=>({...r,node:'N3'}))};
+  assert.throws(()=>applyPipeReactionImport(model,mixed,{...o,nodeMappings:[{...o.nodeMappings[0],node:'N3'}]}),/SHA-256/);
+  const removed={...model,interface_loads:[]};
+  const reimport=applyPipeReactionImport(removed,src,o);
+  assert.match(reimport.interface_loads[0].id,/~R2$/);
+  assert.deepEqual(pipeCustodyIssues(reimport),[]);
+});
+
+test('explicit what-if study has separate project and cases, original stays immutable and edited derivative is not source-verified',async()=>{
+  const {createPipeHypotheticalScenario,pipeCustodyIssues}=await import('../web/workbench-pipe-custody.mjs');
+  const raw=JSON.parse(fs.readFileSync(new URL('./fixtures/pipe-reactions/reviewed-wall-model.json',import.meta.url)));
+  const frozen=structuredClone(raw);
+  assert.throws(()=>createPipeHypotheticalScenario(raw,{reason:'test'}),/confirmation/);
+  const study=createPipeHypotheticalScenario(raw,{reason:'Independent sensitivity study',confirmed:true});
+  assert.deepEqual(raw,frozen);assert.ok(study.project_id.endsWith('-HYPOTHETICAL'));
+  assert.ok(study.interface_loads[0].id.startsWith('HYP-PCD-'));
+  assert.ok(study.interface_loads[0].label.startsWith('HYPOTHETICAL'));
+  assert.deepEqual(study.metadata.pipe_hypothetical_scenario.original_receipts,raw.metadata.pipe_reaction_imports);
+  assert.deepEqual(pipeCustodyIssues(study),[]);
+  study.interface_loads[0].actions_by_case.HYP_PCD_1c45cdcd_SUS.FY*=2;
+  assert.deepEqual(pipeCustodyIssues(study),[]);
+  const mixed=structuredClone(study);mixed.interface_loads.push(raw.interface_loads[0]);assert.ok(pipeCustodyIssues(mixed).some(i=>i.detail.includes('do not mix')));
+  const wrong=structuredClone(study);wrong.load_combinations.ULS.ULS_PCD_1c45cdcd_SUS.HYP_PCD_1c45cdcd_OPE1=1;
+  assert.ok(pipeCustodyIssues(wrong).some(i=>i.detail.includes('separate explicit')));
+});

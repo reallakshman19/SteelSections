@@ -1,5 +1,6 @@
 """Reserved imported absolute state solve boundary, no kernel/default changes."""
 from dataclasses import replace
+from copy import deepcopy
 import json
 from pathlib import Path
 import pytest
@@ -10,13 +11,18 @@ BASE=Path(__file__).resolve().parents[1]/"data/examples/T1_2Tier_Rack_BS5950.jso
 A="PCD_1c45cdcd_SUS"
 B="PCD_1c45cdcd_OPE1"
 def model():
-    original=ProjectModel.from_dict(json.loads(BASE.read_text()))
-    m=original.members[0]
-    actions={k:0.0 for k in ACTIONS}
-    actions["FY"]=-3
-    l=InterfaceLoad("PCD-fixture-N1","Synthetic source node","member",m.id,(m.xi_m,m.yi_m,m.zi_m),station_ratio=0.0,actions_by_case={A:actions,B:actions},action_reference="target")
-    return replace(original,interface_loads=(l,),metadata={**original.metadata,"include_self_weight":True},
-                   load_combinations={"ULS":{"U1":{A:1.5,"D":1.2},"U2":{B:1.5,"D":1.2}},"SLS":{"S1":{A:1,"D":1},"S2":{B:1,"D":1}}})
+    # The exact reviewed synthetic original exporter fixture replaces the
+    # previously unreceipted stand-in. Keep two states for the existing tests.
+    raw=json.loads((BASE.parents[2]/"tests/fixtures/pipe-reactions/reviewed-wall-model.json").read_text())
+    for l in raw["interface_loads"]:
+        l["actions_by_case"].pop("PCD_1c45cdcd_HYD")
+    for r in raw["metadata"]["pipe_reaction_imports"]:
+        r["rows"]=[x for x in r["rows"] if x["sourceCase"]!="HYD"]
+        for l in r["loadSnapshots"]:l["actions_by_case"].pop("PCD_1c45cdcd_HYD")
+    raw["metadata"]["include_self_weight"]=True
+    raw["load_combinations"]={"ULS":{"U1":{A:1.5,"D":1.2},"U2":{B:1.5,"D":1.2}},"SLS":{"S1":{A:1,"D":1},"S2":{B:1,"D":1}}}
+    return ProjectModel.from_dict(raw)
+
 
 def test_explicit_separate_cases_pass_and_existing_models_unchanged():
     m=model()

@@ -1,3 +1,4 @@
+import {pipeCustodyIssues,createPipeHypotheticalScenario} from "./workbench-pipe-custody.mjs";
 // Read-only PipeComponentData result adapter. No source mutation; no design defaults.
 import {readDelimitedRecords,validateBulkLoadRegister,applyBulkLoadRegister} from './workbench-bulk-load-register.mjs';
 import {MEMBER_LOAD_COMPONENTS as AXES} from './workbench-load-editor.mjs';
@@ -114,14 +115,21 @@ const receiptRecords=model=>{
 };
 /** One independently reviewed mapping per source node, one dedicated case per absolute source case. */
 export function previewPipeReactionImport(model,source,{axes,caseMappings,nodeMappings,confirmed}){
+  if(model.metadata?.pipe_hypothetical_scenario)fail("Use a separate actual project for source import; this is a hypothetical study.");
   if(confirmed!==true)fail('Confirm the source is unfactored absolute actions, source frame, interface mapping and separate combinations; no factors or steel self-weight settings are changed.');
   if(!Object.hasOwn(PIPE_AXES,axes))fail('Select and confirm source axis rotation.');
   if(!Array.isArray(caseMappings)||!caseMappings.length||!Array.isArray(nodeMappings)||!nodeMappings.length)fail('Select source cases and map at least one exact source node.');
   if(caseMappings.length*nodeMappings.length>LIMIT)fail('Too many mapped node-case rows.');
   const cases=new Map(),usedCase=new Set(),existing=allCases(model);
   const activeIds=new Set((model.interface_loads||[]).map(l=>l.id));
-  const activeReceipts=receiptRecords(model).flatMap(r=>r.rows||[]).filter(r=>activeIds.has(r.loadId));
+  const activeRecords=receiptRecords(model).filter(r=>r.loadSnapshots.some(s=>activeIds.has(s.id)));
+  const activeReceipts=activeRecords.flatMap(r=>r.rows||[]).filter(r=>activeIds.has(r.loadId));
+  const issues=pipeCustodyIssues(model);if(issues.length)fail(issues[0].detail);
   if(activeReceipts.some(r=>r.fingerprint!==source.fingerprint))fail('A different source job is already active. Review and remove superseded imported loads before importing a new job.');
+  if(activeRecords.some(r=>r.source.sha256!==source.sha256)){
+    if(nodeMappings.some(m=>activeReceipts.some(r=>r.node===m.node)))fail("Source node already imported; remove superseded loads before a different source file is reviewed.");
+    fail("Different original source file SHA-256 is already active; remove superseded loads before import.");
+  }
   for(const c of caseMappings){
     if(activeReceipts.some(r=>r.sourceCase===c.source&&r.targetCase!==c.target))fail('Use the same dedicated steel case name for this source case across the reviewed job.');
     if(cases.has(c.source)||usedCase.has(c.target)||!ABSOLUTE.has(c.source)||typeof c.target!=='string'||!/^PCD_[A-Za-z0-9_\-]{1,64}$/u.test(c.target))fail('Each absolute source case needs a distinct dedicated PCD_ case name.');
@@ -136,7 +144,9 @@ export function previewPipeReactionImport(model,source,{axes,caseMappings,nodeMa
   for(const mapping of nodeMappings){
     if(nodes.has(mapping.node)||!validText(mapping.node))fail('Each source node must be mapped exactly once.');
     nodes.add(mapping.node);
-    const id='PCD-'+source.fingerprint+'-'+mapping.node;
+    const baseId='PCD-'+source.fingerprint+'-'+mapping.node;
+    const historical=new Set(receiptRecords(model).flatMap(r=>r.loadSnapshots.map(s=>s.id)));
+    let id=baseId,seq=1;while(historical.has(id)&&!activeIds.has(id))id=baseId+'~R'+(++seq);
     if((model.interface_loads||[]).some(l=>l.id===id))fail('Source node already imported: '+mapping.node+'. Review existing load; no silent overwrite or duplicate.');
     if(activeReceipts.some(r=>r.fingerprint===source.fingerprint&&r.node===mapping.node))fail('Source node already imported under a different load ID.');
     for(const [sourceCase,targetCase] of cases){
@@ -179,6 +189,7 @@ export function applyPipeReactionImport(model,source,options){
   next.metadata={...next.metadata,pipe_reaction_imports:[...receiptRecords(model),{schema:'pcd-review-v1',source:preview.source,axes:preview.axes,
     sourceAudit:preview.sourceAudit,sign:'support-on-pipe reversed once',sourceUnits:'N, N·mm',targetUnits:'kN, kN·m',factorPolicy:'unfactored absolute actions; separate explicit combinations',
     steelSelfWeightUnchanged:preview.steelSelfWeight,rows:preview.receiptRows,loadSnapshots:snapshots}]};
+  const issues=pipeCustodyIssues(next);if(issues.length)fail(issues[0].detail);
   return next;
 }
 
@@ -206,8 +217,16 @@ export function renderPipeReactionImport(host,{getModel,onCommit=()=>{},onStatus
   function renderHistory(){
     const model=getModel();history.replaceChildren();let receipts;
     try{receipts=receiptRecords(model);}catch(e){history.append(n('p',e.message||String(e),'wb-health-warning'));return;}
+    if(model.metadata?.pipe_hypothetical_scenario)history.append(n('p','HYPOTHETICAL STUDY — '+model.metadata.pipe_hypothetical_scenario.reason+'; original source actions are not verified in this project.','wb-health-warning'));
     if(!receipts.length)return;
     history.append(n('h4','Saved source import receipts'),button('Review load combinations',onReviewCombinations));
+    const scenarioReason=n('input');scenarioReason.setAttribute('aria-label','Hypothetical scenario reason');scenarioReason.placeholder='Reason for separate study';
+    const confirm=n('input');confirm.type='checkbox';confirm.setAttribute('aria-label','Confirm separate hypothetical study');
+    const line=n('label',' Confirm separate hypothetical study (not verified source actions)');line.prepend(confirm);
+    history.append(n('p','Need a what-if copy? Export a separate named study; this original model and receipt remain unchanged.'),scenarioReason,line,button('Export hypothetical study JSON',guard(()=>{
+      const study=createPipeHypotheticalScenario(getModel(),{reason:scenarioReason.value,confirmed:confirm.checked});
+      const url=doc.defaultView.URL.createObjectURL(new Blob([JSON.stringify(study,null,2)],{type:'application/json'}));const a=n('a');a.href=url;a.download='SteelSections-hypothetical-study.json';a.click();doc.defaultView.setTimeout(()=>doc.defaultView.URL.revokeObjectURL(url),1000);say('Separate hypothetical study exported; original source project unchanged.');
+    })));
     for(const r of receipts){
       const d=n('details');d.append(n('summary',r.source.fileName+' · '+r.source.fingerprint+' · '+r.rows.length+' mapped case rows'),n('p','SHA-256 '+r.source.sha256,'muted'),n('p','Original signed rows and held/unmapped review are retained in model metadata; edits do not rewrite that history.'),n('p',r.sourceAudit?('Source audit: '+r.sourceAudit.eligible+' eligible · '+r.sourceAudit.held+' held · '+(r.sourceAudit.eligibleNotMapped?.length??'unknown')+' eligible not mapped'):'Older source receipt'));
       for(const snap of r.loadSnapshots||[]){

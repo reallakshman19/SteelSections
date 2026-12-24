@@ -1,3 +1,4 @@
+import {pipeCustodyIssues} from "./workbench-pipe-custody.mjs";
 // Reporting only: no edits, catalogue lookup fallback, factored-load invention,
 // or solver calls. Mass excludes sleepers, connections and allowances.
 import {reservedPublishedName,publishedDigestForName,publishedRevision} from "./published-supplement.mjs";
@@ -164,6 +165,7 @@ export function workbenchScheduleCSV(kind,schedule){
 }
 
 export function matchingWorkbenchResult(model,bound){
+  if(pipeCustodyIssues(model).length)return null;
   const {model:solved,payload}=bound||{};
   if(!solved||!payload?.result||canonicalWorkbenchJSON(model)!==canonicalWorkbenchJSON(solved))return null;
   if(typeof payload.input_sha256!=="string"||!payload.input_sha256||payload.hashes?.canonical_sha256&&payload.hashes.canonical_sha256!==payload.input_sha256)return null;
@@ -220,6 +222,10 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
   const result=payload?.result;
   const sections=SCHEDULES.map(([name,key,columns])=>"<section id=\"schedule-"+key+"\"><h2>"+safe(name)+"</h2>"+table(schedule[key],displayColumns(key,columns),300)+"</section>").join("");
   const parts=[facts([["Project",model.project_id],["Model schema",model.schema],["Model revision",model.revision],["Compiled FE subedges (matching result only)",compiledEdgeCount(model,bound)],["Declared code basis",model.code_basis],["Declared material grade",model.grade],["Units",JSON.stringify(model.units??null)],["Axes",JSON.stringify(model.axes??null)],["Analysis method",model.metadata?.analysis_method??result?.analysis_method],["Report input SHA-256 (sorted JSON)",snapshotDigest??"Not available"],["Verified solver input hash",payload?.input_sha256??"Not available for this snapshot"],...Object.entries(payload?.hashes??{}).filter(([k])=>k!=="canonical_sha256")])];
+  const scenario=model.metadata?.pipe_hypothetical_scenario;
+  if(scenario)parts.push("<p><strong>HYPOTHETICAL STUDY — NOT ORIGINAL VERIFIED SOURCE ACTIONS:</strong> "+safe(scenario.reason)+"</p>");
+  const custody=pipeCustodyIssues(model);
+  if(custody.length)parts.push("<p><strong>Source action reconciliation HOLD:</strong> "+safe(custody.map(x=>x.detail).join("; "))+"</p>");
   const stubRecords=Object.entries(model.metadata?.physical_stubs??{});
   if(stubRecords.length){
     const rows=stubRecords.map(([id,r])=>({id,section:r.stub_section,host:r.host_id,station:r.host_station_mm,height:r.height_mm,

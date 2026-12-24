@@ -200,4 +200,6 @@ def validate_contract(model):
                             check(len(gravity)==1 and all(factors[c]>0 for c in gravity),
                                   f"Pipe import combination {name}: review exactly one positive steel self-weight basis D or active H")
                 check(covered==pipe_cases,f"Pipe import: {group} combinations must explicitly cover every selected absolute source case")
+    from core.workbench_pipe_custody import pipe_custody_errors
+    errors.extend(pipe_custody_errors(model))
     return errors
