@@ -1,4 +1,4 @@
-import {memberOverlayLabels,labelIdentity,labelCaption} from "./workbench-overlay-links.mjs";
+import {modelOverlayLabels,labelIdentity,labelCaption} from "./workbench-overlay-links.mjs";
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
@@ -528,8 +528,10 @@ export function createSpatialView(host, optsOrOnSelect) {
   let labelsEnabled=false, labelNodes=[], labelSignature="", labelHighlight=null;
   const labelPreviews=new Map();
   function updateInputLabels(){
-    const links=labelsEnabled&&toolMode==="select"&&selectedKind==="members"&&selectedIds.size===1&&lastCamState&&packed.idToIdx.has(entityKey("members",selectedId))
-      ?memberOverlayLabels(currentModel,selectedId):[];
+    const picked=findSpatialEntity(currentModel,selectedId,selectedKind);
+    const visibleEntity=picked&&(selectedKind==="members"?selectedIds.size===1&&packed.idToIdx.has(entityKey("members",selectedId)):Array.isArray(picked.entity.xyz_m)&&pointMatchesSlice(picked.entity.xyz_m,sliceFilter));
+    const links=labelsEnabled&&(toolMode==="select"||toolMode==="move-port"&&selectedKind==="joint_ports")&&visibleEntity&&lastCamState
+      ?modelOverlayLabels(currentModel,selectedKind,selectedId):[];
     const signature=JSON.stringify(links.map(link=>[labelIdentity(link.target),link.value]));
     if(signature!==labelSignature){
       labelSignature=signature;
@@ -537,7 +539,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         const group=el("g",{"class":"wb-svg-input-label",role:"button",tabindex:"0","data-overlay-field":link.target.field,"data-overlay-entity":link.target.id,"aria-label":labelCaption(link)});
         const rect=el("rect",{rx:4,ry:4,height:20,width:220});
         const caption=el("text",{x:7,y:14,"font-size":11});
-        group.append(rect,caption);
+        const title=el("title",{});group.append(rect,caption,title);
         group.addEventListener("pointerdown",e=>e.stopPropagation());
         group.addEventListener("pointerup",e=>e.stopPropagation());
         group.addEventListener("click",e=>{e.stopPropagation();onLabelActivate(link.target);});
@@ -546,23 +548,24 @@ export function createSpatialView(host, optsOrOnSelect) {
         group.addEventListener("pointerleave",()=>onLabelHover(null));
         group.addEventListener("focus",()=>onLabelHover(link.target));
         group.addEventListener("blur",()=>onLabelHover(null));
-        return {link,group,caption};
+        return {link,group,caption,title};
       });
       labelLayer.replaceChildren(...labelNodes.map(n=>n.group));
     }
     if(!links.length)return;
     const m=links[0].entity;
-    const center=[(m.xi_m+m.xj_m)/2,(m.yi_m+m.yj_m)/2,(m.zi_m+m.zj_m)/2];
+    const center=selectedKind==="members"?[(m.xi_m+m.xj_m)/2,(m.yi_m+m.yj_m)/2,(m.zi_m+m.zj_m)/2]:m.xyz_m;
     if(!center.every(Number.isFinite)){labelLayer.setAttribute("visibility","hidden");return;}
     const [x,y]=projectWorldPoint(center,lastCamState);
     const visible=x>=0&&x<=W&&y>=0&&y<=H;
     labelLayer.setAttribute("visibility",visible?"visible":"hidden");
     if(!visible)return;
-    const bx=Math.max(5,Math.min(W-225,x+14)),by=Math.max(5,Math.min(H-75,y-35));
+    const rows=Math.min(labelNodes.length,Math.floor((H-12)/23));
+    const columns=Math.ceil(labelNodes.length/rows),bx=Math.max(5,Math.min(W-columns*225-5,x+14)),by=Math.max(5,Math.min(H-rows*23-5,y-35));
     labelNodes.forEach((n,i)=>{
-      n.group.setAttribute("transform",`translate(${bx.toFixed(1)},${(by+i*23).toFixed(1)})`);
+      n.group.setAttribute("transform",`translate(${(bx+Math.floor(i/rows)*225).toFixed(1)},${(by+(i%rows)*23).toFixed(1)})`);
       const key=labelIdentity(n.link.target),preview=labelPreviews.get(key);
-      n.caption.textContent=labelCaption(n.link,preview);
+      const full=labelCaption(n.link,preview);n.title.textContent=full;n.group.setAttribute("aria-label",full);n.caption.textContent=full.length>34?full.slice(0,33)+"…":full;
       n.group.classList.toggle("wb-svg-label-active",key===labelHighlight);
       n.group.classList.toggle("wb-svg-label-draft",preview!==undefined);
     });

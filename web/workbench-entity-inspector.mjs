@@ -49,6 +49,13 @@ export function patchWorkbenchEntity(model,collection,id,edits){
     if(edits.actions){for(const [caseName,components] of Object.entries(edits.actions)){if(!Object.hasOwn(row.actions_by_case||{},caseName))throw Error('Case does not exist: '+caseName);for(const [axis,raw] of Object.entries(components)){if(!axes.includes(axis))throw Error('Unknown signed action component.');const v=numeric(raw,field(axis,axis,{optional:true}));if(v===null)delete row.actions_by_case[caseName][axis];else row.actions_by_case[caseName][axis]=v;}}}
   }
   if(collection==='supports'&&edits.restraint){const r=[...(row.restraint_6dof||[])];if(r.length!==6)throw Error('Existing six-DOF restraint is not explicit.');for(const [i,v] of Object.entries(edits.restraint)){if(!['0','1','2','3','4','5'].includes(i)||typeof v!=='boolean')throw Error('Invalid support restraint edit.');r[Number(i)]=v;}row.restraint_6dof=r;}
+  if(collection==='supports'&&edits.springs){
+    for(const [dof,raw] of Object.entries(edits.springs)){
+      if(!['UX','UY','UZ','RX','RY','RZ'].includes(dof)||!Object.hasOwn(row.spring_stiffness_6dof||{},dof))throw Error('Only explicitly declared springs can be edited here.');
+      row.spring_stiffness_6dof[dof]=numeric(raw,field(dof,dof+' spring',{positive:true}));
+    }
+  }
+  if(collection==='supports'&&Object.entries(row.spring_stiffness_6dof||{}).some(([dof])=>row.restraint_6dof?.[['UX','UY','UZ','RX','RY','RZ'].indexOf(dof)]))throw Error('A support spring cannot also have a fixed restraint at the same global DOF.');
   return next;
 }
 const html=(name,text)=>{const el=document.createElement(name);if(text!=null)el.textContent=String(text);return el;};
@@ -59,7 +66,14 @@ export function renderWorkbenchEntityInspector(box,model,id,{collection=null,get
   const context=key==='foundations'?`${e.foundation_type}; centre XZ ${e.center_xz_m?.join(', ')} m; attached ${e.support_ids?.join(', ')||'none'}`:key==='sleepers'?`${e.sleeper_type}; P1 ${e.p1_xyz_m?.join(', ')} m; P2 ${e.p2_xyz_m?.join(', ')} m`:key==='supports'?`${e.orientation}; port ${e.port_id}; ${e.baseplate?.bolt_dia||'bolt size unspecified'} / ${e.baseplate?.bolt_grade||'grade unspecified'}; foundation ${e.foundation_id||'none'}`:key==='interface_loads'?`${e.target_type} ${e.target_id}; ${e.action_reference||'action reference unspecified'}; position ${e.xyz_m?.join(', ')} m`:`${e.connection_kind}; XYZ ${e.xyz_m?.join(', ')} m; spec ${e.spec||'not supplied'}`;summary.textContent=context;
   box.replaceChildren(title,summary);
   const grid=html('div');grid.className='wb-entity-fields';
-  const addNumber=(label,value,cb)=>{const wrap=html('label',label);const input=html('input');input.type='number';input.step='any';input.value=value==null?'':String(value);input.placeholder='Not supplied';numericInputs.push(input);input.addEventListener('input',()=>{cb(input.value);onDraft(dirty);});wrap.append(input);grid.append(wrap);};
+  const addNumber=(label,value,cb,control=null)=>{const wrap=html('label',label);const input=html('input');input.type='number';input.step='any';input.value=value==null?'':String(value);input.placeholder='Not supplied';if(control)input.dataset.wb=control;numericInputs.push(input);input.addEventListener('input',()=>{cb(input.value);onDraft(dirty);});wrap.append(input);grid.append(wrap);};
+  if(['joint_ports','supports'].includes(key)){
+    const reference=html('div');reference.className='wb-overlay-model-reference';
+    const addReference=(label,val,control)=>{const wrap=html('label',label);const input=html('input');input.readOnly=true;input.value=String(val??'Not supplied');input.dataset.wb=control;wrap.append(input);reference.append(wrap);};
+    if(key==='joint_ports')addReference('Joint ID (read only)',e.id,'overlay-joint-id');
+    else {addReference('Support ID (read only)',e.id,'overlay-support-id');addReference('Orientation (read only)',e.orientation,'overlay-support-orientation');}
+    box.append(reference);
+  }
   const source=key==='supports'?(e.baseplate||{}):e;
   for(const spec of props[key]||[])addNumber(spec.label,source[spec.key],v=>dirty.fields[spec.key]=v);
   if(key==='interface_loads'){
@@ -69,7 +83,11 @@ export function renderWorkbenchEntityInspector(box,model,id,{collection=null,get
     ['X','Y','Z'].forEach((axis,i)=>addNumber(`Eccentricity ${axis} (m)`,e.eccentricity_xyz_m?.[i],v=>(dirty.eccentricity??={})[i]=v));
     for(const [caseName,components] of Object.entries(e.actions_by_case||{})){const caption=html('div',`Case ${caseName} · signed actions`);caption.className='wb-entity-case';grid.append(caption);for(const axis of axes)addNumber(`${axis} (${axis[0]==='F'?'kN':'kN·m'})`,components[axis],v=>{((dirty.actions??=Object.create(null))[caseName]??=Object.create(null))[axis]=v;});}
   }
-  if(key==='supports'&&e.restraint_6dof?.length===6){['UX','UY','UZ','RX','RY','RZ'].forEach((axis,i)=>{const label=html('label',`${axis} fixed`);const c=html('input');c.type='checkbox';c.checked=e.restraint_6dof[i];c.addEventListener('change',()=>{(dirty.restraint??={})[i]=c.checked;});label.prepend(c);grid.append(label);});}
+  if(key==='supports'&&e.restraint_6dof?.length===6){['UX','UY','UZ','RX','RY','RZ'].forEach((axis,i)=>{const label=html('label',`${axis} fixed`);const c=html('input');c.type='checkbox';c.dataset.wb='overlay-restraint-'+axis;c.checked=e.restraint_6dof[i];c.addEventListener('change',()=>{(dirty.restraint??={})[i]=c.checked;});label.prepend(c);grid.append(label);});}
+  if(key==='supports')for(const [i,dof]of ['UX','UY','UZ','RX','RY','RZ'].entries()){
+    const value=e.spring_stiffness_6dof?.[dof];
+    if(Number.isFinite(value)&&value>0)addNumber(dof+' declared spring · '+(i<3?'kN/m':'kN·m/rad')+' ('+(e.spring_directions?.[dof]??'bilateral')+')',value,v=>(dirty.springs??={})[dof]=v,'overlay-spring-'+dof);
+  }
   box.append(grid);
   const hint=html('p','Explicit values only. Blank optional values stay unspecified; no resistance or stiffness is inferred. Apply invalidates results.');hint.className='muted';box.append(hint);
   if(showRelated&&['joint_ports','supports','foundations','sleepers'].includes(key)){const b=html('button',key==='joint_ports'?'Open connection checks':key==='supports'?'Open graphical baseplate detail':key==='foundations'?'Open foundation reinforcement':'Open sleeper restraints');b.type='button';b.className='secondary';b.onclick=()=>onRelated(key,e);box.append(b);}

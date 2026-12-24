@@ -1136,3 +1136,8 @@ body:has(main.mode-workbench) .badge {font-size:10px;padding:2px 6px}
 .wb-svg-input-label:hover rect,.wb-svg-input-label:focus rect,.wb-svg-label-active rect { fill:#dbeafe;stroke:#2563eb;stroke-width:2; }
 .wb-svg-input-label.wb-svg-label-draft rect { stroke:#a16207;stroke-dasharray:4 2; }
 .wb-linked-input { outline:2px solid #2563eb!important;outline-offset:2px; }
+
+.wb-overlay-model-reference { display:none; margin:.25rem 0; }
+.wb-input-labels-enabled .wb-overlay-model-reference { display:grid; gap:.25rem; }
+.wb-overlay-model-reference label { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; }
+.wb-overlay-model-reference input { min-width:0; max-width:100%; }
