@@ -1,5 +1,5 @@
 """Actual browser native line loads, selected-case visual samples and lossless split."""
-import argparse,functools,http.server,json,math,threading
+import argparse,functools,hashlib,http.server,json,math,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 p=argparse.ArgumentParser();p.add_argument("--site",type=Path,required=True);p.add_argument("--evidence",type=Path,required=True)
@@ -55,6 +55,16 @@ try:
             receipts.append({"stage":stage,"cases":res["load_case_coverage"],"reactions":res["reactions"],"equilibrium":res["equilibrium_by_combo"]})
             return res
         first=solve("unsplit")
+        q("staad-open").click();q("staad-preview").click();expect(q("staad-status")).to_contain_text("Preview ready",timeout=180000)
+        expect(q("staad-download")).to_be_disabled();q("staad-ack").check()
+        for button,file in (("staad-download","native-line.std"),("staad-map","native-line-map.json")):
+            with page.expect_download(timeout=180000) as event:q(button).click()
+            event.value.save_as(a.evidence/file)
+        mapping=json.loads((a.evidence/"native-line-map.json").read_text());std=(a.evidence/"native-line.std").read_bytes()
+        assert hashlib.sha256(std).hexdigest()==mapping["std_sha256"]
+        assert mapping["source_input_sha256"]==json.loads((a.evidence/"unsplit-result.json").read_text())["input_sha256"]
+        assert len(mapping["member_line_loads"])==4 and b" UNI GY " in std and b" TRAP GY " in std and b" CON " not in std
+
         # Exact canvas split carries each line interval; result remains identical.
         q("entity-kind").select_option("members");q("entity-id").fill("M");q("find-entity").click()
         q("tool").select_option("select");bar=q("mini-toolbar");bar.get_by_role("button",name="Split ▾",exact=True).click();bar.get_by_role("button",name="Midspan",exact=True).click();expect(q("status")).to_contain_text("Split M")

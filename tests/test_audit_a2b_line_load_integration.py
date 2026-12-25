@@ -83,3 +83,13 @@ def test_live_case_not_automatically_mapped_and_preserves_raw_line():
     ex=export_staad(raw)
     assert ex["mapping"]["member_line_loads"][0]["case"]=="L"
     assert ex["mapping"]["reconciliation"]["comparison_eligible"] is False
+
+
+def test_array_native_geometry_guard_holds_changed_axis():
+    from dataclasses import replace
+    from core.workbench_arrays import _validate_line_load_geometry_edit
+    m=ProjectModel.from_dict(model());changed=replace(m.members[0],xj_m=m.members[0].xj_m+1.)
+    with pytest.raises(ValueError,match="review line load"):
+        _validate_line_load_geometry_edit(m,[changed])
+    moved=replace(m.members[0],xi_m=m.members[0].xi_m+1.,xj_m=m.members[0].xj_m+1.)
+    _validate_line_load_geometry_edit(m,[moved])

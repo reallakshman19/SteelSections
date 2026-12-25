@@ -48,7 +48,7 @@ def us_basis_gaps(model):
     if not model.load_combinations or set(model.load_combinations)!={"ULS","SLS"} or not all(model.load_combinations.values()):
         gaps.append("US_LOAD_COMBINATIONS: explicit LRFD ULS and separate service combinations required; legacy generated factors forbidden")
     else:
-        active={c for l in model.interface_loads for c in l.actions_by_case}
+        active={c for l in (*model.interface_loads,*model.member_line_loads) for c in l.actions_by_case}
         if model.metadata.get("include_self_weight",True): active.add("D")
         for group in ("ULS","SLS"):
             mapped={c for fs in model.load_combinations[group].values() for c,v in fs.items() if v!=0}

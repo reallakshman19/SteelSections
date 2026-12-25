@@ -3,7 +3,7 @@ import {showASCEFactorMatrix} from "./us-asce-factor-preview.mjs";
 // Applying replaces only ULS by explicit user action; SLS and solver defaults are preserved.
 const TYPES=["D","F","L","Lr","S","R","W","WT"];
 const SPECIAL=["H","Fa","Di","Wi","T","E","N","other_special"];
-const activeOf=model=>[...new Set([...(model.interface_loads??[]).flatMap(x=>Object.keys(x.actions_by_case??{})),...(model.metadata?.include_self_weight!==false?["D"]:[])])].sort();
+const activeOf=model=>[...new Set([...[...(model.interface_loads??[]),...(model.member_line_loads??[])].flatMap(x=>Object.keys(x.actions_by_case??{})),...(model.metadata?.include_self_weight!==false?["D"]:[])])].sort();
 export function mountUSASCEBasicPanel(host,{model,call,getModel,commit,state}){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
  const panel=el("details");panel.dataset.asceBasic="true";panel.append(el("summary","ASCE 7-22 basic LRFD combination preview"));

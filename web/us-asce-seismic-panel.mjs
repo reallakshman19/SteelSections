@@ -2,7 +2,7 @@ import {showASCEFactorMatrix} from "./us-asce-factor-preview.mjs";
 // ASCE section 2.3.6 project-declared signed action factors. No hazard generator.
 // Ordinary application requires explicit user click; overstrength/Ecl are preview/export only.
 const TYPES=["D","F","L","Lr","S","R","W","WT"],SPECIAL=["H","Fa","Di","Wi","T","N","other_special"];
-const activeOf=m=>[...new Set([...(m.interface_loads??[]).flatMap(x=>Object.keys(x.actions_by_case??{})),...(m.metadata?.include_self_weight!==false?["D"]:[])])].sort();
+const activeOf=m=>[...new Set([...[...(m.interface_loads??[]),...(m.member_line_loads??[])].flatMap(x=>Object.keys(x.actions_by_case??{})),...(m.metadata?.include_self_weight!==false?["D"]:[])])].sort();
 export function mountUSASCESeismicPanel(host,{model,call,getModel,commit,state}){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
  const panel=el("details");panel.dataset.asceSeismic="true";panel.append(el("summary","ASCE 7-22 seismic LRFD combination preview"));

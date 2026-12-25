@@ -80,7 +80,7 @@ def assess_applied_basic(model):
     if not isinstance(declaration,dict):return None
     try:
         result=generate_basic_strength(**declaration["input"])
-        active={c for l in model.interface_loads for c in l.actions_by_case}
+        active={c for l in (*model.interface_loads,*model.member_line_loads) for c in l.actions_by_case}
         if model.metadata.get("include_self_weight",True):active.add("D")
         if set(result["input"]["active_case_ids"])!=active or result["factors_sha256"]!=declaration.get("factors_sha256") or result["combinations"]!=model.load_combinations.get("ULS"):
             raise ValueError("Model combinations or active action list changed")
