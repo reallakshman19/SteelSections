@@ -1,3 +1,4 @@
+import {mountDrawingReferenceEditor} from './structural-datum-panel.mjs';
 import {mountSourceDetails} from './structural-detail-panel.mjs';
 import {stageStructuralDraft} from './structural-draft.mjs';
 import {buildSourceGA} from './structural-ga.mjs';
@@ -29,13 +30,15 @@ export function mountStructuralExchange(host,{getModel=()=>null,onApplyDraft=nul
  const toplabel=create(doc,'label','Topology preview');const topology=key(doc.createElement('select'),'topology');for(const [value,label] of [['independent','Independent unconnected member axes'],['declared_nodes','Use declared v2.1 nodes (still unresolved mechanics)']]){const o=create(doc,'option',label);o.value=value;topology.append(o)}toplabel.append(topology);
  const stageBtn=button(doc,'Stage editable geometry draft','stage'),applyBtn=button(doc,'Apply geometry draft (replace with undo)','apply'),draftText=key(create(doc,'p','No geometry draft staged.','muted'),'draft-summary');
  staging.append(create(doc,'h4','Import as an editable, unsolved workbench draft'),create(doc,'p','Explicit source topology only. No support, load, stiffness, code qualification or connection release is created. Current solution will be invalidated; Undo restores the prior model.','muted'),codeLabel,toplabel,stageBtn,applyBtn,draftText);
- const detailsBox=create(doc,'details');detailsBox.append(create(doc,'summary','Typical details and MTO (source)'),create(doc,'div'));host.replaceChildren(info,label,loadSample,status,summary,actions,ga,staging,detailsBox,issues,members);
+ const datumBox=create(doc,'details');datumBox.append(create(doc,'summary','Grid, level and datum reference'),create(doc,'div'));
+ const detailsBox=create(doc,'details');detailsBox.append(create(doc,'summary','Typical details and MTO (source)'),create(doc,'div'));host.replaceChildren(info,label,loadSample,status,summary,actions,ga,staging,datumBox,detailsBox,issues,members);
  let epoch=0,current=null,gaData=null,gaUrl=null,staged=null;
+ const datumPanel=mountDrawingReferenceEditor(datumBox.lastElementChild,{onApply:d=>{const name=current?.filename??'edited source';previewText(writeStructuralXml(d),name);}});
  const detailPanel=mountSourceDetails(detailsBox.lastElementChild,{onApply:d=>{const name=current?.filename??'edited source';previewText(writeStructuralXml(d),name);}});
  const clearDraft=()=>{staged=null;applyBtn.disabled=true;draftText.textContent='No geometry draft staged.'};
  const clearGA=()=>{gaData=null;if(gaUrl)URL.revokeObjectURL(gaUrl);gaUrl=null;gaImg.removeAttribute('src');gaImg.hidden=true;gaButton.disabled=gaReceipt.disabled=true;};
  code.onchange=topology.onchange=clearDraft;
- const reset=()=>{current=null;summary.textContent='';issues.replaceChildren();members.replaceChildren();native.disabled=legacy.disabled=receiptButton.disabled=stageBtn.disabled=true;clearDraft();clearGA();detailPanel.setSource(null)};
+ const reset=()=>{current=null;summary.textContent='';issues.replaceChildren();members.replaceChildren();native.disabled=legacy.disabled=receiptButton.disabled=stageBtn.disabled=true;clearDraft();clearGA();detailPanel.setSource(null);datumPanel.setSource(null)};
  reset();
  const table=(headers,rows)=>{const t=doc.createElement('table');t.style.width='100%';const h=t.createTHead().insertRow();for(const s of headers){const e=create(doc,'th',s);e.scope='col';h.append(e)}const body=t.createTBody();for(const row of rows){const tr=body.insertRow();for(const v of row)tr.insertCell().textContent=String(v??'Not supplied')}return t};
  async function previewText(text,filename='source.uxml'){
@@ -54,7 +57,7 @@ export function mountStructuralExchange(host,{getModel=()=>null,onApplyDraft=nul
      summary.textContent=`${source.schemaVersion} · ${v.members.length} steel members · ${v.referenceIds.length} reference components · ${fmt(v.totalLengthMm/1000)} m workpoint length · ${stationCount} proposed interior host stations · ${source.Connections?.length??0} source connection records`;
      status.textContent=v.geometryValid?`Source geometry reviewed — ANALYSIS NOT RUN. ${freshness.state==='STALE_GEOMETRY'?'Drawing metadata is historical; reconcile edits before native restoration.':'All engineering holds retained.'}`:'Invalid source references or geometry. Export validation report; no model changes.';
      native.disabled=!v21;legacy.disabled=!v1;receiptButton.disabled=false;
-     stageBtn.disabled=!v.geometryValid||!onApplyDraft;detailPanel.setSource(v21);
+     stageBtn.disabled=!v.geometryValid||!onApplyDraft;detailPanel.setSource(v21);datumPanel.setSource(v21);
      topology.options[1].disabled=!v21;
      topology.value='independent';code.value='';
      if(v.geometryValid&&v.members.length){try{gaData=buildSourceGA(v21??source);gaUrl=URL.createObjectURL(new Blob([gaData.svg],{type:'image/svg+xml'}));gaImg.src=gaUrl;gaImg.hidden=false;gaButton.disabled=gaReceipt.disabled=false;}catch(e){v.issues.push({severity:'WARNING',code:'GA_PREVIEW',entityId:null,message:'GA preview held: '+e.message});}}
