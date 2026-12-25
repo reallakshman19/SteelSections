@@ -1307,7 +1307,7 @@ tr.clause-linked {background:#eaf3ff;color:#143b72;}
 #workbench-panel .wb-hud-head .wb-lookup .wb-tools select,
 #workbench-panel .wb-hud-head .wb-lookup .wb-tools input {width:100%;max-width:100%;min-width:0;}
 .wb-hud-head .wb-lookup .wb-tools button {grid-column:1/-1;justify-self:end;}
-.wb-span-result-scroll {max-width:100%;overflow:auto;scrollbar-gutter:stable;margin:.3rem 0;border:1px solid #cbd9e6;}
+.wb-span-result-scroll {max-width:100%;max-height:340px;overflow:auto;scrollbar-gutter:stable;margin:.3rem 0;border:1px solid #cbd9e6;}
 .wb-results-explorer .wb-span-result-scroll table {min-width:590px;width:100%;}
 .wb-span-result-scroll:focus-visible{outline:2px solid #2879a9;outline-offset:-2px;}
 .wb-span-result-scroll th,.wb-span-result-scroll td{vertical-align:top;white-space:normal;}
@@ -1317,3 +1317,7 @@ tr.clause-linked {background:#eaf3ff;color:#143b72;}
  .wb-pinned-analysis select{max-width:126px;font-size:10px;}
  .wb-pinned-analysis button{font-size:10px;padding:.32rem .32rem;}
 }
+
+.wb-span-result-controls {display:flex;flex-wrap:wrap;gap:4px;align-items:center;}
+.wb-results-explorer .wb-span-result-controls input,.wb-results-explorer .wb-span-result-controls select {flex:1 1 120px;width:auto;min-width:0;}
+.wb-span-result-controls [data-span-page-count] {flex-basis:100%;font-size:11px;}

@@ -318,8 +318,30 @@ export function renderResultsExplorer(host,{
     const rows=scope.spans.flatMap(r=>Object.entries(r.cases??{}).length?Object.entries(r.cases).map(([c,v])=>[r.span_id,c,criterion(r),format(v.max_mm),format(r.limit_mm),v.ur==null?"Not evaluated":format(v.ur),v.coverage==="CONTINUOUS"?"Continuous":v.coverage==="DISCRETE_MESH_REVIEW"?"Discrete mesh · review":"Nodal / incomplete",v.status]):[[r.span_id,"—",criterion(r),"—","—","—","Not evaluated",r.status]]);
     pieces.push(text("p","Physical-span serviceability: "+scope.status+" · "+scope.basis));
     if(rows.length){
+      // Keep the complete source array and all exports intact. A large model's
+      // thousands of off-screen table cells compete with SVG repaint/layout.
+      // Only one bounded page is mounted; no result is truncated or fabricated.
+      const pageSize=50;
+      const controls=text("div","");controls.className="wb-span-result-controls";
+      const search=text("input","");search.type="search";search.placeholder="Span ID or SLS case";search.setAttribute("aria-label","Search physical-span results");search.value=s.spanSearch??"";
+      const status=text("select","");status.setAttribute("aria-label","Physical-span result status");
+      for(const v of ["all",...new Set(rows.map(r=>r[7]))])status.append(new Option(v==="all"?"All statuses":v,v));
+      status.value=s.spanStatus??"all";
+      const prev=text("button","Previous 50"),next=text("button","Next 50"),count=text("span","");prev.type=next.type="button";count.setAttribute("aria-live","polite");count.dataset.spanPageCount="";
       const region=text("div","");region.className="wb-span-result-scroll";region.tabIndex=0;region.setAttribute("role","region");region.setAttribute("aria-label","Physical-span serviceability table, scroll for all columns");
-      region.append(dataTable(["Physical span","SLS case","Criterion","Relative mm","Limit mm","UR","Coverage","Status"],rows));pieces.push(region);
+      const ordered=[...rows].sort((a,b)=>(severityRank[categoryFor(a[7])]??2)-(severityRank[categoryFor(b[7])]??2));
+      const renderPage=()=>{
+        const q=search.value.trim().toLowerCase(),filtered=ordered.filter(r=>(status.value==="all"||r[7]===status.value)&&(!q||(r[0]+" "+r[1]).toLowerCase().includes(q)));
+        const page=Math.max(0,Math.min(s.spanPage??0,Math.ceil(filtered.length/pageSize)-1));s.spanPage=page;
+        const start=page*pageSize,end=Math.min(start+pageSize,filtered.length);
+        count.textContent=`${filtered.length?start+1:0}–${end} of ${filtered.length} matching / ${rows.length} total · severity first`;
+        prev.disabled=page===0;next.disabled=end>=filtered.length;
+        region.replaceChildren(dataTable(["Physical span","SLS case","Criterion","Relative mm","Limit mm","UR","Coverage","Status"],filtered.slice(start,end)));
+        region.scrollTop=0;
+      };
+      search.oninput=()=>{s.spanSearch=search.value;s.spanPage=0;renderPage();};status.onchange=()=>{s.spanStatus=status.value;s.spanPage=0;renderPage();};
+      prev.onclick=()=>{s.spanPage--;renderPage();};next.onclick=()=>{s.spanPage++;renderPage();};
+      controls.append(search,status,prev,next,count);renderPage();pieces.push(controls,region);
     }
   }
   if(result.deflection_peak?.coverage)pieces.push(text("p",result.deflection_peak.basis+(result.deflection_peak.withheld_member_ids?.length?" · continuous field withheld for released members: "+result.deflection_peak.withheld_member_ids.join(", "):"")));

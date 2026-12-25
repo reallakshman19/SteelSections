@@ -42,6 +42,20 @@ try:
    if had_preview:
     t=time.monotonic();preview.click();expect(preview).to_have_count(0,timeout=120000);full_seconds=time.monotonic()-t
    else:full_seconds=0
+   # Check bounded, searchable physical results against the complete actual
+   # downloaded named-case records, not a generated fixture table.
+   span_scope=r.get("physical_span_serviceability",{});span_rows=[(sp["span_id"],c,v["status"]) for sp in span_scope.get("spans",[]) for c,v in (sp.get("cases") or {"—":{"status":sp["status"]}}).items()]
+   if span_rows:
+    region=page.get_by_role("region",name="Physical-span serviceability table, scroll for all columns"); count=q("results-explorer").locator("[data-span-page-count]")
+    expect(count).to_contain_text(f"/ {len(span_rows)} total")
+    assert region.locator("tbody tr").count()<=50
+    if len(span_rows)>50:
+     first=region.locator("tbody tr").all_text_contents();page.get_by_role("button",name="Next 50",exact=True).click();assert region.locator("tbody tr").count()<=50 and region.locator("tbody tr").all_text_contents()!=first
+     page.get_by_role("button",name="Previous 50",exact=True).click();assert region.locator("tbody tr").all_text_contents()==first
+    target=span_rows[-1];search=page.get_by_role("searchbox",name="Search physical-span results",exact=True);search.fill(target[0]);actual=region.locator("tbody tr").evaluate_all("rows=>rows.map(r=>[r.cells[0].textContent,r.cells[1].textContent,r.cells[7].textContent])");assert list(target) in actual,(target,actual)
+    search.fill("");expect(count).to_contain_text(f"/ {len(span_rows)} total")
+    assert raw()==original
+    (dest/"span-pagination.json").write_text(json.dumps({"source_rows":len(span_rows),"mounted_rows":region.locator("tbody tr").count(),"searched_source_row":target,"model_unchanged":True},indent=2))
    q("overlay-toggle").click();opts=q("overlay-mode").locator("option").evaluate_all("e=>e.map(x=>x.value)");inspector=q("results-explorer").get_by_label("Result overlay",exact=True).locator("option").evaluate_all("e=>e.map(x=>x.value)")
    assert opts==inspector and {"ur","station","displacement","reaction-values"}.issubset(opts),(opts,inspector)
    q("overlay-preset").select_option("strength-ur");settings(True);q("overlay-scope").select_option("visible");settings(False)
