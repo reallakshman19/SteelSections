@@ -1,6 +1,6 @@
 // Read-only, source-specific historical comparison. Downloads never mutate the
 // current model or silently apply a different code, load case or solver.
-export function mountBentleyBenchmarkPanel(host,{call,onLoad}){
+export function mountBentleyBenchmarkPanel(host,{call,onLoad,captureProject=()=>null,projectUnchanged=()=>true}){
  const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=String(txt);return n;};
  const link=(url,label)=>{const a=el("a",label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a;};
  const panel=el("details");panel.dataset.bentleyRegister="true";panel.append(el("summary","Bentley · five source benchmark comparisons"));
@@ -34,12 +34,13 @@ export function mountBentleyBenchmarkPanel(host,{call,onLoad}){
   const actions=el("div");actions.className="wb-tools";actions.append(download);detail.insertBefore(actions,detail.children[2]??null);
   if(onLoad){
    const loadModel=el("button","Load "+c.id+" benchmark");loadModel.type="button";loadModel.dataset.bentleyLoad=c.id;
-   loadModel.onclick=async()=>{loadModel.disabled=true;try{
+   loadModel.onclick=async()=>{const stamp=captureProject();loadModel.disabled=true;try{
     const reply=await call("design",{payload:{command:"bentley_benchmark_model",case_id:c.id}});
     if(reply.case_id!==c.id||reply.sha256!==c.model_sha256||typeof reply.model_json!=="string")throw Error("Reference model identity mismatch");
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(reply.model_json))),b=>b.toString(16).padStart(2,"0")).join("");
     if(hash!==c.model_sha256)throw Error("Public model byte checksum mismatch");
     const raw=JSON.parse(reply.model_json);if(raw.schema!=="steel-sections/workbench-v2")throw Error("Unsupported benchmark model");
+    if(!projectUnchanged(stamp))throw Error("Project changed during reference loading; retry explicitly.");
     status.textContent=onLoad(raw,c)?"Public benchmark loaded; solve separately.":"Load cancelled; project unchanged.";
    }catch(e){status.textContent=e.message||String(e);}finally{loadModel.disabled=false;}};
    actions.prepend(loadModel);

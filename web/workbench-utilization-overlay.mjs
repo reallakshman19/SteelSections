@@ -74,7 +74,8 @@ export function placeHeatLabels(candidates,{width,height,font=13,mode="priority"
     return unknown++<5;
   });
   const labels=[],rects=obstacles.filter(b=>[b.x,b.y,b.w,b.h].every(finite)&&b.w>0&&b.h>0).slice(0,500),pad=3;
-  const gap=font*.45,hh=font*1.3;
+  // Accommodate ascender/descender bounds of real system fonts on Windows.
+  const gap=font*.45,hh=font*1.6;
   function overlaps(b){return rects.some(a=>b.x<a.x+a.w+pad&&b.x+b.w+pad>a.x&&b.y<a.y+a.h+pad&&b.y+b.h+pad>a.y);}
   for(const c of eligible){
     if(labels.length>=cap)break;

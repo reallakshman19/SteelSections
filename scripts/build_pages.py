@@ -48,6 +48,21 @@ def build_steel_bundle(root: Path, out_zip: Path) -> int:
     return len(paths)
 
 
+def verify_benchmark_source_hashes(root: Path) -> int:
+    """Do not normalize or repin immutable public fixtures to force a pass."""
+    data = root / "data"
+    checks = []
+    for c in json.loads((data / "bentley_benchmarks_r01.json").read_bytes())["cases"]:
+        checks.append((c["public_model"], c["model_sha256"]))
+    for c in json.loads((data / "industrial_benchmarks_r01.json").read_bytes())["cases"]:
+        checks.extend(((c["source"], c["source_sha256"]), (c["model_path"], c["model_sha256"])))
+    for rel, expected in checks:
+        actual = sha(data / rel)
+        if actual != expected:
+            raise ValueError(f"Pinned benchmark checksum mismatch: {rel}; restore exact checkout bytes (see .gitattributes)")
+    return len(checks)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--sync-worker-source-paths",action="store_true",help="Regenerate raw checkout worker inventory from canonical solver bundle inputs")
@@ -59,6 +74,7 @@ def main() -> None:
         return
     if any(getattr(args,a) is None for a in ("runtime","wheels","out")):parser.error("--runtime, --wheels and --out are required for a build")
     sync_worker_source_paths(ROOT)
+    print(f"Verified {verify_benchmark_source_hashes(ROOT)} pinned benchmark source/model byte identities")
     manifest = json.loads((ROOT / "web/runtime-manifest.json").read_text(encoding="utf-8"))
     if sha(args.runtime / "pyodide-lock.json") != manifest["lock_sha256"]:
         raise ValueError("Pyodide lock hash mismatch")

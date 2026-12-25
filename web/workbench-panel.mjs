@@ -516,21 +516,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(visible)child.open=true;
     }
   }
-  function setDock(open,key=activeHudKey){
+  function setDock(open,key=activeHudKey,automatic=false){
     const existing=popups.get(key);
     if(!open){existing?.close();return;}
     if(existing){existing.focus();return;}
     const box=q(key);if(!box||box.parentElement!==hudBody)return;
     const nodes=[box];if(key==="local-box"&&q("json-box")?.parentElement===hudBody)nodes.push(q("json-box"));
     const anchors=nodes.map(node=>{const anchor=document.createComment("popup return "+node.dataset.wb);node.before(anchor);return anchor;});
-    const popup=createFloatingPanel(host,{key,offset:popups.size*24,onRaise:panel=>panel.style.zIndex=String(++windowZ),onReturn:()=>{
+    const popup=createFloatingPanel(host,{key,offset:popups.size*24,automatic,onRaise:panel=>panel.style.zIndex=String(++windowZ),onReturn:()=>{
       nodes.forEach((node,i)=>anchors[i].replaceWith(node));popups.delete(key);
       if(key==="results-box")clauseDockMode=false;
       syncInspectorVisibility();syncDockButton();if(activeHudKey===key&&!canvasFocused){collapseHud(false);dockButton.focus({preventScroll:true});}
     }});
     popups.set(key,popup);popup.open(nodes,box.querySelector("summary")?.textContent||"Engineering tool");
     syncInspectorVisibility();syncDockButton();
-    if(clauseDockMode&&key==="results-box")syncInspectorClauseHighlights();
+    if(clauseDockMode&&key==="results-box"){syncInspectorClauseHighlights();queueTraceClearance();}
   }
   dockButton.onclick=()=>setDock(!popups.has(activeHudKey));
   const sizeHud=px=>workspace.style.setProperty("--ir-hud-manual",Math.max(280,Math.min(Math.floor(workspace.clientWidth*.48),Math.round(px)))+"px");
@@ -1256,7 +1256,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(d.receiptId){
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev)return;
       clauseFocus={memberId:d.entityId??d.id,entityKind:d.kind==="joint_end"?"member_end":null,selectId:d.selectId??d.id,receiptId:d.receiptId,token:++clauseFocusCounter};
-      handleSelection(d.selectId??d.id,d.kind==="joint_end"?"members":d.kind??"members");showHud("results-box");clauseDockMode=true;if(!popups.has("results-box"))setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
+      handleSelection(d.selectId??d.id,d.kind==="joint_end"?"members":d.kind??"members");showHud("results-box");clauseDockMode=true;if(!popups.has("results-box"))setDock(true,"results-box",true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
       return;
     }
@@ -1599,9 +1599,20 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     else if(config.mode==="deflection")legend.textContent="Solid: recovered native linear displacement · dashed: nodal fallback · "+(config.scale??1)+"× display only";
     legend.hidden=config.mode==="off";
   }
+  // Re-evaluate only after changed overlay paint, not during manual drags.
+  // The original SVG labels remain actual click targets, not cloned controls.
+  function queueTraceClearance(){
+    const popup=popups.get("results-box");if(!popup)return;
+    requestAnimationFrame(()=>{
+      const stageRect=stage.getBoundingClientRect();
+      const labels=Array.from(stage.querySelectorAll('svg [data-ur-label-member],svg [data-other-clause-failure-member],svg [data-overlay-field]'))
+        .map(x=>x.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
+      popup.avoidLabels(labels,stageRect);
+    });
+  }
   function applyOverlayLayer(config){
     syncOverlayToolbar(config);refitOverlayPopovers();
-    const layer={...config,statusFilter:legendFilter,reactionMax:fixedArrowMax(),metric:urMetric,urBands,urRange:urWindow,signedState,componentState};view.setResultOverlay(layer);view2.setResultOverlay(layer);updateURSource();updateSignedSource();updateComponentSource();
+    const layer={...config,statusFilter:legendFilter,reactionMax:fixedArrowMax(),metric:urMetric,urBands,urRange:urWindow,signedState,componentState};view.setResultOverlay(layer);view2.setResultOverlay(layer);updateURSource();updateSignedSource();updateComponentSource();queueTraceClearance();
   }
   function requestCanvasOverlay(mode,group=null,combo=null,scale=null){
     // Update existing inspector state, not a second independent result mode.
@@ -2051,18 +2062,18 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const b=ui("button",label);b.type="button";b.onclick=()=>{const target=host.querySelector(selector);target?.openBenchmark();target?.querySelector("summary")?.scrollIntoView({block:"start",inline:"nearest"});};benchmarkNav.append(b);
     }
     host.append(benchmarkNav);
-    mountBentleyBenchmarkPanel(host,{call,onLoad:(raw,c)=>{
-      if(store.getModel()!==model)throw Error("Project changed; reopen benchmark register before loading.");
+    const captureProject=()=>[store.getModel(),jsonEdited?q("json").value:null];
+    const projectUnchanged=stamp=>{const now=captureProject();return now[0]===stamp[0]&&now[1]===stamp[1];};
+    mountBentleyBenchmarkPanel(host,{call,captureProject,projectUnchanged,onLoad:(raw,c)=>{
       if(!window.confirm("Load "+c.id+" public benchmark as the current draft? Save your current model first if needed. No analysis is run."))return false;
       load(raw.model??raw,"Draft model loaded; "+c.id+" public benchmark, solve separately.");
       return true;
     }});
-    mountIndustrialBenchmarkPanel(host,{call,canRun:()=>!workbenchSolving&&!shearBusy&&!staadBusy&&!studyPanel?.isRunning(),runReference:async payload=>{
+    mountIndustrialBenchmarkPanel(host,{call,captureProject,projectUnchanged,canRun:()=>!workbenchSolving&&!shearBusy&&!staadBusy&&!studyPanel?.isRunning(),runReference:async payload=>{
       if(workbenchSolving||shearBusy||staadBusy||studyPanel?.isRunning())throw Error("Finish the other analysis/export first.");
       shearBusy=true;
       try{await start();return await call("design",{payload});}finally{shearBusy=false;}
     },onLoad:(raw,c)=>{
-      if(store.getModel()!==model)throw Error("Project changed; reopen benchmark register before loading.");
       if(!window.confirm("Load "+c.id+" frame-only review fixture as the current draft? Save your current model first if needed. No analysis is run."))return false;
       load(raw,"Draft model loaded; "+c.id+" review fixture, select analysis separately.");return true;
     }});
@@ -2689,7 +2700,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     b.onclick=()=>{
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev){state("No current clause result; solve before tracing this input.");return;}
       clauseFocus={memberId:selectedId,owner,field,caseId,token:++clauseFocusCounter};
-      showHud("results-box");clauseDockMode=true;if(!popups.has("results-box"))setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
+      showHud("results-box");clauseDockMode=true;if(!popups.has("results-box"))setDock(true,"results-box",true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
     };
     return b;

@@ -51,7 +51,7 @@ export function mountSteelHandover(host,{getModel,getBoundResult,getSections=()=
    receipt=buildSteelHandover(model,sections,payload?{model:raw.model,payload}:null,{modelDigest:digest,sectionSourceDigest,sourceWarning:warning});
    modelSnapshot=snapshot;sectionSnapshot=ss;payloadSnapshot=raw?.payload;
    summary.textContent=receipt.physicalSpans.length+' declared span groups · '+receipt.members.length+' member segments · '+shown(receipt.quantityTotals.knownLength)+' m known centreline · '+shown(receipt.quantityTotals.knownMass)+' kg '+(receipt.quantityTotals.completeMass?'source centreline estimate':'known subtotal only')+' · '+receipt.endActions.length+' end vectors · '+receipt.stationActions.length+' cut samples · '+receipt.connections.length+' member-end interfaces · '+receipt.holds.length+' holds/warnings.';
-   status.textContent=receipt.status+(warning?' · '+warning:'');
+   status.textContent=receipt.status+' · Frame '+receipt.frameAnalysisStatus+' · Steel '+receipt.steelDesignStatus+(warning?' · '+warning:'');
    const rows=receipt.members,mt=receipt.takeoff,cn=receipt.connections;
    tables.append(details(d,'Member schedule',['Mark / ID','Section','Length m','Mass kg','Screen'],rows.slice(0,12).map(r=>[r.mark,r.section,r.length,r.mass,r.steelCheck.status]),rows.length),
     details(d,'Centreline takeoff',['Section','Grade','Span groups','Known length m','Known kg','Coverage'],mt.slice(0,12).map(r=>[r.section,r.grade,r.spans,r.knownLength,r.knownMass,r.unresolved+' unresolved']),mt.length),

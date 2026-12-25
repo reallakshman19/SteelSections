@@ -1307,7 +1307,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       // of the button may be empty SVG and cannot receive a real click.
       frag.append(el("line",{"data-ur-label-leader":d.id,"aria-hidden":"true",x1:c.x.toFixed(2),y1:c.y.toFixed(2),x2:x.toFixed(2),y2:y.toFixed(2),stroke:CLAUSE_UR_STYLES[d.style].stroke,"stroke-width":"1","pointer-events":"none","vector-effect":"non-scaling-stroke"}));
       group.append(el("rect",{x:r.x,y:r.y,width:r.w,height:r.h,rx:3,fill:"#fff","fill-opacity":".94",stroke:c.selected?"#1768a6":d.overallFailure?"#c5222b":CLAUSE_UR_STYLES[d.style].stroke,"stroke-width":c.selected||d.overallFailure?"1.7":"0.7","vector-effect":"non-scaling-stroke"}));
-      const t=el("text",{x:r.x+r.w/2,y:r.y+r.h*.73,"text-anchor":"middle","font-size":font,"font-weight":c.selected||d.fail?"700":"600",fill:"#182c3e","pointer-events":"none"});t.textContent=d.label;group.append(t);
+      const t=el("text",{x:r.x+r.w/2,y:r.y+r.h/2,"dominant-baseline":"central","text-anchor":"middle","font-size":font,"font-weight":c.selected||d.fail?"700":"600",fill:"#182c3e","pointer-events":"none"});t.textContent=d.label;group.append(t);
       const choose=()=>{if(toolMode!=="select"||resultOverlay?.mode!=="utilization_heat"||!resultOverlay.utilization.has(d.id))return;
         const kind=d.kind??"members",id=d.selectId??d.id;
         if(kind==="joint_end"){setSelection(id,"members");if(onResultSelect)onResultSelect(d);else onSelect(id,"members");}

@@ -137,9 +137,11 @@ export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRow
     if(duplicateCombos.has(id))continue;
     counts.declaredMemberCases++;
     const eq=own(body.equilibrium_by_combo,id)?.status??'NOT_EVALUATED';
-    const state=eq==='PASS'?'REPORTED_CONCURRENT':'REVIEW_DIAGNOSTIC';
+    const frame=body.frame_analysis_status??'NOT_EVALUATED',steel=body.steel_design?.status??'NOT_EVALUATED';
+    const state=eq==='PASS'&&['PASS','REVIEW'].includes(frame)?'REPORTED_CONCURRENT':'REVIEW_DIAGNOSTIC';
+    const reuseDisposition=state==='REVIEW_DIAGNOSTIC'?'DIAGNOSTIC_ONLY_FRAME_OR_EQUILIBRIUM_NOT_PASS':'REVIEW_ONLY_NOT_DESIGN_APPROVAL';
     const shared={memberId:row.id,physicalSpanId:row.span,mark:row.mark,group,comboId:id,factors:copy(factors),
-      method:body.analysis_method??'NOT_REPORTED',inputSha256:payload.input_sha256,equilibriumStatus:eq,status:state};
+      method:body.analysis_method??'NOT_REPORTED',inputSha256:payload.input_sha256,equilibriumStatus:eq,status:state,frameAnalysisStatus:frame,steelDesignStatus:steel,reuseDisposition};
     const raw=own(own(body.member_local_end_actions,id),row.id);
     if(body.member_end_action_basis===END_BASIS&&Array.isArray(raw)&&raw.length===12&&complete(raw)){
      counts.completeEndCases++;
@@ -192,9 +194,10 @@ export function steelHandoverCSV(report,kind='actions'){
   ...report.connections.map(r=>[r.memberId,r.mark,r.end,r.portId,r.positionM,r.scope,r.connectionKind,r.spec,r.memberEndReleases,r.portEccentricityM,r.supportId,r.supportOrientation,r.baseplate,r.declaredPhysicalDefinitions,r.reportedResistanceStatus,r.sourceFreshness,r.reason,r.faceCases])]);
  if(kind!=='actions')throw Error('Unknown steel handover CSV kind');
  const common=r=>[r.memberId,r.physicalSpanId,r.mark,r.group,r.comboId,r.factors,r.basis,r.equilibriumStatus,r.status,r.method,r.inputSha256];
- return lines([['member','physical span','mark','group','named combination','combination factors','basis','equilibrium','coverage','solver method','solved input SHA-256','kind','end','port','station m','station fraction','sample side','nodal Fx kN','cut N compression kN','local Fy kN','local Fz kN','local Mx kNm','local My kNm','local Mz kNm','section N compression kN','section Vy kN','section Vz kN','section torsion kNm','section M major kNm','section M minor kNm'],
-  ...report.endActions.map(r=>[...common(r),'NODAL_MEMBER_END',r.end,r.portId,null,null,null,r.nodalMemberEndActions.Fx_kn,null,...endKeys.slice(1).map(k=>r.nodalMemberEndActions[k]),...Array(6).fill(null)]),
-  ...report.stationActions.map(r=>[...common(r),'SAMPLED_MEMBER_CUT',null,null,r.stationM,r.fraction,r.sampleSide,null,...stationKeys.map(k=>r.localCut[k]),...sectionKeys.map(k=>r.sectionCut?.[k]??null)])]);
+ const disposition=r=>[r.frameAnalysisStatus??report.frameAnalysisStatus??'NOT_EVALUATED',r.steelDesignStatus??report.steelDesignStatus??'NOT_EVALUATED',r.reuseDisposition??'DIAGNOSTIC_ONLY_UNQUALIFIED_SOURCE'];
+ return lines([['member','physical span','mark','group','named combination','combination factors','basis','equilibrium','coverage','solver method','solved input SHA-256','kind','end','port','station m','station fraction','sample side','nodal Fx kN','cut N compression kN','local Fy kN','local Fz kN','local Mx kNm','local My kNm','local Mz kNm','section N compression kN','section Vy kN','section Vz kN','section torsion kNm','section M major kNm','section M minor kNm','frame analysis status','steel design status','reuse disposition'],
+  ...report.endActions.map(r=>[...common(r),'NODAL_MEMBER_END',r.end,r.portId,null,null,null,r.nodalMemberEndActions.Fx_kn,null,...endKeys.slice(1).map(k=>r.nodalMemberEndActions[k]),...Array(6).fill(null),...disposition(r)]),
+  ...report.stationActions.map(r=>[...common(r),'SAMPLED_MEMBER_CUT',null,null,r.stationM,r.fraction,r.sampleSide,null,...stationKeys.map(k=>r.localCut[k]),...sectionKeys.map(k=>r.sectionCut?.[k]??null),...disposition(r)])]);
 }
 // Compact analytical centreline plan/elevation, not cut geometry. All valid
 // member segments drawn; label count bounded for legibility.

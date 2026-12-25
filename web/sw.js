@@ -1,6 +1,6 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v101-universal-popup";
+const CACHE_VERSION = "steelsections-static-v102-trace-clearance-action-status";
 const SHELL_ASSETS = [
   "./index.html",
   "./structframe-icon.svg",

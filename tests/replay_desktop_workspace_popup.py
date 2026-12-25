@@ -51,6 +51,9 @@ try:
         head.focus();page.keyboard.press("ArrowLeft");page.keyboard.press("ArrowDown");page.keyboard.press("Shift+ArrowRight");page.keyboard.press("Shift+ArrowDown")
         rect1=panel.bounding_box();assert rect1["width"]>=rect0["width"]+15 and rect1["height"]>=rect0["height"]+15
         assert rect1["x"]<rect0["x"] and rect1["y"]>rect0["y"]
+        # Real browser native CSS resize handle, not merely keyboard sizing.
+        page.mouse.move(rect1["x"]+rect1["width"]-3,rect1["y"]+rect1["height"]-3);page.mouse.down();page.mouse.move(rect1["x"]+rect1["width"]+37,rect1["y"]+rect1["height"]+27,steps=7);page.mouse.up()
+        rect2=panel.bounding_box();assert rect2["width"]>=rect1["width"]+25 and rect2["height"]>=rect1["height"]+15,(rect1,rect2)
         page.locator('[data-ux-stage="model"]').click()
         expect(panel).to_be_visible();expect(q("inspector-box")).to_be_visible()
         assert q("settings-box").count()==1 and q("json").input_value()==before
@@ -83,7 +86,7 @@ try:
         second.locator(".wb-floating-head").focus();page.keyboard.press("Escape");expect(second).to_have_count(0)
         panel.locator(".wb-floating-head").focus();page.keyboard.press("Escape");expect(panel).to_have_count(0)
         assert q("json").input_value()==before and q("settings-box").count()==1
-        receipt.update(float_original_control_preserved=True,pin_keeps_panel_on_tool_switch=True,all_submenus=keys,simultaneous_windows=True,canvas_focus_stays_pinned=True,keyboard_resize=True,escape_return=True,model_unchanged=True)
+        receipt.update(float_original_control_preserved=True,pin_keeps_panel_on_tool_switch=True,all_submenus=keys,simultaneous_windows=True,canvas_focus_stays_pinned=True,keyboard_resize=True,mouse_resize=True,escape_return=True,model_unchanged=True)
         assert not errs,errs
         receipt["page_errors"]=errs
         (a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2));b.close()

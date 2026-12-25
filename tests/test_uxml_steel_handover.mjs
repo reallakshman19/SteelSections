@@ -73,3 +73,16 @@ test('internal connection face actions retain exact N/U/V frame and held capacit
  const held=buildSteelHandover(m,sections,changed).connections.find(c=>c.memberId==='M'&&c.end==='j');
  assert.equal(held.faceCases.length,0);assert.equal(held.sourceFreshness,'RECONFIRM_REQUIRED');
 });
+
+test('equilibrium PASS is not a frame PASS: signed loose CSV retains separate verdict and reuse disposition',()=>{
+ const m=model(),positive=bound(m),negative=bound(m);negative.payload.result.frame_analysis_status='FAIL';negative.payload.result.steel_design.status='FAIL';
+ const a=buildSteelHandover(m,sections,positive),b=buildSteelHandover(m,sections,negative);
+ assert.deepEqual(a.endActions.map(x=>x.nodalMemberEndActions),b.endActions.map(x=>x.nodalMemberEndActions));
+ assert.deepEqual(a.stationActions.map(x=>x.localCut),b.stationActions.map(x=>x.localCut));
+ assert(b.endActions.every(x=>x.equilibriumStatus==='PASS'&&x.status==='REVIEW_DIAGNOSTIC'&&x.frameAnalysisStatus==='FAIL'));
+ assert(a.endActions.every(x=>x.status==='REPORTED_CONCURRENT'));
+ const reviewed=bound(m);reviewed.payload.result.frame_analysis_status='REVIEW';assert(buildSteelHandover(m,sections,reviewed).endActions.every(x=>x.reuseDisposition==='REVIEW_ONLY_NOT_DESIGN_APPROVAL'));
+ assert.match(steelHandoverCSV(a,'actions'),/"PASS","REVIEW","REVIEW_ONLY_NOT_DESIGN_APPROVAL"/);
+ assert.match(steelHandoverCSV(b,'actions'),/"FAIL","FAIL","DIAGNOSTIC_ONLY_FRAME_OR_EQUILIBRIUM_NOT_PASS"/);
+ assert.notEqual(steelHandoverCSV(a,'actions'),steelHandoverCSV(b,'actions'));
+});

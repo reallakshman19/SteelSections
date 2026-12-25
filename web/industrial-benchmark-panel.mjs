@@ -1,5 +1,5 @@
 // Isolated benchmark recipes. Do not overwrite project on review/download/run.
-export function mountIndustrialBenchmarkPanel(host,{call,onLoad,canRun=()=>true,runReference}){
+export function mountIndustrialBenchmarkPanel(host,{call,onLoad,captureProject=()=>null,projectUnchanged=()=>true,canRun=()=>true,runReference}){
  const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=String(txt);return n;};
  const panel=el("details");panel.dataset.industrialRegister="true";
  panel.append(el("summary","Industrial · stability and modal/spectrum reference fixtures"),
@@ -47,12 +47,12 @@ export function mountIndustrialBenchmarkPanel(host,{call,onLoad,canRun=()=>true,
  };
  panel.ontoggle=()=>{if(panel.open)fetchCatalogue();};panel.openBenchmark=()=>{panel.open=true;fetchCatalogue();};
  const execute=async action=>{
-  const c=current(),p=recipe(),token=epoch;if(!c||!p||busy)return;
+  const c=current(),p=recipe(),token=epoch,stamp=captureProject();if(!c||!p||busy)return;
   if(action==="run"&&!canRun()){status.textContent="Finish the other analysis/export first.";return;}
   busy=true;for(const b of [load,download,run])b.disabled=true;
   try{
    const {m,r}=await verify(c);if(epoch!==token)return;
-   if(action==="load"){status.textContent=onLoad?.(m,c)?"Frame loaded. Select a review method explicitly; no analysis was run.":"Load cancelled.";return;}
+   if(action==="load"){if(!projectUnchanged(stamp))throw Error("Project changed during reference loading; retry explicitly.");status.textContent=onLoad?.(m,c)?"Frame loaded. Select a review method explicitly; no analysis was run.":"Load cancelled.";return;}
    if(action==="download"){downloadJSON(r.model_json,r.filename);status.textContent="Verified frame downloaded; current model unchanged.";return;}
    status.textContent="Running isolated reference; current project unchanged…";
    const payload={command:p.command,workbench:m,options:p.options};
