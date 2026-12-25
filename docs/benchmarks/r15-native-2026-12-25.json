@@ -1,0 +1,827 @@
+{
+  "schema": "steel-sections/r15-native-verification-v1",
+  "scope": "Native actual fixture replay, not normative code or fabrication approval",
+  "base": "d873055439180b8be76503129b0a9b617200a0a6",
+  "models": [
+    {
+      "id": "T1_2Tier_Rack_BS5950",
+      "target_ur": 0.75,
+      "selected_span_ids": [
+        "RACK1_S2__BEAM_T1",
+        "RACK1_S2__BEAM_T2"
+      ],
+      "selected_member_ids": [
+        "RACK1_S2__BEAM_T1",
+        "RACK1_S2__BEAM_T2"
+      ],
+      "rows": [
+        {
+          "id": "Baseline",
+          "section": null,
+          "native_input_sha256": "3b72ac720bac4a20a7a668b113678acaa7e73d43ff650c90c940db56e88ba1e0",
+          "model_bytes_sha256": "56193afd8a497dffd66c34023ba0f7cec6adc9d6b845adc1b7a68941bad37b4e",
+          "native_result_bytes_sha256": "7878032f81d9bf1c8c41ea41d0021191d3b20690c4468ad53525115a6e4e2622",
+          "selected_max_ur": 0.8140335563763527,
+          "project_max_ur_reported": 0.8140335563763527,
+          "target_screen": "ABOVE_TARGET_NUMERIC",
+          "mass_kg": 4268.385,
+          "deflection": {
+            "status": "FAIL",
+            "coverage_complete": true,
+            "coverage": "CONTINUOUS_LINEAR",
+            "max_mm": 37.73302147302487,
+            "limit_mm": 27.5,
+            "observed_exceeds_limit": true,
+            "basis": "Combined absolute displacement and member-relative physical-span serviceability; separate receipts retained.",
+            "withheld_member_ids": [],
+            "reason": "Combined absolute movement and relative physical-span serviceability: FAIL; absolute FAIL; physical spans PASS."
+          },
+          "frame": "FAIL",
+          "steel": "REVIEW",
+          "component": "FAIL",
+          "screen_status": "FAILED_SCREEN",
+          "signed_equilibrium_by_combo": {
+            "U1": {
+              "force_residual_kn": [
+                -4.440892098500626e-16,
+                -2.7000623958883807e-13,
+                6.863842827442568e-12
+              ],
+              "moment_residual_knm": [
+                4.285993782104924e-11,
+                -1.1446843473095214e-11,
+                7.389644451905042e-13
+              ],
+              "force_norm_kn": 6.869151470630628e-12,
+              "moment_norm_knm": 4.4368350926905153e-11,
+              "status": "PASS"
+            },
+            "U2": {
+              "force_residual_kn": [
+                -5.950795411990839e-13,
+                2.4158453015843406e-13,
+                5.8548721426632255e-12
+              ],
+              "moment_residual_knm": [
+                3.501554601825774e-11,
+                -1.404032445861958e-11,
+                3.240074875066057e-12
+              ],
+              "force_norm_kn": 5.8899924068286754e-12,
+              "moment_norm_knm": 3.78644590487712e-11,
+              "status": "PASS"
+            },
+            "S1": {
+              "force_residual_kn": [
+                -2.6645352591003757e-15,
+                1.1368683772161603e-13,
+                4.916955731459893e-12
+              ],
+              "moment_residual_knm": [
+                3.0809133022557944e-11,
+                -8.267164730568766e-12,
+                -1.7053025658242404e-13
+              ],
+              "force_norm_kn": 4.9182705763261524e-12,
+              "moment_norm_knm": 3.189949483694751e-11,
+              "status": "PASS"
+            },
+            "S2": {
+              "force_residual_kn": [
+                -4.929390229335695e-13,
+                3.552713678800501e-15,
+                0
+              ],
+              "moment_residual_knm": [
+                5.684341886080801e-13,
+                -3.517186542012496e-12,
+                2.2026824808563106e-12
+              ],
+              "force_norm_kn": 4.929518253391356e-13,
+              "moment_norm_knm": 4.188738319537717e-12,
+              "status": "PASS"
+            }
+          },
+          "load_case_coverage": {
+            "status": "PASS",
+            "actual_nonzero_cases": [
+              "D",
+              "L",
+              "W"
+            ],
+            "combination_membership": {
+              "ULS": {
+                "D": [
+                  "U1",
+                  "U2"
+                ],
+                "L": [
+                  "U1",
+                  "U2"
+                ],
+                "W": [
+                  "U2"
+                ]
+              },
+              "SLS": {
+                "D": [
+                  "S1",
+                  "S2"
+                ],
+                "L": [
+                  "S1"
+                ],
+                "W": [
+                  "S2"
+                ]
+              }
+            },
+            "design_basis_status": "REVIEW_EXPLICIT_PROJECT_FACTORS",
+            "omitted_from_all": [],
+            "absent_by_group": {
+              "ULS": [],
+              "SLS": []
+            },
+            "policy": "EXPLICIT_PROJECT_REGISTER",
+            "code_basis": "BS5950_BS8110_LEGACY",
+            "basis": "Nonzero actual case transport only. Does not establish normative combination completeness, leading/accompanying actions, simultaneity or jurisdiction."
+          }
+        },
+        {
+          "id": "Variant 1",
+          "section": "UB 254x146x37",
+          "native_input_sha256": "adccdb0c1e52090bac86463ec2d9069459aa588d782d3427990eafd1a24d5822",
+          "model_bytes_sha256": "152bdf8e67598857d9a4a5f0ab691ef2e617cd1b64790779c7238ede12201b7d",
+          "native_result_bytes_sha256": "3b52f0c2b597e724def25f7a344871304303590717fc51d77be709127876d71c",
+          "selected_max_ur": 0.6154707012102667,
+          "project_max_ur_reported": 0.8136800886778326,
+          "target_screen": "WITHIN_TARGET_NUMERIC_ONLY",
+          "mass_kg": 4306.145,
+          "deflection": {
+            "status": "FAIL",
+            "coverage_complete": true,
+            "coverage": "CONTINUOUS_LINEAR",
+            "max_mm": 37.73289205521538,
+            "limit_mm": 27.5,
+            "observed_exceeds_limit": true,
+            "basis": "Combined absolute displacement and member-relative physical-span serviceability; separate receipts retained.",
+            "withheld_member_ids": [],
+            "reason": "Combined absolute movement and relative physical-span serviceability: FAIL; absolute FAIL; physical spans PASS."
+          },
+          "frame": "FAIL",
+          "steel": "REVIEW",
+          "component": "FAIL",
+          "screen_status": "FAILED_SCREEN",
+          "signed_equilibrium_by_combo": {
+            "U1": {
+              "force_residual_kn": [
+                1.3322676295501878e-14,
+                -2.4158453015843406e-13,
+                1.5063505998114124e-12
+              ],
+              "moment_residual_knm": [
+                1.4779288903810084e-11,
+                5.9117155615240335e-12,
+                6.821210263296962e-13
+              ],
+              "force_norm_kn": 1.5256581230628794e-12,
+              "moment_norm_knm": 1.5932389980075507e-11,
+              "status": "PASS"
+            },
+            "U2": {
+              "force_residual_kn": [
+                -3.4283687000424834e-13,
+                2.1316282072803006e-13,
+                1.3287149158713873e-12
+              ],
+              "moment_residual_knm": [
+                1.0686562745831907e-11,
+                1.7621459846850485e-12,
+                1.8758328224066645e-12
+              ],
+              "force_norm_kn": 1.3886896108325101e-12,
+              "moment_norm_knm": 1.09921121978245e-11,
+              "status": "PASS"
+            },
+            "S1": {
+              "force_residual_kn": [
+                5.329070518200751e-15,
+                1.7053025658242404e-13,
+                1.0516032489249483e-12
+              ],
+              "moment_residual_knm": [
+                1.1141310096718371e-11,
+                4.224176564093796e-12,
+                -1.7053025658242404e-13
+              ],
+              "force_norm_kn": 1.0653536316886341e-12,
+              "moment_norm_knm": 1.19164398577884e-11,
+              "status": "PASS"
+            },
+            "S2": {
+              "force_residual_kn": [
+                -2.886579864025407e-13,
+                3.552713678800501e-15,
+                0
+              ],
+              "moment_residual_knm": [
+                5.684341886080801e-13,
+                -2.5792701308091637e-12,
+                1.1510792319313623e-12
+              ],
+              "force_norm_kn": 2.88679848428069e-13,
+              "moment_norm_knm": 2.8810996568405164e-12,
+              "status": "PASS"
+            }
+          },
+          "load_case_coverage": {
+            "status": "PASS",
+            "actual_nonzero_cases": [
+              "D",
+              "L",
+              "W"
+            ],
+            "combination_membership": {
+              "ULS": {
+                "D": [
+                  "U1",
+                  "U2"
+                ],
+                "L": [
+                  "U1",
+                  "U2"
+                ],
+                "W": [
+                  "U2"
+                ]
+              },
+              "SLS": {
+                "D": [
+                  "S1",
+                  "S2"
+                ],
+                "L": [
+                  "S1"
+                ],
+                "W": [
+                  "S2"
+                ]
+              }
+            },
+            "design_basis_status": "REVIEW_EXPLICIT_PROJECT_FACTORS",
+            "omitted_from_all": [],
+            "absent_by_group": {
+              "ULS": [],
+              "SLS": []
+            },
+            "policy": "EXPLICIT_PROJECT_REGISTER",
+            "code_basis": "BS5950_BS8110_LEGACY",
+            "basis": "Nonzero actual case transport only. Does not establish normative combination completeness, leading/accompanying actions, simultaneity or jurisdiction."
+          }
+        },
+        {
+          "id": "Variant 2",
+          "section": "UB 254x146x43",
+          "native_input_sha256": "0d32240ae5d55341d0a28e1a730f41c10de6b9703d67cb4fc95f1fc9e65a8bf9",
+          "model_bytes_sha256": "9cdaa90e67cd21f40c11d647337bd94aab57daf08b843c2db82b5834c538d8a9",
+          "native_result_bytes_sha256": "1e139a5e17874c9dbb4a6159c01d2961cd4fed64aaf98ed985433363ea769a6c",
+          "selected_max_ur": 0.5030797969697067,
+          "project_max_ur_reported": 0.8136780826472185,
+          "target_screen": "WITHIN_TARGET_NUMERIC_ONLY",
+          "mass_kg": 4344.545,
+          "deflection": {
+            "status": "FAIL",
+            "coverage_complete": true,
+            "coverage": "CONTINUOUS_LINEAR",
+            "max_mm": 37.73252538848256,
+            "limit_mm": 27.5,
+            "observed_exceeds_limit": true,
+            "basis": "Combined absolute displacement and member-relative physical-span serviceability; separate receipts retained.",
+            "withheld_member_ids": [],
+            "reason": "Combined absolute movement and relative physical-span serviceability: FAIL; absolute FAIL; physical spans PASS."
+          },
+          "frame": "FAIL",
+          "steel": "REVIEW",
+          "component": "FAIL",
+          "screen_status": "FAILED_SCREEN",
+          "signed_equilibrium_by_combo": {
+            "U1": {
+              "force_residual_kn": [
+                1.1546319456101628e-14,
+                -2.7000623958883807e-13,
+                6.590283874174929e-12
+              ],
+              "moment_residual_knm": [
+                4.433786671143025e-11,
+                -3.431921413721284e-12,
+                4.547473508864641e-13
+              ],
+              "force_norm_kn": 6.5958227863641094e-12,
+              "moment_norm_knm": 4.447281533997653e-11,
+              "status": "PASS"
+            },
+            "U2": {
+              "force_residual_kn": [
+                -4.085620730620576e-13,
+                2.4158453015843406e-13,
+                5.6701310313655995e-12
+              ],
+              "moment_residual_knm": [
+                3.6834535421803594e-11,
+                -6.437517185986508e-12,
+                2.5011104298755527e-12
+              ],
+              "force_norm_kn": 5.68996238701204e-12,
+              "moment_norm_knm": 3.747639497927205e-11,
+              "status": "PASS"
+            },
+            "S1": {
+              "force_residual_kn": [
+                4.440892098500626e-15,
+                1.4210854715202004e-13,
+                4.703792910731863e-12
+              ],
+              "moment_residual_knm": [
+                3.26281224261038e-11,
+                -2.490452288839151e-12,
+                -2.2737367544323206e-13
+              ],
+              "force_norm_kn": 4.70594117130119e-12,
+              "moment_norm_knm": 3.272382044389204e-11,
+              "status": "PASS"
+            },
+            "S2": {
+              "force_residual_kn": [
+                -3.4017233474514796e-13,
+                3.197442310920451e-14,
+                0
+              ],
+              "moment_residual_knm": [
+                7.958078640513122e-13,
+                -2.8350655156827997e-12,
+                1.5774048733874224e-12
+              ],
+              "force_norm_kn": 3.416717446016446e-13,
+              "moment_norm_knm": 3.3405258222750026e-12,
+              "status": "PASS"
+            }
+          },
+          "load_case_coverage": {
+            "status": "PASS",
+            "actual_nonzero_cases": [
+              "D",
+              "L",
+              "W"
+            ],
+            "combination_membership": {
+              "ULS": {
+                "D": [
+                  "U1",
+                  "U2"
+                ],
+                "L": [
+                  "U1",
+                  "U2"
+                ],
+                "W": [
+                  "U2"
+                ]
+              },
+              "SLS": {
+                "D": [
+                  "S1",
+                  "S2"
+                ],
+                "L": [
+                  "S1"
+                ],
+                "W": [
+                  "S2"
+                ]
+              }
+            },
+            "design_basis_status": "REVIEW_EXPLICIT_PROJECT_FACTORS",
+            "omitted_from_all": [],
+            "absent_by_group": {
+              "ULS": [],
+              "SLS": []
+            },
+            "policy": "EXPLICIT_PROJECT_REGISTER",
+            "code_basis": "BS5950_BS8110_LEGACY",
+            "basis": "Nonzero actual case transport only. Does not establish normative combination completeness, leading/accompanying actions, simultaneity or jurisdiction."
+          }
+        }
+      ]
+    },
+    {
+      "id": "T3_Equipment_Combined_Footing_Plate2D_EC3",
+      "target_ur": 0.75,
+      "selected_span_ids": [
+        "BX_S",
+        "BX_N"
+      ],
+      "selected_member_ids": [
+        "BX_S",
+        "BX_N"
+      ],
+      "rows": [
+        {
+          "id": "Baseline",
+          "section": null,
+          "native_input_sha256": "8d3fff0ea79e28273945b18d746743e19619998bc9a8afa0cfce53e91c46b42f",
+          "model_bytes_sha256": "e5ea9dd99b5b92795e802631a83a0758843ad877c8b847a5d3cff9f39b4cad7b",
+          "native_result_bytes_sha256": "0ef0116fcab010ecb4ddbd68f281e5aa6874b037e4a8fd3546fe4ba48dfe2447",
+          "selected_max_ur": 1.0960781024311137,
+          "project_max_ur_reported": 1.0960781024311137,
+          "target_screen": "ABOVE_TARGET_NUMERIC",
+          "mass_kg": 1313.4831482106742,
+          "deflection": {
+            "status": "PASS",
+            "coverage_complete": true,
+            "coverage": "CONTINUOUS_LINEAR",
+            "max_mm": 3.9923534866543764,
+            "limit_mm": 24.08318915758459,
+            "observed_exceeds_limit": false,
+            "basis": "Combined absolute displacement and member-relative physical-span serviceability; separate receipts retained.",
+            "withheld_member_ids": [],
+            "reason": "Combined absolute movement and relative physical-span serviceability: PASS; absolute PASS; physical spans PASS."
+          },
+          "frame": "REVIEW",
+          "steel": "FAIL",
+          "component": "NOT_EVALUATED",
+          "screen_status": "FAILED_SCREEN",
+          "signed_equilibrium_by_combo": {
+            "U1": {
+              "force_residual_kn": [
+                1.7763568394002505e-14,
+                1.4210854715202004e-14,
+                -6.245004513516506e-17
+              ],
+              "moment_residual_knm": [
+                -8.526512829121202e-14,
+                3.552713678800501e-14,
+                0
+              ],
+              "force_norm_kn": 2.2748552785465742e-14,
+              "moment_norm_knm": 9.237055564881302e-14,
+              "status": "PASS"
+            },
+            "U2": {
+              "force_residual_kn": [
+                7.460698725481052e-14,
+                1.4210854715202004e-14,
+                4.001243780749064e-13
+              ],
+              "moment_residual_knm": [
+                1.1937117960769683e-12,
+                -9.698908343125368e-13,
+                -1.7053025658242404e-13
+              ],
+              "force_norm_kn": 4.0726854637794787e-13,
+              "moment_norm_knm": 1.5474872054355855e-12,
+              "status": "PASS"
+            },
+            "S1": {
+              "force_residual_kn": [
+                1.4210854715202004e-14,
+                0,
+                -5.551115123125783e-17
+              ],
+              "moment_residual_knm": [
+                -4.263256414560601e-14,
+                1.7763568394002505e-14,
+                -2.842170943040401e-14
+              ],
+              "force_norm_kn": 1.4210963135005665e-14,
+              "moment_norm_knm": 5.422982071392023e-14,
+              "status": "PASS"
+            },
+            "S2": {
+              "force_residual_kn": [
+                4.440892098500626e-14,
+                -1.4210854715202004e-14,
+                2.686739719592879e-13
+              ],
+              "moment_residual_knm": [
+                8.668621376273222e-13,
+                -6.394884621840902e-13,
+                -1.9895196601282805e-13
+              ],
+              "force_norm_kn": 2.726899408910591e-13,
+              "moment_norm_knm": 1.0954347738221352e-12,
+              "status": "PASS"
+            }
+          },
+          "load_case_coverage": {
+            "status": "PASS",
+            "actual_nonzero_cases": [
+              "D",
+              "L",
+              "W"
+            ],
+            "combination_membership": {
+              "ULS": {
+                "D": [
+                  "U1",
+                  "U2"
+                ],
+                "L": [
+                  "U1",
+                  "U2"
+                ],
+                "W": [
+                  "U2"
+                ]
+              },
+              "SLS": {
+                "D": [
+                  "S1",
+                  "S2"
+                ],
+                "L": [
+                  "S1"
+                ],
+                "W": [
+                  "S2"
+                ]
+              }
+            },
+            "design_basis_status": "REVIEW_EXPLICIT_PROJECT_FACTORS",
+            "omitted_from_all": [],
+            "absent_by_group": {
+              "ULS": [],
+              "SLS": []
+            },
+            "policy": "EXPLICIT_PROJECT_REGISTER",
+            "code_basis": "EUROCODE_EN1993_EN1992",
+            "basis": "Nonzero actual case transport only. Does not establish normative combination completeness, leading/accompanying actions, simultaneity or jurisdiction."
+          }
+        },
+        {
+          "id": "Variant 1",
+          "section": "UB 254x146x37",
+          "native_input_sha256": "7e23f950ff8139c185d53af6c7f8e7280e650cb0e5af07e71bb465eb9beed63d",
+          "model_bytes_sha256": "a548898b287829b18d8278470cdf3d2cb1959454f447543b5b65424004cb4b71",
+          "native_result_bytes_sha256": "cfad8d3be810349c701c1efb8d5588cc27446b0cbb31c024dc135a7ee44b0326",
+          "selected_max_ur": 1.4495802034688583,
+          "project_max_ur_reported": 1.4495802034688583,
+          "target_screen": "ABOVE_TARGET_NUMERIC",
+          "mass_kg": 1270.2831482106744,
+          "deflection": {
+            "status": "PASS",
+            "coverage_complete": true,
+            "coverage": "CONTINUOUS_LINEAR",
+            "max_mm": 4.259646114371724,
+            "limit_mm": 24.08318915758459,
+            "observed_exceeds_limit": false,
+            "basis": "Combined absolute displacement and member-relative physical-span serviceability; separate receipts retained.",
+            "withheld_member_ids": [],
+            "reason": "Combined absolute movement and relative physical-span serviceability: PASS; absolute PASS; physical spans PASS."
+          },
+          "frame": "REVIEW",
+          "steel": "FAIL",
+          "component": "NOT_EVALUATED",
+          "screen_status": "FAILED_SCREEN",
+          "signed_equilibrium_by_combo": {
+            "U1": {
+              "force_residual_kn": [
+                2.842170943040401e-14,
+                -5.684341886080802e-14,
+                4.163336342344337e-17
+              ],
+              "moment_residual_knm": [
+                0,
+                4.973799150320701e-14,
+                -5.684341886080802e-14
+              ],
+              "force_norm_kn": 6.355288796009612e-14,
+              "moment_norm_knm": 7.553172887309252e-14,
+              "status": "PASS"
+            },
+            "U2": {
+              "force_residual_kn": [
+                8.526512829121202e-14,
+                -7.105427357601002e-14,
+                -4.711786516509164e-13
+              ],
+              "moment_residual_knm": [
+                -1.4779288903810084e-12,
+                1.1937117960769683e-12,
+                -4.547473508864641e-13
+              ],
+              "force_norm_kn": 4.840745538318524e-13,
+              "moment_norm_knm": 1.9534627742177214e-12,
+              "status": "PASS"
+            },
+            "S1": {
+              "force_residual_kn": [
+                1.2434497875801753e-14,
+                -1.4210854715202004e-14,
+                -1.3877787807814457e-17
+              ],
+              "moment_residual_knm": [
+                -4.263256414560601e-14,
+                1.4210854715202004e-14,
+                -2.842170943040401e-14
+              ],
+              "force_norm_kn": 1.8882937317930485e-14,
+              "moment_norm_knm": 5.317214951750687e-14,
+              "status": "PASS"
+            },
+            "S2": {
+              "force_residual_kn": [
+                5.1514348342607263e-14,
+                -3.552713678800501e-14,
+                -3.170796958329447e-13
+              ],
+              "moment_residual_knm": [
+                -1.0089706847793423e-12,
+                8.064660050877137e-13,
+                -2.8421709430404007e-13
+              ],
+              "force_norm_kn": 3.231956668073225e-13,
+              "moment_norm_knm": 1.3225689459536175e-12,
+              "status": "PASS"
+            }
+          },
+          "load_case_coverage": {
+            "status": "PASS",
+            "actual_nonzero_cases": [
+              "D",
+              "L",
+              "W"
+            ],
+            "combination_membership": {
+              "ULS": {
+                "D": [
+                  "U1",
+                  "U2"
+                ],
+                "L": [
+                  "U1",
+                  "U2"
+                ],
+                "W": [
+                  "U2"
+                ]
+              },
+              "SLS": {
+                "D": [
+                  "S1",
+                  "S2"
+                ],
+                "L": [
+                  "S1"
+                ],
+                "W": [
+                  "S2"
+                ]
+              }
+            },
+            "design_basis_status": "REVIEW_EXPLICIT_PROJECT_FACTORS",
+            "omitted_from_all": [],
+            "absent_by_group": {
+              "ULS": [],
+              "SLS": []
+            },
+            "policy": "EXPLICIT_PROJECT_REGISTER",
+            "code_basis": "EUROCODE_EN1993_EN1992",
+            "basis": "Nonzero actual case transport only. Does not establish normative combination completeness, leading/accompanying actions, simultaneity or jurisdiction."
+          }
+        },
+        {
+          "id": "Variant 2",
+          "section": "UB 305x165x40",
+          "native_input_sha256": "30119567b2110afe850e5e46b4b9e4bdf3a5153c9d0a3a1e3ec4199f106e96c7",
+          "model_bytes_sha256": "81897f6d84d9b3918e86ecb1170899aaea58ba899bffde87a380500cf81fdf81",
+          "native_result_bytes_sha256": "f268442c9d11668be357592e860b201480dacae0487444d1cf5521f257fb70a6",
+          "selected_max_ur": 1.2608909137719921,
+          "project_max_ur_reported": 1.2608909137719921,
+          "target_screen": "ABOVE_TARGET_NUMERIC",
+          "mass_kg": 1294.0431482106742,
+          "deflection": {
+            "status": "PASS",
+            "coverage_complete": true,
+            "coverage": "CONTINUOUS_LINEAR",
+            "max_mm": 3.7528907391258457,
+            "limit_mm": 24.08318915758459,
+            "observed_exceeds_limit": false,
+            "basis": "Combined absolute displacement and member-relative physical-span serviceability; separate receipts retained.",
+            "withheld_member_ids": [],
+            "reason": "Combined absolute movement and relative physical-span serviceability: PASS; absolute PASS; physical spans PASS."
+          },
+          "frame": "REVIEW",
+          "steel": "FAIL",
+          "component": "NOT_EVALUATED",
+          "screen_status": "FAILED_SCREEN",
+          "signed_equilibrium_by_combo": {
+            "U1": {
+              "force_residual_kn": [
+                2.4868995751603507e-14,
+                4.263256414560601e-14,
+                -1.0408340855860843e-16
+              ],
+              "moment_residual_knm": [
+                -8.526512829121202e-14,
+                4.263256414560601e-14,
+                0
+              ],
+              "force_norm_kn": 4.935598554054434e-14,
+              "moment_norm_knm": 9.532931148469529e-14,
+              "status": "PASS"
+            },
+            "U2": {
+              "force_residual_kn": [
+                9.237055564881302e-14,
+                8.526512829121202e-14,
+                -3.4861002973229915e-13
+              ],
+              "moment_residual_knm": [
+                -1.1937117960769683e-12,
+                1.4246381851990009e-12,
+                -1.1368683772161603e-13
+              ],
+              "force_norm_kn": 3.705825339696163e-13,
+              "moment_norm_knm": 1.86211345193883e-12,
+              "status": "PASS"
+            },
+            "S1": {
+              "force_residual_kn": [
+                1.2434497875801753e-14,
+                2.1316282072803006e-14,
+                0
+              ],
+              "moment_residual_knm": [
+                -8.526512829121202e-14,
+                2.1316282072803006e-14,
+                2.842170943040401e-14
+              ],
+              "force_norm_kn": 2.467793789664406e-14,
+              "moment_norm_knm": 9.237055564881302e-14,
+              "status": "PASS"
+            },
+            "S2": {
+              "force_residual_kn": [
+                5.684341886080802e-14,
+                -3.552713678800501e-14,
+                -2.313704783318826e-13
+              ],
+              "moment_residual_knm": [
+                -7.105427357601002e-13,
+                9.485745522397337e-13,
+                -2.8421709430404007e-13
+              ],
+              "force_norm_kn": 2.408851385197166e-13,
+              "moment_norm_knm": 1.2187879295402012e-12,
+              "status": "PASS"
+            }
+          },
+          "load_case_coverage": {
+            "status": "PASS",
+            "actual_nonzero_cases": [
+              "D",
+              "L",
+              "W"
+            ],
+            "combination_membership": {
+              "ULS": {
+                "D": [
+                  "U1",
+                  "U2"
+                ],
+                "L": [
+                  "U1",
+                  "U2"
+                ],
+                "W": [
+                  "U2"
+                ]
+              },
+              "SLS": {
+                "D": [
+                  "S1",
+                  "S2"
+                ],
+                "L": [
+                  "S1"
+                ],
+                "W": [
+                  "S2"
+                ]
+              }
+            },
+            "design_basis_status": "REVIEW_EXPLICIT_PROJECT_FACTORS",
+            "omitted_from_all": [],
+            "absent_by_group": {
+              "ULS": [],
+              "SLS": []
+            },
+            "policy": "EXPLICIT_PROJECT_REGISTER",
+            "code_basis": "EUROCODE_EN1993_EN1992",
+            "basis": "Nonzero actual case transport only. Does not establish normative combination completeness, leading/accompanying actions, simultaneity or jurisdiction."
+          }
+        }
+      ]
+    }
+  ]
+}
