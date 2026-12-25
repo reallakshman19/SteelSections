@@ -138,8 +138,8 @@ try:
         ev.value.save_as(a.evidence/"three-pad-reopen.json");q("file").set_input_files(a.evidence/"three-pad-reopen.json");expect(q("status")).to_contain_text("Draft model loaded");assert model()==staged
         clash=solve("three-pad-reopened-solve",2);close(triple_result["reactions"],clash["reactions"])
         rows=clash["component_design"]["foundations"]
-        for fid,other in [(withheld[0],withheld[1]),(withheld[1],withheld[0])]:
-            row=rows[fid];assert row["status"]=="NOT_EVALUATED" and row["geometry_status"]=="CONFLICT" and not row["cases"]
+        for conflict_fid,other in [(withheld[0],withheld[1]),(withheld[1],withheld[0])]:
+            row=rows[conflict_fid];assert row["status"]=="NOT_EVALUATED" and row["geometry_status"]=="CONFLICT" and not row["cases"]
             record=row["foundation_footprint_conflicts"][0];assert record["other_foundation_id"]==other and math.isclose(record["plan_overlap_m2"],.75) and math.isclose(record["vertical_overlap_m"],.4)
         assert rows[clear]["cases"] and "foundation_footprint_conflicts" not in rows[clear]
         q("entity-kind").select_option("foundations");q("entity-id").fill(withheld[0]);q("find-entity").click();expect(q("foundation-detail")).to_contain_text("0.75 m²");expect(q("foundation-detail")).to_contain_text("Independent foundation bearing and resistance withheld")
