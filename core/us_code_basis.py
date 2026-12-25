@@ -308,6 +308,20 @@ def _combine_additional(previous,additional,member):
         if "D2 Tension UR" in old:lower.setdefault("D2 Tension UR",False)
         row["metric_lower_bounds"]=lower;row["Gov. UR is lower bound"]=any(v.get("Gov. UR is lower bound") is True for v in evaluated)
         cases[name]=row
+        pair=new.get("H1B16",{}).get("method_comparisons")
+        if isinstance(pair,dict) and set(pair)=={"LRFD","ASD"}:
+            # A paired benchmark must never show the ASD ratio under a named
+            # ULS filter. Materialize each actual case separately, and keep the
+            # paired comparison receipt anchored to the original ULS binding.
+            for method,check in pair.items():
+                case_id=check["case_id"]
+                exact={**row} if method=="LRFD" else {}
+                exact.update({"Status":check["status"],"Gov. UR":check["ur"],"Gov. Combo":case_id,
+                    "Gov. UR is lower bound":False,"Independent source check method":method,
+                    "Independent governing source case":case_id,"Governing method":method,
+                    METRIC["H1B16"]:check["ur"],"scope":check["scope"],
+                    "method_checks":{"H1B16":check},"metric_lower_bounds":{METRIC["H1B16"]:False}})
+                cases[case_id]=exact
     evaluated=[v for v in cases.values() if v.get("Gov. UR") is not None]
     winner=max(evaluated,key=lambda v:v["Gov. UR"],default=None)
     result.update({"case_checks":cases,"h1_case_checks":hcases,"additional_member_case_checks":additional,

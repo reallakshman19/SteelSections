@@ -66,7 +66,7 @@ def benchmark_groups(package):
 @lru_cache(maxsize=4)
 def evaluator_sources(package):
     files={"UK_LEGACY":("bs5950_check.py",),"EUROCODE":("eurocode_check.py",),
-           "US_DEVELOPMENT":("us_code_basis.py","us_chapter_c.py","us_h_binding.py","us_h1_bounds.py","us_h3_round.py","us_h3_combined.py","us_joint_limits.py","workbench_joint_connections.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py","us_member_binding.py","us_binding_basis.py","us_flexure.py","us_flexure_torsion.py","us_ltb_segments.py","us_aci_group_binding.py","us_aci_base_binding.py","us_aci_base_limits.py","us_aci_foundation_binding.py","us_aci_foundation_limits.py","us_aci_sleeper_binding.py","us_aci_support_actions.py","us_aci_breakout.py","us_aci_product_limits.py")}.get(package,())
+           "US_DEVELOPMENT":("us_code_basis.py","us_chapter_c.py","us_h_binding.py","us_h1b16.py","us_h1_bounds.py","us_h3_round.py","us_h3_combined.py","us_joint_limits.py","workbench_joint_connections.py","us_interaction.py","us_source_intake.py","us_asce_combinations.py","us_asce_seismic.py","us_asce_wind.py","us_g2_binding.py","us_member_eg.py","us_member_binding.py","us_binding_basis.py","us_flexure.py","us_flexure_torsion.py","us_ltb_segments.py","us_aci_group_binding.py","us_aci_base_binding.py","us_aci_base_limits.py","us_aci_foundation_binding.py","us_aci_foundation_limits.py","us_aci_sleeper_binding.py","us_aci_support_actions.py","us_aci_breakout.py","us_aci_product_limits.py")}.get(package,())
     root=Path(__file__).resolve().parent
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ("clause_registry.py",*files)}
 

@@ -76,6 +76,13 @@ def main():
   summary=q("results-explorer").locator("[data-h1b16-summary]")
   expect(summary).to_contain_text("LRFD");expect(summary).to_contain_text("ASD");expect(summary).to_contain_text("diagnostic only")
   summary.scroll_into_view_if_needed();page.screenshot(path=str(a.evidence/"H1-paired-result.png"))
+  # Select actual ASD (not the LRFD anchor) and verify its separate heat label.
+  asd=next(r for r in receipts if r["combo_id"]=="B505-ASD")
+  q("heat-legend").get_by_label("Heat map case",exact=True).select_option("B505-ASD")
+  expect(label).to_have_attribute("data-ur-receipt",asd["receipt_id"],timeout=30000)
+  assert math.isclose(float(label.get_attribute("data-ur-value")),asd["utilization"],abs_tol=1e-12)
+  label.click();expect(q("results-explorer").locator('[data-clause-check="US.H1B16"][data-clause-case="B505-ASD"]')).to_have_attribute("data-clause-linked","true")
+  page.screenshot(path=str(a.evidence/"H1-ASD-linked-heat.png"))
   assert not errors,errors
   (a.evidence/"H1-browser-receipt.json").write_text(json.dumps({"input_sha256":data["input_sha256"],"receipts":receipts,"equilibrium":data["result"]["equilibrium_by_combo"],"ui_journey":"import source; reproduce original coverage refusal; enable explicit independent reference; bind exact H1.B cases; solve and download; click true LRFD heat label to both method receipts","browser_errors":errors},indent=2))
   browser.close()

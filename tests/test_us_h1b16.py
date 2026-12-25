@@ -32,6 +32,11 @@ def check_reference(r):
     assert pair["Governing method"]=="ASD" and pair["Independent governing source case"]=="B505-ASD"
     assert r["steel_design"]["status"]=="NOT_EVALUATED"
     assert r["steel_design"]["members"]["M"]["Gov. Combo"]=="B505-ASD"
+    case_checks=r["steel_design"]["members"]["M"]["case_checks"]
+    for method,case in (("LRFD","B505-LRFD"),("ASD","B505-ASD")):
+        assert case_checks[case]["Gov. Combo"]==case
+        assert case_checks[case]["Independent source check method"]==method
+        assert case_checks[case]["Gov. UR"]==pytest.approx(EXPECTED["cases"][method]["ur_declared"])
     for method,rec in pair["method_comparisons"].items():
         x=EXPECTED["cases"][method];a=rec["resistance"];st=rec["governing_station"];s=st["section"]
         assert rec["ur"]==pytest.approx(x["ur_declared"],rel=1e-9)
@@ -78,6 +83,7 @@ def test_exported_registry_separate_actual_cases():
     from core.solve_api import solve_json
     o=json.loads(solve_json(json.dumps(bound())))
     check_reference(o["result"])
+    assert "us_h1b16.py" in o["clause_registry"]["evaluator_source_sha256"]
     rows=[r for r in o["clause_registry"]["receipts"] if r["check_id"]=="US.H1B16"]
     assert {r["combo_id"] for r in rows}=={"B505-LRFD","B505-ASD"}
     for r in rows:

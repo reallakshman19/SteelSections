@@ -64,7 +64,7 @@ def prepare_member_binding(model,member_id,case_id,*,kind,fy_mpa,e_mpa,geometry,
         from core.us_h1b16 import validate_scope,resistance
         validate_scope(model,mem)
         length=math.dist((mem.xi_m,mem.yi_m,mem.zi_m),(mem.xj_m,mem.yj_m,mem.zj_m))
-        if (asd_case_id not in model.load_combinations.get("SLS",{}) or
+        if (len(model.load_combinations.get("ULS",{}))!=1 or len(model.load_combinations.get("SLS",{}))!=1 or asd_case_id not in model.load_combinations.get("SLS",{}) or
             not positive(g_mpa,cw_mm6,lz_eff_mm,lx_eff_mm,ly_eff_mm,lb_mm,clear_web_ratio)
             or not all(_reference(x) for x in (w_property_reference,w_scope_reference,restraint_reference,clear_web_reference,declared_cb_reference))
             or declared_cb!=1 or any(v is not None for v in (rts_mm,ho_mm,brace_stations_m,brace_station_coverage,continuous_brace_coverage,y0_mm,tee_property_reference,h3_capacity_reference,chapter_c_reference,axial_compression_kn,axial_tension_kn,major_available_knm,minor_available_knm,major_shear_available_kn,minor_shear_available_kn))
