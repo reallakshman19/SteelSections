@@ -1,10 +1,11 @@
 """Real desktop UI: exact published Bentley W14x99 separate source action sets."""
-import argparse,json,math,os
+import argparse,json,math,os,sys
 from pathlib import Path
 from functools import partial
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
 from playwright.sync_api import sync_playwright,expect
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from test_us_h1b16 import check_reference,model,KSI
 
 def main():
