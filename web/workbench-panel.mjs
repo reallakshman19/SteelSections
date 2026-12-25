@@ -65,7 +65,7 @@ import { mountFaceGeometryCanvas, renderFaceDemand, renderBaseplateDetail, parse
 import { attachMember, attachmentHostOwner, ATTACHMENT_BASIS } from "./workbench-attachment.mjs";
 import { memberStation, createMemberLoad } from "./workbench-load-editor.mjs";
 import { ARRAY_SECTION_LIMIT, collectArraySections, arraySectionDetails } from "./array-section-picker.mjs";
-import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, savedArrayTopologyId, isParametricSnapshot, arrayStationPortIds, convertedArrayRebuildMessage } from "./workbench-store.mjs";
+import { createWorkbenchStore, createEmptyWorkbench, deriveWorkbenchGrid, arrayTemplateChoices, existingTieBasis, savedArrayTopologyId, isParametricSnapshot, arrayStationPortIds, convertedArrayRebuildMessage } from "./workbench-store.mjs";
 import {mountSectionCatalogue} from "./section-catalogue-table.mjs";
 import {publishedBindings,validateSavedBindings} from "./published-supplement.mjs";
 import { saveWorkbenchLocal, listWorkbenchesLocal, loadWorkbenchLocal, deleteWorkbenchLocal } from "./local-store.mjs";
@@ -324,6 +324,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <p class="muted" style="grid-column:1 / -1">Wall arm uses width as its span and XY only. Floor and overhead layouts use XY or YZ so Y remains vertical. Existing XZ arrays are retained as legacy geometry, not qualified templates. Use a new Array ID to change topology or reorient a legacy XZ array.</p>
       <label style="grid-column:span 2">Stations (comma m) <input data-wb="arr-stations" value="0, 4.5, 10, 14"></label>
       <label class="check"><input type="checkbox" data-wb="arr-ties" checked> Longitudinal Ties</label>
+      <label style="grid-column:span 2">New ties section (optional) <input data-wb="arr-tie-section" list="wb-array-section-list" placeholder="Use compatible saved basis / beam for new array"></label>
+      <label style="grid-column:span 2">New ties end policy <select data-wb="arr-tie-mode"><option value="auto">Use compatible saved basis / pinned for new array</option><option value="pinned">Explicit pinned tie</option><option value="rigid">Explicit rigid tie</option></select></label>
+      <p class="muted" style="grid-column:1 / -1" data-wb="arr-tie-basis">New array: ties use current beam section and pinned ends unless changed. Existing exact tie properties are retained; changes apply to new ties only.</p>
       <label class="check"><input type="checkbox" data-wb="arr-brace"> Knee Braces</label>
       <div class="actions"><button type="button" class="secondary" data-wb="arr-load-settings">Load saved array settings</button><button type="button" class="secondary" data-wb="arr-preview">Preview exact array</button><button type="button" data-wb="arr-build">Build / Update Array</button></div>
     </div>
@@ -3930,12 +3933,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       .map(i => i.station_xyz_m[axis]).sort((a,b) => a-b).join(", ");
     const ties = model.members.filter(m => m.role === "tie" && m.provenance?.array_def_id === saved.id);
     q("arr-ties").checked = ties.length > 0;
+    const basis=existingTieBasis(ties);
+    q("arr-tie-section").value=basis.section??"";q("arr-tie-mode").value=basis.pinned===null?"auto":basis.pinned?"pinned":"rigid";
+    q("arr-tie-basis").textContent=basis.count?`Retain ${basis.count} existing exact ties: ${basis.sections.join(", ")} · ${basis.modes.join(", ")}. New ties only use the chosen section/end policy; mixed or custom bases require explicit selection for additions.`:"No existing ties; new ties use current beam section and pinned ends unless changed.";
     refreshArrayCatalogue();
     loadedArraySettings = arraySettingsToken(model, saved);
     state(isParametricSnapshot(model,saved) ? convertedArrayRebuildMessage(saved.id)
       : "Loaded existing array settings for " + saved.id + "; its saved topology identity is unchanged.");
   });
-  const arraySignature=()=>JSON.stringify(["arr-id","arr-template","arr-plane","arr-height","arr-width","arr-tiers","arr-post","arr-beam","arr-stations"].map(k=>q(k).value).concat(q("arr-ties").checked,q("arr-brace").checked));
+  const arraySignature=()=>JSON.stringify(["arr-id","arr-template","arr-plane","arr-height","arr-width","arr-tiers","arr-post","arr-beam","arr-stations","arr-tie-section","arr-tie-mode"].map(k=>q(k).value).concat(q("arr-ties").checked,q("arr-brace").checked));
   function invalidateArrayPreview(){
     stagedArray=null;q("arr-review").hidden=true;q("arr-apply-preview").hidden=true;q("arr-apply-preview").disabled=true;setGeometryGhost("arrays-box",null);
   }
@@ -3950,12 +3956,6 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (isParametricSnapshot(source,saved)) throw Error(convertedArrayRebuildMessage(targetArrayId()));
     if (saved && loadedArraySettings !== arraySettingsToken(source, saved)) {
       throw Error("Load saved array settings before updating this Array ID.");
-    }
-    const ties = saved ? source.members.filter(m => m.role === "tie" && m.provenance?.array_def_id === saved.id) : [];
-    const tieSections = new Set(ties.map(m => m.section));
-    const tieModes = new Set(ties.map(m => Boolean(m.pinned)));
-    if (q("arr-ties").checked && (tieSections.size > 1 || tieModes.size > 1)) {
-      throw Error("Saved ties have mixed sections or end conditions; an array rebuild cannot replace those assumptions.");
     }
     const post = q("arr-post").value;
     const beam = q("arr-beam").value;
@@ -3978,13 +3978,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         },
       },
       stations,
-      { connect_ties: q("arr-ties").checked, tie_section: ties[0]?.section, pinned_ties: ties[0]?.pinned }
+      { connect_ties:q("arr-ties").checked, tie_section:q("arr-tie-section").value.trim()||undefined, pinned_ties:q("arr-tie-mode").value==="auto"?undefined:q("arr-tie-mode").value==="pinned" }
     );
     return {...stage,signature:arraySignature()};
   }
   function showArrayStage(stage){
     stagedArray=stage;const box=q("arr-review");box.hidden=false;renderArrayReview(box,stage);
-    const note=ui("p","Post section: "+q("arr-post-note").textContent+" · Beam section: "+q("arr-beam-note").textContent);note.className="muted";box.append(note);
+    const note=ui("p","Post section: "+q("arr-post-note").textContent+" · Beam section: "+q("arr-beam-note").textContent);note.className="muted";box.append(note,ui("p",q("arr-tie-basis").textContent));
     q("arr-apply-preview").hidden=false;q("arr-apply-preview").disabled=stage.blocked.length>0;
     setGeometryGhost("arrays-box",stage.diff);
     state(stage.blocked.length?"Array preview BLOCKED — "+stage.blocked.length+" custody issue(s); no canonical change.":"Exact array candidate ready for review; no canonical change.");

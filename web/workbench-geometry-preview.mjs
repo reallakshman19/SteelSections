@@ -99,6 +99,15 @@ export function renderArrayReview(host,stage){
   for(const x of stage.warnings)blocks.append(elem(doc,"li","REVIEW · "+x));
   if(!stage.blocked.length&&!stage.warnings.length)blocks.append(elem(doc,"li","No new dangling references or graph findings detected. Not design qualification."));
   host.append(blocks);
+  const sourceTies=(stage.base.members??[]).filter(m=>m.role==="tie"&&m.provenance?.array_def_id===stage.id);
+  const sourceTieIds=new Set(sourceTies.map(t=>t.id));
+  const ties=(stage.model.members??[]).filter(m=>m.role==="tie"&&m.provenance?.array_def_id===stage.id);
+  const tiePanel=elem(doc,"details");tiePanel.dataset.tieCustody="true";
+  tiePanel.append(elem(doc,"summary",`Tie custody · retained ${ties.filter(t=>sourceTieIds.has(t.id)).length} / new ${ties.filter(t=>!sourceTieIds.has(t.id)).length}`));
+  tiePanel.append(elem(doc,"p","Existing exact tie IDs retain declared section, roll, releases and lengths. New IDs use explicit/compatible basis. No whole-joint resistance inferred."));
+  for(const t of ties.slice(0,100)){const p=elem(doc,"p",`${sourceTieIds.has(t.id)?"Retained":"New"} · ${t.id} · ${t.section} · roll ${t.rotation_deg??0}° · ${t.pinned?"Pinned":"Explicit end DOFs"} · i ${(t.releases_i??[]).map(Number).join("")} / j ${(t.releases_j??[]).map(Number).join("")}`);p.dataset.tieCustodyId=t.id;tiePanel.append(p);}
+  if(ties.length>100)tiePanel.append(elem(doc,"p",`Showing 100 of ${ties.length} exact ties. Full model remains available in JSON.`));
+  host.append(tiePanel);
   const changeDetails=elem(doc,"details");changeDetails.append(elem(doc,"summary","Review exact changed entity IDs"));
   for(const [kind,ids] of Object.entries(ch))for(const [action,values] of Object.entries(ids))if(values.length)changeDetails.append(elem(doc,"p",kind+" "+action+" ("+values.length+"): "+values.slice(0,25).join(", ")+(values.length>25?" …":"")));
   host.append(changeDetails);

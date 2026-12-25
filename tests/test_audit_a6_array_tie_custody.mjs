@@ -1,0 +1,33 @@
+import test from "node:test";import assert from "node:assert/strict";import fs from "node:fs";import {stageArrayGeometry} from "../web/workbench-geometry-preview.mjs";import {createWorkbenchStore,existingTieBasis} from "../web/workbench-store.mjs";
+const src=()=>JSON.parse(fs.readFileSync("data/examples/T1_2Tier_Rack_BS5950.json","utf8"));
+function mixed(){const m=src(),t=m.members.find(r=>r.role==="tie"&&r.provenance.array_instance_id==="RACK1_S2");Object.assign(t,{section:"UB 254x146x31",rotation_deg:15,pinned:false,releases_i:[false,false,false,false,false,false],releases_j:[false,false,false,false,false,false],Le_x_m:8,Le_y_m:6,L_ltb_m:5});return m;}
+const ties=m=>m.members.filter(x=>x.role==="tie");
+test("actual T1 mixed sections and exact nonuniform mechanics survive unchanged rebuild",()=>{
+ const m=mixed(),d=m.array_defs[0],before=JSON.stringify(m);
+ const basis=existingTieBasis(ties(m));assert.deepEqual(basis.sections,["UB 203x133x25","UB 254x146x31"]);assert.equal(basis.section,null);assert.equal(basis.pinned,null);
+ const a=stageArrayGeometry(m,d,[0,4.5,10,14],{connect_ties:true});assert.deepEqual(a.blocked,[]);
+ for(const x of ties(m))assert.deepEqual(a.model.members.find(r=>r.id===x.id),x);
+ assert.deepEqual(a.model.foundations,m.foundations);assert.deepEqual(a.model.interface_loads,m.interface_loads);assert.equal(JSON.stringify(m),before);
+ assert.deepEqual(a.diff.changes.members.added,[]);assert.equal(a.diff.lines.length,0);
+ for(const id of a.diff.changes.members.changed){const before=m.members.find(x=>x.id===id),after=a.model.members.find(x=>x.id===id);
+  const {physical_span_m,...rest}=after.provenance;assert.equal(physical_span_m,Math.hypot(...["x","y","z"].map(k=>after[k+"j_m"]-after[k+"i_m"])));
+  assert.deepEqual({...after,provenance:rest},before);
+ }
+});
+test("explicit new bay policy does not silently average or overwrite mixed existing ties",()=>{
+ const m=mixed(),d=m.array_defs[0],before=JSON.stringify(m),store=createWorkbenchStore(m);
+ assert.throws(()=>store.buildSectionArray(d,[0,4.5,10,14,18],{connect_ties:true}),/requires an explicit section and conventional end policy/);
+ assert.equal(JSON.stringify(store.getModel()),before);assert.equal(store.canUndo(),false);
+ const stage=stageArrayGeometry(m,d,[0,4.5,10,14,18],{connect_ties:true,tie_section:"UB 127x76x13",pinned_ties:false});
+ assert.deepEqual(stage.blocked,[]);const old=new Set(ties(m).map(t=>t.id));
+ const created=ties(stage.model).filter(t=>!old.has(t.id));assert.equal(created.length,4);
+ assert.ok(created.every(t=>t.section==="UB 127x76x13"&&!t.pinned&&t.releases_i.concat(t.releases_j).every(v=>v===false)));
+ for(const t of ties(m))assert.deepEqual(stage.model.members.find(x=>x.id===t.id),t);
+ assert.deepEqual(stage.model.interface_loads,m.interface_loads);assert.deepEqual(stage.model.foundations,m.foundations);
+ store.applyCanonicalEdit(stage.model,"build_array");assert.ok(store.undo());assert.equal(JSON.stringify(store.getModel()),before);
+ store.redo();assert.deepEqual(store.getModel(),stage.model);
+});
+test("mixed rebuild still holds removal of loaded station and associated foundations",()=>{
+ const m=mixed(),d=m.array_defs[0];const r=stageArrayGeometry(m,d,[0,4.5,14],{connect_ties:true,tie_section:"UB 127x76x13",pinned_ties:false});
+ assert.ok(r.blocked.join(" ").includes("PL_RACK1_S3__BEAM_T1"));assert.ok(r.blocked.join(" ").includes("F_ISO_2_0"));
+});
