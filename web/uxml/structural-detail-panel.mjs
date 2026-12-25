@@ -55,5 +55,5 @@ export function mountSourceDetails(host,{onApply}={}){
  detailReceipt.onclick=()=>{if(source&&groups.length)dl(d,'structural-typical-details-receipt.json',JSON.stringify(buildStructuralDetailSheet(source).receipt,null,2),'application/json')};
  mtoSave.onclick=()=>{if(mto)dl(d,'structural-source-MTO-DRAFT.csv',sourceMtoCSV(mto),'text/csv')};
  mtoFull.onclick=()=>{if(mto)dl(d,'structural-source-MTO-DRAFT.json',JSON.stringify(mto,null,2),'application/json')};
- setSource(null);return {setSource};
+ setSource(null);return {setSource,getDensity:()=>density.value.trim()===''?null:density.valueAsNumber};
 }
