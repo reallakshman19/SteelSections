@@ -148,8 +148,7 @@ def anchor_screen(*, seat_id, coarse_kn, fine_kn, mesh_status, level, declaratio
             # symmetric transverse pair. No arbitrary generic anchor table.
             if sleeper is None or station_ratio is None or declaration.get("confirm_equal_centered_transverse_pair") is not True:
                 raise ValueError("Confirm actual two equal FH II 12 S M8 anchors straddling the reviewed centreline seat transversely")
-            from core.us_aci_breakout import two_anchor_static_breakout
-            from core.us_aci_product_limits import product_limits,PRODUCT
+            from core.us_aci_esr_group import source_product_screen,PRODUCT
             spacing=_num(declaration.get("spacing_mm"),"actual transverse anchor centre spacing",strict=True)
             fc=_num(declaration.get("fc_mpa"),"actual cracked normal-weight concrete f'c",strict=True)
             phi=_num(declaration.get("concrete_phi"),"source-specific concrete breakout strength factor",strict=True)
@@ -157,13 +156,11 @@ def anchor_screen(*, seat_id, coarse_kn, fine_kn, mesh_status, level, declaratio
             length=math.dist(sleeper.p1_xyz_m,sleeper.p2_xyz_m)*1000
             near=min(station_ratio,1-station_ratio)*length;far=max(station_ratio,1-station_ratio)*length
             if far<90 or spacing>=sleeper.width_m*1000:raise ValueError("Anchor layout outside declared sleeper geometry / remote far edge scope")
-            g={"spacing_mm":spacing,"edge_mm":near,"thickness_mm":sleeper.depth_m*1000,"side_edge_mm":(sleeper.width_m*1000-spacing)/2}
-            diag=two_anchor_static_breakout(mode="TENSION",fc_mpa=fc,hef_mm=60.,phi=phi,lambda_a=1.,source_reference=src,confirmed=True,**g)
-            br=_ratio(demand,diag["steps"]["factored_kn"],"kN",{"clause":diag["clause"],"steps":diag["steps"],"source":src})
-            product=product_limits(product_id=PRODUCT,mode="TENSION",demand_kn=demand,fc_mpa=fc,geometry=g,hef_mm=60.,lambda_a=1.,confirmed_equal_participation=True,source_reference=src)
-            steel=product["STEEL_TENSION"];gov=min(br["resistance"],steel["available_kn"])
-            out=_ratio(demand,gov,"kN",{"seat_id":seat_id,"method":method,"source":src,"geometry":g,"product_id":PRODUCT,"source_correction_status":diag["source_correction_status"],
-                       "limit_states":{"concrete_breakout":br,"steel_tension":steel,"pullout":product["PULLOUT"],"splitting":_hold("Not assessed"),"combined_shear":_hold("Other seat restraints are not anchor shear demand")}})
+            g={"spacing_mm":spacing,"edge_mm":near,"opposite_edge_mm":far,"thickness_mm":sleeper.depth_m*1000,"side_edge_mm":(sleeper.width_m*1000-spacing)/2}
+            product=source_product_screen(product_id=PRODUCT,fc_mpa=fc,geometry=g,cracked_state="CRACKED",tension_kn=demand,confirmed_equal_participation=True,confirmed_condition_b=True,source_reference=src)
+            rows=product["limit_states"];br=dict(rows["TENSION_BREAKOUT"]);br.update(resistance=br["available_kn"],demand=br["demand_kn"],unit="kN");steel=rows["STEEL_TENSION"]
+            out=_ratio(demand,product["tension_available_kn"],"kN",{"seat_id":seat_id,"method":method,"source":src,"geometry":g,"product_id":PRODUCT,"source_correction_status":product["source_correction_status"],"source_discrepancy":product["source_discrepancy"],
+                       "limit_states":{"concrete_breakout":br,"steel_tension":steel,"pullout":rows["PULLOUT"],"splitting":rows["SPLITTING"],"combined_shear":_hold("Other seat restraints are not anchor shear demand")}})
             if out["status"]=="REVIEW_SCREEN":out["status"]="REVIEW_INCOMPLETE"
             return out
         raise ValueError("Choose declared factored group resistance or the exact existing ACI ESR2691 product diagnostic")

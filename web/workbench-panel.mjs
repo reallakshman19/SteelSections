@@ -2103,6 +2103,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const aciSeat=ui("button","ACI coupled anchor reference");aciSeat.type="button";aciSeat.title="Load actual uplift portal and source-specific ESR2691 diagnostic";
     aciSeat.onclick=async()=>{if(!window.confirm("Load synthetic ACI coupled anchor reference as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R16_aci_coupled_anchor.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R16 synthetic ACI anchor control, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(aciSeat);
+    const esrGroup=ui("button","ACI combined anchor group reference");esrGroup.type="button";esrGroup.title="Load actual concurrent uplift and edge shear, source-derived group limits";
+    esrGroup.onclick=async()=>{if(!window.confirm("Load synthetic ESR2691 combined anchor reference as current draft? No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R18_ACI_combined_anchor.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R18 synthetic combined anchor control, solve separately.");}catch(err){state(err.message);}};
+    benchmarkNav.append(esrGroup);
     host.append(benchmarkNav);
     const captureProject=()=>[store.getModel(),jsonEdited?q("json").value:null];
     const projectUnchanged=stamp=>{const now=captureProject();return now[0]===stamp[0]&&now[1]===stamp[1];};

@@ -1,0 +1,318 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "R18-ESR2691-SAME-CASE-SYNTHETIC",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "ASTM A992",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 199947.96150188247,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 2,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "TEST DECLARED W24x62",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M",
+      "Le_x_m": 2,
+      "Le_y_m": 2,
+      "L_ltb_m": 2,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": true,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S",
+      "port_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {
+        "n_bolts": 2,
+        "plate_B_mm": 150,
+        "plate_L_mm": 200
+      },
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "L",
+      "label": "L",
+      "target_type": "port",
+      "target_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "L": {
+          "FY": 12.0,
+          "FX": -7.0
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "G2-ULS": {
+        "L": 1
+      }
+    },
+    "SLS": {
+      "G2-SERVICE": {
+        "L": 1
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "section_type": "UB",
+      "mass_kg_m": 92.26616450131233,
+      "D": 0.60198,
+      "B": 0.178816,
+      "t": 0.010922,
+      "T": 0.014986,
+      "A": 0.011741911999999998,
+      "Ixx": 0.0006451587096799998,
+      "Iyy": 1.4359984183199997e-05,
+      "Zxx": 0.002146705384,
+      "Zyy": 0.0001605932272,
+      "Sxx": 0.002507220792,
+      "Syy": 0.0002572769048,
+      "rxx": 0.234442,
+      "ryy": 0.03505199999999999,
+      "J": 7.117557377759999e-07,
+      "name": "TEST DECLARED W24x62",
+      "source_line": "Verification fixture only: Nucor page 66/67 geometry, project-declaration transport; no production material/product qualification",
+      "u": 0.85,
+      "x": 15
+    }
+  ],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "TEST ONLY",
+      "combination_reference": "AISC G.1B demand witness; separate cantilever statics"
+    },
+    "us_aci_base_bindings": {
+      "S": {
+        "G2-ULS": {
+          "schema": "steel-sections/aci-base-limits/1",
+          "basis_sha256": "33511cbab57335a818a2236c2587b9a55bb58f600e951707dffe04d4db9ef642",
+          "support_id": "S",
+          "case_id": "G2-ULS",
+          "port_id": "A",
+          "kind": "ESR_GROUP",
+          "host_rect": {
+            "xmin_m": -0.08,
+            "xmax_m": 0.2,
+            "zmin_m": -0.25,
+            "zmax_m": 0.25,
+            "thickness_mm": 120,
+            "surface_y_m": 0
+          },
+          "source_reference": "ACI 318M-19 Ch17 and pinned ESR; synthetic geometry, not installed or project approval",
+          "load_path_reference": "Actual fixed port A sole concentric uplift and perpendicular shear, synthetic load only",
+          "confirmed": true,
+          "geometry": {
+            "plate_B_mm": 150,
+            "plate_L_mm": 200,
+            "host_distances_mm": [
+              80.0,
+              200.0,
+              250.0,
+              250.0
+            ],
+            "edge_mm": 80.0,
+            "spacing_mm": 100.0,
+            "side_edge_mm": 200.0,
+            "opposite_edge_mm": 200.0,
+            "thickness_mm": 120,
+            "surface_y_m": 0,
+            "support_y_m": 0.0
+          },
+          "action_provenance": {
+            "origin": "PROJECT_DECLARED_NONSEISMIC_ACTIONS",
+            "case_id": "G2-ULS",
+            "action_roles": {
+              "L": "NONSEISMIC"
+            },
+            "nonzero_factors": {
+              "L": 1.0
+            },
+            "reference": "Synthetic static load vector, nonseismic confirmed"
+          },
+          "fc_mpa": 35.0,
+          "anchor_points_xz_m": [
+            [
+              0,
+              -0.05
+            ],
+            [
+              0,
+              0.05
+            ]
+          ],
+          "edge_direction": "-X",
+          "product_reference": "Pinned ESR2691 April2025 Table 3/4 and Fig5/7; explicit synthetic group, normal-weight concrete",
+          "product_id": "ESR2691_FHII12S_M8",
+          "cracked_state": "CRACKED",
+          "confirmed_equal_participation": true,
+          "confirmed_condition_b": true,
+          "tension_available_kn": 18.020684730369222,
+          "shear_available_kn": 10.022650597295602,
+          "source_pdf_sha256": "f9bcd0f566a1ef153925d8edf60997fbc70d3939ca3bbb3db08123a61e3c9f55",
+          "manual_action_roles": {
+            "L": "NONSEISMIC"
+          },
+          "manual_nonseismic_reference": "Synthetic static load vector, nonseismic confirmed"
+        }
+      }
+    }
+  },
+  "metadata": {
+    "include_self_weight": false,
+    "title": "R18 source-derived combined group; synthetic load pattern"
+  },
+  "revision": 1
+}

@@ -14,7 +14,7 @@ def two_anchor_static_breakout(*,mode,fc_mpa,hef_mm,spacing_mm,edge_mm,thickness
         raise ValueError("Confirm two equal post-installed anchors, static concentric action, cracked normal-weight concrete, no supplementary reinforcement, remote other edges and source-specific factors")
     if not positive(fc_mpa,hef_mm,spacing_mm,edge_mm,thickness_mm,side_edge_mm,phi,lambda_a) or phi>1 or lambda_a!=1:
         raise ValueError("Explicit positive SI data, normal-weight concrete and 0 < phi <= 1 required")
-    if not 17.2<=fc_mpa<=58.6 or thickness_mm<hef_mm:
+    if not 17.2<=fc_mpa<=55.2 or thickness_mm<hef_mm:
         raise ValueError("Outside report concrete-strength or physical thickness scope")
     if mode=="TENSION":
         if da_mm is not None or le_mm is not None:
@@ -51,4 +51,5 @@ def two_anchor_static_breakout(*,mode,fc_mpa,hef_mm,spacing_mm,edge_mm,thickness
             "mode":mode,"steps":steps,"source_reference":source_reference,"reference":SOURCE,
             "source_correction_status":"ACI_318M_19_SI_ERRATA_NOT_RECEIVED",
             "status":"REVIEW_REFERENCE_ONLY","engineering_qualified":False,"overall_anchor_status":"NOT_EVALUATED",
+            "coefficient_basis":"SI worked-example arithmetic (7.0 cracked tension coefficient); exact product table capacity is separate R18 source group. No substitution.",
             "scope":"Two-anchor static, concentric, cracked normal-weight concrete breakout only. Project adoption, product eligibility, installation, steel, pullout, pryout, seismic, splitting, and interaction are not evaluated."}

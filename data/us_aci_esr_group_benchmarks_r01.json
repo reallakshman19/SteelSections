@@ -1,0 +1,245 @@
+{
+  "schema": "steel-sections/aci-esr-group-benchmarks/1",
+  "source": "Pinned ICC-ES ESR-2691 April2025, Table 3/4, Figures 5/7; ACI 318M-19 Ch17 independent derivations",
+  "source_url": "https://cdn-v2.icc-es.org/wp-content/uploads/report-directory/ESR-2691.pdf",
+  "source_pdf_sha256": "f9bcd0f566a1ef153925d8edf60997fbc70d3939ca3bbb3db08123a61e3c9f55",
+  "scope": "Synthetic independent controls; exact FH II 12 S M8 static group, no project qualification. Figure rounding explicitly distinguished from source table. Actual loadable native model: data/examples/R18_ACI_combined_anchor.json.",
+  "cases": [
+    {
+      "id": "R18-F5-TABLE-TENSION",
+      "case_type": "SOURCE_TABLE_DERIVATION",
+      "input": {
+        "product_id": "ESR2691_FHII12S_M8",
+        "fc_mpa": 35.0,
+        "geometry": {
+          "edge_mm": 80.0,
+          "opposite_edge_mm": 200.0,
+          "side_edge_mm": 200.0,
+          "spacing_mm": 100.0,
+          "thickness_mm": 120.0
+        },
+        "cracked_state": "CRACKED",
+        "tension_kn": 12.0,
+        "shear_kn": 7.0,
+        "confirmed_equal_participation": true,
+        "confirmed_condition_b": true,
+        "source_reference": "Synthetic independent static source control; ESR2691 April 2025 Table 3/4 and Fig5/7"
+      },
+      "expected": {
+        "path": [
+          "limit_states",
+          "TENSION_BREAKOUT",
+          "available_kn"
+        ],
+        "value": 18.02068473036923
+      },
+      "source_note": "Fig5 rounded coefficient 7.0 vs Table3 actual 7.1. Table-derived capacity; printed Fig5 17.77 kN is lower by about 1.4%."
+    },
+    {
+      "id": "R18-F5-STEEL",
+      "case_type": "PUBLISHED_WORKED_EXAMPLE",
+      "input": {
+        "product_id": "ESR2691_FHII12S_M8",
+        "fc_mpa": 35.0,
+        "geometry": {
+          "edge_mm": 80.0,
+          "opposite_edge_mm": 200.0,
+          "side_edge_mm": 200.0,
+          "spacing_mm": 100.0,
+          "thickness_mm": 120.0
+        },
+        "cracked_state": "CRACKED",
+        "tension_kn": 12.0,
+        "shear_kn": 7.0,
+        "confirmed_equal_participation": true,
+        "confirmed_condition_b": true,
+        "source_reference": "Synthetic independent static source control; ESR2691 April 2025 Table 3/4 and Fig5/7"
+      },
+      "expected": {
+        "path": [
+          "limit_states",
+          "STEEL_TENSION",
+          "available_kn"
+        ],
+        "value": 43.5
+      },
+      "source_note": "Independent arithmetic from pinned ACI 318M-19 / ESR product table."
+    },
+    {
+      "id": "R18-F7-EDGE-SHEAR",
+      "case_type": "PUBLISHED_WORKED_EXAMPLE",
+      "input": {
+        "product_id": "ESR2691_FHII12S_M8",
+        "fc_mpa": 35.0,
+        "geometry": {
+          "edge_mm": 80.0,
+          "opposite_edge_mm": 200.0,
+          "side_edge_mm": 200.0,
+          "spacing_mm": 100.0,
+          "thickness_mm": 120.0
+        },
+        "cracked_state": "CRACKED",
+        "tension_kn": 12.0,
+        "shear_kn": 7.0,
+        "confirmed_equal_participation": true,
+        "confirmed_condition_b": true,
+        "source_reference": "Synthetic independent static source control; ESR2691 April 2025 Table 3/4 and Fig5/7"
+      },
+      "expected": {
+        "path": [
+          "limit_states",
+          "SHEAR_BREAKOUT",
+          "available_kn"
+        ],
+        "value": 10.02
+      },
+      "source_note": "Figure 7 printed rounded capacity 10.02 kN."
+    },
+    {
+      "id": "R18-F7-STEEL",
+      "case_type": "PUBLISHED_WORKED_EXAMPLE",
+      "input": {
+        "product_id": "ESR2691_FHII12S_M8",
+        "fc_mpa": 35.0,
+        "geometry": {
+          "edge_mm": 80.0,
+          "opposite_edge_mm": 200.0,
+          "side_edge_mm": 200.0,
+          "spacing_mm": 100.0,
+          "thickness_mm": 120.0
+        },
+        "cracked_state": "CRACKED",
+        "tension_kn": 12.0,
+        "shear_kn": 7.0,
+        "confirmed_equal_participation": true,
+        "confirmed_condition_b": true,
+        "source_reference": "Synthetic independent static source control; ESR2691 April 2025 Table 3/4 and Fig5/7"
+      },
+      "expected": {
+        "path": [
+          "limit_states",
+          "STEEL_SHEAR",
+          "available_kn"
+        ],
+        "value": 42.9
+      },
+      "source_note": "Independent arithmetic from pinned ACI 318M-19 / ESR product table."
+    },
+    {
+      "id": "R18-F7-TABLE-PRYOUT",
+      "case_type": "SOURCE_TABLE_DERIVATION",
+      "input": {
+        "product_id": "ESR2691_FHII12S_M8",
+        "fc_mpa": 35.0,
+        "geometry": {
+          "edge_mm": 80.0,
+          "opposite_edge_mm": 200.0,
+          "side_edge_mm": 200.0,
+          "spacing_mm": 100.0,
+          "thickness_mm": 120.0
+        },
+        "cracked_state": "CRACKED",
+        "tension_kn": 12.0,
+        "shear_kn": 7.0,
+        "confirmed_equal_participation": true,
+        "confirmed_condition_b": true,
+        "source_reference": "Synthetic independent static source control; ESR2691 April 2025 Table 3/4 and Fig5/7"
+      },
+      "expected": {
+        "path": [
+          "limit_states",
+          "PRYOUT",
+          "available_kn"
+        ],
+        "value": 19.406891248089938
+      },
+      "source_note": "Use table-derived nominal tension breakout, not factored tensile strength; report Figure 7 uses rounded Fig5 coefficient."
+    },
+    {
+      "id": "R18-UNCRACKED-SPLITTING",
+      "case_type": "INDEPENDENT_HAND_DERIVATION",
+      "input": {
+        "product_id": "ESR2691_FHII12S_M8",
+        "fc_mpa": 35.0,
+        "geometry": {
+          "edge_mm": 80.0,
+          "opposite_edge_mm": 200.0,
+          "side_edge_mm": 200.0,
+          "spacing_mm": 100.0,
+          "thickness_mm": 120.0
+        },
+        "cracked_state": "UNCRACKED",
+        "tension_kn": 12.0,
+        "shear_kn": 7.0,
+        "confirmed_equal_participation": true,
+        "confirmed_condition_b": true,
+        "source_reference": "Synthetic independent static source control; ESR2691 April 2025 Table 3/4 and Fig5/7"
+      },
+      "expected": {
+        "path": [
+          "limit_states",
+          "TENSION_BREAKOUT",
+          "available_kn"
+        ],
+        "value": 16.653372440513866
+      },
+      "source_note": "Independent arithmetic from pinned ACI 318M-19 / ESR product table."
+    },
+    {
+      "id": "R18-TRILINEAR-BOUNDARY",
+      "case_type": "INDEPENDENT_HAND_DERIVATION",
+      "input": {
+        "product_id": "ESR2691_FHII12S_M8",
+        "fc_mpa": 35.0,
+        "geometry": {
+          "edge_mm": 80.0,
+          "opposite_edge_mm": 200.0,
+          "side_edge_mm": 200.0,
+          "spacing_mm": 100.0,
+          "thickness_mm": 120.0
+        },
+        "cracked_state": "CRACKED",
+        "tension_kn": 3.604136946073846,
+        "shear_kn": 9.02038553756604,
+        "confirmed_equal_participation": true,
+        "confirmed_condition_b": true,
+        "source_reference": "Synthetic independent static source control; ESR2691 April 2025 Table 3/4 and Fig5/7"
+      },
+      "expected": {
+        "path": [
+          "gov_ur"
+        ],
+        "value": 0.9
+      },
+      "source_note": "Independent arithmetic from pinned ACI 318M-19 / ESR product table."
+    },
+    {
+      "id": "R18-COMBINED-FALSIFIER",
+      "case_type": "INDEPENDENT_HAND_DERIVATION",
+      "input": {
+        "product_id": "ESR2691_FHII12S_M8",
+        "fc_mpa": 35.0,
+        "geometry": {
+          "edge_mm": 80.0,
+          "opposite_edge_mm": 200.0,
+          "side_edge_mm": 200.0,
+          "spacing_mm": 100.0,
+          "thickness_mm": 120.0
+        },
+        "cracked_state": "CRACKED",
+        "tension_kn": 12.61447931125846,
+        "shear_kn": 6.01359035837736,
+        "confirmed_equal_participation": true,
+        "confirmed_condition_b": true,
+        "source_reference": "Synthetic independent static source control; ESR2691 April 2025 Table 3/4 and Fig5/7"
+      },
+      "expected": {
+        "path": [
+          "gov_ur"
+        ],
+        "value": 1.0833333333333335
+      },
+      "source_note": "Independent arithmetic from pinned ACI 318M-19 / ESR product table."
+    }
+  ]
+}

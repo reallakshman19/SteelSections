@@ -17,4 +17,16 @@ export function mountUSACIProductPanel(host,call){
   receipt={schema:"steel-sections/aci-product-source-receipt/1",input,current,reference:{id:loaded.id,expected_factored_kn:loaded.expected_factored_kn,source_note:loaded.source_note,page:loaded.page,source_pdf_sha256:data.source_pdf_sha256,error_pct:100*Math.abs(current.available_kn/loaded.expected_factored_kn-1)}};out.textContent=JSON.stringify(receipt,null,2);save.disabled=false;note.textContent="Independent source subresult, not model or whole-design approval.";
  }catch(e){if(seq===n){out.textContent="";note.textContent=String(e.message??e);}}};
  save.onclick=()=>{if(!receipt)return;const u=URL.createObjectURL(new Blob([JSON.stringify(receipt,null,2)],{type:"application/json"})),a=el("a");a.href=u;a.download="ACI-product-diagnostic.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+ mountESRGroupPanel(host,call);
+}
+function mountESRGroupPanel(host,call){
+ const el=(tag,t)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=String(t);return n;};
+ const panel=el("details");panel.dataset.usBenchmark="aci-esr-group";panel.append(el("summary","ACI ESR2691 combined anchor source benchmarks"),el("p","Eight distinct independent source/hand controls, exact pinned table factors, static concentric pair. Does not change the current model."));
+ const picker=el("select");picker.setAttribute("aria-label","ESR group benchmark");const load=el("button","Load ESR group benchmark"),check=el("button","Check ESR group benchmark"),save=el("button","Download ESR group receipt");for(const b of [load,check,save]){b.type="button";b.disabled=true;}const note=el("p");note.setAttribute("role","status");const out=el("pre");panel.append(picker,load,check,save,note,out);host.append(panel);
+ let data=null,loaded=null,receipt=null,seq=0;
+ function invalidate(){seq++;receipt=null;save.disabled=true;out.textContent="Select, load and check a source witness.";}
+ panel.addEventListener("toggle",async()=>{if(!panel.open||data)return;try{data=await call("design",{payload:{command:"us_aci_esr_group_catalogue"}});picker.replaceChildren(...data.cases.map(c=>new Option(c.id,c.id)));load.disabled=false;note.textContent=data.scope;}catch(e){note.textContent=String(e.message??e);}});
+ picker.onchange=()=>{loaded=null;check.disabled=true;invalidate();};load.onclick=()=>{loaded=data?.cases.find(c=>c.id===picker.value);if(!loaded)return;invalidate();check.disabled=false;note.textContent=loaded.source_note;};
+ check.onclick=async()=>{if(!loaded)return;const n=++seq;receipt=null;save.disabled=true;try{const r=await call("design",{payload:{command:"us_aci_esr_group_check",case_id:loaded.id}});if(n!==seq)return;receipt=r;out.textContent=JSON.stringify(r,null,2);save.disabled=false;note.textContent="Current ESR source comparison; no project approval.";}catch(e){if(n===seq)note.textContent=String(e.message??e);}};
+ save.onclick=()=>{if(!receipt)return;const u=URL.createObjectURL(new Blob([JSON.stringify(receipt,null,2)],{type:"application/json"})),a=el("a");a.href=u;a.download="R18-ESR-source-receipt.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
 }

@@ -90,6 +90,17 @@ def design_json(payload):
     if command=="us_asce_wind_check":
         from core.us_asce_wind import wind_pressure
         return json.dumps(wind_pressure(**obj["input"]),allow_nan=False)
+    if command=="us_aci_esr_group_catalogue":
+        return (Path(__file__).resolve().parents[1]/"data/us_aci_esr_group_benchmarks_r01.json").read_text()
+    if command=="us_aci_esr_group_check":
+        from core.us_aci_esr_group import source_product_screen
+        doc=json.loads((Path(__file__).resolve().parents[1]/"data/us_aci_esr_group_benchmarks_r01.json").read_text())
+        c=next((c for c in doc["cases"] if c["id"]==obj.get("case_id")),None)
+        if c is None:raise ValueError("Select an exact source benchmark")
+        result=source_product_screen(**c["input"]);actual=result
+        for key in c["expected"]["path"]:actual=actual[key]
+        expected=c["expected"]["value"]
+        return json.dumps({"schema":"steel-sections/aci-esr-group-reference-receipt/1","case_id":c["id"],"source_note":c["source_note"],"case_type":c["case_type"],"reference":doc["source_url"],"source_pdf_sha256":doc["source_pdf_sha256"],"expected":expected,"actual":actual,"error_pct":abs(actual/expected-1)*100,"input":c["input"],"result":result},allow_nan=False)
     if command=="us_aci_product_catalogue":
         return (Path(__file__).resolve().parents[1]/"data/us_aci_product_limits_benchmarks_r01.json").read_text()
     if command=="us_aci_product_check":
