@@ -381,8 +381,14 @@ jobs:
         run: python tests/replay_civil_ux08_site.py --site _site --evidence evidence/civil-ux08
       - name: Verify exact catalogue, physical grouping and coverage ranking
         run: node --test tests/test_workbench_catalogue_report_s09.mjs
+      - name: Replay explicit linked sleeper one-way transfer and datum review
+        run: python tests/replay_r15_sleeper_transfer.py --site _site --evidence evidence/r15-sleeper-transfer
       - name: Replay audit R14 catalogue, attached member, reset, gravity and GA controls
         run: python tests/replay_audit_r14_corrective.py --site _site --evidence evidence/audit-r14
+      - name: Replay independent wall strips and actual trench drawing review
+        run: |
+          node --test tests/test_r15_trench_review.mjs
+          python tests/replay_r15_trench_review.py --site _site --evidence evidence/r15-trench
       - name: Replay strict raw input gate and explicit migration
         run: python tests/replay_civil_ir02_raw_gate.py --site _site --evidence evidence/civil-ir02
       - name: Replay actual 301-member governing report and invalid MTO
@@ -637,3 +643,9 @@ jobs:
           name: structural-uxml-d07-d08-exact
           path: evidence/uxml-d07-d08
           if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r15-trench-review-exact
+          path: evidence/r15-trench

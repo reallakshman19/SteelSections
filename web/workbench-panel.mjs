@@ -1,3 +1,5 @@
+import {renderSleeperTransfer} from "./sleeper-reaction-transfer.mjs";
+import {mountTrenchReview} from "./trench-review.mjs";
 import {mountWorkbenchExchange} from './uxml/workbench-exchange-panel.mjs';
 import {mountCivilHandover} from "./uxml/structural-civil-panel.mjs";
 import {mountSteelHandover} from "./uxml/structural-steel-panel.mjs";
@@ -355,11 +357,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </details>
   <details data-wb="sleeper-box"><summary>Sleeper endpoint restraints (local axes)</summary>
     <p class="muted">Left = P1; right = P2. Axial and torsion: rigid restraint at selected ends. Transverse: both simple pins or none. Legacy unspecified is not verified. Vertical support is unchanged; no hold-down or warping resistance implied.</p>
-    <div data-wb="sleeper-create"></div><div data-wb="sleeper-selector"></div><div data-wb="sleeper-detail" class="wb-site-detail"></div><details><summary>Selected sleeper · dimensions and soil</summary><div data-wb="sleeper-site-inputs"></div></details><div data-wb="sleeper-restraints"></div><div data-wb="sleeper-rebar"></div>
+    <div data-wb="sleeper-create"></div><div data-wb="sleeper-selector"></div><div data-wb="sleeper-detail" class="wb-site-detail"></div><details><summary>Selected sleeper · dimensions and soil</summary><div data-wb="sleeper-site-inputs"></div></details><div data-wb="sleeper-restraints"></div><div data-wb="sleeper-rebar"></div><div data-wb="sleeper-transfer"></div>
   </details>
   <details data-wb="foundation-rebar-box"><summary>Foundation reinforcement and pedestal starter bars</summary>
     <p class="muted">Blank groups remain unspecified. All dimensions mm. Bottom mat values are used for punching; starter bars define a symmetric perimeter layout. Development, links, shear and torsion still require separate assessment.</p>
-    <div data-wb="foundation-create"></div><div data-wb="foundation-selector"></div><div data-wb="foundation-detail" class="wb-site-detail"></div><details><summary>Selected foundation · dimensions and soil</summary><div data-wb="foundation-site-inputs"></div></details><div data-wb="foundation-rebar"></div>
+    <div data-wb="trench-review"></div><div data-wb="foundation-create"></div><div data-wb="foundation-selector"></div><div data-wb="foundation-detail" class="wb-site-detail"></div><details><summary>Selected foundation · dimensions and soil</summary><div data-wb="foundation-site-inputs"></div></details><div data-wb="foundation-rebar"></div>
   </details>
   <details data-wb="joint-box"><summary>Non-baseplate connection groups</summary>
     <p class="muted">Select a member end at an internal joint. Normal/u/v are successive right-handed axes in the end-local system (i: x/y/z; j: -x/y/-z). Coordinates and face offsets in mm. Enter only actual effective weld lines or bolt centres and documented capacities; no assumed geometry or stiffness.</p>
@@ -2645,13 +2647,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     renderSiteCreation(kind,model);
     const picker=q(kind+"-selector");picker.replaceChildren();
     const field=inputField(picker,"Selected "+kind,{options:[["","Choose exact "+kind],...(model[k]||[]).map(x=>[x.id,x.id])],value:id||""});
-    field.onchange=()=>{siteDraft=null;siteChoice[kind]=field.value||null;if(field.value)handleSelection(field.value,k);else{renderSiteVisual(kind,null);q(kind+"-site-inputs").replaceChildren();if(kind==="foundation")q("foundation-rebar").replaceChildren();else{q("sleeper-restraints").replaceChildren();q("sleeper-rebar").replaceChildren();}}};
+    field.onchange=()=>{siteDraft=null;siteChoice[kind]=field.value||null;if(field.value)handleSelection(field.value,k);else{renderSiteVisual(kind,null);q(kind+"-site-inputs").replaceChildren();if(kind==="foundation")q("foundation-rebar").replaceChildren();else{q("sleeper-restraints").replaceChildren();q("sleeper-rebar").replaceChildren();q("sleeper-transfer").replaceChildren();}}};
     renderSiteVisual(kind,id);
     const inputs=q(kind+"-site-inputs");inputs.replaceChildren();
     if(id)renderWorkbenchEntityInspector(inputs,model,id,{collection:k,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,showRelated:false,
       onDraft:dirty=>siteDraftFor(kind,id,()=>{if(store.getModel()!==model)throw Error("Model changed; reopen selected inputs.");return patchWorkbenchEntity(model,k,id,dirty);})});
     if(kind==="foundation"){if(id)renderFoundationRebar(model,id);else q("foundation-rebar").textContent="Choose exact foundation before editing.";}
-    else {if(id)renderSleeperRestraints(model,id);else q("sleeper-restraints").textContent="Choose exact sleeper before editing.";renderSleeperRebar(model,id);}
+    else {if(id)renderSleeperRestraints(model,id);else q("sleeper-restraints").textContent="Choose exact sleeper before editing.";renderSleeperRebar(model,id);renderSleeperTransfer(q("sleeper-transfer"),{model,id,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,currentResult:!jsonEdited&&currentResultModel&&lastSolvedRevision===rev?workbenchResultBody(currentResult):null});}
   }
   function renderFoundationRebar(model,onlyId=null) {
     const box=q("foundation-rebar");box.replaceChildren();
@@ -3897,14 +3899,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   refreshDrawBrush();
   studyPanel=mountStudyPanel(q("study-editor"),{
     getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");return store.getModel();},
-    getRevision:()=>rev,getCatalogue:()=>genericCatalogue,getSections,
+    getRevision:()=>rev,getCatalogue:()=>genericCatalogue,getSections,getSelectedMembers:()=>selectedKind==="members"?(selectedIds.length?[...selectedIds]:selectedId?[selectedId]:[]):[],
     onCommit:(m,reason)=>{commitContext(m,reason);view.fit();if(secondaryEnabled)view2.fit();},
     solveCandidate:async(m,onProgress,shouldStop)=>{
       if(workbenchSolving)throw Error("Current workbench analysis is already running.");
       await start();
       if(shouldStop())throw Error("Cancelled by user");
       return await call("design",{payload:{command:"workbench_solve",workbench:m}},onProgress);
-    },cancel,canRun:()=>!workbenchSolving,onStatus:state
+    },cancel,canRun:()=>!workbenchSolving&&!shearBusy&&!staadBusy,onStatus:state
   });
   async function loadGenericShapes(){
     const box=q("generic-shapes");
@@ -4246,6 +4248,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(()=>environmentalWind.refresh());
   const environmentalSeismic=mountEnvironmentalSeismic(q("environmental-seismic"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}});
   store.subscribe(()=>{environmentalSeismic.refresh();currentExchange.invalidatePreview();});
+  const trenchReview=mountTrenchReview(q("trench-review"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});
+  store.subscribe(()=>trenchReview.refresh());
   const environmentalExternal=mountEnvironmentalExternal(q("environmental-external"),{getModel:()=>store.getModel(),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}}});
   store.subscribe(()=>{if(!q("environmental-external").hidden)environmentalExternal.refresh();});
   const showEnvironmentalTool=tool=>{for(const [key,panel] of [["basis","environmental-loads"],["wind","environmental-wind"],["seismic","environmental-seismic"],["external","environmental-external"]]){q(panel).hidden=tool!==key;q("env-"+key+"-tab").setAttribute("aria-pressed",String(tool===key));}if(tool==="external")environmentalExternal.refresh();hudBody.scrollTop=0;};
