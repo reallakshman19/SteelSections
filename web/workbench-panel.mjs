@@ -1908,7 +1908,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     for(const [g,entries] of Object.entries(model.load_combinations||{}))for(const [combo,factors] of Object.entries(entries))for(const [k,f] of Object.entries(factors))addRow(g,combo,k,f);
     let pendingEnvironmentalReviews=[];
     const comboWrap=ui("div");comboWrap.append(ui("p","Enter one factor per case in each named combination. Both ULS and SLS are required in explicit mode."));
-    const policyNote=ui("p","");policyNote.setAttribute("role","status");fields.append(policyNote);
+    const policyNote=ui("p","");policyNote.setAttribute("role","note");fields.append(policyNote);
     const staging=ui("details");staging.dataset.wb="combination-staging";staging.append(ui("summary","Stage separate checks from actual load cases"));
     const cases=actualActionCases(model), picks=[];
     staging.append(ui("p","Only cases present in actual loads. Each selected case gets its own combination, not a sum. Enter factors explicitly (blank group is not staged); these are not code-prescribed factors. Review the editable register and Apply project settings."));
