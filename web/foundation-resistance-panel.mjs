@@ -134,7 +134,7 @@ export function mountTrenchResistance(host,{getGeometry,getShell,onChange=()=>{}
  const enabled=field(d,box,"Enable trench foundation resistance",{type:"checkbox"});
  const form=el(d,"div");box.append(form);const bind=el(d,"button","Bind current trench soil resistance source");bind.type="button";box.append(bind);
  const confirm=field(d,box,"Confirm current trench geometry, support and pressure source",{type:"checkbox"});
- const status=el(d,"p");status.setAttribute("role","status");box.append(status);host.append(box);
+ const status=el(d,"p");status.setAttribute("aria-live","polite");box.append(status);host.append(box);
  let controls,bound=null,level=null,caseName=null;
  function redraw(prior={}){
   form.replaceChildren();controls=mountContactInputs(form,{mode:"trench",level:prior.level??"SLS",prior,

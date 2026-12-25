@@ -1,0 +1,566 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "R16-ACI-ESR2691-COUPLED-SEAT-SYNTHETIC",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "PROJECT_UNVERIFIED",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 205000.0,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0,
+      2
+    ],
+    "y_elevations_m": [
+      0,
+      2
+    ],
+    "z_stations_m": [
+      0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "C",
+      "xyz_m": [
+        2,
+        0,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "D",
+      "xyz_m": [
+        2,
+        2,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0.0,
+      "yi_m": 0.0,
+      "zi_m": 0.0,
+      "xj_m": 0.0,
+      "yj_m": 2.0,
+      "zj_m": 0.0,
+      "section": "UB 127x76x13",
+      "role": "column",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "",
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "L_ltb_m": null,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "N",
+      "ni_port": "C",
+      "nj_port": "D",
+      "xi_m": 2,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 2,
+      "yj_m": 2,
+      "zj_m": 0,
+      "section": "UB 127x76x13",
+      "role": "column",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "",
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "L_ltb_m": null,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "T",
+      "ni_port": "B",
+      "nj_port": "D",
+      "xi_m": 0,
+      "yi_m": 2,
+      "zi_m": 0,
+      "xj_m": 2,
+      "yj_m": 2,
+      "zj_m": 0,
+      "section": "UB 127x76x13",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "",
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "L_ltb_m": null,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "SA",
+      "port_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": "SL"
+    },
+    {
+      "id": "SC",
+      "port_id": "C",
+      "xyz_m": [
+        2,
+        0,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": "SL"
+    }
+  ],
+  "foundations": [],
+  "sleepers": [
+    {
+      "id": "SL",
+      "sleeper_type": "ground_winkler_rc",
+      "p1_xyz_m": [
+        -0.5,
+        0,
+        0
+      ],
+      "p2_xyz_m": [
+        2.06,
+        0,
+        0
+      ],
+      "width_m": 0.4,
+      "depth_m": 0.35,
+      "concrete_E_mpa": 30000.0,
+      "unit_weight_kn_m3": 25.0,
+      "soil_k_kn_m3": 1000.0,
+      "q_allow_kpa": 150.0,
+      "mu_soil": 0.35,
+      "fcu_mpa": 35.0,
+      "fy_mpa": 500.0,
+      "cover_mm": 40.0
+    }
+  ],
+  "interface_loads": [
+    {
+      "id": "P",
+      "label": "load",
+      "target_type": "port",
+      "target_id": "B",
+      "xyz_m": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "D": {
+          "FX": 0,
+          "FY": -10.0
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "UP",
+      "label": "load",
+      "target_type": "port",
+      "target_id": "D",
+      "xyz_m": [
+        2.0,
+        2.0,
+        0.0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "D": {
+          "FY": 7.0
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "U": {
+        "D": 1.35
+      }
+    },
+    "SLS": {
+      "S": {
+        "D": 1.0
+      }
+    }
+  },
+  "custom_sections": [],
+  "design_opts": {
+    "us_code_basis": {
+      "aci": "318-19",
+      "aisc": "360-22",
+      "asce": "7-22",
+      "method": "LRFD",
+      "jurisdiction": "Synthetic source witness; no actual adoption claim",
+      "combination_reference": "Explicit nonseismic synthetic loads"
+    }
+  },
+  "metadata": {
+    "include_self_weight": false,
+    "analysis_method": "linear",
+    "coupled_sleeper_studies": {
+      "SL": {
+        "schema": "steel-sections/coupled-sleeper-study/v1",
+        "confirmed": true,
+        "bilateral_seats": true,
+        "other_dof_separate": true,
+        "direct_loads_distinct": true,
+        "source": "Synthetic test; separate restraint and bilateral seat declared",
+        "snapshot": {
+          "sleeper_id": "SL",
+          "p1_xyz_m": [
+            -0.5,
+            0.0,
+            0.0
+          ],
+          "p2_xyz_m": [
+            2.06,
+            0.0,
+            0.0
+          ],
+          "width_m": 0.4,
+          "depth_m": 0.35,
+          "supports": [
+            {
+              "support_id": "SA",
+              "port_id": "A",
+              "source_xyz_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "station_ratio": 0.1953125,
+              "target_xyz_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "offset_xyz_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "restraint_6dof": [
+                true,
+                true,
+                true,
+                true,
+                true,
+                true
+              ],
+              "spring_stiffness_6dof": null
+            },
+            {
+              "support_id": "SC",
+              "port_id": "C",
+              "source_xyz_m": [
+                2.0,
+                0.0,
+                0.0
+              ],
+              "station_ratio": 0.9765625,
+              "target_xyz_m": [
+                2.0,
+                0.0,
+                0.0
+              ],
+              "offset_xyz_m": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "restraint_6dof": [
+                true,
+                true,
+                true,
+                true,
+                true,
+                true
+              ],
+              "spring_stiffness_6dof": null
+            }
+          ],
+          "direct_loads": [],
+          "soil": {
+            "concrete_E_mpa": 30000.0,
+            "soil_k_kn_m3": 1000.0,
+            "unit_weight_kn_m3": 25.0
+          }
+        },
+        "effective_ei_factor": 1.0,
+        "mesh_segments": 64
+      }
+    },
+    "foundation_resistance_reviews": {
+      "SL": {
+        "schema": "steel-sections/foundation-resistance-review/v1",
+        "study_basis_sha256": "3aedeaf40b5c8f36727756b911defac1b9050f26db934d253a6ac5570fb966db",
+        "confirmed": true,
+        "case_groups": {
+          "S": "SLS",
+          "U": "ULS"
+        },
+        "cases": {
+          "U": {
+            "level": "ULS",
+            "source": "Synthetic independent source; not project properties",
+            "vertical_basis_confirmed": true,
+            "bearing": {
+              "capacity_kpa": 50.0,
+              "pressure_basis": "NET_ADDITIONAL",
+              "removed_overburden_kpa": 10.0,
+              "resistance_level": "FACTORED_STRENGTH",
+              "source": "Synthetic geotechnical allowable/factored limit"
+            },
+            "settlement": null,
+            "sliding": {
+              "source": "Synthetic friction and factor",
+              "mu": 0.4,
+              "factor": 0.7,
+              "resistance_level": "FACTORED_STRENGTH",
+              "ground_plane_path_confirmed": true,
+              "action_basis": "EXTERNAL_GROUND_PLANE_ONLY_NO_FRAME_REALLOCATION",
+              "Fx_kn": 18.0,
+              "Fz_kn": 24.0,
+              "My_knm": 0.0,
+              "action_reference": "Synthetic distinct concurrent 18/24 kN horizontal plane action"
+            },
+            "manual_nonseismic_roles": {
+              "D": "NONSEISMIC"
+            },
+            "manual_nonseismic_reference": "Synthetic known gravity and uplift action vector, nonseismic.",
+            "anchors": {
+              "SC": {
+                "seat_id": "SC",
+                "tension_only_path_confirmed": true,
+                "method": "ACI_ESR2691_TWO_ANCHOR_DIAGNOSTIC",
+                "source": "Synthetic actual two FH II 12 S M8 anchors at exact seat, concentric transverse pair cracked normal-weight concrete, no supplementary reinforcement; source diagnostic only",
+                "spacing_mm": 100.0,
+                "fc_mpa": 30.0,
+                "concrete_phi": 0.65,
+                "confirm_equal_centered_transverse_pair": true
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "revision": 1
+}

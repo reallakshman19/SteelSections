@@ -31,6 +31,7 @@ jobs:
       - run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
       - run: python -m playwright install --with-deps chromium
       - run: python tests/replay_r16_foundation_resistance.py --site _site --evidence evidence/coupled-foundation
+      - run: python tests/replay_r16_trench_foundation.py --site _site --evidence evidence/trench-foundation
       - if: always()
         run: |
           mkdir -p evidence

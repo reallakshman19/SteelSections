@@ -130,6 +130,7 @@ const sourcePaths = [
   "data/examples/AUDIT_A5_native_member_diagrams.json",
   "data/examples/R15D_coupled_portal.json",
   "data/examples/R15D_coupled_spatial_rack.json",
+  "data/examples/R16_aci_coupled_anchor.json",
   "data/examples/R16_coupled_resistance.json",
   "data/examples/T1_2Tier_Rack_BS5950.json",
   "data/examples/T2_Mixed_Sleeper_Corridor_EC3.json",

@@ -261,7 +261,7 @@ def solve_trench_shell(geometry,shell):
         return {"tip_max_abs_inward_m":sign*row["displacement_m"][0],"tip_center_inward_m":sign*center["displacement_m"][0],"tip_node":row["id"]}
     input_receipt={"geometry":geometry,"shell":shell}
     sha=hashlib.sha256(json.dumps(input_receipt,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
-    return {"schema":"steel-sections/trench-shell/v1","status":"REVIEW_ONLY_SHELL_FE_NOT_DESIGN_APPROVAL","method":"PyNite 3.3 Quad3D native membrane + DKMQ shear-flexible bending; shared midsurface nodes",
+    result={"schema":"steel-sections/trench-shell/v1","status":"REVIEW_ONLY_SHELL_FE_NOT_DESIGN_APPROVAL","method":"PyNite 3.3 Quad3D native membrane + DKMQ shear-flexible bending; shared midsurface nodes",
         "input_sha256":sha,"inputs":input_receipt,"source":{"geometry_pressure":g["source"],"shell":source},"axes":"X cross trench, Y up, Z longitudinal. Quad local x Z, local y X for base or Y for walls. Local z +Y base and -X walls.",
         "mesh":{"nodes":len(node_rows),"quads":len(records),"height_elements":ny,"longitudinal_elements":nz,"transverse_elements":nx,"wall_joint_offset_m":e,"max_axis_step_ratio":max_aspect,"sampling":"2x2 natural Gauss points, not extrapolated corners"},
         "load_basis":{"named_case":g["case_name"],"level":g["load_level"],"factors":{g["case_name"]:1.},"base_down_kpa":pbase,"self_weight":"Not automatically included. Explicit pressure basis must state gravity if included.","applied_force_kn":_vec(applied_f),"applied_moment_about_origin_knm":_vec(applied_m)},
@@ -276,3 +276,7 @@ def solve_trench_shell(geometry,shell):
           "Horizontal reference anchor reactions are idealized; sliding, lateral soil/friction, bearing limit, ground failure and adjacent structure transfer not qualified.",
           "RC pure-flexure screen remains separate. Optional explicit ACI combined directional P-M section assessment uses same-Gauss N/M only within complete tension-controlled intervals. Cross membrane, twist, shear, orthogonal/biaxial interaction, wall/member compression eligibility, cracking, serviceability, reinforcement minimums, detailing, durability and all joint checks remain NOT_EVALUATED.",
           "Gauss-point results only, no corner/peak singularity or full envelope claim; compare mesh refinement before design. No coupling to steel-frame solver."]}
+    if shell.get("foundation_resistance") is not None:
+        from core.foundation_resistance import assess_trench_foundation
+        result["foundation_resistance"]=assess_trench_foundation(result,shell["foundation_resistance"])
+    return result

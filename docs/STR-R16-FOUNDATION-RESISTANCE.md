@@ -83,3 +83,36 @@ bounded; SI errata availability is held. No copyrighted document distributed.
 - [ ] Full site-specific geotechnical, local slip/friction/overturning,
   installed anchor and combined concrete code checks requiring independent
   project source and actual holdout evidence.
+
+## Integrated additional witnesses
+Actual converged ACI source diagnostic at uplift SC seat, actual sleeper
+near edge 60 mm / remote transverse edge 150 mm with explicit centred
+100 mm pair: coarse/fine max tension 0.363209 kN, concrete breakout
+governing 13.512811 kN, UR 0.026879 REVIEW_INCOMPLETE. Pullout and combined
+load remain held; tests reject seismic classification or forged phi.
+Actual Chrome opens the distinct ACI source benchmark and exposes the held
+pullout row. Service and strength trench source review benchmarks run
+simultaneously with optional combined directional ACI P-M, actual load
+revision invalidates only resistance, explicit rebind updates net sliding
+demand 60 to 50 kN without changing steel-frame mechanics.
+
+Reconfirmed existing rigid-pad simultaneous biaxial clipped contact against
+a separately derived closed-form oracle (2 m square, 100 kN, two equal
+29 kNm pressure first moments). Each axis separately suggests positive
+minimum 3.25 kPa, simultaneous uncut affine minimum -18.5 kPa. Actual
+compression-only analytic q=24 max(0,1+x+z) gives peak 72 kPa and contact
+area 3.5 m²; mirror cases and full-contact control preserve signed balance.
+This confirms existing rigid contact method only, not new pad coupling or
+Meyerhof equivalent area as pressure. Explicit simultaneous 30/30 kN
+sliding demand exceeds 40 kN resistance (UR 1.060660), no component-only pass.
+
+## Integrated final local acceptance
+Native integrated R16 foundation/Coupled R15D/combined and legacy shell/static
+checks passed, including strict separate ACI metric 55 MPa branch in both
+pure and combined section methods. Actual final coupled browser includes the
+loadable ACI product anchor case; current shell bearing/sliding service and
+strength plus ACI directional P-M, stale geometry/source rebind, original
+pure ACI shell and analytic wall-strip browser journeys passed zero errors.
+Local engine prewarm timeout in one concurrent browser was resolved by serial
+replay of the same test without changing timeout or acceptance. Hosted exact
+gates pending. New benchmark menu preserves the former fixed shell default.

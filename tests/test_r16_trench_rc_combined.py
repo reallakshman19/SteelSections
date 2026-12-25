@@ -163,3 +163,7 @@ def test_actual_shell_preserves_pure_and_raw_concurrent_outputs():
     assert abs(base["concurrent_native"]["membrane_tension_positive_kn_per_m"][1])>90
     assert abs(base["concurrent_native"]["membrane_tension_positive_kn_per_m"][2])>30
     assert combined["status"]=="REVIEW_ONLY_SHELL_FE_NOT_DESIGN_APPROVAL"
+
+def test_metric_beta1_exact_table_branch_shared_with_foundation():
+    for fc,expected in ((17.,.85),(28.,.85),(35.,.80),(55.,.65)):
+        assert prepare_section(.3,{**DECL,"fc_mpa":fc})["beta"]==pytest.approx(expected)

@@ -211,7 +211,7 @@ def assess_coupled(model, studies, hashes, uls, sls, coverage):
                     a=by_seat.get(aid)
                     if a and a.get("method")=="ACI_ESR2691_TWO_ANCHOR_DIAGNOSTIC":
                         from core.us_code_basis import US_CODE,jurisdiction_applicability
-                        if model.code_basis!=US_CODE or jurisdiction_applicability(model)["status"]=="EDITION_MISMATCH":
+                        if model.code_basis!=US_CODE or model.design_opts.get("us_code_basis",{}).get("aci")!="318-19" or model.design_opts.get("us_code_basis",{}).get("method")!="LRFD" or jurisdiction_applicability(model)["status"]=="EDITION_MISMATCH":
                             anchors[aid]=_hold("ACI product screen needs explicit consistent ACI 318M-19 project profile");continue
                         from core.us_aci_group_binding import nonseismic_case_provenance
                         try:provenance=nonseismic_case_provenance(model,cid,d.get("manual_nonseismic_roles"),d.get("manual_nonseismic_reference"))

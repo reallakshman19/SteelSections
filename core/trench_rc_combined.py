@@ -70,7 +70,8 @@ def prepare_section(t_m,decl):
             if abs(a["local_z_mm"]-b["local_z_mm"])<(a["dia_mm"]+b["dia_mm"])/2-1e-8:
                 raise ValueError("Declared reinforcement layer centroids overlap through panel thickness; enter actual orthogonal layer depths")
     # ACI metric beta1 in Table 22.2.2.4.3, explicitly bound to material above.
-    beta=max(.65,min(.85,.85-.05*(fc-28)/7))
+    from core.us_aci_foundation_limits import aci_beta1_metric
+    beta=aci_beta1_metric(fc)
     return {"section_width_mm":WIDTH_MM,"thickness_mm":t,"fc_mpa":fc,"fy_mpa":fy,"Es_mpa":Es,
             "epsilon_cu":EPS_CU,"alpha":ALPHA,"beta":beta,"phi":PHI,
             "epsilon_y":fy/Es,"epsilon_t_min":fy/Es+.003,"layers":layers,

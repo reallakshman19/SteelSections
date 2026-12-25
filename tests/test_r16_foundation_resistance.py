@@ -84,6 +84,8 @@ def test_trench_actual_native_source_screen():
     assert r["sliding"]["resistance"]==pytest.approx(.4*119/1.5)
     assert r["sliding"]["ur"]==pytest.approx(60/(.4*119/1.5))
     assert r["status"]=="FAIL_BOUNDED_SCREEN"
+    integrated=solve_trench_shell(g,soil(base_down_kpa=35.,mesh_height=6,mesh_transverse=6,foundation_resistance=d))
+    assert integrated["foundation_resistance"]==r and integrated["soil_contact"]==result["soil_contact"]
     edited=copy.deepcopy(result);edited["inputs"]["shell"]["base_down_kpa"]+=1
     assert assess_trench_foundation(edited,d)["status"]=="NOT_EVALUATED"
     d["case_name"]="other"
@@ -100,3 +102,65 @@ def test_numeric_canonical_study_basis_survives_browser_round_trip():
     a=run(m)["coupled_sleeper_studies"]["SL"];b=run(normalize(m))["coupled_sleeper_studies"]["SL"]
     assert a["resistance_study_basis_sha256"]==b["resistance_study_basis_sha256"]
     assert b["foundation_resistance"]["status"]=="FAIL_BOUNDED_SCREEN"
+def test_trench_ground_screen_independent_mesh_witness():
+    from test_r15d_trench_shell import G,soil
+    from core.trench_shell import solve_trench_shell
+    g={**G,"right_bottom_kpa":0,"load_level":"SERVICE"}
+    pressures=[];urs=[]
+    for n in (4,6,8,12):
+        sh=soil(base_down_kpa=35.,mesh_height=n,mesh_transverse=n)
+        d=declaration();d.update(confirmed=True,case_name=g["case_name"],basis_snapshot=trench_basis_snapshot(g,sh))
+        d["sliding"]["action_basis"]="SHELL_REFERENCE_ANCHOR_REPLACEMENT_REVIEW"
+        r=solve_trench_shell(g,{**sh,"foundation_resistance":d})
+        checks=r["foundation_resistance"];assert checks["engineering_qualified"] is False
+        assert checks["sliding"]["normal_kn"]==pytest.approx(119.,abs=1e-7)
+        assert checks["sliding"]["demand"]==pytest.approx(60.,abs=1e-7)
+        assert checks["sliding"]["ur"]==pytest.approx(60/(.4*119/1.5),rel=1e-8)
+        pressures.append(checks["fine_peak_gross_kpa"]);urs.append(checks["bearing"]["ur"])
+    assert abs(pressures[-1]/pressures[-2]-1)<.05
+    assert abs(urs[-1]/urs[-2]-1)<.05
+def aci_actual():
+    raw=actual();raw["project_id"]="R16-ACI-ESR2691-COUPLED-SEAT-SYNTHETIC"
+    raw["sleepers"][0]["p2_xyz_m"]=[2.06,0,0];raw["code_basis"]="AISC360_ASCE7_ACI318";raw["grade"]="PROJECT_UNVERIFIED"
+    raw["design_opts"]["us_code_basis"]={"aci":"318-19","aisc":"360-22","asce":"7-22","method":"LRFD","jurisdiction":"Synthetic source witness; no actual adoption claim","combination_reference":"Explicit nonseismic synthetic loads"}
+    review(raw,64);s=run(raw)["coupled_sleeper_studies"]["SL"];assert s["status"]=="REVIEW_ONLY"
+    d=declaration("ULS");d["manual_nonseismic_roles"]={"D":"NONSEISMIC"};d["manual_nonseismic_reference"]="Synthetic known gravity and uplift action vector, nonseismic."
+    d["anchors"]={"SC":{"seat_id":"SC","tension_only_path_confirmed":True,"method":"ACI_ESR2691_TWO_ANCHOR_DIAGNOSTIC","source":"Synthetic actual two FH II 12 S M8 anchors at exact seat, concentric transverse pair cracked normal-weight concrete, no supplementary reinforcement; source diagnostic only","spacing_mm":100.,"fc_mpa":30.,"concrete_phi":.65,"confirm_equal_centered_transverse_pair":True}}
+    raw["metadata"]["foundation_resistance_reviews"]={"SL":{"schema":SCHEMA,"study_basis_sha256":s["resistance_study_basis_sha256"],"confirmed":True,"case_groups":{"S":"SLS","U":"ULS"},"cases":{"U":d}}}
+    return raw
+
+def test_actual_aci_source_group_nonseismic_and_factor_guard():
+    raw=aci_actual();study=run(raw)["coupled_sleeper_studies"]["SL"];r=study["foundation_resistance"]["cases"]["U"]["anchors"]["SC"]
+    assert r["status"]=="REVIEW_INCOMPLETE" and r["engineering_qualified"] is False
+    assert r["geometry"]["edge_mm"]==pytest.approx(60) and r["geometry"]["side_edge_mm"]==pytest.approx(150)
+    assert r["limit_states"]["steel_tension"]["available_kn"]==pytest.approx(43.5)
+    assert r["action_provenance"]["origin"]=="PROJECT_DECLARED_NONSEISMIC_ACTIONS"
+    assert r["limit_states"]["pullout"]["status"]=="NOT_EVALUATED"
+    changed=copy.deepcopy(raw);changed["metadata"]["foundation_resistance_reviews"]["SL"]["cases"]["U"]["manual_nonseismic_roles"]["D"]="SEISMIC"
+    held=run(changed)["coupled_sleeper_studies"]["SL"]["foundation_resistance"]["cases"]["U"]["anchors"]["SC"]
+    assert held["status"]=="NOT_EVALUATED" and "seismic" in held["reason"]
+    changed=copy.deepcopy(raw);changed["metadata"]["foundation_resistance_reviews"]["SL"]["cases"]["U"]["anchors"]["SC"]["concrete_phi"]=.9
+    held=run(changed)["coupled_sleeper_studies"]["SL"]["foundation_resistance"]["cases"]["U"]["anchors"]["SC"]
+    assert held["status"]=="NOT_EVALUATED" and "override" in held["reason"]
+
+def test_existing_pad_simultaneous_biaxial_contact_and_vector_sliding():
+    # Independent analytic clipped affine oracle q=24 max(0,1+x+z)
+    # over [-1,1]^2. In physical applied global signs (Mx+29, Mz-29),
+    # contact solver receives positive pressure first moments.
+    from core.contact_polygon import solve_contact
+    from core.footing_actions import pressure_integrals
+    assert 25-3*29/4==3.25  # positive one-axis minimum: misleading
+    assert 25-2*3*29/4==-18.5  # simultaneous full-contact invalid
+    for sx,sz in ((1,1),(-1,1),(1,-1)):
+        c=solve_contact(100,29*sz,29*sx,2,2)
+        assert c.status=="EQUILIBRIUM"
+        assert c.q_min==pytest.approx(0) and c.q_max==pytest.approx(72,abs=1e-6)
+        assert c.area_pct==pytest.approx(87.5,abs=1e-6)
+        assert c.pressure_coefficients==pytest.approx((24,24*sx,24*sz),abs=1e-6)
+        assert pressure_integrals(c,2,2,-1,1,-1,1)==pytest.approx((100,29*sx,29*sz),abs=1e-6)
+    c=solve_contact(100,10,10,2,2)
+    assert (c.q_min,c.q_max,c.area_pct)==pytest.approx((10,40,100))
+    d=declaration();d["sliding"].update(mu=.6,factor=1.5,Fx_kn=30.,Fz_kn=30.)
+    z=contact_checks(fine=contact(),coarse=contact(),declaration=d,level="SLS")["sliding"]
+    assert z["resistance"]==pytest.approx(40.)
+    assert z["ur"]==pytest.approx(math.sqrt(2*30**2)/40) and z["status"]=="FAIL_SCREEN"

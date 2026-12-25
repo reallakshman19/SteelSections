@@ -1,3 +1,4 @@
+import {trenchBasisSnapshot,mountTrenchResistance,resistanceRows} from "./foundation-resistance-panel.mjs";
 import {COMBINED_RC_BENCHMARK,mountTrenchCombinedRCInput,appendTrenchCombinedRCResults} from "./trench-rc-combined-panel.mjs";
 // Opt-in actual worker shell study, separate from analytical review and frame.
 // Benchmarks are explicit synthetic hand controls, never project soil defaults.
@@ -6,7 +7,20 @@ const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==="object"&&!Array.isArra
 const baseGeometry=Object.freeze({length_m:2,clear_width_m:1.2,wall_height_m:2,left_thickness_m:.25,right_thickness_m:.25,base_thickness_m:.3,concrete_E_mpa:30000,EI_factor:1,left_top_kpa:0,left_bottom_kpa:30,right_top_kpa:0,right_bottom_kpa:20,load_level:"STRENGTH",case_name:"SYNTHETIC-FIXED-SHELL",source:"Synthetic hand beam/plate control; explicit linear wall pressure, no project loads or code approval."});
 const baseShell=Object.freeze({nu:0,E_factor:1,base_down_kpa:0,support_mode:"FIXED_JUNCTION_LINES",soil_k_kn_m3:null,horizontal_restraint:"",mesh_longitudinal:4,mesh_transverse:4,mesh_height:8,source:"Synthetic fully fixed wall/base junction lines; gross elastic shell stiffness explicitly entered; no gravity included."});
 const rc=Object.freeze({design_basis:"DECLARED_FACTORS",fc_mpa:30,fy_mpa:500,Es_mpa:200000,epsilon_cu:.003,alpha:.85,beta:.85,phi:.9,cover_mm:40,bar_dia_mm:16,spacing_mm:150,reference:"Synthetic declared rectangular stress-block values and symmetric bars; not an adopted code or project design."});
+const foundationServiceGeometry={...baseGeometry,right_bottom_kpa:0,load_level:"SERVICE",case_name:"SYNTHETIC-R16-SERVICE-FOUNDATION",source:"Synthetic explicitly concurrent service wall/base pressure, not project geotech input."};
+const foundationStrengthGeometry={...foundationServiceGeometry,load_level:"STRENGTH",case_name:"SYNTHETIC-R16-STRENGTH-FOUNDATION",source:"Synthetic explicitly concurrent strength wall/base pressure and combined ACI directional witness."};
+const foundationShell={...baseShell,nu:.2,base_down_kpa:35,support_mode:"WINKLER_COMPRESSION_ONLY",soil_k_kn_m3:20000,horizontal_restraint:"THREE_DOF_REFERENCE_ANCHORS",mesh_height:6,mesh_transverse:6,source:"Synthetic vertical Winkler foundation and idealized horizontal anchor reference; no project soil properties."};
+function foundationControl(geometry,level){
+ const service=level==="SLS",resistance_level=service?"ALLOWABLE_SERVICE":"FACTORED_STRENGTH";
+ return {confirmed:true,basis_snapshot:trenchBasisSnapshot(geometry,foundationShell),level,case_name:geometry.case_name,
+  source:"Synthetic independent project resistance comparison only; not a geotechnical report",vertical_basis_confirmed:true,
+  bearing:{pressure_basis:"GROSS",resistance_level,capacity_kpa:service?45:85,removed_overburden_kpa:null,source:"Synthetic explicit ground-pressure limit for comparison, not a project resistance"},
+  settlement:service?{limit_mm:3,source:"Synthetic explicit service settlement target"}:null,
+  sliding:{resistance_level,mu:.4,factor:service?1.5:.7,source:"Synthetic independently declared friction and factor, no passive or cohesion",ground_plane_path_confirmed:true,action_basis:"SHELL_REFERENCE_ANCHOR_REPLACEMENT_REVIEW"}};
+}
 export const TRENCH_SHELL_BENCHMARKS=Object.freeze({
+ foundation_service:{label:"R16 service bearing / settlement / sliding",geometry:foundationServiceGeometry,shell:{...foundationShell,foundation_resistance:foundationControl(foundationServiceGeometry,"SLS")}},
+ foundation_combined:{label:"R16 combined ACI P-M / strength soil review",geometry:foundationStrengthGeometry,shell:{...foundationShell,rc_combined:COMBINED_RC_BENCHMARK,foundation_resistance:foundationControl(foundationStrengthGeometry,"ULS")}},
  fixed:{label:"Fixed-junction triangular hand control",geometry:baseGeometry,shell:baseShell},
  uniform:{label:"Uniform compression-only Winkler hand control",geometry:{...baseGeometry,left_bottom_kpa:0,right_bottom_kpa:0,load_level:"SERVICE",case_name:"SYNTHETIC-UNIFORM-WINKLER",source:"Synthetic uniform downward slab pressure, no wall pressure, self-weight not added."},shell:{...baseShell,nu:.2,base_down_kpa:60,support_mode:"WINKLER_COMPRESSION_ONLY",soil_k_kn_m3:20000,horizontal_restraint:"THREE_DOF_REFERENCE_ANCHORS",mesh_height:4,source:"Synthetic q/k uniform contact control; explicit vertical Winkler modulus and hard in-plane reference restraints."}},
  uplift:{label:"Asymmetric U-trench contact + flexure diagnostic",geometry:{...baseGeometry,right_bottom_kpa:0,case_name:"SYNTHETIC-ASYMMETRIC-STRENGTH",source:"Synthetic explicit strength-level pressure: left triangular 30-0 kPa, right zero; no project soil load derivation."},shell:{...baseShell,nu:.2,base_down_kpa:35,support_mode:"WINKLER_COMPRESSION_ONLY",soil_k_kn_m3:20000,horizontal_restraint:"THREE_DOF_REFERENCE_ANCHORS",mesh_height:6,mesh_transverse:6,source:"Synthetic coupled compression-only contact; 35 kPa downward, explicit k=20000, hard in-plane reference anchors.",rc_design:rc}},
@@ -48,7 +62,7 @@ export function mountTrenchShellPanel(host,{getGeometry,setGeometry,getModel,onC
  field(form,controls,"support_mode","Shell base support",{choices:["FIXED_JUNCTION_LINES","WINKLER_COMPRESSION_ONLY"]});
  field(form,controls,"horizontal_restraint","Soil horizontal restraint idealization",{choices:["THREE_DOF_REFERENCE_ANCHORS"]});
  field(form,controls,"source","Shell stiffness, support, gravity/load source",{type:"text"});
- const benchmark=el("select");benchmark.setAttribute("aria-label","Trench shell benchmark");for(const [k,b] of Object.entries(TRENCH_SHELL_BENCHMARKS))benchmark.append(new Option(b.label,k));
+ const benchmark=el("select");benchmark.setAttribute("aria-label","Trench shell benchmark");for(const [k,b] of Object.entries(TRENCH_SHELL_BENCHMARKS))benchmark.append(new Option(b.label,k));benchmark.value="fixed";
  const actions=el("div"),exports=el("div");actions.className=exports.className="wb-tools";const btn=(label,fn,parent=actions)=>{const b=el("button",label);b.type="button";b.onclick=fn;parent.append(b);return b;};
  const enabled=el("input");enabled.type="checkbox";enabled.setAttribute("aria-label","Enable declared RC flexure-only screen");const opt=el("label","Enable declared RC flexure-only screen");opt.append(enabled);
  field(rcForm,rcControls,"design_basis","RC flexure design basis",{choices:["DECLARED_FACTORS","ACI_318M_19_TC_SECTION"]});
@@ -57,19 +71,19 @@ export function mountTrenchShellPanel(host,{getGeometry,setGeometry,getModel,onC
  field(rcForm,rcControls,"reference","RC reinforcement, strength-block and factor reference",{type:"text"});
  rf.append(el("summary","Optional declared symmetric reinforcement / flexure screen"),opt,el("p","Both directions and both faces use the same declared bars; conservative inner-layer depth. Strength-level action only. No twisting, membrane interaction, shear, crack, minimum steel, detailing or code approval."),rcForm);
  const img=el("img");img.alt="Native trench shell actual nodal deformation and discrete soil contact";img.style.cssText="width:100%;max-height:420px;object-fit:contain;background:white";img.hidden=true;
- const setup=el("details");setup.open=true;setup.append(el("summary","Shell inputs & optional design"),form,rf);const pm=mountTrenchCombinedRCInput(setup,{onChange:()=>inputChanged()});box.append(benchmark,setup,actions,status,output,exports,img);
+ const setup=el("details");setup.open=true;setup.append(el("summary","Shell inputs & optional design"),form,rf);const pm=mountTrenchCombinedRCInput(setup,{onChange:()=>inputChanged()});const fr=mountTrenchResistance(setup,{getGeometry,getShell:()=>readFields(controls),onChange:()=>inputChanged()});box.append(benchmark,setup,actions,status,output,exports,img);
  let epoch=0,pending=null,busy=false,url=null,savedStamp=null;
  function tell(s){status.textContent=s;onStatus?.(s);}
  const apply=(fields,values)=>{for(const [k,n] of Object.entries(fields))n.value=values?.[k]==null?"":String(values[k]);};
  const readFields=fields=>Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.type==="number"?(n.value.trim()===""?null:n.valueAsNumber):n.value]));
- const read=()=>{const combined=pm.read();return {...readFields(controls),rc_design:enabled.checked?readFields(rcControls):null,...(combined?{rc_combined:combined}:{})};};
+ const read=()=>{const combined=pm.read(),foundation=fr.read();return {...readFields(controls),rc_design:enabled.checked?readFields(rcControls):null,...(combined?{rc_combined:combined}:{}),...(foundation?{foundation_resistance:foundation}:{})};};
  function syncDesignBasis(){const aci=rcControls.design_basis.value==="ACI_318M_19_TC_SECTION";for(const k of ["epsilon_cu","alpha","beta","phi"]){rcControls[k].disabled=aci;if(aci)rcControls[k].value="";}rcControls.material_basis.disabled=!aci;}
  function stamp(){return canonical({geometry:getGeometry(),shell:read(),model:getModel()});}
  function clear(message){epoch++;pending=null;save.disabled=json.disabled=svg.disabled=true;exports.hidden=true;output.replaceChildren();img.hidden=true;if(url)URL.revokeObjectURL(url);url=null;if(message)status.textContent=message;}
  function inputChanged(){syncDesignBasis();clear("Inputs changed; solve again.");}
  for(const n of [...Object.values(controls),...Object.values(rcControls),enabled])n.addEventListener("input",inputChanged);
- const load=btn("Load shell benchmark",()=>{clear();const b=TRENCH_SHELL_BENCHMARKS[benchmark.value];setGeometry(clone(b.geometry));apply(controls,b.shell);enabled.checked=!!b.shell.rc_design;apply(rcControls,b.shell.rc_design);pm.apply(b.shell.rc_combined);syncDesignBasis();setup.open=true;rf.open=enabled.checked;tell("Explicit synthetic shell benchmark loaded; solve separately. Not project data.");});
- const restore=btn("Restore saved shell inputs",()=>{const prior=getModel().metadata?.trench_shell_review;if(!prior)return;clear();setGeometry(clone(prior.geometry));apply(controls,prior.shell);enabled.checked=!!prior.shell.rc_design;apply(rcControls,prior.shell.rc_design);pm.apply(prior.shell.rc_combined);syncDesignBasis();setup.open=true;rf.open=enabled.checked;tell("Saved shell inputs restored; solve separately.");});
+ const load=btn("Load shell benchmark",()=>{clear();const b=TRENCH_SHELL_BENCHMARKS[benchmark.value];setGeometry(clone(b.geometry));apply(controls,b.shell);enabled.checked=!!b.shell.rc_design;apply(rcControls,b.shell.rc_design);pm.apply(b.shell.rc_combined);fr.set(b.shell.foundation_resistance);syncDesignBasis();setup.open=true;rf.open=enabled.checked;tell("Explicit synthetic shell benchmark loaded; solve separately. Not project data.");});
+ const restore=btn("Restore saved shell inputs",()=>{const prior=getModel().metadata?.trench_shell_review;if(!prior)return;clear();setGeometry(clone(prior.geometry));apply(controls,prior.shell);enabled.checked=!!prior.shell.rc_design;apply(rcControls,prior.shell.rc_design);pm.apply(prior.shell.rc_combined);fr.set(prior.shell.foundation_resistance);syncDesignBasis();setup.open=true;rf.open=enabled.checked;tell("Saved shell inputs restored; solve separately.");});
  const run=btn("Solve current trench shell",async()=>{
   if(busy)return;
   try{
@@ -87,7 +101,7 @@ export function mountTrenchShellPanel(host,{getGeometry,setGeometry,getModel,onC
    const wrap=el("div");wrap.className="wb-study-scroll";wrap.append(table);output.append(wrap);
    const codeRows=Object.entries(result.response.regions).filter(([,r])=>r.rc_capacity?.design_basis==="ACI_318M_19_TC_SECTION");
    if(codeRows.length){const code=el("details");code.append(el("summary","ACI 318M-19 section calculation and clauses (not whole-trench compliance)"));for(const [zone,r] of codeRows){const c=r.rc_capacity;code.append(el("h5",zone),el("p",c.status+" | "+c.clauses.join("; ")),el("p",`As ${f(c.As_mm2_per_m)} mm²/m, d ${f(c.effective_depth_mm)} mm, a ${f(c.block_depth_mm)} mm, c ${f(c.neutral_axis_mm)} mm`),el("p",`β1 ${f(c.stress_block.beta)}, α ${f(c.stress_block.alpha)}, εt ${f(c.tension_strain,6)} vs limit ${f(c.tension_controlled_limit,6)}, φ ${f(c.phi)}, φMn ${f(c.M_screen_knm_per_m)} kNm/m`),el("p",`Source: ${c.code_edition} PDF pages ${c.source_pdf_pages.join(", ")}; ${c.scope}`));}output.append(code);}
-   appendTrenchCombinedRCResults(output,result.response.regions);
+   appendTrenchCombinedRCResults(output,result.response.regions);resistanceRows(output,result.foundation_resistance);
    const holds=el("details");holds.append(el("summary","Scope and limitations (read before use)"));for(const h of result.holds)holds.append(el("p",h));output.append(holds);
    url=URL.createObjectURL(new Blob([trenchShellSVG(result)],{type:"image/svg+xml"}));img.src=url;img.hidden=false;save.disabled=json.disabled=svg.disabled=false;exports.hidden=false;output.scrollIntoView({block:"nearest"});
   }catch(e){const short=String(e.message||e).trim().split(/\r?\n/).at(-1).replace(/^(?:ValueError|RuntimeError):\s*/,"");tell(short);}
