@@ -39,6 +39,7 @@ try:
             nav.click();q("shear-method").select_option("corotational_eb_pins_3d");q("shear-combination").select_option("C");q("shear-subdivisions").select_option(str(n))
             expect(q("shear-manual")).to_be_hidden();expect(q("shear-aisc-label")).to_be_hidden()
             expect(q("shear-area-note")).to_contain_text("local MY then MZ ordered finite rotations")
+            expect(q("shear-method").locator("option:checked")).to_have_text("3D EB · biaxial / spherical pins")
             expect(q("shear-download")).to_be_disabled()
             return original,legacy
         def run(name,original,legacy):
@@ -73,6 +74,7 @@ try:
         expect(q("shear-summary")).to_contain_text("SPHERICAL_INDEPENDENT")
         q("shear-node").select_option("A")
         expect(q("shear-node-result")).to_contain_text("Joint rotation chart only")
+        q("shear-node-result").scroll_into_view_if_needed();page.screenshot(path=a.evidence/"legacy-pin-chart-status.png")
         mid=next(v for v in r["convergence"]["mesh_member_stations"]["M"] if v["station_ratio"]==.5)
         exact=-P*L**3/(48*E*SEC.Ixx)
         assert abs(mid["translation_m"][1]/exact-1)<3e-4

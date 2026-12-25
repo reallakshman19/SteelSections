@@ -2,7 +2,7 @@
 
 ## Scope and selection
 
-Choose **3D corotational EB + biaxial / spherical pins** in Analyze →
+Choose **3D EB · biaxial / spherical pins** in Analyze →
 Shear-flexible frame comparison, select a named combination and mesh
 subdivision. This is a separate method from the original linear, P-Delta,
 rigid EB and single-axis hinge methods. It omits shear deformation, is
