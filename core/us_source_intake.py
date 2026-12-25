@@ -93,6 +93,7 @@ REVIEWED={
  "US.E3":("B4.1a / E3-1 to E3-4","16.1-19–21,40–41"),
  "US.F2Y":("B4.1b / F2-1 / F2-5, Lb<=Lp","16.1-23–26,53–55"),
  "US.F3":("B4.1b / F3-1, continuously braced noncompact flange","16.1-23–26,55–56"),
+ "US.WCOMP":("B4.1a cases 1/5; B4.1b cases 10/15; E3, E4-2, E7-1–5 and Table E7.1, pure axial W","16.1-19–23,39–41,48–49"),
  "US.E4":("B4.1a / E4-3 / E4-5–9; E3-1–3; nonslender WT","16.1-19–21,41–43"),
  "US.J2.WELD":("J2.2b / J2-1 / J2-4 / Table J2.4/5; two longitudinal welds","16.1-127–131; V16 J.1"),
  "US.J2.BASE":("J2-2 / Table J2.5; isolated base-metal shear rupture","16.1-130–131; V16 J.1"),
