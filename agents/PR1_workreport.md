@@ -1,5 +1,5 @@
 # SteelSections — PR #1 workreport (PS-01)
-Date: 2026-12-20 Asia/Muscat. Draft PR https://github.com/reallakshman19/SteelSections/pull/1.
+Date: 2026-12-20 Asia/Muscat. Draft PR #1 (repository-relative).
 Base scaffold 1cb3be479a3e6a7a967ad266b908fdab926b5a7d; exact v5 import 1254f78ce3e222cc72a8deee52d87bc0ac7a9c0c. Branch feat/ps01-signed-fea. No merge or deployment. Basic Coding Hygiene approved. Owner declined independent review for this stage.
 ## Objective and source custody
 Five types, one real PyNite engine; source ZIP SHA256 9adcb3926dbf7143d83a691089841def0569d841d7e819a243b68df95799e0f1. 21/21 ZIP member SHA256 and remote Git blob SHA1 matches. Existing Drive folder and Master Index tab SteelSections, PS-01 evidence archive to be linked there. No private project inputs committed.

@@ -2,8 +2,19 @@
 import argparse,functools,http.server,json,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
-from industrial_source_preflight import ROOT,SOURCES,projection
-from test_modal_station_mass import source_station_rows
+# Desktop harness intentionally runs in a browser-only Python environment.
+# The model projection and D/g witness use only the original JSON and stdlib.
+ROOT=Path(__file__).resolve().parents[1]
+SOURCES=("T1_2Tier_Rack_BS5950.json","T3_Equipment_Combined_Footing_Plate2D_EC3.json")
+def projection(source):
+    import copy
+    model=copy.deepcopy(source);excluded=[f["id"] for f in model["foundations"]];model["foundations"]=[]
+    for support in model["supports"]:support["foundation_id"]=None
+    return model,excluded
+def source_station_rows(model):
+    g=model["analysis"]["gravity_m_s2"]
+    return [{"id":ld["id"],"member_id":ld["target_id"],"station_ratio":ld["station_ratio"],"mass_kg":-ld["actions_by_case"]["D"]["FY"]*1000/g,
+      "source":"Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"} for ld in model["interface_loads"]]
 p=argparse.ArgumentParser();p.add_argument("--site",required=True,type=Path);p.add_argument("--evidence",required=True,type=Path);a=p.parse_args();a.evidence.mkdir(parents=True,exist_ok=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args):pass

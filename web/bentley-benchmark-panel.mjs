@@ -15,7 +15,7 @@ export function mountBentleyBenchmarkPanel(host,{call,onLoad}){
   detail.append(el("h4",c.id+" · "+c.title),el("p",c.edition+" · "+c.scope));
   const labels=el("p","Historical numerical comparison: "+c.historical_comparison_status+" | Scoped "+c.historical_scoped_status+" | Frame "+c.historical_frame_status+" | Steel "+c.historical_steel_status+" | Equilibrium "+c.historical_equilibrium);
   labels.dataset.bentleyStatus="true";detail.append(labels);
-  const refs=el("p");refs.append(link(c.source_url,"Bentley source")," · ",link(c.historical_evidence.draft_pr,"Draft PR")," · ",link(c.historical_evidence.browser_run,"Actual historical desktop run"));detail.append(refs);
+  const refs=el("p");refs.append(link(c.source_url,"Bentley source")," · ",c.historical_evidence.draft_pr," · Historical desktop evidence: ",c.historical_evidence.browser_run);detail.append(refs);
   detail.append(el("small","Historical actual UI input SHA-256: "+c.historical_evidence.historical_input_sha256));
   const scroll=el("div");scroll.style.overflowX="auto";const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
   for(const h of ["Quantity / method","Unit","Published vendor","Independent","Historical actual UI","Frozen acceptance"])head.append(el("th",h));

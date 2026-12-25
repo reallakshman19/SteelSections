@@ -32,7 +32,7 @@ export function mountIndustrialBenchmarkPanel(host,{call,onLoad,canRun=()=>true,
    el("p","Independent nonlinear scope: "+c.validation.external_status),
    el("p","Licensed STAAD: "+c.validation.staad),el("p","Reference model SHA-256: "+c.model_sha256),
    el("h4",p.label),el("p","Expected historical comparison (not a design result): "),el("pre",JSON.stringify(p.expected,null,2)));
-  const refs=el("p");for(const [u,t] of [[c.validation.stability_run,"Actual stability reference run"],[c.validation.modal_run,"Actual modal reference run"]]){const l=el("a",t);l.href=u;l.target="_blank";l.rel="noopener noreferrer";refs.append(l," · ");}detail.append(refs);
+  const refs=el("p","Historical stability evidence: "+c.validation.stability_run+" · Modal evidence: "+c.validation.modal_run);detail.append(refs);
  };
  const selectCase=()=>{rs.replaceChildren(...(current()?.recipes||[]).map(r=>new Option(r.label,r.id)));repaint();};
  cs.onchange=selectCase;rs.onchange=repaint;

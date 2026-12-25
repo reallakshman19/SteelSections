@@ -1,6 +1,8 @@
 """All 12 source recipes via main benchmark icon, no mutation on replay."""
 import argparse,functools,http.server,json,hashlib,os,threading
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from playwright.sync_api import sync_playwright,expect
 from core.industrial_benchmark_register import catalogue
 p=argparse.ArgumentParser();p.add_argument("--site",required=True,type=Path);p.add_argument("--evidence",required=True,type=Path);a=p.parse_args();a.evidence.mkdir(parents=True,exist_ok=True)

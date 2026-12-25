@@ -27,8 +27,8 @@
           "U2": 2
         },
         "external_status": "HOLD_DISCREPANCY: small local member-end moments; aggregate and external equilibrium matched",
-        "stability_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51774111884",
-        "modal_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51774817229",
+        "stability_run": "Actions run 51774111884",
+        "modal_run": "Actions run 51774817229",
         "status": "HISTORICAL_REVIEW_ONLY_NOT_CURRENT_RESULT",
         "staad": "DEFERRED_NOT_RUN"
       },
@@ -328,8 +328,8 @@
           "U2": 2
         },
         "external_status": "NOT_EVALUATED_OBLIQUE_PIN",
-        "stability_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51774111884",
-        "modal_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51774817229",
+        "stability_run": "Actions run 51774111884",
+        "modal_run": "Actions run 51774817229",
         "status": "HISTORICAL_REVIEW_ONLY_NOT_CURRENT_RESULT",
         "staad": "DEFERRED_NOT_RUN"
       },

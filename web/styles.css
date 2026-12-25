@@ -1327,3 +1327,56 @@ tr.clause-linked {background:#eaf3ff;color:#143b72;}
 
 .wb-benchmark-icon {display:inline-flex;align-items:center;gap:.28rem;white-space:nowrap;}
 .wb-benchmark-icon svg{flex:none}
+
+/* Desktop compact shell: brand + workspace actions + engine badges share
+   one line when space permits. Full scope remains available on demand. */
+body>header {padding:5px 12px;gap:5px 12px;flex-wrap:wrap;justify-content:flex-start}
+.app-brand {display:flex;align-items:center;gap:7px;flex:0 0 auto;min-width:0}
+.app-brand h1 {font-size:17px;white-space:nowrap}
+.app-mark {color:#fff;flex:0 0 auto}
+.app-scope {position:relative;font-size:11px}
+.app-scope summary {cursor:pointer;list-style:none;color:#dbeafe;border:1px solid #abc2dd;border-radius:4px;padding:3px 6px}
+.app-scope summary::-webkit-details-marker {display:none}
+.app-scope[open] p {position:absolute;z-index:1500;top:100%;left:0;width:min(420px,80vw);padding:8px 10px;background:#123c64;color:white;border:1px solid #a9c4dd;border-radius:5px;white-space:normal;box-shadow:0 4px 16px #0004}
+body>header .workspace-modes {order:1;flex:1 1 auto;width:auto;gap:5px;flex-wrap:nowrap;min-width:0}
+body>header .workspace-modes button,body>header .reference-catalogue-link {font-size:11px;padding:5px 8px;white-space:nowrap}
+body>header .header-badges {order:2;flex:0 0 auto;gap:4px;margin-left:auto}
+body>header .badge {font-size:10px;padding:2px 6px;white-space:nowrap}
+body>header #workspace-note {display:none}
+body:has(main.mode-workbench)>header {padding:5px 12px;gap:5px 12px}
+@media(max-width:900px){body>header .workspace-modes {order:3;flex:1 0 100%;overflow:auto}body>header .header-badges{margin-left:auto}}
+
+/* Side rails stay physically left/right of the stage, independent state,
+   and take only 30px when collapsed. No overlay or hidden editor copy. */
+.wb-desktop-workspace {grid-template-columns:var(--ir-palette-width) minmax(0,1fr) var(--hud-width)!important;gap:5px}
+.wb-desktop-workspace.wb-palette-hidden {grid-template-columns:30px minmax(0,1fr) var(--hud-width)!important}
+.wb-desktop-workspace.wb-hud-hidden:not(.wb-palette-hidden) {grid-template-columns:var(--ir-palette-width) minmax(0,1fr) 30px!important}
+.wb-desktop-workspace.wb-palette-hidden.wb-hud-hidden {grid-template-columns:30px minmax(0,1fr) 30px!important}
+.wb-desktop-workspace>.wb-brush-palette,.wb-desktop-workspace>.wb-palette-reopen {grid-column:1;grid-row:1}
+.wb-desktop-workspace>.wb-stage {grid-column:2;grid-row:1}
+.wb-desktop-workspace>.wb-hud,.wb-desktop-workspace>.wb-hud-reopen {grid-column:3;grid-row:1}
+.wb-side-reopen:not([hidden]) {display:flex;align-items:center;justify-content:center;align-self:stretch;writing-mode:vertical-rl;font-weight:700;width:30px;padding:5px 2px;font-size:11px;color:#174e7d;background:#e8f2fa;border:1px solid #b7c8d8;border-radius:4px}
+.wb-palette-reopen:not([hidden]) {transform:rotate(180deg)}
+.wb-side-reopen[hidden] {display:none!important}
+.wb-palette-title {display:flex;align-items:center;justify-content:space-between;gap:3px;min-width:0}
+.wb-palette-title strong {font-size:11px;line-height:1.12}
+.wb-palette-title button {padding:2px 4px;font-size:10px;min-width:24px}
+#workbench-panel.wb-canvas-focus .wb-desktop-workspace {grid-template-columns:minmax(0,1fr)!important}
+#workbench-panel.wb-canvas-focus .wb-stage {grid-column:1}
+
+/* A pinned nonmodal app window, above the canvas and both side panels.
+   Browser OS-level always-on-top outside this app is not promised. */
+.wb-floating-panel[hidden] {display:none!important}
+.wb-floating-panel:not([hidden]) {position:fixed;z-index:25;display:flex;flex-direction:column;resize:both;overflow:hidden;min-width:min(280px,calc(100vw - 12px));min-height:min(200px,calc(100vh - 12px));max-width:calc(100vw - 12px);max-height:calc(100vh - 12px);box-shadow:0 12px 32px #10283f55;border:1px solid #7c9fbc;border-radius:6px;background:#fff}
+.wb-floating-panel[data-pinned=true]:not([hidden]) {z-index:1400}
+.wb-floating-head {display:flex;justify-content:space-between;align-items:center;gap:6px;flex:0 0 auto;padding:6px 8px;color:#123d66;background:#dceaf6;border-bottom:1px solid #bdcede;cursor:move;touch-action:none;user-select:none}
+.wb-floating-head strong {font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-floating-actions {display:flex;gap:4px;flex:0 0 auto}
+.wb-floating-actions button {font-size:11px;padding:3px 6px}
+.wb-floating-actions [aria-pressed=true] {background:#174e7d;color:#fff}
+.wb-floating-body {flex:1 1 auto;min-height:0;overflow:auto;padding:8px}
+.wb-floating-body>details {margin:0}
+.wb-floating-foot {color:#52677b;font-size:10px;padding:3px 8px;flex:0 0 auto;border-top:1px solid #c5d6e7;background:#f3f7fb}
+.wb-hud-size [data-wb=float-toggle] {display:inline-flex;align-items:center;justify-content:center;min-width:24px}
+.wb-hud-size [data-wb=float-toggle][aria-pressed=true] {background:#174e7d;color:white}
+#workbench-panel.wb-canvas-focus .wb-floating-panel[data-pinned=true]:not([hidden]) {display:flex!important}

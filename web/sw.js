@@ -1,8 +1,9 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v94-str94";
+const CACHE_VERSION = "steelsections-static-v100-desktop-steel-handover";
 const SHELL_ASSETS = [
   "./index.html",
+  "./structframe-icon.svg",
   "./reference-catalogue.html",
   "./research-overlay.html",
   "./section-catalogue-table.mjs",
@@ -11,6 +12,11 @@ const SHELL_ASSETS = [
   "./analysis-worker.mjs",
   "./aisc-benchmark-sections.mjs",
   "./bentley-benchmark-panel.mjs",
+  "./industrial-benchmark-panel.mjs",
+  "./workbench-floating-panel.mjs",
+  "../data/industrial_benchmarks_r01.json",
+  "../data/benchmarks/IND-RACK-T1-frame-only.json",
+  "../data/benchmarks/IND-EQUIPMENT-T3-frame-only.json",
   "../data/bentley_benchmarks_r01.json",
   "../data/benchmarks/B5-01-public-model.json",
   "../data/benchmarks/B5-02-public-model.json",
@@ -119,6 +125,8 @@ const SHELL_ASSETS = [
   "./uxml/structural-detail-panel.mjs",
   "./uxml/structural-civil.mjs",
   "./uxml/structural-civil-panel.mjs",
+  "./uxml/structural-steel.mjs",
+  "./uxml/structural-steel-panel.mjs",
   "./uxml/workbench-exchange.mjs",
   "./uxml/workbench-exchange-panel.mjs",
   "./uxml/workbench-native-drawing.mjs",

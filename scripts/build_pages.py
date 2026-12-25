@@ -89,7 +89,7 @@ def main() -> None:
     config["bundleURL"] = "../" + bundle_name
     config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     (args.out / "index.html").write_text(
-        '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=web/index.html"><a href="web/index.html">Open SteelSections</a>',
+        '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=web/index.html"><a href="web/index.html">Open StructFrame Studio</a>',
         encoding="utf-8",
     )
     (args.out / ".nojekyll").touch()

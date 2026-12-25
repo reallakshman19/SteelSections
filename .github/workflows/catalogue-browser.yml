@@ -27,6 +27,8 @@ on:
       - 'tests/replay_shear_3d_browser.py'
       - 'tests/replay_roadmap_browser.py'
       - 'tests/replay_industrial_modal_ui.py'
+      - 'tests/replay_desktop_workspace_popup.py'
+      - 'tests/replay_steel_handover_desktop.py'
       - 'tests/replay_b5_01_ui.py'
       - 'tests/replay_audit_a1_ui.py'
       - 'tests/replay_audit_a2_case_ui.py'
@@ -251,6 +253,8 @@ jobs:
         run: |
           python tests/replay_roadmap_browser.py --site _site --evidence evidence/roadmap
           python tests/replay_industrial_modal_ui.py --site _site --evidence evidence/roadmap-industrial-modal
+          python tests/replay_desktop_workspace_popup.py --site _site --evidence evidence/desktop-popup
+          python tests/replay_steel_handover_desktop.py --site _site --evidence evidence/steel-handover
           cp _site/build-manifest.json evidence/roadmap/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/roadmap/commit-tree.txt
           (cd evidence/roadmap && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
