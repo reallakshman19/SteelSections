@@ -38,7 +38,7 @@ function attrs(src){
 // JSON.parse alone accepts repeated keys and overflow-to-Infinity. Reject
 // ambiguous engineering records before values are used. The scanner only
 // follows JSON's lexical boundaries; JSON.parse checks the grammar first.
-function checkJsonKeys(text){
+export function checkJsonKeys(text){
   const token=/"(?:[^"\\]|\\.)*"|[{}\[\],:]|true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/gy;
   const stack=[];let p=0,count=0;
   while(p<text.length){

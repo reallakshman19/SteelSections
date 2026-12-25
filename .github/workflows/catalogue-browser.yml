@@ -331,6 +331,12 @@ jobs:
           cp _site/build-manifest.json evidence/uxml-d06/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/uxml-d06/commit-tree.txt
           (cd evidence/uxml-d06 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D07-D08 native gzip and lazy ZIP handover
+        run: |
+          python tests/replay_uxml_d07_d08.py --site _site --evidence evidence/uxml-d07-d08
+          cp _site/build-manifest.json evidence/uxml-d07-d08/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d07-d08/commit-tree.txt
+          (cd evidence/uxml-d07-d08 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Audit A6 mixed rack tie custody and loaded foundation removal
         run: |
           python tests/replay_audit_a6_mixed_ties.py --site _site --evidence evidence/audit-a6-mixed-ties
@@ -613,4 +619,11 @@ jobs:
         with:
           name: structural-uxml-d06-exact
           path: evidence/uxml-d06
+          if-no-files-found: warn
+      - name: Upload exact gzip and UXMLZ handover evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: structural-uxml-d07-d08-exact
+          path: evidence/uxml-d07-d08
           if-no-files-found: warn
