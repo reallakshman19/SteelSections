@@ -260,6 +260,7 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
       ["Declared method",result.analysis_method],["Max deflection (mm)",result.max_defl_mm],["Legacy absolute movement limit (mm)",result.defl_limit_mm],["Combined deflection screening",result.deflection_status??na],
       ["Solver",payload.solver?.name?payload.solver.name+" "+(payload.solver.version??""):undefined]]));
     parts.push("<h3>Named load combinations</h3><pre>"+safe(JSON.stringify(result.combination_factors??model.load_combinations??{},null,2))+"</pre>");
+    if(result.material_stiffness_basis){const b=result.material_stiffness_basis;parts.push("<h3>Steel elastic-modulus provenance</h3><pre>"+safe(JSON.stringify(b,null,2))+"</pre>");}
     if(result.load_case_coverage){
       const lc=result.load_case_coverage;
       parts.push("<h3>Actual load case coverage</h3><p>"+safe(lc.status+" · "+lc.policy+" · "+lc.basis)+"</p>"+table(lc.actual_nonzero_cases.map(c=>({c,uls:lc.combination_membership.ULS[c].join(", ")||"Not covered",sls:lc.combination_membership.SLS[c].join(", ")||"Not covered"})),[["Actual case","c"],["ULS","uls"],["SLS","sls"]]));

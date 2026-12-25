@@ -1,3 +1,4 @@
+import {markStaleConnections,staleConnections} from "./workbench-connection-freshness.mjs";
 import {assertLineLoadEdit} from "./workbench-line-loads.mjs";
 import {assertEnvironmentalFactorReviewEdit} from "./environmental-combination-review.mjs";
 import {assertExternalTransferEdit} from "./environmental-external-actions.mjs";
@@ -372,6 +373,7 @@ export function createWorkbenchStore(initialModel = null) {
       draft.grid=deriveWorkbenchGrid(draft);
     }
     assertLineLoadEdit(before,draft,reason);
+    markStaleConnections(before,draft,reason);
     assertPipeCustodyEdit(before,draft,reason);
     assertEnvironmentalWindEdit(before,draft,reason);
     assertEnvironmentalSeismicEdit(before,draft,reason);
@@ -574,6 +576,7 @@ export function createWorkbenchStore(initialModel = null) {
         previousRevision: model.revision, hadRevision: Object.hasOwn(model, "revision"), nextRevision: nextRevision() };
       const previewMembers=model.members.slice();previewMembers[index]=after;
       assertLineLoadEdit(model,{...model,members:previewMembers},"update_member");
+      if(staleConnections(model,{...model,members:previewMembers}).length)return commit("update_member",draft=>{draft.members[index]=after;return after;});
       assertPipeCustodyEdit(model,{...model,members:previewMembers},"update_member");
       assertEnvironmentalWindEdit(model,{...model,members:previewMembers},"update_member");
       assertEnvironmentalSeismicEdit(model,{...model,members:previewMembers},"update_member");

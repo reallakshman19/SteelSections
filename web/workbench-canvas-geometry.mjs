@@ -1,3 +1,4 @@
+import {staleConnections} from "./workbench-connection-freshness.mjs";
 import {splitLineLoads} from "./workbench-line-loads.mjs";
 import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 // Pure canvas plans: callers commit one complete model through applyCanonicalEdit.
@@ -136,7 +137,8 @@ export function planSectionReassignment(model,{memberIds,section,sections,sectio
     if(Object.keys(bindings).length)draft.metadata.published_section_bindings=bindings;
     else delete draft.metadata.published_section_bindings;
   }
-  return {model:draft,memberIds:[...memberIds],warnings:['Section changed; rotation, restraints, load data and material grade were not changed. Review connection and member checks.']};
+  const stale=staleConnections(model,draft);
+  return {model:draft,memberIds:[...memberIds],warnings:['Section changed; rotation, restraints, load data and material grade were not changed. Review connection and member checks.',...(stale.length?['RECONFIRM REQUIRED for physical connections: '+stale.map(([id,end])=>id+'/'+end).join(', ')]:[])]};
 }
 
 

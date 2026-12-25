@@ -42,6 +42,8 @@ def physical(m):
  # exclude engineering geometry, grade, loads, design options or factors.
  m=json.loads(json.dumps(m));m.pop("revision",None)
  m.get("metadata",{}).pop("pipe_reaction_imports",None)
+ # Explicit provenance-only E selection is independently bound to the result.
+ m.get("metadata",{}).pop("elastic_modulus_basis",None)
  return m
 def result_body(payload, additive_receipts=None, model=None, audit_receipt=None):
  r=json.loads(json.dumps(payload["result"]))
@@ -428,9 +430,9 @@ try:
  paired=[]
  for name,(bm,br) in outputs[0].items():
   cm,cr=outputs[1][name]
-  model_diffs=compare(physical(bm),physical(cm),name+".physical")
   extra_checks={};audit_receipt={}
   result_diffs=compare(result_body(br),result_body(cr,extra_checks,cm,audit_receipt),name+".result")
+  model_diffs=compare(physical(bm),physical(cm),name+".physical")
   for key in ("geometry_sha256","stiffness_sha256","load_sha256"):assert br["hashes"][key]==cr["hashes"][key],(name,key,br["hashes"],cr["hashes"])
   for payload in (br,cr):assert payload["hashes"]["canonical_sha256"]==payload["input_sha256"]
   bz,cz=[r.receipts[name] for r in runs]
