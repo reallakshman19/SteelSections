@@ -229,11 +229,11 @@ def initial_screen(segments,F,P,spring,offset_tangent,nd):
         if err>1e-6:return {"status":"UNVERIFIED_EIGEN_RESIDUAL","relative_eigen_residual":float(err)}
         if value<=1e-12:return {"status":"NO_POSITIVE_AXIAL_BUCKLING_WITNESS"}
         return {"status":"ESTIMATE_ONLY","elastic_load_factor":1/value,"relative_eigen_residual":float(err),
-            "basis":"expanded hinge coordinates, rotation-vector spring tangent, initial elastic EB + mean-axial Hermite geometric stiffness; not design resistance"}
+            "basis":"expanded hinge coordinates, rotation-vector spring tangent, initial elastic EB + mean-axial Hermite geometric stiffness"+(" + symmetric rotating-arm applied tangent" if offset_tangent else "")+"; not design resistance"}
     except Exception as ex:return {"status":"UNVERIFIED_EIGENSOLVE","reason":str(ex)}
 
 
-def solve_corotational_joints_3d(raw,options):
+def solve_corotational_joints_3d(raw,options,*,preflight_only=False):
     method=options.get("method");multi=method==PIN_METHOD
     if method not in (METHOD,PIN_METHOD):raise ValueError("Select spatial corotational hinge/spring or pin reference")
     model,ids,pointarray,elems,props,nodal,fixed,spring,supports,factors=prepare(raw,{**options,"method":"linear_shear_3d"},euler_bernoulli=True)
@@ -358,6 +358,21 @@ def solve_corotational_joints_3d(raw,options):
     def norm(r):return float(np.max(abs(P.T@r)/sr,initial=0.))
     initial,kt=external(F,np.zeros(node_nd),True,offsets)
     screen=initial_screen(segments,np.pad(initial,(0,nd-node_nd)),P,spring,kt if offsets else None,nd)
+    if preflight_only:
+        # Preserve the undeformed applied wrench in both screens. The
+        # diagnostic suppresses ONLY its changing moment-arm tangent;
+        # it is not an alternative nonlinear solution or a resistance.
+        axial=initial_screen(segments,np.pad(initial,(0,nd-node_nd)),P,spring,None,nd) if offsets else screen
+        model_hash=compute_model_hashes(model)["canonical_sha256"]
+        status="HOLD" if screen.get("elastic_load_factor",math.inf)<=1 or screen["status"].startswith("UNVERIFIED") else "REVIEW"
+        return {"schema":"steel-sections/spatial-stability-preflight/v1",
+            "status":status,"method":method,"input_sha256":model_hash,
+            "options":options,"combination_factors":factors,
+            "mesh":{"nodes":len(points),"elements":len(segments),"projected_dofs":P.shape[1]},
+            "rotating_offset_load_ids":[entry[0] for entry in offset_sources],
+            "initial_screen":screen,"axial_only_diagnostic":axial,
+            "solved":False,"engineering_qualified":False,
+            "basis":"Initial linearized diagnostic only; rotating dead-force arm included. Axial-only diagnostic retains the same initial wrench, not a physical alternative solution."}
     if screen.get("elastic_load_factor",math.inf)<=1:raise ValueError("3D hinge requested load at/above linearized buckling estimate; no post-buckling credit")
     if screen["status"].startswith("UNVERIFIED"):raise ValueError("3D hinge initial stability diagnostic unverified")
     u=np.zeros(nd);frac=0.;step=.125;history=[];retries=[]

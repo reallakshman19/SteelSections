@@ -134,7 +134,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <summary>Shear-flexible frame · experimental comparison</summary>
     <p data-wb="shear-status" class="wb-health-summary" role="status" aria-live="polite">No comparison.</p>
     <p>3D linear/two-step methods use reviewed shear areas and releases. Corotational methods distinguish rigid joints, one-axis hinges/springs, and explicit biaxial/spherical pins. EB omits shear deformation. Modal/spectrum uses explicit mass and reviewed curves. Review only; no code design qualification.</p>
-    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="corotational_eb">XY corotational Euler–Bernoulli (no shear deformation)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational shear-flexible (rigid joint)</option><option value="corotational_eb_3d">3D corotational Euler–Bernoulli (rigid joints)</option><option value="corotational_eb_joints_3d">3D corotational EB + one-axis hinges / rotational springs</option><option value="corotational_eb_pins_3d">3D EB · biaxial / spherical pins</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
+    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="corotational_eb">XY corotational Euler–Bernoulli (no shear deformation)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational shear-flexible (rigid joint)</option><option value="corotational_eb_3d">3D corotational Euler–Bernoulli (rigid joints)</option><option value="corotational_eb_joints_3d">3D corotational EB + one-axis hinges / rotational springs</option><option value="corotational_eb_pins_3d">3D EB · biaxial / spherical pins</option><option value="spatial_stability_preflight">3D EB · initial stability preflight (pins / eccentric dead force)</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
     <label>Named combination <select data-wb="shear-combination"><option value="">Select explicit combination</option></select></label>
     <label>Mesh subdivisions <select data-wb="shear-subdivisions"><option>1</option><option selected>2</option><option>4</option><option>8</option><option>16</option></select> (corotational / modal mesh)</label>
     <p data-wb="shear-area-note">Supply effective areas in mm² with a source. No missing area is guessed.</p>
@@ -3406,7 +3406,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(major||minor||source)Object.defineProperty(rows,row.dataset.shearSection,{value:{
         major_mm2:major===""?null:Number(major),minor_mm2:minor===""?null:Number(minor),source},enumerable:true});
     }
-    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d"].includes(method);
+    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method);
     const opts={method,combination:q("shear-combination").value,
       subdivisions:Number(q("shear-subdivisions").value),use_aisc_gross_web:!eb&&q("shear-aisc").checked,shear_areas:eb?{}:rows};
     if(opts.method==="modal_spectrum_3d")opts.modal={include_steel_mass:q("modal-steel").checked,additional_masses:JSON.parse(q("modal-masses").value),source:q("modal-source").value,mode_count:Number(q("modal-count").value),participation_target:Number(q("modal-target").value),spectra:JSON.parse(q("modal-spectra").value),damping_ratio:q("modal-damping").value===""?null:Number(q("modal-damping").value),modal_combination:q("modal-combine").value,directional_combination:q("modal-direction").value};
@@ -3414,10 +3414,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   q("shear-refresh").onclick=()=>refreshShearInputs();
   q("shear-method").onchange=()=>{
-    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d"].includes(method);
+    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method);
     q("modal-options").hidden=method!=="modal_spectrum_3d";
     q("shear-aisc-label").hidden=q("shear-manual").hidden=eb;
-    q("shear-area-note").textContent=eb?(method==="corotational_eb_pins_3d"?"Spatial EB pin review: local MY then MZ ordered finite rotations; spherical independent member directors; legacy pinned override spherical i / biaxial j (beam, not pure truss). Retain physical torsional restraint; unresolved mechanisms held.":method==="corotational_eb_joints_3d"?"Spatial EB hinge/spring review: one explicit rotational release per end, bilateral global rotation-vector spring energy (kNm/rad); no inferred shear, multi-axis/pinned or directional spring qualification.":method==="corotational_eb_3d"?"Spatial Euler–Bernoulli: shear deformation omitted; rigid joints, reviewed rotating interface offsets and bilateral translational springs. No release, rotational spring or design qualification.":"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM."):"Supply effective areas in mm² with a source. No missing area is guessed.";
+    q("shear-area-note").textContent=method==="spatial_stability_preflight"?"Review-only initial eigenvalue diagnostic. Compare rotating-arm tangent against axial-only sensitivity; neither a solved displacement nor a design resistance. Foundation/sleeper domains are unsupported.":eb?(method==="corotational_eb_pins_3d"?"Spatial EB pin review: local MY then MZ ordered finite rotations; spherical independent member directors; legacy pinned override spherical i / biaxial j (beam, not pure truss). Retain physical torsional restraint; unresolved mechanisms held.":method==="corotational_eb_joints_3d"?"Spatial EB hinge/spring review: one explicit rotational release per end, bilateral global rotation-vector spring energy (kNm/rad); no inferred shear, multi-axis/pinned or directional spring qualification.":method==="corotational_eb_3d"?"Spatial Euler–Bernoulli: shear deformation omitted; rigid joints, reviewed rotating interface offsets and bilateral translational springs. No release, rotational spring or design qualification.":"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM."):"Supply effective areas in mm² with a source. No missing area is guessed.";
     const restrict=method==="corotational_3d"||method==="modal_spectrum_3d";
     const mesh=q("shear-subdivisions");
     for(const option of mesh.options)if(option.value==="16"){option.disabled=restrict;option.hidden=restrict;}
@@ -3436,10 +3436,23 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const epoch=shearEpoch;shearBusy=true;
     try{
       await start();
-      const reply=await call("design",{payload:{command:"workbench_shear_frame",workbench:m,options}},phase=>{
+      const reply=await call("design",{payload:{command:options.method==="spatial_stability_preflight"?"workbench_spatial_stability_preflight":"workbench_shear_frame",workbench:m,options}},phase=>{
         if(token===rev)q("shear-status").textContent=phase;
       });
       if(token!==rev||epoch!==shearEpoch||config!==JSON.stringify(shearOptions())||jsonEdited){invalidateShear("Model or options changed; run again.");return;}
+      if(reply.schema==="steel-sections/spatial-stability-preflight/v1"&&!reply.solved&&!reply.engineering_qualified){
+        shearReceipt={reply,token,config};
+        q("shear-status").textContent=reply.status+" · INITIAL STABILITY PREFLIGHT · not solved · legacy unchanged";
+        const fmt=v=>v.elastic_load_factor?.toFixed(6)??v.status;
+        q("shear-summary").textContent=[reply.basis,
+          "Rotating-arm inclusive load factor: "+fmt(reply.initial_screen),
+          "Axial-only tangent sensitivity: "+fmt(reply.axial_only_diagnostic),
+          "Rotating interface loads: "+(reply.rotating_offset_load_ids.join(", ")||"none"),
+          "Mesh: "+reply.mesh.nodes+" nodes · "+reply.mesh.elements+" elements",
+          "Input SHA-256: "+reply.input_sha256].join("\n");
+        q("shear-download").disabled=false;
+        state("Initial stability diagnostic returned. No displacement or design result.");return;
+      }
       if(reply.schema==="steel-sections/modal-spectrum-candidate/v1"&&reply.status==="REVIEW_ONLY"){
         shearReceipt={reply,token,config};
         q("shear-status").textContent="REVIEW ONLY · "+reply.spectrum_qualification+" · "+reply.modes.length+" modes · legacy unchanged";
@@ -3495,6 +3508,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       q("shear-node-result").textContent="Normalized mode shape: "+v.map(x=>x.toExponential(5)).join(", ")+(peak?"\nUnsigned combined peak m/rad: "+peak.map(x=>x.toExponential(5)).join(", "):"");
       return;
     }
+    if(r.schema==="steel-sections/spatial-stability-preflight/v1"){q("shear-node-result").textContent="No solved displacement.";return;}
     const v=r.node_displacements_m_rad[n];
     q("shear-node-result").textContent=v?(v.length===6?["UX","UY","UZ"].map((s,i)=>s+" "+(v[i]*1000).toFixed(6)+" mm").join(" · ")+" · "+["RX","RY","RZ"].map((s,i)=>s+" "+v[i+3].toExponential(7)+" rad").join(" · "):"UX "+(v[0]*1000).toFixed(6)+" mm · UY "+(v[1]*1000).toFixed(6)+" mm · RZ "+v[2].toExponential(7)+" rad"):"";
     if(r.node_rotation_status?.[n]?.status==="CHART_ONLY")q("shear-node-result").textContent+=" · Joint rotation chart only (not a physical director); use member-end receipt.";
