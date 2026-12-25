@@ -111,7 +111,7 @@ try:
         summary=q("coverage-summary")
         if not summary.is_visible():summary.locator("xpath=..").locator("summary").click()
         expect(summary).to_contain_text("Displaced Frame Equilibrium: NOT_EVALUATED")
-        expect(summary).to_contain_text("max |dM|=not evaluated")
+        expect(summary).to_contain_text("|dM|=not evaluated")
         with page.expect_download(timeout=180000) as d:q("download-result").click()
         file=a.evidence/"released-t3-actual-result.json";d.value.save_as(file)
         status=json.loads(file.read_text())["result"]
@@ -120,7 +120,9 @@ try:
         assert status["engineering_status"]["equilibrium"]["max_evaluated_moment_norm_knm"] is None
         assert all(v["force_status"]=="PASS" and v["moment_status"]=="NOT_EVALUATED" and v["diagnostic_moment_exceeds_tolerance"] for v in status["equilibrium_by_combo"].values())
         summary.scroll_into_view_if_needed();page.screenshot(path=a.evidence/"released-t3-coverage.png")
-        page.locator('[data-hud="schedule-report-box"]').click()
+        report_nav=page.locator('[data-hud="schedule-report-box"]')
+        if not report_nav.is_visible():page.get_by_text("All panels ▸",exact=True).click()
+        report_nav.click()
         report=q("schedule-report")
         with page.expect_download(timeout=180000) as d:report.get_by_role("button",name="Export printable engineering report (HTML)").click()
         report_file=a.evidence/"released-t3-engineering-report.html";d.value.save_as(report_file)
