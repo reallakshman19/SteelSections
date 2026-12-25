@@ -40,6 +40,12 @@ def _resolve_sections(obj: dict) -> tuple[dict, list[str]]:
 def design_json(payload):
     obj=json.loads(payload)
     command=obj.get("command","design")
+    if command=="bentley_benchmark_catalogue":
+        from core.bentley_benchmark_register import catalogue
+        return json.dumps(catalogue(),allow_nan=False)
+    if command=="bentley_benchmark_model":
+        from core.bentley_benchmark_register import model_download
+        return json.dumps(model_download(obj.get("case_id")),allow_nan=False)
     if command=="us_tension_catalogue":
         return (Path(__file__).resolve().parents[1]/"data/us_tension_benchmarks_r01.json").read_text()
     if command=="us_tension_check":

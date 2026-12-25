@@ -8,6 +8,7 @@ import { mountUSHPanel } from "./us-h-panel.mjs";
 import { mountUSEGPanel } from "./us-eg-panel.mjs";
 import { mountUSACIProductPanel } from "./us-aci-product-panel.mjs";
 import { mountUSACIGroupBindingPanel } from "./us-aci-group-binding-panel.mjs";
+import {mountBentleyBenchmarkPanel} from "./bentley-benchmark-panel.mjs";
 import { mountUSMemberBindingPanel } from "./us-member-binding-panel.mjs";
 import { mountUSG2BindingPanel } from "./us-g2-binding-panel.mjs";
 import { mountUSASCEWindPanel } from "./us-asce-wind-panel.mjs";
@@ -1981,6 +1982,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
+    mountBentleyBenchmarkPanel(host,{call});
     if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIPadPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACISleeperPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }
   function refreshResultExplorer(){
@@ -1996,6 +1998,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       model:store.getModel(),result:current,selectedId,selectedKind,revisionLabel,clauseFocus,
       onClauseSelection:(refs,identity)=>{clauseInputSelection=identity===current?.input_sha256?refs:[];syncInspectorClauseHighlights();},
       onClauseBenchmark:group=>{
+        if(/^bentley-b5-0[2-5]$/.test(group)&&store.getModel().code_basis==="AISC360_ASCE7_ACI318"){
+          showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");
+          if(!panel){state("Bentley public reference workspace unavailable.");return;}
+          panel.openBenchmark(group.slice("bentley-".length).toUpperCase());panel.scrollIntoView({block:"nearest"});return;
+        }
         // Existing isolated diagnostic panels own the actual source inputs and
         // calculations. No benchmark overwrites the project or applies settings.
         if(store.getModel().code_basis!=="AISC360_ASCE7_ACI318"||!["tension","flexure","eg","h","f3-f6-e4","aci-breakout","aci-product","asce-wind","joint-limits"].includes(group)){state("No registered benchmark workspace for this profile.");return;}

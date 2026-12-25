@@ -1,0 +1,418 @@
+{
+  "schema": "steel-sections/bentley-benchmark-register/1",
+  "source": "Bentley public STAAD.Pro verification examples; exact edition and scope per case.",
+  "scope": "Historical source comparisons, not current project validation or design qualification. Each public fixture is explicitly source-declared; no private owner model or licensed document. Licensed STAAD execution NOT RUN.",
+  "cases": [
+    {
+      "id": "B5-01",
+      "title": "W8×18 cantilever stability",
+      "edition": "AISC 2005 reference; elastic only",
+      "scope": "Planar explicit corotational EB/16 comparison; legacy production P-Delta remains FAIL.",
+      "source_url": "https://docs.bentley.com/LiveContent/web/STAAD.Pro%20Help-v19/en/GUID-4E631D44-D7D9-497E-85C5-ABFA4E11CF76.html",
+      "public_model": "benchmarks/B5-01-public-model.json",
+      "model_sha256": "f40ca5f2229d97df71b6102801b5b5e518e01e9985201bcd91288f3d21601d6a",
+      "source_class": "PUBLIC_BENTLEY_SCOPED_VERIFICATION",
+      "linked_check_ids": [],
+      "methods": [
+        "ELASTIC_EB_COMPARISON"
+      ],
+      "historical_comparison_status": "MATCH_EXPECTED_FAILURES_RETAINED",
+      "historical_frame_status": "FAIL",
+      "historical_steel_status": "FAIL",
+      "historical_equilibrium": "Legacy FAIL; EB PASS",
+      "historical_scoped_status": "REVIEW_ONLY",
+      "licensed_staad": "NOT_RUN",
+      "limitations": [
+        "Public synthetic section is not certified W8×18 geometry; major inertia and actions are source-based; other properties illustrative.",
+        "Legacy failure must not be concealed: moment residual about 0.001349 kNm. EB deformed equilibrium only; no full DAM, 3D nonlinear, or equivalent STAAD nonlinear export.",
+        "Source notional load arithmetic differs; use actual applied 0.09 kip.",
+        "Legacy BS steel screening reports FAIL on the public synthetic carrier; it is not an AISC 2005 resistance result."
+      ],
+      "metrics": [
+        {
+          "label": "EB lateral tip displacement",
+          "unit": "mm",
+          "vendor": 29.092652,
+          "independent": 29.083,
+          "historical_ui": 29.05127730560857,
+          "tolerance": "relative ≤ 1%",
+          "method": "ELASTIC_EB_COMPARISON"
+        },
+        {
+          "label": "EB base moment",
+          "unit": "kN·m",
+          "vendor": 6.93274910913456,
+          "independent": 6.933878957424835,
+          "historical_ui": 6.92676358334399,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "ELASTIC_EB_COMPARISON"
+        },
+        {
+          "label": "Legacy physical moment residual",
+          "unit": "kN·m",
+          "vendor": null,
+          "independent": null,
+          "historical_ui": 0.0013489474973220617,
+          "tolerance": "retain FAIL, no tolerance relaxation",
+          "method": "LEGACY_PDELTA_DIAGNOSTIC"
+        }
+      ],
+      "historical_evidence": {
+        "draft_pr": "https://github.com/reallakshman19/SteelSections/pull/70",
+        "head_sha": "726b360f3cd3644ad12b89a9868ef80b3e9540cc",
+        "browser_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51705856097",
+        "status": "HISTORICAL_ACTUAL_UI_NOT_CURRENT_RUN"
+      }
+    },
+    {
+      "id": "B5-02",
+      "title": "W6×15 W-section classification and compression",
+      "edition": "AISC 360-22",
+      "scope": "B4.1, E3/E4/E7 bounded W compression; Fy-only grade unverified.",
+      "source_url": "https://docs.bentley.com/LiveContent/web/STAAD.Pro-v2025.0.1/Help/en/topics/Verification/Design%20Steel%20AISC%20360/v-stpst_AISC_360_22_W_Section_Classification.html",
+      "public_model": "benchmarks/B5-02-public-model.json",
+      "model_sha256": "80e4bc699217a516f91952e609aef28d778e45ef9217ff7577389274dff63a75",
+      "source_class": "PUBLIC_BENTLEY_SCOPED_VERIFICATION",
+      "linked_check_ids": [
+        "US.WCOMP"
+      ],
+      "methods": [
+        "LRFD",
+        "ASD_CAPACITY_ONLY"
+      ],
+      "historical_comparison_status": "MATCH_REVIEW_ONLY",
+      "historical_frame_status": "REVIEW",
+      "historical_steel_status": "NOT_EVALUATED",
+      "historical_equilibrium": "Both PASS",
+      "historical_scoped_status": "REVIEW",
+      "licensed_staad": "NOT_RUN",
+      "limitations": [
+        "Source Fy70 ksi exceeds reported Fu65 ksi; grade not verified. Do not infer tensile or combined design.",
+        "Four classification categories exact; source G and FEA G kept separate.",
+        "ASD is isolated resistance only, not an actual ASD demand case. H1 pure-axial illustration only."
+      ],
+      "metrics": [
+        {
+          "label": "Controlling LRFD axial capacity",
+          "unit": "kip",
+          "vendor": 262.03,
+          "independent": 262.034511775,
+          "historical_ui": 262.034511775,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "LRFD"
+        },
+        {
+          "label": "Axial compression utilization",
+          "unit": "1",
+          "vendor": 0.057,
+          "independent": 0.0572443679,
+          "historical_ui": 0.0572443679,
+          "tolerance": "absolute ≤ 0.0005",
+          "method": "LRFD"
+        },
+        {
+          "label": "Isolated ASD axial capacity",
+          "unit": "kip",
+          "vendor": 174.34,
+          "independent": 174.340993,
+          "historical_ui": 174.340993,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "ASD_CAPACITY_ONLY"
+        },
+        {
+          "label": "Pure axial H1 illustration",
+          "unit": "1",
+          "vendor": 0.029,
+          "independent": 0.028622184,
+          "historical_ui": 0.028622184,
+          "tolerance": "absolute ≤ 0.0005",
+          "method": "LRFD"
+        }
+      ],
+      "historical_evidence": {
+        "draft_pr": "https://github.com/reallakshman19/SteelSections/pull/81",
+        "head_sha": "57673b7d4af45d8082f1ced8e9c25893ef62199e",
+        "browser_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51735973791",
+        "status": "HISTORICAL_ACTUAL_UI_NOT_CURRENT_RUN"
+      }
+    },
+    {
+      "id": "B5-03",
+      "title": "W14×90 compression and torsional buckling",
+      "edition": "AISC 360-16",
+      "scope": "Isolated nonslender rolled W E3/E4 comparison; true source FAIL.",
+      "source_url": "https://docs.bentley.com/LiveContent/web/STAAD.Pro%20Help-v18/en/GUID-5B3454F6-B126-E354-4934-09173F13E4C5.html",
+      "public_model": "benchmarks/B5-03-public-model.json",
+      "model_sha256": "8fa35ace3357cf33e538b38ad8977738178167748a672e73e193a2bf876be5b2",
+      "source_class": "PUBLIC_BENTLEY_SCOPED_VERIFICATION",
+      "linked_check_ids": [
+        "US.WCOMP16"
+      ],
+      "methods": [
+        "LRFD"
+      ],
+      "historical_comparison_status": "MATCH_EXPECTED_FAILURES_RETAINED",
+      "historical_frame_status": "FAIL",
+      "historical_steel_status": "FAIL",
+      "historical_equilibrium": "Both PASS",
+      "historical_scoped_status": "FAIL",
+      "licensed_staad": "NOT_RUN",
+      "limitations": [
+        "Actual source D140 kip and L420 kip gives 840 kip factored, not the prose D180 kip.",
+        "Source LY15 ft is code design length only; actual 30 ft physical pin-pin column has no intermediate brace.",
+        "Nonslender E3/E4 only, no 2016 E7 or whole code qualification."
+      ],
+      "metrics": [
+        {
+          "label": "E3 major-axis LRFD strength",
+          "unit": "kip",
+          "vendor": 927.5,
+          "independent": 927.45280132633,
+          "historical_ui": 927.45280132633,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "LRFD"
+        },
+        {
+          "label": "E3 minor-axis LRFD strength",
+          "unit": "kip",
+          "vendor": 1003,
+          "independent": 1002.63416933644,
+          "historical_ui": 1002.63416933644,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "LRFD"
+        },
+        {
+          "label": "E4 governing torsional LRFD strength",
+          "unit": "kip",
+          "vendor": 837,
+          "independent": 837.011761661613,
+          "historical_ui": 837.011761661613,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "LRFD"
+        },
+        {
+          "label": "Interaction / compression ratio",
+          "unit": "1",
+          "vendor": 1.004,
+          "independent": 1.003570127058257,
+          "historical_ui": 1.003570127058257,
+          "tolerance": "absolute ≤ 0.005 and FAIL",
+          "method": "LRFD"
+        },
+        {
+          "label": "Actual frame elastic stability factor",
+          "unit": "1",
+          "vendor": null,
+          "independent": 0.951748117,
+          "historical_ui": 0.9522355457376243,
+          "tolerance": "physical FAIL retained; independent Euler diagnostic",
+          "method": "PHYSICAL_DIAGNOSTIC"
+        }
+      ],
+      "historical_evidence": {
+        "draft_pr": "https://github.com/reallakshman19/SteelSections/pull/86",
+        "head_sha": "8e05df581382d52bcc63142412339a9116bf1f6c",
+        "browser_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51740605543",
+        "status": "HISTORICAL_ACTUAL_UI_NOT_CURRENT_RUN"
+      }
+    },
+    {
+      "id": "B5-04",
+      "title": "W18×50 full-span UDL and F2 LTB",
+      "edition": "AISC 360-16",
+      "scope": "Isolated compact W major-axis F2; exact signed native interval Cb; source declared Cb comparison separate.",
+      "source_url": "https://docs.bentley.com/LiveContent/web/STAAD.Pro%20Help-v16/en/GUID-5889D07F-5567-D4E9-9147-09173F13E4C5.html",
+      "public_model": "benchmarks/B5-04-public-model.json",
+      "model_sha256": "09ea939a42dfd7eb139d8dae31c41fa0e84154fdd2e2d67931499e0237f8dee0",
+      "source_class": "PUBLIC_BENTLEY_SCOPED_VERIFICATION",
+      "linked_check_ids": [
+        "US.F2LTB16"
+      ],
+      "methods": [
+        "LRFD",
+        "ASD_CAPACITY_ONLY"
+      ],
+      "historical_comparison_status": "MATCH_REVIEW_ONLY",
+      "historical_frame_status": "REVIEW",
+      "historical_steel_status": "NOT_EVALUATED",
+      "historical_equilibrium": "Both PASS",
+      "historical_scoped_status": "REVIEW",
+      "licensed_staad": "NOT_RUN",
+      "limitations": [
+        "Actual true UDL, no equivalent point loads. Source design thirds are not physical intermediate supports.",
+        "Center actual Cb=1.0135135; declared source Cb=1.01 comparison only.",
+        "ASD resistance is isolated, no actual ASD demand check. No actual brace strength or warping LTB qualification."
+      ],
+      "metrics": [
+        {
+          "label": "Maximum major-axis moment",
+          "unit": "kip-ft",
+          "vendor": 266.4,
+          "independent": 266.4375,
+          "historical_ui": 266.4375,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "LRFD"
+        },
+        {
+          "label": "Declared-Cb LRFD capacity",
+          "unit": "kip-ft",
+          "vendor": 305.5,
+          "independent": 305.4088533793,
+          "historical_ui": 305.4088533793,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "LRFD"
+        },
+        {
+          "label": "Declared-Cb ASD capacity",
+          "unit": "kip-ft",
+          "vendor": 203.3,
+          "independent": 203.1995032464,
+          "historical_ui": 203.1995032464,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "ASD_CAPACITY_ONLY"
+        },
+        {
+          "label": "Actual exact-Cb LRFD capacity",
+          "unit": "kip-ft",
+          "vendor": null,
+          "independent": 306.4712871749,
+          "historical_ui": 306.4712871749,
+          "tolerance": "compare independent exact moment gradient",
+          "method": "LRFD"
+        },
+        {
+          "label": "Actual exact-Cb controlling UR",
+          "unit": "1",
+          "vendor": null,
+          "independent": 0.8693718176867403,
+          "historical_ui": 0.8693718176867403,
+          "tolerance": "review only",
+          "method": "LRFD"
+        },
+        {
+          "label": "Declared-Cb comparison UR",
+          "unit": "1",
+          "vendor": 0.872,
+          "independent": 0.8723961242508099,
+          "historical_ui": 0.8723961242508099,
+          "tolerance": "absolute ≤ 0.005",
+          "method": "LRFD"
+        }
+      ],
+      "historical_evidence": {
+        "draft_pr": "https://github.com/reallakshman19/SteelSections/pull/90",
+        "head_sha": "959d936c3116804375ff17ea7455bb20560bf462",
+        "browser_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51745549242",
+        "status": "HISTORICAL_ACTUAL_UI_NOT_CURRENT_RUN"
+      }
+    },
+    {
+      "id": "B5-05",
+      "title": "W14×99 combined compression and biaxial bending",
+      "edition": "AISC 360-16",
+      "scope": "Isolated H1-1a/b, E3/E4, F2/F3/F6 first-order source comparison with two actual independent action sets.",
+      "source_url": "https://docs.bentley.com/LiveContent/web/STAAD.Pro%20Help-v21/en/GUID-AC54D87C-C436-406B-9FFB-360DD861343C.html",
+      "public_model": "benchmarks/B5-05-public-model.json",
+      "model_sha256": "ab7558dd69d5a99549fa7496a8f84ef4834d47ac50ba244e3b6226e57369bb1d",
+      "source_class": "PUBLIC_BENTLEY_SCOPED_VERIFICATION",
+      "linked_check_ids": [
+        "US.H1B16"
+      ],
+      "methods": [
+        "LRFD",
+        "ASD"
+      ],
+      "historical_comparison_status": "MATCH_REVIEW_ONLY",
+      "historical_frame_status": "REVIEW",
+      "historical_steel_status": "NOT_EVALUATED",
+      "historical_equilibrium": "Both PASS",
+      "historical_scoped_status": "REVIEW",
+      "licensed_staad": "NOT_RUN",
+      "limitations": [
+        "Actual separate LRFD and ASD cases; no 1.5 scaling or shared-envelope substitution.",
+        "Declared Cb=1 for comparison; actual gradient Cb=1.666667 is diagnostic only because installed end twist restraint is not established.",
+        "No Chapter C qualification; source SGR28 A992 design grade overrides generic deck FY; exact manufacturer nominal geometry differs slightly from rounded output."
+      ],
+      "metrics": [
+        {
+          "label": "LRFD H1 interaction",
+          "unit": "1",
+          "vendor": 0.929,
+          "independent": 0.9289823693857435,
+          "historical_ui": 0.9289823693857435,
+          "tolerance": "absolute ≤ 0.005",
+          "method": "LRFD"
+        },
+        {
+          "label": "ASD H1 interaction",
+          "unit": "1",
+          "vendor": 0.932,
+          "independent": 0.9318348486017303,
+          "historical_ui": 0.9318348486017305,
+          "tolerance": "absolute ≤ 0.005",
+          "method": "ASD"
+        },
+        {
+          "label": "LRFD axial resistance",
+          "unit": "kip",
+          "vendor": 1127.8,
+          "independent": 1127.7910642452089,
+          "historical_ui": 1127.7910642452089,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "LRFD"
+        },
+        {
+          "label": "LRFD major-axis resistance",
+          "unit": "kip-ft",
+          "vendor": 642.34,
+          "independent": 642.3480285580382,
+          "historical_ui": 642.3480285580382,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "LRFD"
+        },
+        {
+          "label": "LRFD minor-axis resistance",
+          "unit": "kip-ft",
+          "vendor": 311.15,
+          "independent": 311.4076739662394,
+          "historical_ui": 311.4076739662394,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "LRFD"
+        },
+        {
+          "label": "ASD axial resistance",
+          "unit": "kip",
+          "vendor": 750.36,
+          "independent": 750.3599895177705,
+          "historical_ui": 750.3599895177705,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "ASD"
+        },
+        {
+          "label": "ASD major-axis resistance",
+          "unit": "kip-ft",
+          "vendor": 427.37,
+          "independent": 427.37726450967284,
+          "historical_ui": 427.37726450967284,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "ASD"
+        },
+        {
+          "label": "ASD minor-axis resistance",
+          "unit": "kip-ft",
+          "vendor": 207.02,
+          "independent": 207.190734508476,
+          "historical_ui": 207.190734508476,
+          "tolerance": "relative ≤ 0.5%",
+          "method": "ASD"
+        }
+      ],
+      "historical_evidence": {
+        "draft_pr": "https://github.com/reallakshman19/SteelSections/pull/92",
+        "head_sha": "64bb9552c7191feddcac577efdd986dd0e2da24b",
+        "browser_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51751829042",
+        "status": "HISTORICAL_ACTUAL_UI_NOT_CURRENT_RUN"
+      }
+    }
+  ]
+}

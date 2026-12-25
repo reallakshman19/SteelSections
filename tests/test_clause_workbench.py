@@ -81,7 +81,8 @@ def test_explicit_unknown_profile_and_mismatch_withhold():
 def test_exact_source_benchmark_catalogue_no_cross_code_claims():
     from core.clause_registry import benchmark_groups
     import hashlib
-    groups=benchmark_groups("US_DEVELOPMENT")
+    all_groups=benchmark_groups("US_DEVELOPMENT")
+    groups=[g for g in all_groups if g["validation_status"]=="LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN"]
     assert sum(g["method_control_count"] for g in groups)==58
     assert sum(g["source_case_count"] for g in groups)==35
     for g in groups:
@@ -90,6 +91,10 @@ def test_exact_source_benchmark_catalogue_no_cross_code_claims():
         assert g["validation_status"]=="LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN"
         assert all(c["methods"]==(["STATIC_STRENGTH_DIAGNOSTIC"] if g["group_id"]=="aci-breakout" else ["SOURCE_PRODUCT_LIMIT_DIAGNOSTIC"] if g["group_id"]=="aci-product" else ["PRESSURE_DIAGNOSTIC"] if g["group_id"]=="asce-wind" else ["LRFD","ASD"]) for c in g["controls"])
     assert groups[0]["linked_check_ids"]==["US.D2.YIELD","US.D2.RUPTURE"]
+    historical=[g for g in all_groups if g["validation_status"]=="HISTORICAL_PUBLIC_COMPARISON_NOT_CURRENT_RUN"]
+    assert len(historical)==4 and sum(g["method_control_count"] for g in historical)==7
+    assert [g["linked_check_ids"] for g in historical]==[["US.WCOMP"],["US.WCOMP16"],["US.F2LTB16"],["US.H1B16"]]
+    assert all(g["licensed_staad"]=="NOT_RUN" for g in historical)
     assert benchmark_groups("UK_LEGACY")==() and benchmark_groups("EUROCODE")==()
 
 @pytest.mark.parametrize("profile",list(PROFILES))

@@ -179,7 +179,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
    trace.append(div);
   }
   const groups=(registry.benchmark_groups??[]).filter(g=>g.linked_check_ids.includes(chosen.check_id));
-  if(groups.length)for(const g of groups){const exact=g.controls.filter(c=>c.linked_check_ids?.includes(chosen.check_id));if(exact.length)trace.append(node("p","Related exact reference cases: "+exact.map(c=>c.case_id).join(", ")));trace.append(button("Open "+g.group_id+" loadable benchmarks",false,()=>onBenchmark(g.group_id)));}
+  if(groups.length)for(const g of groups){const exact=g.controls.filter(c=>c.linked_check_ids?.includes(chosen.check_id));if(exact.length)trace.append(node("p","Related exact reference cases: "+exact.map(c=>c.case_id).join(", ")));if(g.validation_status==="HISTORICAL_PUBLIC_COMPARISON_NOT_CURRENT_RUN"){trace.append(node("p","Historical benchmark "+g.source+" · "+g.historical_scoped_status+"; not a current-run result."));trace.append(button("Open "+g.controls[0].case_id+" Bentley source comparison",false,()=>onBenchmark(g.group_id)));}else trace.append(button("Open "+g.group_id+" loadable benchmarks",false,()=>onBenchmark(g.group_id)));}
   else trace.append(node("p","No source-linked published benchmark registered for this check yet."));
   const normative=registry.source_intake?.reviewed_formulae?.[chosen.check_id];
   if(normative){const n=node("p","Normative formula: "+normative.clause+" · "+normative.locator+" · "+normative.status+" (not full qualification)");n.dataset.normativeFormula=chosen.check_id;trace.append(n);}
@@ -241,8 +241,8 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
  const groups=registry.benchmark_groups??[];
  if(!groups.length)catalogue.append(node("p","No linked published reference catalogue for this profile; no evidence borrowed from another code."));
  else {
-  catalogue.append(node("p",groups.reduce((n,g)=>n+g.method_control_count,0)+" loadable method controls; not a current-run validation result."));
-  for(const g of groups){const section=node("section");section.append(node("strong",g.group_id+" · "+g.method_control_count+" source controls"),node("p",g.source+" · "+g.scope),node("small","Source dataset SHA-256 "+g.dataset_sha256),node("p",g.controls.map(c=>c.case_id+" ("+c.methods.join("/")+(c.source_class==="SOURCE_GEOMETRY_HAND_CHECK"?"; hand check":"")+")").join(", ")),button("Open "+g.group_id+" benchmark workspace",false,()=>onBenchmark(g.group_id)));catalogue.append(section);}
+  catalogue.append(node("p",groups.filter(g=>g.validation_status==="LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN").reduce((n,g)=>n+g.method_control_count,0)+" loadable method controls; plus historical Bentley source comparisons. Neither represents a current-run validation result."));
+  for(const g of groups){const section=node("section");section.append(node("strong",g.group_id+" · "+g.method_control_count+" source controls"),node("p",g.source+" · "+g.scope),node("small","Source dataset SHA-256 "+g.dataset_sha256),node("p",g.controls.map(c=>c.case_id+" ("+c.methods.join("/")+(c.source_class==="SOURCE_GEOMETRY_HAND_CHECK"?"; hand check":"")+")").join(", ")),button(g.validation_status==="HISTORICAL_PUBLIC_COMPARISON_NOT_CURRENT_RUN"?"Open "+g.controls[0].case_id+" Bentley source comparison":"Open "+g.group_id+" benchmark workspace",false,()=>onBenchmark(g.group_id)));catalogue.append(section);}
  }
  host.append(catalogue);
  const sourceIntake=renderSourceIntake(registry,state);if(sourceIntake)host.append(sourceIntake);
