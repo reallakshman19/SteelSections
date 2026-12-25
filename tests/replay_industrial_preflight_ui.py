@@ -28,6 +28,8 @@ try:
             page.locator('[data-ux-stage="analyze"]').click();nav=page.locator('[data-hud="shear-panel"]')
             if not nav.is_visible():page.get_by_text("All panels ▸",exact=True).click()
             nav.click();q("shear-method").select_option("spatial_stability_preflight");q("shear-subdivisions").select_option("4")
+            expect(q("offset-law-label")).to_be_visible()
+            q("offset-law").select_option("")
             for combo,factor,status in ([("U1",.919330,"HOLD"),("U2",1.072552,"REVIEW")] if ix==0 else [("U1",.442747,"HOLD"),("U2",.459161,"HOLD")]):
                 q("shear-combination").select_option(combo);expect(q("shear-download")).to_be_disabled()
                 q("shear-run").click();expect(q("shear-status")).to_contain_text(status+" · INITIAL STABILITY PREFLIGHT",timeout=180000)
@@ -41,6 +43,19 @@ try:
                 assert json.loads(q("json").input_value())==original and q("method").input_value()==legacy
                 q("shear-status").scroll_into_view_if_needed();page.screenshot(path=a.evidence/(f"T{ix}-{combo}.png"))
                 results.append({"source":source,"excluded_foundations":excluded,"combo":combo,"factor":r["initial_screen"]["elastic_load_factor"],"status":status})
+                q("offset-law").select_option("fixed_global_wrench");expect(q("shear-download")).to_be_disabled()
+                q("shear-run").click();expect(q("shear-status")).to_contain_text("REVIEW · INITIAL STABILITY PREFLIGHT",timeout=180000)
+                expect(q("shear-summary")).to_contain_text("fixed_global_wrench (explicit_reviewer_choice)")
+                with page.expect_download() as d:q("shear-download").click()
+                receipt=a.evidence/(f"T{ix}-{combo}-fixed-receipt.json");d.value.save_as(receipt)
+                fixed=json.loads(receipt.read_text())
+                assert fixed["input_sha256"]==r["input_sha256"] and fixed["analysis_input_sha256"]!=r["analysis_input_sha256"]
+                assert abs(fixed["initial_screen"]["elastic_load_factor"]/r["axial_only_diagnostic"]["elastic_load_factor"]-1)<1e-8
+                assert not fixed["solved"] and not fixed["engineering_qualified"]
+                assert json.loads(q("json").input_value())==original and q("method").input_value()==legacy
+                q("shear-status").scroll_into_view_if_needed();page.screenshot(path=a.evidence/(f"T{ix}-{combo}-fixed.png"))
+                results[-1]["fixed_law_factor"]=fixed["initial_screen"]["elastic_load_factor"]
+                q("offset-law").select_option("");expect(q("shear-download")).to_be_disabled()
             q("shear-subdivisions").select_option("2");expect(q("shear-download")).to_be_disabled()
         assert not errors,errors
         (a.evidence/"browser-receipt.json").write_text(json.dumps({"cases":results,"page_errors":errors,"stale_receipt_invalidated":True,"legacy_unchanged":True},indent=2))
