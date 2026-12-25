@@ -16,6 +16,9 @@ try:
   page.on("pageerror",lambda e:errs.append(str(e)));page.goto(f"http://127.0.0.1:{srv.server_port}/web/index.html")
   page.get_by_role("button",name="3D Workbench",exact=True).click()
   page.locator('[data-ux-stage="review"]').click();page.locator('[data-hud="uxml-panel"]').click()
+  page.locator('[data-wb="file"]').set_input_files(Path(__file__).parent/"fixtures/shear-frame-cantilever.json")
+  expect(page.locator('[data-wb="status"]')).to_contain_text("Draft model loaded",timeout=60000)
+  page.wait_for_function("document.querySelector('[data-wb=json]').value.trim().startsWith('{')",timeout=30000)
   q=lambda k:page.locator('[data-uxml="'+k+'"]');model=lambda:json.loads(page.locator('[data-wb="json"]').input_value());before=model()
   q("sample").click();expect(q("summary")).to_contain_text("2 steel members",timeout=30000);expect(q("summary")).to_contain_text("1 reference components");expect(q("summary")).to_contain_text("7 m workpoint length");expect(q("summary")).to_contain_text("1 proposed interior host stations");expect(q("status")).to_contain_text("ANALYSIS NOT RUN")
   assert model()==before

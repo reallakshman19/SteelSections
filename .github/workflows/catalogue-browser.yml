@@ -318,6 +318,13 @@ jobs:
           cp _site/build-manifest.json evidence/uxml-d04/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/uxml-d04/commit-tree.txt
           (cd evidence/uxml-d04 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D05 actual solved current analysis export and import
+        run: |
+          node --test tests/test_uxml_*.mjs
+          python tests/replay_uxml_d05.py --site _site --evidence evidence/uxml-d05
+          cp _site/build-manifest.json evidence/uxml-d05/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d05/commit-tree.txt
+          (cd evidence/uxml-d05 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Audit A6 mixed rack tie custody and loaded foundation removal
         run: |
           python tests/replay_audit_a6_mixed_ties.py --site _site --evidence evidence/audit-a6-mixed-ties
@@ -587,3 +594,10 @@ jobs:
         with:
           name: structural-uxml-d04-exact
           path: evidence/uxml-d04
+      - name: Upload exact current structural UXML exchange evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: structural-uxml-d05-exact
+          path: evidence/uxml-d05
+          if-no-files-found: warn
