@@ -448,7 +448,7 @@ export function renderResultsExplorer(host,{
       pieces.push(selectOf("Member action combination",combos.map(n=>[n,n]),active,v=>{s.comboByMember.set(selectedId,v);repeat();}));
       pieces.push(text("p",active===u.combo?"Governing design combination selected.":"Selected action combination is not the reported governing design combination."));
       if(result.member_diagram_fields){
-        pieces.push(text("h4","Continuous section-action diagram"),selectOf("Exact section diagram component",FORCE_FIELDS.map((a,i)=>[String(i),a[1]+" ("+a[2]+")"]),String(s.exactForce),v=>{s.exactForce=Number(v);repeat();}));
+        pieces.push(text("h4","Continuous section-action diagram"),selectOf("Exact section action",FORCE_FIELDS.map((a,i)=>[String(i),a[1]+" ("+a[2]+")"]),String(s.exactForce),v=>{s.exactForce=Number(v);repeat();}));
         pieces.push(renderExactField(exactField(result,selectedId,active,"f",s.exactForce)));
         const sls=Object.keys(result.combination_factors?.SLS??{});
         if(sls.length){const requested=s.dispComboByMember.get(selectedId),dcase=sls.includes(requested)?requested:sls[0];
