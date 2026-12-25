@@ -27,6 +27,8 @@ on:
       - 'tests/replay_shear_3d_browser.py'
       - 'tests/replay_roadmap_browser.py'
       - 'tests/replay_b5_01_ui.py'
+      - 'tests/replay_audit_a1_ui.py'
+      - 'tests/fixtures/audit-a1-*.json'
       - 'tests/b5_public_benchmark.py'
       - 'tests/fixtures/roadmap-industrial-reference.json'
       - 'tests/fixtures/roadmap-legacy-spring.json'
@@ -34,6 +36,7 @@ on:
       - 'tests/fixtures/shear-frame-cantilever.json'
       - 'tests/replay_svg_overlay_links.py'
       - 'tests/replay_svg_model_labels.py'
+      - 'tests/replay_preview_profile_load_density.py'
       - 'tests/replay_civil_ux01_native_zoom.py'
       - 'tests/replay_civil_ux02_loads.py'
       - 'tests/replay_civil_ux03_pipe_reactions.py'
@@ -184,6 +187,12 @@ jobs:
           cp _site/build-manifest.json evidence/svg-load-labels/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/svg-load-labels/commit-tree.txt
           (cd evidence/svg-load-labels && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify preview profile identity and dense actual load annotations
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_preview_profile_load_density.py --site _site --evidence evidence/preview-profile-load-density
+          cp _site/build-manifest.json evidence/preview-profile-load-density/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/preview-profile-load-density/commit-tree.txt
+          (cd evidence/preview-profile-load-density && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify overlay presets, independent label groups, result state, collision and legend filter
         run: |
           CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_overlay_config.py --site _site --evidence evidence/svg-overlay-config
@@ -246,6 +255,12 @@ jobs:
           cp _site/build-manifest.json evidence/b5-01/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/b5-01/commit-tree.txt
           (cd evidence/b5-01 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify physical span serviceability and incomplete equilibrium in actual browser
+        run: |
+          python tests/replay_audit_a1_ui.py --site _site --evidence evidence/audit-a1
+          cp _site/build-manifest.json evidence/audit-a1/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a1/commit-tree.txt
+          (cd evidence/audit-a1 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
         run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
       - name: Verify graphical draft load application and exact signed six actions
@@ -331,6 +346,7 @@ jobs:
             !evidence/svg-model-labels/**
             !evidence/svg-load-labels/**
             !evidence/svg-overlay-config/**
+            !evidence/preview-profile-load-density/**
             !evidence/svg-ur-heatmap/**
             !evidence/svg-signed-heatmap/**
             !evidence/svg-component-overlay/**
@@ -343,6 +359,7 @@ jobs:
             !evidence/clause-crosscode/**
             !evidence/roadmap/**
             !evidence/b5-01/**
+            !evidence/audit-a1/**
             !evidence/environmental-ws02/**
             !evidence/environmental-ws03/**
             !evidence/environmental-ws04/**
@@ -404,6 +421,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: preview-profile-load-density-exact
+          path: evidence/preview-profile-load-density
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
           name: svg-overlay-config-exact
           path: evidence/svg-overlay-config
       - uses: actions/upload-artifact@v4
@@ -441,3 +463,8 @@ jobs:
         with:
           name: b5-01-public-benchmark-ui-recovery
           path: evidence/b5-01
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a1-serviceability-exact
+          path: evidence/audit-a1

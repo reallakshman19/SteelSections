@@ -1,3 +1,4 @@
+import {codeBasisDisplay} from "./design-fields.mjs";
 import { attachWorkbenchPanel } from "./workbench-panel.mjs";
 import { copyCaseSections, caseSectionRows, caseSectionPayload } from "./case-catalog.mjs";
 import { plateView } from "./plate-view.mjs";
@@ -121,16 +122,13 @@ const numberKeys = [
 const boolKeys = ["include_self_weight", "rotate_post_90", "use_knee_brace", "tpost_eccentric"];
 
 function updateCodeBadge() {
-  if (activeMode === "workbench") {
-    $("code-badge").textContent = workbenchStore?.getModel().code_basis || "No workbench code basis declared";
-    return;
-  }
+  const badge=$("code-badge");
   try {
-    const d = JSON.parse($("design").value);
-    $("code-badge").textContent = d.code_basis || "BS5950_BS8110_LEGACY";
-  } catch {
-    // Ignore while JSON is mid-edit.
-  }
+    const basis=activeMode==="workbench"?workbenchStore?.getModel().code_basis:JSON.parse($("design").value).code_basis||"BS5950_BS8110_LEGACY";
+    badge.dataset.codeBasis=basis??"";
+    badge.textContent=codeBasisDisplay(basis,activeMode);
+    badge.title=activeMode==="workbench"?"Active workbench profile; scope and validation depend on individual clause receipts.":"Single Support uses legacy BS or scoped Eurocode checks. US preview is in 3D Workbench.";
+  } catch { /* Ignore while JSON is mid-edit. */ }
 }
 
 async function registerServiceWorker() {

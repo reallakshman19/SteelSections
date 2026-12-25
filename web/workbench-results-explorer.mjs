@@ -38,7 +38,7 @@ export function utilizationFor(result,id) {
   const r=own(result?.steel_design?.members,id);
   const ur=finite(r?.["Gov. UR"])&&r["Gov. UR"]>=0?r["Gov. UR"]:null;
   const status=r?.Status;
-  if(r?.demand_integrity_status==="PHYSICAL_EQUILIBRIUM_FAIL")return {category:status==="FAIL"?"fail":"missing",status,ur:null,combo:r["Gov. Combo"]??null,lowerBound:false,warning:r["Review warnings"]};
+  if(["PHYSICAL_EQUILIBRIUM_FAIL","PHYSICAL_EQUILIBRIUM_NOT_EVALUATED"].includes(r?.demand_integrity_status))return {category:status==="FAIL"?"fail":"missing",status,ur:null,combo:r["Gov. Combo"]??null,lowerBound:false,warning:r["Review warnings"]};
   const category=status==="FAIL"?"fail":!["PASS","REVIEW"].includes(status)||ur===null?"missing":
     ur>1?"fail":status==="PASS"?"pass":"review";
   return {category,status:typeof status==="string"?status:(result?.steel_design?.status==="NOT_EVALUATED"?"NOT_EVALUATED":"NOT_REPORTED"),ur,
@@ -103,7 +103,7 @@ export function sourceSteelDetails(result,id){
 export function resultCoverage(result){
   const status=v=>typeof v==="string"?v:"NOT_REPORTED";
   return {overall:status(result?.analysis_status),frame:status(result?.frame_analysis_status),steel:status(result?.steel_design?.status),component:status(result?.component_design?.status),
-    deflection:typeof result?.defl_ok==="boolean"?(result.defl_ok?(result?.deflection_peak?.coverage?"REVIEW":"PASS"):"FAIL"):"NOT_REPORTED",
+    deflection:result?.deflection_status??(typeof result?.defl_ok==="boolean"?(result.defl_ok?(result?.deflection_peak?.coverage?"REVIEW":"PASS"):"FAIL"):"NOT_REPORTED"),
     equilibrium:Object.entries(result?.equilibrium_by_combo||{}).map(([combo,e])=>({combo,status:status(e.status),force:finite(e.force_norm_kn)?e.force_norm_kn:null,moment:finite(e.moment_norm_knm)?e.moment_norm_knm:null}))};
 }
 export function solvedStationActions(result,id,combo) {
@@ -305,7 +305,15 @@ export function renderResultsExplorer(host,{
   search.oninput=()=>{s.reviewSearch=search.value;s.reviewLimit=50;renderRows();};filter.append(search);register.append(filter,registerBody);
   register.append(text("p","Member UR is the solver's steel-design governing value; component UR is scoped to its reported check, not comparable as a common capacity. Missing values stay missing."));
   renderRows();pieces.push(register);
-  pieces.push(text("p",`Frame displacement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm limit${typeof result.defl_ok==="boolean"?(result.defl_ok?(result.deflection_peak?.coverage?" · reported mesh value within limit (REVIEW)":" · within limit"):" · exceeds limit"):""}${result.deflection_peak?.combo?" · "+result.deflection_peak.combo:""}. No design approval inferred.`));
+  const absolute=result.absolute_translation_screen;
+  pieces.push(text("p",`Absolute frame movement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm legacy screen${absolute?" · "+absolute.status:typeof result.defl_ok==="boolean"?(result.defl_ok?" · within limit":" · exceeds limit"):""}. Combined deflection: ${coverage.deflection}. No design approval inferred.`));
+  if(result.physical_span_serviceability){
+    const scope=result.physical_span_serviceability;
+    const criterion=r=>r.criterion==="cantilever_transverse_from_root_translation"?"Cantilever · relative to root":r.criterion==="transverse_relative_to_endpoint_chord"?"Beam · relative to span chord":r.reason;
+    const rows=scope.spans.flatMap(r=>Object.entries(r.cases??{}).length?Object.entries(r.cases).map(([c,v])=>[r.span_id,c,criterion(r),format(v.max_mm),format(r.limit_mm),v.ur==null?"Not evaluated":format(v.ur),v.coverage==="CONTINUOUS"?"Continuous":v.coverage==="DISCRETE_MESH_REVIEW"?"Discrete mesh · review":"Nodal / incomplete",v.status]):[[r.span_id,"—",criterion(r),"—","—","—","Not evaluated",r.status]]);
+    pieces.push(text("p","Physical-span serviceability: "+scope.status+" · "+scope.basis));
+    if(rows.length)pieces.push(dataTable(["Physical span","SLS case","Criterion","Relative mm","Limit mm","UR","Coverage","Status"],rows));
+  }
   if(result.deflection_peak?.coverage)pieces.push(text("p",result.deflection_peak.basis+(result.deflection_peak.withheld_member_ids?.length?" · continuous field withheld for released members: "+result.deflection_peak.withheld_member_ids.join(", "):"")));
   if(finite(result.weight_kg))pieces.push(text("p","Reported steel weight basis: "+format(result.weight_kg)+" kg."));
   const modes=resultOverlayModes(result).filter(([key])=>!previewOnly||key!=="utilization_heat");

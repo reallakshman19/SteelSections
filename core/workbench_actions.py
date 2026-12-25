@@ -136,9 +136,13 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                 "displacement_field_basis":"authoritative solved endpoints; conforming discrete P-Delta interpolation for rigid member interior",
             })
             if withheld_field:
-                # Keep numerical residuals, but do not turn a nonconforming
-                # released-member load-point estimate into a physical PASS.
-                receipt[cname]["unverified_released_member_fields"]=sorted(withheld_field)
-                if receipt[cname]["status"]=="PASS":
-                    receipt[cname]["status"]="NOT_EVALUATED"
+                # Force closure is independent of displacement recovery. The
+                # approximate displaced moment residual remains available,
+                # but cannot prove either physical balance or imbalance.
+                e=receipt[cname]
+                e["unverified_released_member_fields"]=sorted(withheld_field)
+                e["force_status"]="PASS" if eF<=e["force_tolerance_kn"] else "FAIL"
+                e["moment_status"]="NOT_EVALUATED"
+                e["diagnostic_moment_status"]="PASS" if eM<=e["moment_tolerance_knm"] else "FAIL"
+                e["status"]="FAIL" if e["force_status"]=="FAIL" else "NOT_EVALUATED"
     return receipt

@@ -32,7 +32,7 @@ export function studySummary(raw,model,sectionRows){
     components:r.component_design?.status??"NOT_EVALUATED",steel:r.steel_design?.status??"NOT_EVALUATED",
     maxUr:finite(r.steel_design?.max_ur)?r.steel_design.max_ur:null,
     maxDefl:finite(r.max_defl_mm)?r.max_defl_mm:null,deflLimit:finite(r.defl_limit_mm)?r.defl_limit_mm:null,
-    equilibrium:!eq.length?"NOT_EVALUATED":eq.every(x=>x.status==="PASS")?"PASS":eq.map(x=>x.status??"NOT_EVALUATED").find(x=>x!=="PASS"),
+    equilibrium:eq.some(x=>x.status==="FAIL")?"FAIL":eq.length&&eq.every(x=>x.status==="PASS")?"PASS":"NOT_EVALUATED",
     eqCount:eq.length,mass};
 }
 

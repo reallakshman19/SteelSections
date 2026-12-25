@@ -10,7 +10,7 @@ from scipy.sparse.linalg import splu
 
 from core.bs_sections import BS_SECTIONS, BSSection
 from core.workbench_schema import ProjectModel, compute_model_hashes, validate_solve_ready
-from core.workbench_serviceability import deflection_reference_m
+from core.workbench_serviceability import deflection_reference_m, span_serviceability
 from core.analysis_settings import load_combinations
 from core.frame_stability import elastic_stability, require_positive_stiffness
 from core.ltb_solver import span_checks
@@ -653,6 +653,15 @@ def solve_workbench_v2(
         cfg.cantilever_deflection_ratio if supp_type in {"T-Post", "Cantilever", "L-Type"} else cfg.portal_deflection_ratio
     )
 
+    span_checks_sls = span_serviceability(model, fe, sls_combos)
+    # Preserve the historical declared absolute-displacement screen as a
+    # separate criterion; it must never override a failed physical-span check.
+    absolute_status = ("FAIL" if max_defl_mm > defl_limit_mm else
+                       "REVIEW" if deflection_peak.get("coverage") else "PASS")
+    deflection_status = ("FAIL" if "FAIL" in (absolute_status, span_checks_sls["status"]) else
+                         "REVIEW" if "REVIEW" in (absolute_status, span_checks_sls["status"]) else "PASS")
+    deflection_ok = {"PASS": True, "FAIL": False}.get(deflection_status)
+
     node_coords = {p.id: p.xyz_m for p in model.joint_ports}
     node_disp_sls = {n_name: (n.DX[sls_primary], n.DY[sls_primary], n.DZ[sls_primary]) for n_name, n in fe.nodes.items()}
     topo_compat = {
@@ -754,10 +763,12 @@ def solve_workbench_v2(
         warnings.append("P_DELTA_PHYSICAL_BALANCE: algebraic convergence is distinct from independent displaced-geometry force/moment balance; this is a small-rotation approximation.")
         warnings.append("P_DELTA_DISCRETIZATION_NOTE: Second-order geometric stiffness acts on element chords; subdivide slender beam-columns (>=4 elements) for member-interior P-little-delta fidelity.")
 
-    if max_defl_mm > defl_limit_mm:
-        warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared service limit is exceeded")
+    if deflection_status == "FAIL":
+        warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared absolute or relative physical-span service limit is exceeded")
+    elif deflection_status == "REVIEW":
+        warnings.append("DEFLECTION_COVERAGE_REVIEW: incomplete continuous displacement or physical-span coverage; do not report a pass")
     frame_fail = (
-        max_defl_mm > defl_limit_mm
+        deflection_status == "FAIL"
         or ltb["status"] == "FAIL"
         or stability["status"] == "FAIL"
         or any(r["status"] == "FAIL" for r in equilibrium.values())
@@ -765,7 +776,7 @@ def solve_workbench_v2(
     # Preserve independent frame and component receipts. A known failure
     # dominates error or incomplete coverage in the overall screening rollup.
     frame_status = component_status(
-        {"status": "FAIL" if frame_fail else "REVIEW"}, stability)
+        {"status": "FAIL" if frame_fail else "NOT_EVALUATED" if any(r["status"] != "PASS" for r in equilibrium.values()) else "REVIEW"}, stability)
     scopes = [{"status": frame_status}]
     if model.code_basis == US_CODE:
         scopes.append(us_receipt(model))
@@ -832,5 +843,9 @@ def solve_workbench_v2(
         "max_sls_rotation_rad": max_rotation_rad,
         "max_sls_translation_reference_ratio": translation_ratio,
         "defl_limit_mm": defl_limit_mm,
-        "defl_ok": max_defl_mm <= defl_limit_mm,
+        "defl_ok": deflection_ok,
+        "deflection_status": deflection_status,
+        "absolute_translation_screen": {"status": absolute_status, "max_mm": max_defl_mm, "limit_mm": defl_limit_mm,
+                                        "basis": "Legacy declared global resultant displacement screen; not a member-relative or drift check"},
+        "physical_span_serviceability": span_checks_sls,
     }

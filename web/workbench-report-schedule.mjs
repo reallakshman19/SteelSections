@@ -253,9 +253,14 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
   else {
     parts.push(facts([["Overall screening",result.overall_status??result.analysis_status??na],["Frame analysis",result.frame_analysis_status??na],
       ["Component coverage",result.component_design?.status??na],["Steel screening",result.steel_design?.status??na],
-      ["Declared method",result.analysis_method],["Max deflection (mm)",result.max_defl_mm],["Deflection limit (mm)",result.defl_limit_mm],
+      ["Declared method",result.analysis_method],["Max deflection (mm)",result.max_defl_mm],["Legacy absolute movement limit (mm)",result.defl_limit_mm],["Combined deflection screening",result.deflection_status??na],
       ["Solver",payload.solver?.name?payload.solver.name+" "+(payload.solver.version??""):undefined]]));
     parts.push("<h3>Named load combinations</h3><pre>"+safe(JSON.stringify(result.combination_factors??model.load_combinations??{},null,2))+"</pre>");
+    if(result.physical_span_serviceability){
+      const scope=result.physical_span_serviceability;
+      const spanRows=scope.spans.flatMap(r=>Object.entries(r.cases??{}).length?Object.entries(r.cases).map(([c,v])=>({span:r.span_id,c,criterion:r.criterion,mm:v.max_mm,limit:r.limit_mm,ur:v.ur,coverage:v.coverage,status:v.status})): [{span:r.span_id,criterion:r.reason,status:r.status}]);
+      parts.push("<h3>Physical-span serviceability</h3><p>"+safe(scope.basis)+"</p>"+table(spanRows,[["Span","span"],["SLS case","c"],["Criterion","criterion"],["Relative mm","mm"],["Limit mm","limit"],["UR","ur"],["Coverage","coverage"],["Status","status"]]));
+    }
     const balances=Object.entries(result.equilibrium_by_combo??{}).map(([combo,v])=>({combo,status:v.status,F:v.force_norm_kn,M:v.moment_norm_kn}));
     parts.push("<h3>Equilibrium</h3>"+table(balances,[["Combination","combo"],["Status","status"],["Force residual (kN)","F"],["Moment residual (kN·m)","M"]]));
     const completeRegister=resultReviewRows(model,result);

@@ -54,3 +54,33 @@ export function placeOverlayLabels(items,W,H,font=11,density=48){
  }
  return placed;
 }
+
+// Screen-space decluttering, independent of engineering values / load names.
+// A hidden cue is still an exact selectable load; never sum, merge, or infer UDL.
+export function layoutLoadCues(items,W,H,{density=72,occupied=[]}={}){
+ const overlap=(a,b,gap=2)=>a.x<b.x+b.w+gap&&a.x+a.w+gap>b.x&&a.y<b.y+b.h+gap&&a.y+a.h+gap>b.y;
+ const inCanvas=r=>r.x>=4&&r.y>=4&&r.x+r.w<=W-4&&r.y+r.h<=H-4;
+ const boxes=[...occupied],arrows=[],shown=[];
+ const finite=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+ const input=items.filter(i=>finite(i.tip)&&finite(i.tail));
+ const ordered=input.map((i,j)=>({...i,j})).sort((a,b)=>(b.priority??0)-(a.priority??0)||a.j-b.j);
+ for(const i of ordered){
+  const [x,y]=i.tip,[tx,ty]=i.tail;
+  const arrow={x:Math.min(x,tx)-6,y:Math.min(y,ty)-6,w:Math.abs(tx-x)+12,h:Math.abs(ty-y)+12};
+  if(shown.length>=density||(i.priority!==2&&arrows.some(a=>overlap(arrow,a,3))))continue;
+  arrows.push(arrow);shown.push({...i,arrow});
+ }
+ // Place near the genuine action, not clamped far from the arrow. If room
+ // is unavailable, keep the cue and exact tooltip/inspector instead.
+ function label(text,font,anchor,measured){
+  if(!text)return null;
+  const width=Math.ceil(Math.max(text.length*font*.72,Number.isFinite(measured)?measured:0))+6,height=font+5,[x,y]=anchor;
+  for(const [left,top,align] of [[x+7,y-height-3,"start"],[x-width-7,y-height-3,"end"],[x+7,y+4,"start"],[x-width-7,y+4,"end"]]){
+   const r={x:left,y:top,w:width,h:height};
+   if(!inCanvas(r)||boxes.some(b=>overlap(r,b))||arrows.some(b=>overlap(r,b,0)))continue;
+   boxes.push(r);return {...r,textAnchor:align,textX:align==="start"?left+2:left+width-2,textY:top+font};
+  }
+  return null;
+ }
+ return {visible:input.length,shown:shown.map(i=>({...i,forceLabel:label(i.forceText,12,i.tail,i.forceWidth??i.measureForce?.()),momentLabel:label(i.momentText,11,i.tip,i.momentWidth??i.measureMoment?.())}))};
+}

@@ -152,3 +152,14 @@ export function attachDesignFields(root,textarea){
  sync.setCatalogue = parts => { Object.assign(catalogue,parts); sync(); };
  textarea.addEventListener("input",sync);sync();return sync;
 }
+
+
+// Presentation only: the canonical profile remains unchanged and unknown
+// values are not silently interpreted as a supported check.
+export function codeBasisDisplay(basis,workspace="workbench"){
+ if(basis===BS)return "BS 5950 / BS 8110 · legacy screening";
+ if(basis===EC)return "EN 1993 / EN 1992 · scoped screening";
+ if(basis==="AISC360_ASCE7_ACI318")return workspace==="workbench"?"AISC 360-22 / ASCE 7-22 / ACI 318-19 · preview":"US profile · unavailable in Single Support";
+ if(basis==="AISC360_ACI318_GULF")return "US/Gulf reference profile · not evaluated";
+ return basis?String(basis)+" · unverified profile":"No code basis declared";
+}
