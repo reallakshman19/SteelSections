@@ -52,6 +52,18 @@ def result_body(payload, additive_receipts=None, model=None, audit_receipt=None)
  # Validate every new field against the actual case roster and governing
  # source BEFORE removing this one named additive field from comparison.
  if additive_receipts is not None:
+  receipt=r.pop("engineering_status",None)
+  assert receipt and receipt["schema"]=="steel-sections/engineering-status/v1"
+  # The matched linear journeys must preserve the old boolean and every
+  # numerical output. Independently validate exactly this additive contract.
+  d=receipt["deflection"];expected_deflection="PASS" if r["max_defl_mm"]<=r["defl_limit_mm"] else "FAIL"
+  assert d["status"]==expected_deflection and d["coverage_complete"] and r["defl_ok"]==(expected_deflection=="PASS")
+  assert d["max_mm"]==r["max_defl_mm"] and d["limit_mm"]==r["defl_limit_mm"]
+  eq=r["equilibrium_by_combo"];summary=receipt["equilibrium"]
+  assert set(summary["by_combo"])==set(eq)
+  assert summary["coverage_complete"] and summary["combination_count"]==len(eq)
+  assert all(summary["by_combo"][k]["status"]==v["status"] for k,v in eq.items())
+  assert summary["status"]==("FAIL" if any(v["status"]=="FAIL" for v in eq.values()) else "PASS")
   expected=set(r.get("combination_factors",{}).get("ULS",{}))
   for mid,member in r.get("steel_design",{}).get("members",{}).items():
    added=member.pop("case_checks",None)

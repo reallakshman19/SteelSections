@@ -160,7 +160,18 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   trace.dataset.clauseTrace=chosen.receipt_id;trace.append(node("p",chosen.entity_id+" · "+chosen.combo_id+" · "+(chosen.clause??chosen.mechanism_id)+" · "+chosen.status+" · "+chosen.validation));
   if(chosen.station)trace.append(node("p",(chosen.station.kind==="NATIVE_EXACT_EXTREMUM"?"Actual exact native extremum ":"Actual sampled station ")+chosen.station.x_m+" m ("+chosen.station.side+")"));
   if(chosen.reason)trace.append(node("p",chosen.reason));
-  if(chosen.diagnostic_utilization!=null)trace.append(node("p","UNBALANCED NATIVE DEMAND — diagnostic UR "+fmt(chosen.diagnostic_utilization)+"; assessed ratio unavailable."));
+  if(chosen.diagnostic_utilization!=null)trace.append(node("p",(chosen.demand_integrity?.status==="FAIL"?"UNBALANCED NATIVE DEMAND":"UNVERIFIED NATIVE DEMAND")+" — diagnostic UR "+fmt(chosen.diagnostic_utilization)+"; assessed ratio unavailable."));
+  if(["US.WCOMP","US.WCOMP16"].includes(chosen.check_id)&&chosen.source?.classification){
+   const w=node("section");w.dataset.wCompressionSummary="true";w.append(node("h5",chosen.check_id==="US.WCOMP16"?"AISC 360-16 · nonslender W axial buckling":"W-section classification and axial buckling"));
+   const table=node("table"),body=table.createTBody();
+   const head=table.createTHead().insertRow();for(const title of ["Element / action","Width / thickness","Class"])head.append(node("th",title));
+   for(const [k,v] of Object.entries(chosen.source.classification)){const row=body.insertRow();row.append(cell(k.replaceAll("_"," ")),cell(fmt(v.ratio)),cell(v.class));}
+   const modes=node("table"),mb=modes.createTBody(),mh=modes.createTHead().insertRow();for(const title of (chosen.check_id==="US.WCOMP16"?["Mode","Gross area (mm²)","LRFD (kN)","Axial UR"]:["Mode","Effective area (mm²)","LRFD (kN)","ASD (kN), isolated"]))mh.append(node("th",title));
+   for(const [k,v] of Object.entries(chosen.source.compression_modes??{})){const row=mb.insertRow();row.append(cell(k+(k===chosen.source.governing_mode?" · governing":"")),cell(fmt(v.effective_area_mm2)),cell(fmt(v.lrfd_kn)),cell(chosen.check_id==="US.WCOMP16"?fmt(v.ur)+(v.ur>1?" · FAIL":" · below unity"):fmt(v.asd_kn)));}
+   w.append(table,modes,node("p","Axial UR "+fmt(chosen.utilization)+(chosen.check_id==="US.WCOMP16"?" · "+chosen.status:" · Pure axial H1 illustration "+fmt(chosen.source.pure_axial_h1_ratio)+" (not governing UR).")),
+            node("p","Material: "+chosen.source.material_status+" · code G "+fmt(chosen.source.code_calculation_g_mpa)+" MPa; analysis G "+fmt(chosen.source.analysis_g_mpa)+" MPa. No whole-member design approval."));
+   if(chosen.check_id==="US.WCOMP16")w.append(node("p","Physical length "+fmt(chosen.source.physical_length_mm)+" mm; declared effective lengths X / Y / Z "+Object.values(chosen.source.declared_effective_lengths_mm??{}).map(fmt).join(" / ")+" mm. They do not create physical braces. Separate frame stability remains authoritative."));trace.append(w);
+  }
   for(const s of chosen.steps??[]){
    const div=node("div");div.className="clause-trace-step";div.dataset.clauseStep=s.id;mark(div,s.input_ids.some(id=>linked.inputIds.has(id)));
    div.append(node("strong",s.label+" = "+fmt(s.value)+" "+s.unit));
@@ -168,7 +179,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
    trace.append(div);
   }
   const groups=(registry.benchmark_groups??[]).filter(g=>g.linked_check_ids.includes(chosen.check_id));
-  if(groups.length)for(const g of groups){const exact=g.controls.filter(c=>c.linked_check_ids?.includes(chosen.check_id));if(exact.length)trace.append(node("p","Related exact reference cases: "+exact.map(c=>c.case_id).join(", ")));trace.append(button("Open "+g.group_id+" loadable benchmarks",false,()=>onBenchmark(g.group_id)));}
+  if(groups.length)for(const g of groups){const exact=g.controls.filter(c=>c.linked_check_ids?.includes(chosen.check_id));if(exact.length)trace.append(node("p","Related exact reference cases: "+exact.map(c=>c.case_id).join(", ")));if(g.validation_status==="HISTORICAL_PUBLIC_COMPARISON_NOT_CURRENT_RUN"){trace.append(node("p","Historical benchmark "+g.source+" · "+g.historical_scoped_status+"; not a current-run result."));trace.append(button("Open "+g.controls[0].case_id+" Bentley source comparison",false,()=>onBenchmark(g.group_id)));}else trace.append(button("Open "+g.group_id+" loadable benchmarks",false,()=>onBenchmark(g.group_id)));}
   else trace.append(node("p","No source-linked published benchmark registered for this check yet."));
   const normative=registry.source_intake?.reviewed_formulae?.[chosen.check_id];
   if(normative){const n=node("p","Normative formula: "+normative.clause+" · "+normative.locator+" · "+normative.status+" (not full qualification)");n.dataset.normativeFormula=chosen.check_id;trace.append(n);}
@@ -201,6 +212,23 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
     detail.append(g,node("p","Red: reviewed free edge; orange: actual support resultant point. Click a geometry term to link its calculation."));trace.append(detail);
    }
   }
+  if(chosen.check_id==="US.H1B16"&&chosen.source?.paired_method_comparisons){
+   const h=node("section");h.dataset.h1b16Summary="true";
+   h.append(node("h5","AISC 360-16 H1.B · independent LRFD and ASD source comparison"),node("p","First-order review only. Separate actual source actions; declared Cb=1.0 comparison; actual gradient is diagnostic only. No Chapter C or physical twist restraint qualification."));
+   const t=node("table"),header=t.createTHead().insertRow(),body=t.createTBody();
+   for(const l of ["Method / actual case","Pc (kN)","Mc major (kN·m)","Mc minor (kN·m)","Signed P / Mmajor / Mminor","Station (m)","Clause","UR / status","Actual gradient Cb (diagnostic)"])header.append(node("th",l));
+   for(const [method,r] of Object.entries(chosen.source.paired_method_comparisons)){
+    const a=r.resistance,s=r.governing_station,check=s.check,row=body.insertRow();
+    row.append(cell(method+" · "+r.case_id),cell(fmt(a.axial.available_kn)),cell(fmt(a.major_available_knm)),cell(fmt(a.minor_available_knm)),cell([s.section.N_compression_kn,s.section.M_major_knm,s.section.M_minor_knm].map(fmt).join(" / ")),cell(fmt(s.x_m)),cell(check.clause),cell(fmt(r.ur)+" · "+r.status),cell(fmt(a.cb_gradient_diagnostic)+" · UR "+fmt(r.gradient_diagnostic_governing_station.gradient_diagnostic.ur)));
+   }
+   h.append(t);trace.append(h);
+  }
+  if(chosen.check_id==="US.F2LTB16"&&chosen.source?.unbraced_intervals?.length){
+   const d=chosen.source.declared_cb_comparison,section=node("section");section.dataset.f2Comparison="true";
+   section.append(node("h5","AISC 360-16 · isolated F2 comparison"),node("p","Actual signed moment-derived Cb governs. Brace positions are declared design stations, not physical supports. ASD resistance in isolation: "+fmt(chosen.source.actual_cb_asd_available_knm)+" kN·m."));
+   if(d)section.append(node("p","Declared vendor Cb "+fmt(d.cb)+" · LRFD "+fmt(d.lrfd.available_knm)+" kN·m · isolated ASD "+fmt(d.asd_available_knm)+" kN·m · comparison only, not governing."));
+   trace.append(section);
+  }
   if(chosen.source?.unbraced_intervals?.length){
    const detail=node("details");detail.open=true;detail.dataset.ltbIntervals="true";detail.append(node("summary","Actual unbraced intervals · "+chosen.source.unbraced_intervals.length));
    const t=node("table");t.className="wb-data-table";const h=t.createTHead().insertRow();for(const label of ["Start–end (m)","Peak x (m)","Cb","Demand (kN·m)","Available (kN·m)","UR","Status","Native signed min/max (kN·m)","Compression flange / brace scope"]){const th=node("th",label);th.scope="col";h.append(th);}
@@ -213,8 +241,8 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
  const groups=registry.benchmark_groups??[];
  if(!groups.length)catalogue.append(node("p","No linked published reference catalogue for this profile; no evidence borrowed from another code."));
  else {
-  catalogue.append(node("p",groups.reduce((n,g)=>n+g.method_control_count,0)+" loadable method controls; not a current-run validation result."));
-  for(const g of groups){const section=node("section");section.append(node("strong",g.group_id+" · "+g.method_control_count+" source controls"),node("p",g.source+" · "+g.scope),node("small","Source dataset SHA-256 "+g.dataset_sha256),node("p",g.controls.map(c=>c.case_id+" ("+c.methods.join("/")+(c.source_class==="SOURCE_GEOMETRY_HAND_CHECK"?"; hand check":"")+")").join(", ")),button("Open "+g.group_id+" benchmark workspace",false,()=>onBenchmark(g.group_id)));catalogue.append(section);}
+  catalogue.append(node("p",groups.filter(g=>g.validation_status==="LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN").reduce((n,g)=>n+g.method_control_count,0)+" loadable method controls; plus historical Bentley source comparisons. Neither represents a current-run validation result."));
+  for(const g of groups){const section=node("section");section.append(node("strong",g.group_id+" · "+g.method_control_count+" source controls"),node("p",g.source+" · "+g.scope),node("small","Source dataset SHA-256 "+g.dataset_sha256),node("p",g.controls.map(c=>c.case_id+" ("+c.methods.join("/")+(c.source_class==="SOURCE_GEOMETRY_HAND_CHECK"?"; hand check":"")+")").join(", ")),button(g.validation_status==="HISTORICAL_PUBLIC_COMPARISON_NOT_CURRENT_RUN"?"Open "+g.controls[0].case_id+" Bentley source comparison":"Open "+g.group_id+" benchmark workspace",false,()=>onBenchmark(g.group_id)));catalogue.append(section);}
  }
  host.append(catalogue);
  const sourceIntake=renderSourceIntake(registry,state);if(sourceIntake)host.append(sourceIntake);

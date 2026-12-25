@@ -4,6 +4,7 @@ import {mountStructuralExchange} from "./uxml/structural-panel.mjs";
 import {loadStiffnessReferences,declaredStiffnessBasis} from "./workbench-material-basis.mjs";
 import {renderLineLoadEditor} from "./workbench-line-loads.mjs";
 import {codeBasisDisplay} from "./design-fields.mjs";
+import {deflectionReceipt,equilibriumReceipt,equilibriumStatusText} from "./engineering-status.mjs";
 import { mountUSACIPadPanel, mountUSACISleeperPanel } from "./us-aci-pad-panel.mjs";
 import { mountUSACIBasePanel } from "./us-aci-base-panel.mjs";
 import { mountUSJointLimitPanel } from "./us-joint-limits-panel.mjs";
@@ -13,6 +14,7 @@ import { mountUSHPanel } from "./us-h-panel.mjs";
 import { mountUSEGPanel } from "./us-eg-panel.mjs";
 import { mountUSACIProductPanel } from "./us-aci-product-panel.mjs";
 import { mountUSACIGroupBindingPanel } from "./us-aci-group-binding-panel.mjs";
+import {mountBentleyBenchmarkPanel} from "./bentley-benchmark-panel.mjs";
 import { mountUSMemberBindingPanel } from "./us-member-binding-panel.mjs";
 import { mountUSG2BindingPanel } from "./us-g2-binding-panel.mjs";
 import { mountUSASCEWindPanel } from "./us-asce-wind-panel.mjs";
@@ -131,8 +133,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   <details data-wb="shear-panel" class="wb-inspector">
     <summary>Shear-flexible frame · experimental comparison</summary>
     <p data-wb="shear-status" class="wb-health-summary" role="status" aria-live="polite">No comparison.</p>
-    <p>3D linear and two-step reference support both principal shear areas and releases. Spatial corotational is bounded to rigid joints and explicit loads. Modal/spectrum uses explicit mass and reviewed curves. No code design qualification.</p>
-    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="corotational_eb">XY corotational Euler–Bernoulli (no shear deformation)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational equilibrium (rigid joint)</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
+    <p>3D linear/two-step methods use reviewed shear areas and releases. Corotational methods distinguish rigid joints, one-axis hinges/springs, and explicit biaxial/spherical pins. EB omits shear deformation. Modal/spectrum uses explicit mass and reviewed curves. Review only; no code design qualification.</p>
+    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="corotational_eb">XY corotational Euler–Bernoulli (no shear deformation)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational shear-flexible (rigid joint)</option><option value="corotational_eb_3d">3D corotational Euler–Bernoulli (rigid joints)</option><option value="corotational_eb_joints_3d">3D corotational EB + one-axis hinges / rotational springs</option><option value="corotational_eb_pins_3d">3D EB · biaxial / spherical pins</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
     <label>Named combination <select data-wb="shear-combination"><option value="">Select explicit combination</option></select></label>
     <label>Mesh subdivisions <select data-wb="shear-subdivisions"><option>1</option><option selected>2</option><option>4</option><option>8</option><option>16</option></select> (corotational / modal mesh)</label>
     <p data-wb="shear-area-note">Supply effective areas in mm² with a source. No missing area is guessed.</p>
@@ -429,7 +431,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const analysisActions=document.createElement("div");analysisActions.className="wb-pinned-analysis";analysisActions.setAttribute("role","group");analysisActions.setAttribute("aria-label","Analysis and viewport");
   const methodLabel=q("method").closest("label");
   const canvasFocusButton=document.createElement("button");canvasFocusButton.type="button";canvasFocusButton.className="secondary";canvasFocusButton.dataset.wb="canvas-focus";canvasFocusButton.textContent="Focus canvas";canvasFocusButton.setAttribute("aria-pressed","false");
-  analysisActions.append(q("solve"),q("cancel"),methodLabel,canvasFocusButton);
+  const benchmarkButton=document.createElement("button");
+  benchmarkButton.type="button";benchmarkButton.className="secondary wb-benchmark-icon";benchmarkButton.dataset.wb="benchmark-icon";
+  benchmarkButton.title="Bentley benchmark library";benchmarkButton.setAttribute("aria-label","Open benchmark library");
+  benchmarkButton.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 21V5h14v16H5Z M8 15l3-3 3 2 3-5 M8 18h9 M9 3h6v4H9Z"/></svg><span>Benchmarks</span>';
+  analysisActions.append(q("solve"),q("cancel"),methodLabel,benchmarkButton,canvasFocusButton);
+  benchmarkButton.onclick=()=>{showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");if(panel){panel.openBenchmark();panel.scrollIntoView({block:"nearest"});panel.querySelector("summary")?.focus();}};
   let canvasFocused=false;
   function setCanvasFocus(value){canvasFocused=Boolean(value);host.classList.toggle("wb-canvas-focus",canvasFocused);canvasFocusButton.setAttribute("aria-pressed",String(canvasFocused));canvasFocusButton.textContent=canvasFocused?"Restore workspace":"Focus canvas";}
   canvasFocusButton.onclick=()=>setCanvasFocus(!canvasFocused);
@@ -1914,6 +1921,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };adoption.onchange=renderAdoptionNote;renderAdoptionNote();usPanel.append(adoptionNote);
 
     const comboReference=inputField(usPanel,"US load combination reference",{value:prevUS.combination_reference??""});
+    const independentActions=inputField(usPanel,"Independent source action sets reference (optional; review only)",{value:prevUS.independent_action_sets_reference??""});
+    usPanel.append(ui("p","Only for independent already-combined source ULS and service action sets. All cases must be covered by separate unity-factor groups; no inferred conversion or generated factors."));
     fields.append(usPanel);
     grade.dataset.wb="overlay-project-grade";
     const propertyDefs=[["elastic_modulus_mpa","Elastic modulus (MPa)"],["poisson_ratio","Poisson ratio"],["gravity_m_s2","Gravity (m/s²)"],["cantilever_deflection_ratio","Cantilever L / δ limit"],["portal_deflection_ratio","Portal L / δ limit"]];
@@ -2016,13 +2025,19 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(eb)next.metadata.elastic_modulus_basis=eb;
       if(code.value===US){
         if(!combos||!jurisdiction.value.trim()||!comboReference.value.trim())throw Error("US development requires explicit project load combinations, jurisdiction and combination reference.");
-        next.design_opts={...next.design_opts,us_code_basis:{aisc:"360-22",asce:"7-22",aci:"318-19",method:"LRFD",jurisdiction:jurisdiction.value.trim(),combination_reference:comboReference.value.trim(),...(adoption.value?{adoption_reference:adoption.value}:{})}};
+        next.design_opts={...next.design_opts,us_code_basis:{aisc:"360-22",asce:"7-22",aci:"318-19",method:"LRFD",jurisdiction:jurisdiction.value.trim(),combination_reference:comboReference.value.trim(),...(adoption.value?{adoption_reference:adoption.value}:{}),...(independentActions.value.trim()?{independent_action_sets_reference:independentActions.value.trim()}:{})}};
         if(next.analysis.combinations_json?.trim())throw Error("Review and clear legacy analysis.combinations_json in the explicit model before selecting US code.");
       }
       for(const receipt of pendingEnvironmentalReviews)next=appendCombinationReview(next,receipt,{confirmed:true});
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
+    mountBentleyBenchmarkPanel(host,{call,onLoad:(raw,c)=>{
+      if(store.getModel()!==model)throw Error("Project changed; reopen benchmark register before loading.");
+      if(!window.confirm("Load "+c.id+" public benchmark as the current draft? Save your current model first if needed. No analysis is run."))return false;
+      load(raw.model??raw,"Draft model loaded; "+c.id+" public benchmark, solve separately.");
+      return true;
+    }});
     if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIPadPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACISleeperPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }
   function refreshResultExplorer(){
@@ -2038,6 +2053,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       model:store.getModel(),result:current,selectedId,selectedKind,revisionLabel,clauseFocus,
       onClauseSelection:(refs,identity)=>{clauseInputSelection=identity===current?.input_sha256?refs:[];syncInspectorClauseHighlights();},
       onClauseBenchmark:group=>{
+        if(/^bentley-b5-0[2-5]$/.test(group)&&store.getModel().code_basis==="AISC360_ASCE7_ACI318"){
+          showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");
+          if(!panel){state("Bentley public reference workspace unavailable.");return;}
+          panel.openBenchmark(group.slice("bentley-".length).toUpperCase());panel.scrollIntoView({block:"nearest"});return;
+        }
         // Existing isolated diagnostic panels own the actual source inputs and
         // calculations. No benchmark overwrites the project or applies settings.
         if(store.getModel().code_basis!=="AISC360_ASCE7_ACI318"||!["tension","flexure","eg","h","f3-f6-e4","aci-breakout","aci-product","asce-wind","joint-limits"].includes(group)){state("No registered benchmark workspace for this profile.");return;}
@@ -2862,16 +2882,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };
     if (r.analysis_status) addRow("Overall screening", r.analysis_status + " — not design qualification");
     if (r.frame_analysis_status) addRow("Frame analysis status", r.frame_analysis_status);
+    const df=deflectionReceipt(r);addRow("Deflection check",df.status+" · "+(df.reason??""));
     if(r.environmental_assessment)addRow("Environmental scope",r.environmental_assessment.basis);
     const componentsStatus=r.component_design_status??r.component_design?.status;
     if (componentsStatus) addRow("Component screening status", componentsStatus);
     const eqEntries = Object.entries(r.equilibrium_by_combo || {});
     if (eqEntries.length) {
-      const maxF = Math.max(...eqEntries.map(([, v]) => Number(v.force_norm_kn || 0)));
-      const balanceState=eqEntries.some(([,v])=>v.status==="FAIL")?"FAIL":eqEntries.every(([,v])=>v.status==="PASS")?"PASS":"NOT_EVALUATED";
-      const maxM = Math.max(...eqEntries.map(([, v]) => Number(v.moment_norm_knm || 0)));
-      const passCount = eqEntries.filter(([, v]) => v.status === "PASS").length;
-      addRow(r.p_delta_active ? "Displaced Frame Equilibrium" : "Frame Equilibrium", `${balanceState} (${passCount}/${eqEntries.length} combos, max |dF|=${maxF.toExponential(2)} kN, max |dM|=${maxM.toExponential(2)} kNm; unverified moment residuals are diagnostic)`);
+      const eq=equilibriumReceipt(r),fmtResidual=v=>v==null?"not evaluated":v.toExponential(2);
+      addRow(r.p_delta_active ? "Displaced Frame Equilibrium" : "Frame Equilibrium",
+        equilibriumStatusText(r)+`; evaluated max |dF|=${fmtResidual(eq.max_evaluated_force_norm_kn)} kN, |dM|=${fmtResidual(eq.max_evaluated_moment_norm_knm)} kNm`);
       if (r.p_delta_active) {
         const conv = Object.values(r.p_delta_convergence_by_combo || {});
         addRow("P-Delta algebraic convergence", conv.length ? `${conv.filter(v => v.status === "CONVERGED").length}/${eqEntries.length} converged; ${conv.filter(v => v.tangent_stiffness_status === "VERIFIED_POSITIVE").length}/${eqEntries.length} positive tangent verified; physical balance checked separately` : "Not reported");
@@ -3387,7 +3406,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(major||minor||source)Object.defineProperty(rows,row.dataset.shearSection,{value:{
         major_mm2:major===""?null:Number(major),minor_mm2:minor===""?null:Number(minor),source},enumerable:true});
     }
-    const method=q("shear-method").value,eb=method==="corotational_eb";
+    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d"].includes(method);
     const opts={method,combination:q("shear-combination").value,
       subdivisions:Number(q("shear-subdivisions").value),use_aisc_gross_web:!eb&&q("shear-aisc").checked,shear_areas:eb?{}:rows};
     if(opts.method==="modal_spectrum_3d")opts.modal={include_steel_mass:q("modal-steel").checked,additional_masses:JSON.parse(q("modal-masses").value),source:q("modal-source").value,mode_count:Number(q("modal-count").value),participation_target:Number(q("modal-target").value),spectra:JSON.parse(q("modal-spectra").value),damping_ratio:q("modal-damping").value===""?null:Number(q("modal-damping").value),modal_combination:q("modal-combine").value,directional_combination:q("modal-direction").value};
@@ -3395,10 +3414,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   q("shear-refresh").onclick=()=>refreshShearInputs();
   q("shear-method").onchange=()=>{
-    const method=q("shear-method").value,eb=method==="corotational_eb";
+    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d"].includes(method);
     q("modal-options").hidden=method!=="modal_spectrum_3d";
     q("shear-aisc-label").hidden=q("shear-manual").hidden=eb;
-    q("shear-area-note").textContent=eb?"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM.":"Supply effective areas in mm² with a source. No missing area is guessed.";
+    q("shear-area-note").textContent=eb?(method==="corotational_eb_pins_3d"?"Spatial EB pin review: local MY then MZ ordered finite rotations; spherical independent member directors; legacy pinned override spherical i / biaxial j (beam, not pure truss). Retain physical torsional restraint; unresolved mechanisms held.":method==="corotational_eb_joints_3d"?"Spatial EB hinge/spring review: one explicit rotational release per end, bilateral global rotation-vector spring energy (kNm/rad); no inferred shear, multi-axis/pinned or directional spring qualification.":method==="corotational_eb_3d"?"Spatial Euler–Bernoulli: shear deformation omitted; rigid joints, reviewed rotating interface offsets and bilateral translational springs. No release, rotational spring or design qualification.":"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM."):"Supply effective areas in mm² with a source. No missing area is guessed.";
     const restrict=method==="corotational_3d"||method==="modal_spectrum_3d";
     const mesh=q("shear-subdivisions");
     for(const option of mesh.options)if(option.value==="16"){option.disabled=restrict;option.hidden=restrict;}
@@ -3428,7 +3447,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           ...reply.modes.map(m=>"Mode "+m.number+" · "+m.frequency_hz.toFixed(5)+" Hz · T "+m.period_s.toFixed(5)+" s"),
           ...Object.entries(reply.participation).map(([axis,v])=>axis+" participation "+(v.cumulative_fraction===null?"N/A":(100*v.cumulative_fraction).toFixed(2)+"%")+" · "+v.status),
           ...Object.entries(reply.spectrum_directions).map(([axis,v])=>axis+" unsigned base shear "+v.base_shear_peak_kn.toFixed(5)+" kN · per-mode equilibrium |ΔF|max "+Number(v.modal_force_balance_max_kn).toExponential(2)+" kN, |ΔM|max "+Number(v.modal_moment_balance_max_knm).toExponential(2)+" kN·m"),
-          "Input SHA-256: "+reply.input_sha256].join("\n");
+          "Input SHA-256: "+reply.input_sha256,...(reply.analysis_input_sha256?["Model + comparison options SHA-256: "+reply.analysis_input_sha256]:[])].join("\n");
         q("modal-mode-label").hidden=false;
         q("modal-mode").replaceChildren(...reply.modes.map(m=>new Option("Mode "+m.number,String(m.number))));
         q("shear-node").replaceChildren(...Object.keys(reply.modes[0].node_shape_mass_normalized).map(n=>new Option(n,n)));
@@ -3440,16 +3459,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const ds=Object.entries(reply.node_displacements_m_rad),spatial=reply.schema.endsWith("/v2"),n=spatial?3:2;
       ds.sort((a,b)=>Math.hypot(...b[1].slice(0,n))-Math.hypot(...a[1].slice(0,n)));
       const vmax=ds[0];
-      q("shear-status").textContent="REVIEW ONLY · physical equilibrium "+reply.equilibrium.status+" · max translation "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(3)+" mm · legacy analysis unchanged";
+      const meshPeak=reply.convergence.mesh_displacement_peak;
+      q("shear-status").textContent="REVIEW ONLY · physical equilibrium "+reply.equilibrium.status+" · "+(meshPeak?"max mesh translation "+meshPeak.max_mm.toFixed(3):"max translation "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(3))+" mm · legacy analysis unchanged";
       q("shear-summary").textContent=[reply.scope,reply.method+" · "+reply.convergence.status,
-        "Largest translation: "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(5)+" mm · joint "+vmax[0],
+        "Largest "+(meshPeak?"original joint ":"")+"translation: "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(5)+" mm · joint "+vmax[0],
+        ...(meshPeak?["Largest mesh-node translation: "+meshPeak.max_mm.toFixed(5)+" mm · "+meshPeak.member_stations.map(v=>v.member_id+" @ "+(100*v.station_ratio).toFixed(3)+"%").join("; ")+" · nodal mesh only, not a continuous recovered peak"]:[]),
         "Signed equilibrium residual "+(spatial?"FX, FY, FZ, MX, MY, MZ: ":"FX, FY, MZ: ")+(spatial?reply.equilibrium.residual_fx_fy_fz_mx_my_mz:reply.equilibrium.residual_fx_fy_mz).map(v=>v.toExponential(4)).join(", "),
         "Basis: "+reply.equilibrium.basis,
+        ...(reply.convergence.hinge_witness?["Physical released-axis moments: "+reply.convergence.hinge_witness.filter(h=>h.status==="PASS").length+"/"+reply.convergence.hinge_witness.length+" PASS",...reply.convergence.hinge_witness.map(h=>h.member_id+" "+h.end+": "+(h.joint_law?h.joint_law+" · "+h.coordinate_basis+" "+h.coordinate_rad.toFixed(6):h.relative_angle_rad.toFixed(6))+" rad · released-axis M "+h.released_axis_moment_knm.toExponential(3)+" kNm")]:[]),
+        ...(reply.convergence.support_spring_witness?["Support springs: "+reply.convergence.support_spring_witness.length+" explicit bilateral energy-law receipts",...reply.convergence.support_spring_witness.map(h=>h.support_id+": physical spring moment "+h.spatial_reaction_kn_knm.slice(3).map(v=>v.toFixed(5)).join(", ")+" kNm")]:[]),
+        ...(reply.engineering_status?["Service displacement check: "+reply.engineering_status.deflection.status+" (comparison only; no qualified continuous service-limit assessment)"]:[]),
         "Tolerances: "+(spatial?reply.equilibrium.tolerance_fx_fy_fz_mx_my_mz:reply.equilibrium.tolerance_fx_fy_mz).map(v=>v.toExponential(4)).join(", "),
         ...(reply.convergence.mesh_nodes?["Mesh: "+reply.convergence.mesh_nodes+" nodes · "+reply.convergence.mesh_elements+" elements"]:[]),
         ...(reply.convergence.linearized_buckling_screen?["Linearized buckling screen: "+reply.convergence.linearized_buckling_screen.status+" · "+(reply.convergence.linearized_buckling_screen.elastic_load_factor?.toFixed(4)??"n/a")]:[]),
         ...(spatial?["STAAD comparison: "+(reply.staad_comparison?.mapping?.status||reply.staad_comparison?.reason||"Unavailable"),"Inactive unloaded rotation gauges: "+reply.convergence.inactive_unloaded_rotation_gauges.length]:[]),
-        "Input SHA-256: "+reply.input_sha256].join("\n");
+        "Input SHA-256: "+reply.input_sha256,...(reply.analysis_input_sha256?["Model + comparison options SHA-256: "+reply.analysis_input_sha256]:[])].join("\n");
       q("shear-node").replaceChildren(...Object.keys(reply.node_displacements_m_rad).map(n=>new Option(n,n)));
       q("shear-node").value=vmax[0];q("shear-node").onchange();
       q("shear-download").disabled=false;
@@ -3473,6 +3497,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
     const v=r.node_displacements_m_rad[n];
     q("shear-node-result").textContent=v?(v.length===6?["UX","UY","UZ"].map((s,i)=>s+" "+(v[i]*1000).toFixed(6)+" mm").join(" · ")+" · "+["RX","RY","RZ"].map((s,i)=>s+" "+v[i+3].toExponential(7)+" rad").join(" · "):"UX "+(v[0]*1000).toFixed(6)+" mm · UY "+(v[1]*1000).toFixed(6)+" mm · RZ "+v[2].toExponential(7)+" rad"):"";
+    if(r.node_rotation_status?.[n]?.status==="CHART_ONLY")q("shear-node-result").textContent+=" · Joint rotation chart only (not a physical director); use member-end receipt.";
   };
   q("modal-mode").onchange=()=>q("shear-node").onchange();
   q("shear-download").onclick=()=>{

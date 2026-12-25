@@ -136,3 +136,22 @@ test("H1 heat menu family stable across reversed sample-branch receipts",()=>{
   const d=scopedMemberHeatDatum(result,"M",{combo:"A",metric:"clause:US.H1",registry});assert.equal(d.receiptId,"a");assert.match(d.scope,/H1-1a/);
  }
 });
+
+test("explicit H1.B ASD source case never leaks into selected LRFD heat",()=>{
+ const lrfd={"Status":"REVIEW","Gov. UR":.929,"Gov. Combo":"U","Independent source check method":"LRFD"};
+ const asd={"Status":"FAIL","Gov. UR":1.03,"Gov. Combo":"A","Independent source check method":"ASD"};
+ const result={combination_factors:{ULS:{U:{ULT:1}},SLS:{A:{SERV:1},ORDINARY:{D:1}}},steel_design:{code_basis:"AISC360_ASCE7_ACI318",members:{M:{Status:"FAIL","Gov. UR":1.03,"Gov. Combo":"A",case_checks:{U:lrfd,A:asd}}}}};
+ const registry={schema:"steel-sections/clauses/1",definitions:[{check_id:"US.H1B16",code:"AISC 360-16",clause:"H1"}],receipts:[
+ {check_id:"US.H1B16",entity_kind:"members",entity_id:"M",combo_id:"U",receipt_id:"lrfd",evaluation:"EVALUATED",status:"REVIEW",utilization:.929,clause:"H1-1a"},
+ {check_id:"US.H1B16",entity_kind:"members",entity_id:"M",combo_id:"A",receipt_id:"asd",evaluation:"EVALUATED",status:"FAIL",utilization:1.03,clause:"H1-1a"}
+ ]};
+ assert.deepEqual(heatScopes(result,registry).combos,["U","A"]);
+ for(const [combo,ratio,status,rid] of [["U",.929,"REVIEW","lrfd"],["A",1.03,"FAIL","asd"]]){
+  const exact=scopedMemberHeatDatum(result,"M",{combo,metric:"clause:US.H1B16",registry});
+  assert.equal(exact.ratio,ratio);assert.equal(exact.status,status);assert.equal(exact.receiptId,rid);assert.equal(exact.combo,combo);
+  const generic=scopedMemberHeatDatum(result,"M",{combo,metric:"governing",registry});
+  assert.equal(generic.ratio,ratio);assert.equal(generic.status,status);assert.equal(generic.combo,combo);
+ }
+ assert.equal(scopedMemberHeatDatum(result,"M",{metric:"clause:US.H1B16",registry}).receiptId,"asd");
+ assert.equal(scopedMemberHeatDatum(result,"M",{combo:"ORDINARY",metric:"clause:US.H1B16",registry}).ratio,null);
+});

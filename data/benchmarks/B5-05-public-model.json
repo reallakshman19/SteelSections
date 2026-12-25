@@ -1,0 +1,323 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "PUBLIC-BENTLEY-W14X99-360-16",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "ASTM A992",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 199947.96150188247,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0
+    ],
+    "y_elevations_m": [
+      0,
+      4.2672
+    ],
+    "z_stations_m": [
+      0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0,
+        4.2672,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0,
+      "yi_m": 4.2672,
+      "zi_m": 0,
+      "xj_m": 0,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "PUBLIC TEST W14X99 AISC 360-16",
+      "role": "column",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M",
+      "Le_x_m": 4.2672,
+      "Le_y_m": 4.2672,
+      "L_ltb_m": 4.2672,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S",
+      "port_id": "A",
+      "xyz_m": [
+        0,
+        4.2672,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        false,
+        true,
+        false,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "GUIDE",
+      "port_id": "B",
+      "xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "TOP",
+      "label": "Bentley exact LRFD and ASD joint actions",
+      "target_type": "port",
+      "target_id": "A",
+      "xyz_m": [
+        0,
+        4.2672,
+        0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "ULT": {
+          "FY": -1779.2886461041999,
+          "MX": 108.46543586651202,
+          "MZ": 338.9544870828501
+        },
+        "SERV": {
+          "FY": -1187.6751712745533,
+          "MX": 72.26509664606364,
+          "MZ": 226.42159737134386
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "B505-LRFD": {
+        "ULT": 1
+      }
+    },
+    "SLS": {
+      "B505-ASD": {
+        "SERV": 1
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "section_type": "UC",
+      "name": "PUBLIC TEST W14X99 AISC 360-16",
+      "mass_kg_m": 147.32823041338582,
+      "D": 0.359664,
+      "B": 0.369951,
+      "t": 0.012318999999999998,
+      "T": 0.019812,
+      "A": 0.018774156,
+      "Ixx": 0.0004620168824159999,
+      "Iyy": 0.00016732503309119996,
+      "Zxx": 0.0025612981032000002,
+      "Zyy": 0.0009024356144799999,
+      "Sxx": 0.002834962072,
+      "Syy": 0.0013699585503999998,
+      "rxx": 0.15687318405734185,
+      "ryy": 0.09440614168383785,
+      "J": 2.2351627554719997e-06,
+      "u": 0.85,
+      "x": 15,
+      "source_line": "Bentley public W14x99 H1.B output properties; SULB exact nominal dimensions, not product certification."
+    }
+  ],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "PUBLIC BENTLEY 360-16 COMPARISON; US DEVELOPMENT PROFILE IS ELASTIC TRANSPORT ONLY",
+      "combination_reference": "Bentley H1.B exact separate joint load cases, unity factors; elastic transport only.",
+      "independent_action_sets_reference": "Bentley H1.B verification deck: separate LRFD and ASD source action sets, no conversion; service set is not a separate combination of basic LRFD cases."
+    },
+    "us_member_bindings": {
+      "M": {
+        "B505-LRFD": {
+          "H1B16": {
+            "schema": "steel-sections/us-member-binding/1",
+            "model_basis_sha256": "d11ceafb0bf562f07229baae504d83d98a243e9b1b2231ed773726445233b169",
+            "member_id": "M",
+            "case_id": "B505-LRFD",
+            "section": "PUBLIC TEST W14X99 AISC 360-16",
+            "grade": "ASTM A992",
+            "method": "LRFD",
+            "kind": "H1B16",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "geometry": {
+              "bf_mm": 369.95099999999996,
+              "tf_mm": 19.812,
+              "d_mm": 359.664,
+              "tw_mm": 12.318999999999999,
+              "ag_mm2": 18774.156,
+              "rx_mm": 156.87318405734186,
+              "ry_mm": 94.40614168383784,
+              "ix_mm4": 462016882.4159999,
+              "iy_mm4": 167325033.09119996,
+              "j_mm4": 2235162.7554719998,
+              "sx_mm3": 2561298.1032000002,
+              "zx_mm3": 2834962.072,
+              "sy_mm3": 902435.6144799999,
+              "zy_mm3": 1369958.5503999998
+            },
+            "section_reference": "Bentley H1.B and SULB nominal geometry",
+            "material_reference": "Bentley H1.B and SULB nominal geometry",
+            "clear_web_ratio": 23.59,
+            "clear_web_reference": "Bentley H1.B and SULB nominal geometry",
+            "lx_eff_mm": 4267.2,
+            "ly_eff_mm": 4267.2,
+            "lb_mm": 4267.2,
+            "restraint_reference": "Bentley H1.B and SULB nominal geometry",
+            "confirmed": true,
+            "source_class": "PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED",
+            "g_mpa": 76903.06211610865,
+            "cw_mm6": 4892723488360.548,
+            "lz_eff_mm": 4267.2,
+            "w_property_reference": "Bentley H1.B and SULB nominal geometry",
+            "w_scope_reference": "Bentley H1.B and SULB nominal geometry",
+            "physical_length_mm": 4267.2,
+            "declared_cb": 1.0,
+            "declared_cb_reference": "Bentley H1.B and SULB nominal geometry",
+            "asd_case_id": "B505-ASD",
+            "resistance_edition": "360-16"
+          }
+        }
+      }
+    }
+  },
+  "metadata": {
+    "include_self_weight": false
+  },
+  "revision": 1
+}

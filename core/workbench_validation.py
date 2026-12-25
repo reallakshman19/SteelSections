@@ -162,6 +162,7 @@ def validate_contract(model):
         for c,values in l.actions_by_case.items():
             active.add(c)
             check(bool(c.strip()) and all(k in ACTIONS and finite(v) for k,v in values.items()),f"Load {l.id}: invalid action component or case")
+    check("uniform_member_loads" not in model.metadata,"Obsolete draft UDL record; use canonical member_line_loads, never both")
     for l in model.member_line_loads:
         check(l.member_id in members,f"Line load {l.id}: missing member reference")
         active.update(l.actions_by_case)

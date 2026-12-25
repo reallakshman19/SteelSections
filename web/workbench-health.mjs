@@ -1,3 +1,4 @@
+import {deflectionReceipt,equilibriumStatusText} from "./engineering-status.mjs";
 import {inspectRawWorkbench} from "./workbench-raw-contract.mjs";
 import {pipeCustodyIssues} from "./workbench-pipe-custody.mjs";
 // Non-blocking visual preflight over canonical workbench-v2. Graph identity is
@@ -171,7 +172,7 @@ export function renderWorkbenchHealth(host,{model,result=null,draftPending=false
   const r=result?.result??result;
   if(r){
     sol.append(e("p","Overall "+(r.analysis_status||"NOT_REPORTED")+" · frame "+(r.frame_analysis_status||"NOT_REPORTED")+" · steel "+(r.steel_design?.status||"NOT_REPORTED")+" · components "+(r.component_design?.status||"NOT_REPORTED")));
-    const eq=Object.entries(r.equilibrium_by_combo||{});sol.append(e("p",eq.length?eq.filter(([,v])=>v.status==="PASS").length+"/"+eq.length+" equilibrium combinations PASS":"Equilibrium not reported"));
+    sol.append(e("p","Equilibrium: "+equilibriumStatusText(r)),e("p","Deflection: "+deflectionReceipt(r).status));
     const b=e("button","Review actual governing results");b.type="button";b.onclick=onResults;sol.append(b);
   }else sol.append(e("p","No current solve. Graph health does not establish stability, equilibrium or capacity."));
   const pending=e("p",draftPending?"Pending JSON edits are not applied. Health reflects the last canonical model.":"Graph reflects the current canonical model.");pending.className="muted";
