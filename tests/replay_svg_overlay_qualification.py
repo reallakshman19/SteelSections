@@ -42,6 +42,20 @@ try:
    if had_preview:
     t=time.monotonic();preview.click();expect(preview).to_have_count(0,timeout=120000);full_seconds=time.monotonic()-t
    else:full_seconds=0
+   # Check bounded, searchable physical results against the complete actual
+   # downloaded named-case records, not a generated fixture table.
+   span_scope=r.get("physical_span_serviceability",{});span_rows=[(sp["span_id"],c,v["status"]) for sp in span_scope.get("spans",[]) for c,v in (sp.get("cases") or {"—":{"status":sp["status"]}}).items()]
+   if span_rows:
+    region=page.get_by_role("region",name="Physical-span serviceability table, scroll for all columns"); count=q("results-explorer").locator("[data-span-page-count]")
+    expect(count).to_contain_text(f"/ {len(span_rows)} total")
+    assert region.locator("tbody tr").count()<=50
+    if len(span_rows)>50:
+     first=region.locator("tbody tr").all_text_contents();page.get_by_role("button",name="Next 50",exact=True).click();assert region.locator("tbody tr").count()<=50 and region.locator("tbody tr").all_text_contents()!=first
+     page.get_by_role("button",name="Previous 50",exact=True).click();assert region.locator("tbody tr").all_text_contents()==first
+    target=span_rows[-1];search=page.get_by_role("searchbox",name="Search physical-span results",exact=True);search.fill(target[0]);actual=region.locator("tbody tr").evaluate_all("rows=>rows.map(r=>[r.cells[0].textContent,r.cells[1].textContent,r.cells[7].textContent])");assert list(target) in actual,(target,actual)
+    search.fill("");expect(count).to_contain_text(f"/ {len(span_rows)} total")
+    assert raw()==original
+    (dest/"span-pagination.json").write_text(json.dumps({"source_rows":len(span_rows),"mounted_rows":region.locator("tbody tr").count(),"searched_source_row":target,"model_unchanged":True},indent=2))
    q("overlay-toggle").click();opts=q("overlay-mode").locator("option").evaluate_all("e=>e.map(x=>x.value)");inspector=q("results-explorer").get_by_label("Result overlay",exact=True).locator("option").evaluate_all("e=>e.map(x=>x.value)")
    assert opts==inspector and {"ur","station","displacement","reaction-values"}.issubset(opts),(opts,inspector)
    q("overlay-preset").select_option("strength-ur");settings(True);q("overlay-scope").select_option("visible");settings(False)
@@ -51,6 +65,26 @@ try:
    # change / retry individual samples or hide a real compositor delay.
    (dest/"view-timing-raw.json").write_text(json.dumps({"frames":frames,"interaction_p95_ms":ip95,"render_p95_ms":rp95,"24_view_timings":times},indent=2))
    print(json.dumps({"frames":frames,"interaction_p95_ms":ip95,"render_p95_ms":rp95,"24_view_timings":times}),flush=True)
+   if ip95>250 or rp95>200:
+    # Diagnostic only, performed after the real gate has already failed.
+    # Separate the synchronous handler from frame/paint wait, and isolate
+    # SVG vs inspector vs overlays without changing model/results or gate.
+    treatment=page.evaluate("""async ()=>{const sel=document.querySelector('[data-wb=view]'),svg=document.querySelector('[data-wb=canvas] svg'),results=[];
+      const trial=async(label,selector)=>{let targets=selector?[...document.querySelectorAll(selector)]:[],old=targets.map(e=>e.style.display);
+       for(const e of targets)e.style.display='none';
+       await new Promise(r=>requestAnimationFrame(r));const rows=[];
+       for(let i=0;i<6;i++){const view=['iso','front'][i%2],t=performance.now();sel.value=view;sel.dispatchEvent(new Event('change',{bubbles:true}));const sync=performance.now()-t;await new Promise(r=>requestAnimationFrame(r));rows.push({view,sync_ms:sync,interaction_ms:performance.now()-t,draw_ms:Number(svg.dataset.renderMs)});}
+       targets.forEach((e,i)=>e.style.display=old[i]);await new Promise(r=>requestAnimationFrame(r));results.push({label,rows});};
+      await trial('unchanged',null);
+      await trial('hide_svg','[data-wb=canvas] svg');
+      await trial('hide_results_dom','[data-wb=results-explorer]');
+      await trial('hide_inspector',' .wb-hud');
+      await trial('hide_result_lines','[data-wb=canvas] [data-layer=result-overlay]');
+      await trial('hide_heat_label_overlay','[data-wb=canvas] [data-layer=utilization-labels],[data-wb=canvas] [data-layer=utilization-label-count]');
+      return results;}""")
+    (dest/"front-view-isolation.json").write_text(json.dumps(treatment,indent=2))
+    print(json.dumps({"front_view_isolation":treatment}),flush=True)
+    assert raw()==original
    assert ip95<=250 and rp95<=200,(frames,ip95,rp95)
    assert 0<layer("result_ur").count()<=24
    # Select a visible actual reported numeric result, then keyboard activate exact source.
