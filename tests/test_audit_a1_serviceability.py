@@ -102,3 +102,11 @@ def test_released_linear_handsolve_and_pdelta_incomplete_equilibrium():
 def test_browser_loadable_fixtures_match_native_falsifiers():
     for name,reference in (("audit-a1-mixed-span",mixed_span_model()),("audit-a1-released-pdelta",released_midspan_model("p_delta"))):
         assert json.loads((Path(__file__).parent/"fixtures"/(name+".json")).read_text())==reference
+
+
+def test_free_arm_without_cantilever_declaration_cannot_pass_chord_screen():
+    raw=mixed_span_model()
+    raw["members"][0]["is_cantilever"]=False
+    r=solve_workbench_v2(ProjectModel.from_dict(raw))
+    assert span(r,"ARM")["status"]=="NOT_EVALUATED"
+    assert r["defl_ok"] is None and r["deflection_status"]=="REVIEW"

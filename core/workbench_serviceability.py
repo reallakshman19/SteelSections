@@ -163,6 +163,19 @@ def span_serviceability(model: ProjectModel, fe, sls_combos):
             if root == b:
                 a,b = b,a
         axis = (ports[b]-ports[a])/length
+        if not cantilever:
+            def reference_end(p):
+                if incident[p] - ids:
+                    return True
+                sp=supports.get(p)
+                if sp is None:
+                    return False
+                springs=sp.spring_stiffness_6dof or {}
+                return any(abs(axis[k]) < 1-1e-9 and (sp.restraint_6dof[k] or springs.get(("DX","DY","DZ")[k],0)>0)
+                           for k in range(3))
+            if not all(reference_end(p) for p in (a,b)):
+                row["reason"] = "Unrestrained beam endpoint; declare cantilever/root or establish both span reference ends"
+                continue
         ratio = model.analysis.cantilever_deflection_ratio if cantilever else model.analysis.portal_deflection_ratio
         limit = length * 1000 / ratio
         row.update(span_length_m=length, limit_mm=limit, entered_ratio=ratio,
