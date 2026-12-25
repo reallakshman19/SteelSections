@@ -47,10 +47,10 @@ def main():
             panel=settings();panel.get_by_label("Bentley benchmark",exact=True).select_option(cid)
             expect(panel.locator("[data-bentley-detail]")).to_have_attribute("data-bentley-case",cid)
             expect(panel.locator("[data-bentley-status]")).to_contain_text(c["historical_scoped_status"])
-            old=json.loads(q("json").input_value());model_path=d/"public-model.json"
+            old=q("json").input_value();model_path=d/"public-model.json"
             download(panel.get_by_role("button",name=f"Download {cid} public model JSON",exact=True),model_path)
             assert hashlib.sha256(model_path.read_bytes()).hexdigest()==c["model_sha256"]
-            assert json.loads(q("json").input_value())==old,"download modified current project"
+            assert q("json").input_value()==old,"download modified current project"
             page.screenshot(path=str(d/"source-register.png"))
             q("file").set_input_files(model_path);expect(q("status")).to_contain_text("Draft model loaded")
             raw=json.loads(q("json").input_value());q("solve").click()

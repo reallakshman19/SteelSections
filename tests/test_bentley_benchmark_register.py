@@ -74,6 +74,7 @@ def test_register_identity_scope_and_source_models():
         assert json.loads(exact["model_json"])==model
         assert model["project_id"].startswith("PUBLIC")
         assert c["licensed_staad"]=="NOT_RUN"
+        assert all(len(c["historical_evidence"][k])==64 for k in ("historical_input_sha256","historical_result_file_sha256","historical_browser_receipt_sha256"))
     assert [r["linked_check_ids"] for r in linked_groups()]==[["US.WCOMP"],["US.WCOMP16"],["US.F2LTB16"],["US.H1B16"]]
     assert not benchmark_groups("UK_LEGACY") and not benchmark_groups("EUROCODE")
     with pytest.raises(ValueError):model_download("../B5-02")
