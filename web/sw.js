@@ -125,6 +125,7 @@ const SHELL_ASSETS = [
   "./workbench-panel.mjs",
   "./trench-review.mjs",
   "./trench-shell-panel.mjs",
+  "./trench-rc-combined-panel.mjs",
   "./uxml/structural-xml.mjs",
   "./uxml/structural-contract.mjs",
   "./uxml/structural-compat.mjs",

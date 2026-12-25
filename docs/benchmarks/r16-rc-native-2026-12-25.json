@@ -1,0 +1,1525 @@
+{
+  "schema": "steel-sections/r16-rc-section-native-witness-v1",
+  "source_sha256": "306b8fafbbe791c6906720115bf8592ca57daf551ffe5c38db8a84ea59a2ad2e",
+  "source_scope": "Owner supplied ACI 318M-19; synthetic hand and actual shell mechanics, no project or complete code qualification",
+  "section": {
+    "section_width_mm": 1000.0,
+    "thickness_mm": 300.0,
+    "fc_mpa": 35.0,
+    "fy_mpa": 420.0,
+    "Es_mpa": 200000.0,
+    "epsilon_cu": 0.003,
+    "alpha": 0.85,
+    "beta": 0.7999999999999999,
+    "phi": 0.9,
+    "epsilon_y": 0.0021,
+    "epsilon_t_min": 0.0051,
+    "layers": {
+      "x": {
+        "positive": {
+          "axis": "x",
+          "face": "positive",
+          "dia_mm": 20.0,
+          "spacing_mm": 200.0,
+          "centroid_depth_mm": 45.0,
+          "local_z_mm": 105.0,
+          "As_mm2_per_m": 1570.7963267948967
+        },
+        "negative": {
+          "axis": "x",
+          "face": "negative",
+          "dia_mm": 16.0,
+          "spacing_mm": 150.0,
+          "centroid_depth_mm": 40.0,
+          "local_z_mm": -110.0,
+          "As_mm2_per_m": 1340.4128655316451
+        }
+      },
+      "y": {
+        "positive": {
+          "axis": "y",
+          "face": "positive",
+          "dia_mm": 16.0,
+          "spacing_mm": 150.0,
+          "centroid_depth_mm": 70.0,
+          "local_z_mm": 80.0,
+          "As_mm2_per_m": 1340.4128655316451
+        },
+        "negative": {
+          "axis": "y",
+          "face": "negative",
+          "dia_mm": 12.0,
+          "spacing_mm": 150.0,
+          "centroid_depth_mm": 60.0,
+          "local_z_mm": -90.0,
+          "As_mm2_per_m": 753.9822368615503
+        }
+      }
+    },
+    "reference": "Synthetic explicit Grade 420, measured layer centroids",
+    "source": {
+      "edition": "ACI 318M-19",
+      "source_sha256": "306b8fafbbe791c6906720115bf8592ca57daf551ffe5c38db8a84ea59a2ad2e",
+      "pdf_pages": [
+        393,
+        394,
+        395,
+        399,
+        400,
+        401,
+        402,
+        403
+      ],
+      "clauses": [
+        "21.2.1",
+        "Table 21.2.2(e)/(f)",
+        "22.2.1.1-22.2.1.4",
+        "22.2.2.1-22.2.2.4.3",
+        "22.2.3",
+        "22.4.1.1",
+        "22.4.2.1-22.4.2.2 (eligibility held)",
+        "22.4.3.1"
+      ]
+    },
+    "design_basis": "ACI_318M_19_TC_DIRECTIONAL_PM",
+    "layer_assumption": "Same explicit four-layer arrangement on all shell regions; no implicit steel amount/depth. One-direction conventional strip: transverse reinforcement is not credited in that direction and its volume is not subtracted from the stress block."
+  },
+  "hand": [
+    {
+      "c_mm": 50,
+      "hand_P_nom_kn_m": 671.1764452351578,
+      "hand_M_nom_knm_m": 239.40461950766874,
+      "native": {
+        "compression_face": "negative",
+        "c_mm": 50.0,
+        "a_mm": 40.0,
+        "extreme_tension_strain": 0.012299999999999998,
+        "P_nom_kn_per_m": 671.1764452351576,
+        "M_nom_knm_per_m": 239.40461950766874,
+        "gross_concrete_force_kn": 1190.0,
+        "layers": [
+          {
+            "face": "positive",
+            "compression_face_depth_mm": 255.0,
+            "As_mm2_per_m": 1570.7963267948967,
+            "strain_compression_positive": -0.012299999999999998,
+            "stress_mpa": -420.0,
+            "steel_force_kn": -659.7344572538566,
+            "displaced_concrete_area_mm2": 0.0,
+            "displaced_concrete_force_kn": 0.0
+          },
+          {
+            "face": "negative",
+            "compression_face_depth_mm": 40.0,
+            "As_mm2_per_m": 1340.4128655316451,
+            "strain_compression_positive": 0.0005999999999999998,
+            "stress_mpa": 119.99999999999997,
+            "steel_force_kn": 160.84954386379738,
+            "displaced_concrete_area_mm2": 670.2064327658226,
+            "displaced_concrete_force_kn": 19.938641374783224
+          }
+        ]
+      },
+      "inverse": {
+        "axis": "x",
+        "Pu_compression_positive_kn_per_m": 604.058800711642,
+        "M_native_knm_per_m": 172.37132604552153,
+        "tension_limit_kn_per_m": 1100.4370746994327,
+        "interval_knm_per_m": [
+          -198.96724708777495,
+          215.4641575569019
+        ],
+        "individual_PM_ratio": 0.8,
+        "ratio_basis": "ABS_M_OVER_DIRECTIONAL_CAPACITY_AT_PU",
+        "branches": {
+          "positive": {
+            "compression_face": "positive",
+            "TC_axial_interval_kn_per_m": [
+              -1100.4370746994327,
+              1965.7781367726575
+            ],
+            "TC_boundary_c_mm": 96.2962962962963,
+            "phi": 0.9,
+            "M_screen_knm_per_m": -198.96724708777495,
+            "c_mm": 48.953137119554256,
+            "a_mm": 39.1625096956434,
+            "extreme_tension_strain": 0.012933606013748815,
+            "P_nom_kn_per_m": 671.1764452351581,
+            "M_nom_knm_per_m": -221.0747189864166,
+            "gross_concrete_force_kn": 1165.0846634453912,
+            "layers": [
+              {
+                "face": "positive",
+                "compression_face_depth_mm": 45.0,
+                "As_mm2_per_m": 1570.7963267948967,
+                "strain_compression_positive": 0.00024226049762039758,
+                "stress_mpa": 48.452099524079514,
+                "steel_force_kn": 76.10837995792485,
+                "displaced_concrete_area_mm2": 236.7460384829271,
+                "displaced_concrete_force_kn": 7.043194644867081
+              },
+              {
+                "face": "negative",
+                "compression_face_depth_mm": 260.0,
+                "As_mm2_per_m": 1340.4128655316451,
+                "strain_compression_positive": -0.012933606013748815,
+                "stress_mpa": -420.0,
+                "steel_force_kn": -562.973403523291,
+                "displaced_concrete_area_mm2": 0.0,
+                "displaced_concrete_force_kn": 0.0
+              }
+            ],
+            "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+            "P_screen_kn_per_m": 604.0588007116423,
+            "axial_residual_kn_per_m": 3.410605131648481e-13,
+            "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+          },
+          "negative": {
+            "compression_face": "negative",
+            "TC_axial_interval_kn_per_m": [
+              -1100.4370746994327,
+              1810.6120742553587
+            ],
+            "TC_boundary_c_mm": 94.44444444444446,
+            "phi": 0.9,
+            "M_screen_knm_per_m": 215.4641575569019,
+            "c_mm": 50.000000000000014,
+            "a_mm": 40.00000000000001,
+            "extreme_tension_strain": 0.012299999999999997,
+            "P_nom_kn_per_m": 671.176445235158,
+            "M_nom_knm_per_m": 239.40461950766877,
+            "gross_concrete_force_kn": 1190.0000000000002,
+            "layers": [
+              {
+                "face": "positive",
+                "compression_face_depth_mm": 255.0,
+                "As_mm2_per_m": 1570.7963267948967,
+                "strain_compression_positive": -0.012299999999999997,
+                "stress_mpa": -420.0,
+                "steel_force_kn": -659.7344572538566,
+                "displaced_concrete_area_mm2": 0.0,
+                "displaced_concrete_force_kn": 0.0
+              },
+              {
+                "face": "negative",
+                "compression_face_depth_mm": 40.0,
+                "As_mm2_per_m": 1340.4128655316451,
+                "strain_compression_positive": 0.0006000000000000006,
+                "stress_mpa": 120.00000000000011,
+                "steel_force_kn": 160.84954386379755,
+                "displaced_concrete_area_mm2": 670.2064327658234,
+                "displaced_concrete_force_kn": 19.938641374783245
+              }
+            ],
+            "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+            "P_screen_kn_per_m": 604.0588007116422,
+            "axial_residual_kn_per_m": 2.2737367544323206e-13,
+            "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+          }
+        },
+        "tension_face_for_moment": "positive",
+        "outside_interval_by_knm_per_m": 0.0,
+        "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+      }
+    },
+    {
+      "c_mm": 75,
+      "hand_P_nom_kn_m": 1460.7038623454375,
+      "hand_M_nom_knm_m": 320.37033316757726,
+      "native": {
+        "compression_face": "negative",
+        "c_mm": 75.0,
+        "a_mm": 59.99999999999999,
+        "extreme_tension_strain": 0.0072,
+        "P_nom_kn_per_m": 1460.7038623454375,
+        "M_nom_knm_per_m": 320.37033316757726,
+        "gross_concrete_force_kn": 1784.9999999999998,
+        "layers": [
+          {
+            "face": "positive",
+            "compression_face_depth_mm": 255.0,
+            "As_mm2_per_m": 1570.7963267948967,
+            "strain_compression_positive": -0.0072,
+            "stress_mpa": -420.0,
+            "steel_force_kn": -659.7344572538566,
+            "displaced_concrete_area_mm2": 0.0,
+            "displaced_concrete_force_kn": 0.0
+          },
+          {
+            "face": "negative",
+            "compression_face_depth_mm": 40.0,
+            "As_mm2_per_m": 1340.4128655316451,
+            "strain_compression_positive": 0.0014,
+            "stress_mpa": 280.0,
+            "steel_force_kn": 375.31560234886064,
+            "displaced_concrete_area_mm2": 1340.4128655316451,
+            "displaced_concrete_force_kn": 39.87728274956645
+          }
+        ]
+      },
+      "inverse": {
+        "axis": "x",
+        "Pu_compression_positive_kn_per_m": 1314.6334761108938,
+        "M_native_knm_per_m": 230.66663988065565,
+        "tension_limit_kn_per_m": 1100.4370746994327,
+        "interval_knm_per_m": [
+          -271.927532118656,
+          288.3332998508195
+        ],
+        "individual_PM_ratio": 0.8000000000000002,
+        "ratio_basis": "ABS_M_OVER_DIRECTIONAL_CAPACITY_AT_PU",
+        "branches": {
+          "positive": {
+            "compression_face": "positive",
+            "TC_axial_interval_kn_per_m": [
+              -1100.4370746994327,
+              1965.7781367726575
+            ],
+            "TC_boundary_c_mm": 96.2962962962963,
+            "phi": 0.9,
+            "M_screen_knm_per_m": -271.927532118656,
+            "c_mm": 72.10570421213251,
+            "a_mm": 57.684563369706005,
+            "extreme_tension_strain": 0.00781745207986967,
+            "P_nom_kn_per_m": 1460.703862345438,
+            "M_nom_knm_per_m": -302.1417023540622,
+            "gross_concrete_force_kn": 1716.1157602487538,
+            "layers": [
+              {
+                "face": "positive",
+                "compression_face_depth_mm": 45.0,
+                "As_mm2_per_m": 1570.7963267948967,
+                "strain_compression_positive": 0.0011277486784840958,
+                "stress_mpa": 225.54973569681914,
+                "steel_force_kn": 354.29269634212335,
+                "displaced_concrete_area_mm2": 1570.7963267948967,
+                "displaced_concrete_force_kn": 46.73119072214818
+              },
+              {
+                "face": "negative",
+                "compression_face_depth_mm": 260.0,
+                "As_mm2_per_m": 1340.4128655316451,
+                "strain_compression_positive": -0.00781745207986967,
+                "stress_mpa": -420.0,
+                "steel_force_kn": -562.973403523291,
+                "displaced_concrete_area_mm2": 0.0,
+                "displaced_concrete_force_kn": 0.0
+              }
+            ],
+            "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+            "P_screen_kn_per_m": 1314.6334761108942,
+            "axial_residual_kn_per_m": 4.547473508864641e-13,
+            "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+          },
+          "negative": {
+            "compression_face": "negative",
+            "TC_axial_interval_kn_per_m": [
+              -1100.4370746994327,
+              1810.6120742553587
+            ],
+            "TC_boundary_c_mm": 94.44444444444446,
+            "phi": 0.9,
+            "M_screen_knm_per_m": 288.3332998508195,
+            "c_mm": 75.0,
+            "a_mm": 59.99999999999999,
+            "extreme_tension_strain": 0.0072,
+            "P_nom_kn_per_m": 1460.7038623454375,
+            "M_nom_knm_per_m": 320.37033316757726,
+            "gross_concrete_force_kn": 1784.9999999999998,
+            "layers": [
+              {
+                "face": "positive",
+                "compression_face_depth_mm": 255.0,
+                "As_mm2_per_m": 1570.7963267948967,
+                "strain_compression_positive": -0.0072,
+                "stress_mpa": -420.0,
+                "steel_force_kn": -659.7344572538566,
+                "displaced_concrete_area_mm2": 0.0,
+                "displaced_concrete_force_kn": 0.0
+              },
+              {
+                "face": "negative",
+                "compression_face_depth_mm": 40.0,
+                "As_mm2_per_m": 1340.4128655316451,
+                "strain_compression_positive": 0.0014,
+                "stress_mpa": 280.0,
+                "steel_force_kn": 375.31560234886064,
+                "displaced_concrete_area_mm2": 1340.4128655316451,
+                "displaced_concrete_force_kn": 39.87728274956645
+              }
+            ],
+            "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+            "P_screen_kn_per_m": 1314.6334761108938,
+            "axial_residual_kn_per_m": 0.0,
+            "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+          }
+        },
+        "tension_face_for_moment": "positive",
+        "outside_interval_by_knm_per_m": 0.0,
+        "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+      }
+    }
+  ],
+  "fiber": [
+    {
+      "axis": "x",
+      "compression_face": "positive",
+      "c_mm": 45,
+      "independent_P_kn_m": 507.1530482673413,
+      "native_P_kn_m": 507.15304861190475,
+      "independent_M_knm_m": -203.1991389300354,
+      "native_M_knm_m": -203.19913896966474
+    },
+    {
+      "axis": "x",
+      "compression_face": "negative",
+      "c_mm": 50,
+      "independent_P_kn_m": 671.1764448144573,
+      "native_P_kn_m": 671.1764452351576,
+      "independent_M_knm_m": 239.40461945801664,
+      "native_M_knm_m": 239.40461950766874
+    },
+    {
+      "axis": "y",
+      "compression_face": "positive",
+      "c_mm": 65,
+      "independent_P_kn_m": 1168.4622513397658,
+      "native_P_kn_m": 1168.462251339765,
+      "independent_M_knm_m": -215.3793118190959,
+      "native_M_knm_m": -215.37931181909588
+    },
+    {
+      "axis": "y",
+      "compression_face": "negative",
+      "c_mm": 80,
+      "independent_P_kn_m": 1434.1502987577014,
+      "native_P_kn_m": 1434.1502962428656,
+      "independent_M_knm_m": 278.07917918717385,
+      "native_M_knm_m": 278.07917894573643
+    }
+  ],
+  "native_shell": {
+    "input_sha256": "61cf853b3c72977d396eb37a36ba23e61c13469da3fea9549090e3ceb8e5b938",
+    "inputs": {
+      "geometry": {
+        "length_m": 2.0,
+        "clear_width_m": 1.2,
+        "wall_height_m": 2.0,
+        "left_thickness_m": 0.25,
+        "right_thickness_m": 0.25,
+        "base_thickness_m": 0.3,
+        "concrete_E_mpa": 30000.0,
+        "EI_factor": 1.0,
+        "left_top_kpa": 0.0,
+        "left_bottom_kpa": 30.0,
+        "right_top_kpa": 0.0,
+        "right_bottom_kpa": 0.0,
+        "load_level": "STRENGTH",
+        "case_name": "explicit synthetic",
+        "source": "hand control"
+      },
+      "shell": {
+        "nu": 0.2,
+        "E_factor": 1.0,
+        "base_down_kpa": 35.0,
+        "support_mode": "WINKLER_COMPRESSION_ONLY",
+        "soil_k_kn_m3": 20000.0,
+        "horizontal_restraint": "THREE_DOF_REFERENCE_ANCHORS",
+        "mesh_longitudinal": 4,
+        "mesh_transverse": 6,
+        "mesh_height": 6,
+        "source": "explicit compression-only source",
+        "rc_combined": {
+          "design_basis": "ACI_318M_19_TC_DIRECTIONAL_PM",
+          "material_basis": "NORMAL_WEIGHT_GRADE420_DEFORMED",
+          "fc_mpa": 35,
+          "fy_mpa": 420,
+          "Es_mpa": 200000,
+          "reference": "Synthetic explicit Grade 420, measured layer centroids",
+          "reinforcement": {
+            "x": {
+              "positive": {
+                "dia_mm": 20,
+                "spacing_mm": 200,
+                "centroid_depth_mm": 45
+              },
+              "negative": {
+                "dia_mm": 16,
+                "spacing_mm": 150,
+                "centroid_depth_mm": 40
+              }
+            },
+            "y": {
+              "positive": {
+                "dia_mm": 16,
+                "spacing_mm": 150,
+                "centroid_depth_mm": 70
+              },
+              "negative": {
+                "dia_mm": 12,
+                "spacing_mm": 150,
+                "centroid_depth_mm": 60
+              }
+            }
+          }
+        }
+      }
+    },
+    "mesh": {
+      "nodes": 115,
+      "quads": 88,
+      "height_elements": 6,
+      "longitudinal_elements": 4,
+      "transverse_elements": 6,
+      "wall_joint_offset_m": 0.15,
+      "max_axis_step_ratio": 4.0,
+      "sampling": "2x2 natural Gauss points, not extrapolated corners"
+    },
+    "equilibrium": {
+      "status": "PASS",
+      "force_residual_kn": [
+        6.813317965370658e-11,
+        -2.670907939261724e-11,
+        -2.390976305832737e-11
+      ],
+      "moment_residual_knm": [
+        -4.704236999941713e-12,
+        7.461967155286686e-11,
+        -9.386252886045554e-11
+      ],
+      "force_norm_kn": 7.698819299886667e-11,
+      "moment_norm_knm": 1.200016647904903e-10
+    },
+    "regions": {
+      "left": {
+        "section": {
+          "section_width_mm": 1000.0,
+          "thickness_mm": 250.0,
+          "fc_mpa": 35.0,
+          "fy_mpa": 420.0,
+          "Es_mpa": 200000.0,
+          "epsilon_cu": 0.003,
+          "alpha": 0.85,
+          "beta": 0.7999999999999999,
+          "phi": 0.9,
+          "epsilon_y": 0.0021,
+          "epsilon_t_min": 0.0051,
+          "layers": {
+            "x": {
+              "positive": {
+                "axis": "x",
+                "face": "positive",
+                "dia_mm": 20.0,
+                "spacing_mm": 200.0,
+                "centroid_depth_mm": 45.0,
+                "local_z_mm": 80.0,
+                "As_mm2_per_m": 1570.7963267948967
+              },
+              "negative": {
+                "axis": "x",
+                "face": "negative",
+                "dia_mm": 16.0,
+                "spacing_mm": 150.0,
+                "centroid_depth_mm": 40.0,
+                "local_z_mm": -85.0,
+                "As_mm2_per_m": 1340.4128655316451
+              }
+            },
+            "y": {
+              "positive": {
+                "axis": "y",
+                "face": "positive",
+                "dia_mm": 16.0,
+                "spacing_mm": 150.0,
+                "centroid_depth_mm": 70.0,
+                "local_z_mm": 55.0,
+                "As_mm2_per_m": 1340.4128655316451
+              },
+              "negative": {
+                "axis": "y",
+                "face": "negative",
+                "dia_mm": 12.0,
+                "spacing_mm": 150.0,
+                "centroid_depth_mm": 60.0,
+                "local_z_mm": -65.0,
+                "As_mm2_per_m": 753.9822368615503
+              }
+            }
+          },
+          "reference": "Synthetic explicit Grade 420, measured layer centroids",
+          "source": {
+            "edition": "ACI 318M-19",
+            "source_sha256": "306b8fafbbe791c6906720115bf8592ca57daf551ffe5c38db8a84ea59a2ad2e",
+            "pdf_pages": [
+              393,
+              394,
+              395,
+              399,
+              400,
+              401,
+              402,
+              403
+            ],
+            "clauses": [
+              "21.2.1",
+              "Table 21.2.2(e)/(f)",
+              "22.2.1.1-22.2.1.4",
+              "22.2.2.1-22.2.2.4.3",
+              "22.2.3",
+              "22.4.1.1",
+              "22.4.2.1-22.4.2.2 (eligibility held)",
+              "22.4.3.1"
+            ]
+          },
+          "design_basis": "ACI_318M_19_TC_DIRECTIONAL_PM",
+          "layer_assumption": "Same explicit four-layer arrangement on all shell regions; no implicit steel amount/depth. One-direction conventional strip: transverse reinforcement is not credited in that direction and its volume is not subtracted from the stress block."
+        },
+        "status": "REVIEW_DIRECTIONAL_P_M_ONLY",
+        "sample_count": 112,
+        "failed_samples": 0,
+        "held_samples": 0,
+        "reviewed_samples": 112,
+        "direction_counts": {
+          "reviewed": 224,
+          "held": 0,
+          "failed": 0
+        },
+        "max_individual_PM_ratio": 0.2506813317513985,
+        "governing_numeric_sample": {
+          "sample_id": {
+            "quad": "Q30",
+            "region": "left",
+            "xi": 0.5773502691896258,
+            "eta": -0.5773502691896258,
+            "xyz_m": [
+              -0.725,
+              0.03169872981077806,
+              0.8943375672974064
+            ]
+          },
+          "concurrent_native": {
+            "membrane_tension_positive_kn_per_m": [
+              -21.65418877443604,
+              -5.600410411555527,
+              0.20602172095185226
+            ],
+            "moments_knm_per_m": [
+              4.248827884868077,
+              24.200067039255106,
+              -0.008423925550347445
+            ],
+            "shear_kn_per_m": [
+              1.914311910128642,
+              -33.27782567245236
+            ]
+          },
+          "sign_basis": "Native Quad3D extension is tension-positive N; positive Mx/My gives +local-z face tension (independent prescribed-curvature patch).",
+          "directions": {
+            "x": {
+              "axis": "x",
+              "Pu_compression_positive_kn_per_m": 21.65418877443604,
+              "M_native_knm_per_m": 4.248827884868077,
+              "tension_limit_kn_per_m": 1100.4370746994327,
+              "interval_knm_per_m": [
+                -108.71949548915515,
+                119.12505812528839
+              ],
+              "individual_PM_ratio": 0.035666953298771294,
+              "ratio_basis": "ABS_M_OVER_DIRECTIONAL_CAPACITY_AT_PU",
+              "branches": {
+                "positive": {
+                  "compression_face": "positive",
+                  "TC_axial_interval_kn_per_m": [
+                    -1100.4370746994327,
+                    1474.734229262572
+                  ],
+                  "TC_boundary_c_mm": 77.77777777777779,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": -108.71949548915515,
+                  "c_mm": 35.401748937542365,
+                  "a_mm": 28.32139915003389,
+                  "extreme_tension_strain": 0.014795730971130247,
+                  "P_nom_kn_per_m": 24.06020974937361,
+                  "M_nom_knm_per_m": -120.7994394323946,
+                  "gross_concrete_force_kn": 842.5616247135083,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 45.0,
+                      "As_mm2_per_m": 1570.7963267948967,
+                      "strain_compression_positive": -0.0008133709223850532,
+                      "stress_mpa": -162.67418447701064,
+                      "steel_force_kn": -255.52801144084373,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 210.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.014795730971130247,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -562.973403523291,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": 21.65418877443625,
+                  "axial_residual_kn_per_m": 2.0961010704922955e-13,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                },
+                "negative": {
+                  "compression_face": "negative",
+                  "TC_axial_interval_kn_per_m": [
+                    -1100.4370746994327,
+                    1339.1746009719477
+                  ],
+                  "TC_boundary_c_mm": 75.92592592592592,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": 119.12505812528839,
+                  "c_mm": 34.321616133217745,
+                  "a_mm": 27.457292906574192,
+                  "extreme_tension_strain": 0.014918736623966257,
+                  "P_nom_kn_per_m": 24.060209749373172,
+                  "M_nom_knm_per_m": 132.36117569476488,
+                  "gross_concrete_force_kn": 816.8544639705823,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 205.0,
+                      "As_mm2_per_m": 1570.7963267948967,
+                      "strain_compression_positive": -0.014918736623966257,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -659.7344572538566,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 40.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.0004963388534568312,
+                      "stress_mpa": -99.26777069136624,
+                      "steel_force_kn": -133.05979696735247,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": 21.654188774435855,
+                  "axial_residual_kn_per_m": -1.8474111129762605e-13,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                }
+              },
+              "tension_face_for_moment": "positive",
+              "outside_interval_by_knm_per_m": 0.0,
+              "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+            },
+            "y": {
+              "axis": "y",
+              "Pu_compression_positive_kn_per_m": 5.600410411555527,
+              "M_native_knm_per_m": 24.200067039255106,
+              "tension_limit_kn_per_m": 791.6813487046278,
+              "interval_knm_per_m": [
+                -78.44801203046853,
+                96.53717279296406
+              ],
+              "individual_PM_ratio": 0.2506813317513985,
+              "ratio_basis": "ABS_M_OVER_DIRECTIONAL_CAPACITY_AT_PU",
+              "branches": {
+                "positive": {
+                  "compression_face": "positive",
+                  "TC_axial_interval_kn_per_m": [
+                    -791.6813487046278,
+                    1226.1376422595995
+                  ],
+                  "TC_boundary_c_mm": 70.37037037037038,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": -78.44801203046853,
+                  "c_mm": 37.2213706403447,
+                  "a_mm": 29.777096512275758,
+                  "extreme_tension_strain": 0.012313783189439296,
+                  "P_nom_kn_per_m": 6.222678235061758,
+                  "M_nom_knm_per_m": -87.1644578116317,
+                  "gross_concrete_force_kn": 885.8686212402039,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 70.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.002641920122425003,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -562.973403523291,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 190.0,
+                      "As_mm2_per_m": 753.9822368615503,
+                      "strain_compression_positive": -0.012313783189439296,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -316.6725394818511,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": 5.600410411555582,
+                  "axial_residual_kn_per_m": 5.5067062021407764e-14,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                },
+                "negative": {
+                  "compression_face": "negative",
+                  "TC_axial_interval_kn_per_m": [
+                    -791.6813487046278,
+                    962.038977619562
+                  ],
+                  "TC_boundary_c_mm": 66.66666666666667,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": 96.53717279296406,
+                  "c_mm": 36.31391529983429,
+                  "a_mm": 29.05113223986743,
+                  "extreme_tension_strain": 0.011870332640844819,
+                  "P_nom_kn_per_m": 6.222678235061758,
+                  "M_nom_knm_per_m": 107.26352532551562,
+                  "gross_concrete_force_kn": 864.2711841360561,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 180.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.011870332640844819,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -562.973403523291,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 60.0,
+                      "As_mm2_per_m": 753.9822368615503,
+                      "strain_compression_positive": -0.001956777546948274,
+                      "stress_mpa": -391.35550938965474,
+                      "steel_force_kn": -295.07510237770333,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": 5.600410411555582,
+                  "axial_residual_kn_per_m": 5.5067062021407764e-14,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                }
+              },
+              "tension_face_for_moment": "positive",
+              "outside_interval_by_knm_per_m": 0.0,
+              "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+            }
+          },
+          "max_individual_PM_ratio": 0.2506813317513985,
+          "direction_counts": {
+            "reviewed": 2,
+            "held": 0,
+            "failed": 0
+          },
+          "holds": [
+            "Cross membrane Nxy, twist Mxy, transverse Qx/Qy and orthogonal/biaxial interaction NOT_EVALUATED; original concurrent components retained.",
+            "Wall/slab compression-member and confinement entitlement, minimum reinforcement, crack/serviceability, detailing, cover, development, durability and overall code compliance NOT_EVALUATED."
+          ],
+          "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+        },
+        "first_failure_sample_id": null,
+        "first_held_sample_id": null,
+        "scope": "Independent TC directional P-M intervals at exact concurrent sample. A failed interval is a failed bounded TC section screen, not a conclusion about a transition/compression-controlled alternative; not full shell design or approval."
+      },
+      "right": {
+        "section": {
+          "section_width_mm": 1000.0,
+          "thickness_mm": 250.0,
+          "fc_mpa": 35.0,
+          "fy_mpa": 420.0,
+          "Es_mpa": 200000.0,
+          "epsilon_cu": 0.003,
+          "alpha": 0.85,
+          "beta": 0.7999999999999999,
+          "phi": 0.9,
+          "epsilon_y": 0.0021,
+          "epsilon_t_min": 0.0051,
+          "layers": {
+            "x": {
+              "positive": {
+                "axis": "x",
+                "face": "positive",
+                "dia_mm": 20.0,
+                "spacing_mm": 200.0,
+                "centroid_depth_mm": 45.0,
+                "local_z_mm": 80.0,
+                "As_mm2_per_m": 1570.7963267948967
+              },
+              "negative": {
+                "axis": "x",
+                "face": "negative",
+                "dia_mm": 16.0,
+                "spacing_mm": 150.0,
+                "centroid_depth_mm": 40.0,
+                "local_z_mm": -85.0,
+                "As_mm2_per_m": 1340.4128655316451
+              }
+            },
+            "y": {
+              "positive": {
+                "axis": "y",
+                "face": "positive",
+                "dia_mm": 16.0,
+                "spacing_mm": 150.0,
+                "centroid_depth_mm": 70.0,
+                "local_z_mm": 55.0,
+                "As_mm2_per_m": 1340.4128655316451
+              },
+              "negative": {
+                "axis": "y",
+                "face": "negative",
+                "dia_mm": 12.0,
+                "spacing_mm": 150.0,
+                "centroid_depth_mm": 60.0,
+                "local_z_mm": -65.0,
+                "As_mm2_per_m": 753.9822368615503
+              }
+            }
+          },
+          "reference": "Synthetic explicit Grade 420, measured layer centroids",
+          "source": {
+            "edition": "ACI 318M-19",
+            "source_sha256": "306b8fafbbe791c6906720115bf8592ca57daf551ffe5c38db8a84ea59a2ad2e",
+            "pdf_pages": [
+              393,
+              394,
+              395,
+              399,
+              400,
+              401,
+              402,
+              403
+            ],
+            "clauses": [
+              "21.2.1",
+              "Table 21.2.2(e)/(f)",
+              "22.2.1.1-22.2.1.4",
+              "22.2.2.1-22.2.2.4.3",
+              "22.2.3",
+              "22.4.1.1",
+              "22.4.2.1-22.4.2.2 (eligibility held)",
+              "22.4.3.1"
+            ]
+          },
+          "design_basis": "ACI_318M_19_TC_DIRECTIONAL_PM",
+          "layer_assumption": "Same explicit four-layer arrangement on all shell regions; no implicit steel amount/depth. One-direction conventional strip: transverse reinforcement is not credited in that direction and its volume is not subtracted from the stress block."
+        },
+        "status": "REVIEW_DIRECTIONAL_P_M_ONLY",
+        "sample_count": 112,
+        "failed_samples": 0,
+        "held_samples": 0,
+        "reviewed_samples": 112,
+        "direction_counts": {
+          "reviewed": 224,
+          "held": 0,
+          "failed": 0
+        },
+        "max_individual_PM_ratio": 0.0035755590752480065,
+        "governing_numeric_sample": {
+          "sample_id": {
+            "quad": "Q59",
+            "region": "right",
+            "xi": -0.5773502691896258,
+            "eta": -0.5773502691896258,
+            "xyz_m": [
+              0.725,
+              0.03169872981077806,
+              1.1056624327025935
+            ]
+          },
+          "concurrent_native": {
+            "membrane_tension_positive_kn_per_m": [
+              3.350002772877059,
+              -2.769283644293067,
+              -0.8383667418279309
+            ],
+            "moments_knm_per_m": [
+              -0.13117910212858735,
+              -0.2795310379501339,
+              -0.047652733398990725
+            ],
+            "shear_kn_per_m": [
+              0.1300082381977173,
+              0.9218718698531042
+            ]
+          },
+          "sign_basis": "Native Quad3D extension is tension-positive N; positive Mx/My gives +local-z face tension (independent prescribed-curvature patch).",
+          "directions": {
+            "x": {
+              "axis": "x",
+              "Pu_compression_positive_kn_per_m": -3.350002772877059,
+              "M_native_knm_per_m": -0.13117910212858735,
+              "tension_limit_kn_per_m": 1100.4370746994327,
+              "interval_knm_per_m": [
+                -106.5463783208129,
+                116.85240480371984
+              ],
+              "individual_PM_ratio": 0.0012311925022322665,
+              "ratio_basis": "ABS_M_OVER_DIRECTIONAL_CAPACITY_AT_PU",
+              "branches": {
+                "positive": {
+                  "compression_face": "positive",
+                  "TC_axial_interval_kn_per_m": [
+                    -1100.4370746994327,
+                    1474.734229262572
+                  ],
+                  "TC_boundary_c_mm": 77.77777777777779,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": -106.5463783208129,
+                  "c_mm": 34.92359569436124,
+                  "a_mm": 27.93887655548899,
+                  "extreme_tension_strain": 0.01503937960780252,
+                  "P_nom_kn_per_m": -3.7222253031968138,
+                  "M_nom_knm_per_m": -118.38486480090323,
+                  "gross_concrete_force_kn": 831.1815775257974,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 45.0,
+                      "As_mm2_per_m": 1570.7963267948967,
+                      "strain_compression_positive": -0.0008655813445291112,
+                      "stress_mpa": -173.11626890582224,
+                      "steel_force_kn": -271.9303993057032,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 210.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.01503937960780252,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -562.973403523291,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": -3.3500027728771324,
+                  "axial_residual_kn_per_m": -7.327471962526033e-14,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                },
+                "negative": {
+                  "compression_face": "negative",
+                  "TC_axial_interval_kn_per_m": [
+                    -1100.4370746994327,
+                    1339.1746009719477
+                  ],
+                  "TC_boundary_c_mm": 75.92592592592592,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": 116.85240480371984,
+                  "c_mm": 33.782624997896804,
+                  "a_mm": 27.02609999831744,
+                  "extreme_tension_strain": 0.01520462441975092,
+                  "P_nom_kn_per_m": -3.7222253031966104,
+                  "M_nom_knm_per_m": 129.83600533746647,
+                  "gross_concrete_force_kn": 804.0264749499438,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 205.0,
+                      "As_mm2_per_m": 1570.7963267948967,
+                      "strain_compression_positive": -0.01520462441975092,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -659.7344572538566,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 40.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.0005521218380001794,
+                      "stress_mpa": -110.42436760003588,
+                      "steel_force_kn": -148.01424299928385,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": -3.3500027728769495,
+                  "axial_residual_kn_per_m": 1.0969003483296547e-13,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                }
+              },
+              "tension_face_for_moment": "negative",
+              "outside_interval_by_knm_per_m": 0.0,
+              "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+            },
+            "y": {
+              "axis": "y",
+              "Pu_compression_positive_kn_per_m": 2.769283644293067,
+              "M_native_knm_per_m": -0.2795310379501339,
+              "tension_limit_kn_per_m": 791.6813487046278,
+              "interval_knm_per_m": [
+                -78.17827424113953,
+                96.30616400901201
+              ],
+              "individual_PM_ratio": 0.0035755590752480065,
+              "ratio_basis": "ABS_M_OVER_DIRECTIONAL_CAPACITY_AT_PU",
+              "branches": {
+                "positive": {
+                  "compression_face": "positive",
+                  "TC_axial_interval_kn_per_m": [
+                    -791.6813487046278,
+                    1226.1376422595995
+                  ],
+                  "TC_boundary_c_mm": 70.37037037037038,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": -78.17827424113953,
+                  "c_mm": 37.089198522358586,
+                  "a_mm": 29.671358817886865,
+                  "extreme_tension_strain": 0.012368355820802795,
+                  "P_nom_kn_per_m": 3.076981826992182,
+                  "M_nom_knm_per_m": -86.8647491568217,
+                  "gross_concrete_force_kn": 882.7229248321343,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 70.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.0026620258287168193,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -562.973403523291,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 190.0,
+                      "As_mm2_per_m": 753.9822368615503,
+                      "strain_compression_positive": -0.012368355820802795,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -316.6725394818511,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": 2.7692836442929636,
+                  "axial_residual_kn_per_m": -1.0347278589506459e-13,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                },
+                "negative": {
+                  "compression_face": "negative",
+                  "TC_axial_interval_kn_per_m": [
+                    -791.6813487046278,
+                    962.038977619562
+                  ],
+                  "TC_boundary_c_mm": 66.66666666666667,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": 96.30616400901201,
+                  "c_mm": 36.243103971372264,
+                  "a_mm": 28.99448317709781,
+                  "extreme_tension_strain": 0.011899386112915045,
+                  "P_nom_kn_per_m": 3.0769818269919487,
+                  "M_nom_knm_per_m": 107.00684889890223,
+                  "gross_concrete_force_kn": 862.5858745186598,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 180.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.011899386112915045,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -562.973403523291,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 60.0,
+                      "As_mm2_per_m": 753.9822368615503,
+                      "strain_compression_positive": -0.0019664620376383486,
+                      "stress_mpa": -393.2924075276697,
+                      "steel_force_kn": -296.53548916837684,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": 2.769283644292754,
+                  "axial_residual_kn_per_m": -3.1308289294429414e-13,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                }
+              },
+              "tension_face_for_moment": "negative",
+              "outside_interval_by_knm_per_m": 0.0,
+              "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+            }
+          },
+          "max_individual_PM_ratio": 0.0035755590752480065,
+          "direction_counts": {
+            "reviewed": 2,
+            "held": 0,
+            "failed": 0
+          },
+          "holds": [
+            "Cross membrane Nxy, twist Mxy, transverse Qx/Qy and orthogonal/biaxial interaction NOT_EVALUATED; original concurrent components retained.",
+            "Wall/slab compression-member and confinement entitlement, minimum reinforcement, crack/serviceability, detailing, cover, development, durability and overall code compliance NOT_EVALUATED."
+          ],
+          "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+        },
+        "first_failure_sample_id": null,
+        "first_held_sample_id": null,
+        "scope": "Independent TC directional P-M intervals at exact concurrent sample. A failed interval is a failed bounded TC section screen, not a conclusion about a transition/compression-controlled alternative; not full shell design or approval."
+      },
+      "base": {
+        "section": {
+          "section_width_mm": 1000.0,
+          "thickness_mm": 300.0,
+          "fc_mpa": 35.0,
+          "fy_mpa": 420.0,
+          "Es_mpa": 200000.0,
+          "epsilon_cu": 0.003,
+          "alpha": 0.85,
+          "beta": 0.7999999999999999,
+          "phi": 0.9,
+          "epsilon_y": 0.0021,
+          "epsilon_t_min": 0.0051,
+          "layers": {
+            "x": {
+              "positive": {
+                "axis": "x",
+                "face": "positive",
+                "dia_mm": 20.0,
+                "spacing_mm": 200.0,
+                "centroid_depth_mm": 45.0,
+                "local_z_mm": 105.0,
+                "As_mm2_per_m": 1570.7963267948967
+              },
+              "negative": {
+                "axis": "x",
+                "face": "negative",
+                "dia_mm": 16.0,
+                "spacing_mm": 150.0,
+                "centroid_depth_mm": 40.0,
+                "local_z_mm": -110.0,
+                "As_mm2_per_m": 1340.4128655316451
+              }
+            },
+            "y": {
+              "positive": {
+                "axis": "y",
+                "face": "positive",
+                "dia_mm": 16.0,
+                "spacing_mm": 150.0,
+                "centroid_depth_mm": 70.0,
+                "local_z_mm": 80.0,
+                "As_mm2_per_m": 1340.4128655316451
+              },
+              "negative": {
+                "axis": "y",
+                "face": "negative",
+                "dia_mm": 12.0,
+                "spacing_mm": 150.0,
+                "centroid_depth_mm": 60.0,
+                "local_z_mm": -90.0,
+                "As_mm2_per_m": 753.9822368615503
+              }
+            }
+          },
+          "reference": "Synthetic explicit Grade 420, measured layer centroids",
+          "source": {
+            "edition": "ACI 318M-19",
+            "source_sha256": "306b8fafbbe791c6906720115bf8592ca57daf551ffe5c38db8a84ea59a2ad2e",
+            "pdf_pages": [
+              393,
+              394,
+              395,
+              399,
+              400,
+              401,
+              402,
+              403
+            ],
+            "clauses": [
+              "21.2.1",
+              "Table 21.2.2(e)/(f)",
+              "22.2.1.1-22.2.1.4",
+              "22.2.2.1-22.2.2.4.3",
+              "22.2.3",
+              "22.4.1.1",
+              "22.4.2.1-22.4.2.2 (eligibility held)",
+              "22.4.3.1"
+            ]
+          },
+          "design_basis": "ACI_318M_19_TC_DIRECTIONAL_PM",
+          "layer_assumption": "Same explicit four-layer arrangement on all shell regions; no implicit steel amount/depth. One-direction conventional strip: transverse reinforcement is not credited in that direction and its volume is not subtracted from the stress block."
+        },
+        "status": "REVIEW_DIRECTIONAL_P_M_ONLY",
+        "sample_count": 128,
+        "failed_samples": 0,
+        "held_samples": 0,
+        "reviewed_samples": 128,
+        "direction_counts": {
+          "reviewed": 256,
+          "held": 0,
+          "failed": 0
+        },
+        "max_individual_PM_ratio": 0.27853716841188825,
+        "governing_numeric_sample": {
+          "sample_id": {
+            "quad": "Q67",
+            "region": "base",
+            "xi": 0.5773502691896258,
+            "eta": -0.5773502691896258,
+            "xyz_m": [
+              -0.6739298241937464,
+              0.0,
+              1.8943375672974063
+            ]
+          },
+          "concurrent_native": {
+            "membrane_tension_positive_kn_per_m": [
+              0.7730262781468694,
+              93.90025362564108,
+              -32.38854530512543
+            ],
+            "moments_knm_per_m": [
+              -1.8338684424305112,
+              -22.475483532250962,
+              0.8344327747553136
+            ],
+            "shear_kn_per_m": [
+              5.743421111948944,
+              0.0007828625050196152
+            ]
+          },
+          "sign_basis": "Native Quad3D extension is tension-positive N; positive Mx/My gives +local-z face tension (independent prescribed-curvature patch).",
+          "directions": {
+            "x": {
+              "axis": "x",
+              "Pu_compression_positive_kn_per_m": -0.7730262781468694,
+              "M_native_knm_per_m": -1.8338684424305112,
+              "tension_limit_kn_per_m": 1100.4370746994327,
+              "interval_knm_per_m": [
+                -132.0848729710431,
+                146.75546600212667
+              ],
+              "individual_PM_ratio": 0.013884015642219296,
+              "ratio_basis": "ABS_M_OVER_DIRECTIONAL_CAPACITY_AT_PU",
+              "branches": {
+                "positive": {
+                  "compression_face": "positive",
+                  "TC_axial_interval_kn_per_m": [
+                    -1100.4370746994327,
+                    1965.7781367726575
+                  ],
+                  "TC_boundary_c_mm": 96.2962962962963,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": -132.0848729710431,
+                  "c_mm": 34.972520509640205,
+                  "a_mm": 27.97801640771216,
+                  "extreme_tension_strain": 0.019303225178894164,
+                  "P_nom_kn_per_m": -0.8589180868302938,
+                  "M_nom_knm_per_m": -146.76096996782564,
+                  "gross_concrete_force_kn": 832.3459881294367,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 45.0,
+                      "As_mm2_per_m": 1570.7963267948967,
+                      "strain_compression_positive": -0.000860173588654759,
+                      "stress_mpa": -172.0347177309518,
+                      "steel_force_kn": -270.231502692976,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 260.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.019303225178894164,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -562.973403523291,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": -0.7730262781472644,
+                  "axial_residual_kn_per_m": -3.950173521616307e-13,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                },
+                "negative": {
+                  "compression_face": "negative",
+                  "TC_axial_interval_kn_per_m": [
+                    -1100.4370746994327,
+                    1810.6120742553587
+                  ],
+                  "TC_boundary_c_mm": 94.44444444444446,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": 146.75546600212667,
+                  "c_mm": 33.83775008390141,
+                  "a_mm": 27.070200067121128,
+                  "extreme_tension_strain": 0.019607886106587064,
+                  "P_nom_kn_per_m": -0.8589180868296534,
+                  "M_nom_knm_per_m": 163.06162889125184,
+                  "gross_concrete_force_kn": 805.3384519968536,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 255.0,
+                      "As_mm2_per_m": 1570.7963267948967,
+                      "strain_compression_positive": -0.019607886106587064,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -659.7344572538566,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 40.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.0005463350755430692,
+                      "stress_mpa": -109.26701510861385,
+                      "steel_force_kn": -146.46291282982665,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": -0.7730262781466881,
+                  "axial_residual_kn_per_m": 1.8129941992128806e-13,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                }
+              },
+              "tension_face_for_moment": "negative",
+              "outside_interval_by_knm_per_m": 0.0,
+              "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+            },
+            "y": {
+              "axis": "y",
+              "Pu_compression_positive_kn_per_m": -93.90025362564108,
+              "M_native_knm_per_m": -22.475483532250962,
+              "tension_limit_kn_per_m": 791.6813487046278,
+              "interval_knm_per_m": [
+                -80.6911467521463,
+                110.45836546344033
+              ],
+              "individual_PM_ratio": 0.27853716841188825,
+              "ratio_basis": "ABS_M_OVER_DIRECTIONAL_CAPACITY_AT_PU",
+              "branches": {
+                "positive": {
+                  "compression_face": "positive",
+                  "TC_axial_interval_kn_per_m": [
+                    -791.6813487046278,
+                    1751.699212273356
+                  ],
+                  "TC_boundary_c_mm": 88.88888888888889,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": -80.6911467521463,
+                  "c_mm": 32.57614822964457,
+                  "a_mm": 26.060918583715658,
+                  "extreme_tension_strain": 0.019102060529820216,
+                  "P_nom_kn_per_m": -104.33361513960122,
+                  "M_nom_knm_per_m": -89.656829724607,
+                  "gross_concrete_force_kn": 775.3123278655409,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 70.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.003446434321197563,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -562.973403523291,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 240.0,
+                      "As_mm2_per_m": 753.9822368615503,
+                      "strain_compression_positive": -0.019102060529820216,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -316.6725394818511,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": -93.9002536256411,
+                  "axial_residual_kn_per_m": -1.4210854715202004e-14,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                },
+                "negative": {
+                  "compression_face": "negative",
+                  "TC_axial_interval_kn_per_m": [
+                    -791.6813487046278,
+                    1418.177632310503
+                  ],
+                  "TC_boundary_c_mm": 85.18518518518519,
+                  "phi": 0.9,
+                  "M_screen_knm_per_m": 110.45836546344033,
+                  "c_mm": 32.57614822964457,
+                  "a_mm": 26.060918583715658,
+                  "extreme_tension_strain": 0.018181141341077706,
+                  "P_nom_kn_per_m": -104.33361513960122,
+                  "M_nom_knm_per_m": 122.73151718160037,
+                  "gross_concrete_force_kn": 775.3123278655409,
+                  "layers": [
+                    {
+                      "face": "positive",
+                      "compression_face_depth_mm": 230.0,
+                      "As_mm2_per_m": 1340.4128655316451,
+                      "strain_compression_positive": -0.018181141341077706,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -562.973403523291,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    },
+                    {
+                      "face": "negative",
+                      "compression_face_depth_mm": 60.0,
+                      "As_mm2_per_m": 753.9822368615503,
+                      "strain_compression_positive": -0.002525515132455054,
+                      "stress_mpa": -420.0,
+                      "steel_force_kn": -316.6725394818511,
+                      "displaced_concrete_area_mm2": 0.0,
+                      "displaced_concrete_force_kn": 0.0
+                    }
+                  ],
+                  "status": "ACI_TC_DIRECTIONAL_SECTION_REVIEW",
+                  "P_screen_kn_per_m": -93.9002536256411,
+                  "axial_residual_kn_per_m": -1.4210854715202004e-14,
+                  "member_compression_entitlement": "NOT_EVALUATED_TIES_WALL_SYSTEM"
+                }
+              },
+              "tension_face_for_moment": "negative",
+              "outside_interval_by_knm_per_m": 0.0,
+              "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+            }
+          },
+          "max_individual_PM_ratio": 0.27853716841188825,
+          "direction_counts": {
+            "reviewed": 2,
+            "held": 0,
+            "failed": 0
+          },
+          "holds": [
+            "Cross membrane Nxy, twist Mxy, transverse Qx/Qy and orthogonal/biaxial interaction NOT_EVALUATED; original concurrent components retained.",
+            "Wall/slab compression-member and confinement entitlement, minimum reinforcement, crack/serviceability, detailing, cover, development, durability and overall code compliance NOT_EVALUATED."
+          ],
+          "status": "REVIEW_DIRECTIONAL_P_M_ONLY"
+        },
+        "first_failure_sample_id": null,
+        "first_held_sample_id": null,
+        "scope": "Independent TC directional P-M intervals at exact concurrent sample. A failed interval is a failed bounded TC section screen, not a conclusion about a transition/compression-controlled alternative; not full shell design or approval."
+      }
+    }
+  }
+}
