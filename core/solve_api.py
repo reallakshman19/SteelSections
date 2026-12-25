@@ -106,12 +106,13 @@ def _case_demand_integrity(result):
     def integrity(eq):return "PHYSICAL_EQUILIBRIUM_FAIL" if eq.get("status")=="FAIL" else "PHYSICAL_EQUILIBRIUM_NOT_EVALUATED"
     members={}
     def hold(row,eq):
+        case_note="Physical equilibrium FAILED for this exact named ULS. Numeric resistance/demand screen is diagnostic only; no assessed utilization." if eq.get("status")=="FAIL" else "Physical equilibrium NOT EVALUATED for this exact named ULS. Numeric resistance/demand screen is diagnostic only; no assessed utilization."
         value=row.get("Gov. UR")
         if type(value) not in (int,float) or not math.isfinite(value):return row
         raw_status=row.get("Status")
         return {**row,"Status":"FAIL" if raw_status=="FAIL" or value>1 else "NOT_EVALUATED","Gov. UR":None,
                 "Diagnostic Gov. UR":value,"diagnostic_original_status":raw_status,"demand_integrity_status":integrity(eq),
-                "demand_integrity":eq,"Review warnings":note+(" "+row["Review warnings"] if row.get("Review warnings") else "")}
+                "demand_integrity":eq,"Review warnings":case_note+(" "+row["Review warnings"] if row.get("Review warnings") else "")}
     import math
     for mid,r in steel.get("members",{}).items():
         row={**r};cases=r.get("case_checks",{})

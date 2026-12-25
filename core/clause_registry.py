@@ -510,7 +510,7 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
             if eq.get("status") not in ("FAIL","NOT_EVALUATED") or r["utilization"] is None:continue
             value=r["utilization"];r.update(diagnostic_utilization=value,diagnostic_original_status=r["status"],status="FAIL" if value>1 or r["status"]=="FAIL" else "NOT_EVALUATED",
                     utilization=None,evaluation="NOT_EVALUATED",ratio_kind="DIAGNOSTIC_UNBALANCED",demand_integrity_status="PHYSICAL_EQUILIBRIUM_FAIL" if eq["status"]=="FAIL" else "PHYSICAL_EQUILIBRIUM_NOT_EVALUATED",demand_integrity=eq)
-            r["reason"]="Physical equilibrium "+eq["status"]+" for this named ULS; retained numeric screen is diagnostic only. "+(r.get("reason") or "")
+            r["reason"]="Physical equilibrium "+("FAILED" if eq["status"]=="FAIL" else "NOT EVALUATED")+" for this named ULS; retained numeric screen is diagnostic only. "+(r.get("reason") or "")
     groups=benchmark_groups(package)
     for d in definitions:d["benchmark_group_ids"]=[g["group_id"] for g in groups if d["check_id"] in g["linked_check_ids"]]
     manifest={"profile":profile,"definitions":definitions,"benchmark_groups":groups,"evaluator_source_sha256":evaluator_sources(package),
