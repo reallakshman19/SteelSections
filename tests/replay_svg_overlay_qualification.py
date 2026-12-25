@@ -51,6 +51,26 @@ try:
    # change / retry individual samples or hide a real compositor delay.
    (dest/"view-timing-raw.json").write_text(json.dumps({"frames":frames,"interaction_p95_ms":ip95,"render_p95_ms":rp95,"24_view_timings":times},indent=2))
    print(json.dumps({"frames":frames,"interaction_p95_ms":ip95,"render_p95_ms":rp95,"24_view_timings":times}),flush=True)
+   if ip95>250 or rp95>200:
+    # Diagnostic only, performed after the real gate has already failed.
+    # Separate the synchronous handler from frame/paint wait, and isolate
+    # SVG vs inspector vs overlays without changing model/results or gate.
+    treatment=page.evaluate("""async ()=>{const sel=document.querySelector('[data-wb=view]'),svg=document.querySelector('[data-wb=canvas] svg'),results=[];
+      const trial=async(label,selector)=>{let targets=selector?[...document.querySelectorAll(selector)]:[],old=targets.map(e=>e.style.display);
+       for(const e of targets)e.style.display='none';
+       await new Promise(r=>requestAnimationFrame(r));const rows=[];
+       for(let i=0;i<6;i++){const view=['iso','front'][i%2],t=performance.now();sel.value=view;sel.dispatchEvent(new Event('change',{bubbles:true}));const sync=performance.now()-t;await new Promise(r=>requestAnimationFrame(r));rows.push({view,sync_ms:sync,interaction_ms:performance.now()-t,draw_ms:Number(svg.dataset.renderMs)});}
+       targets.forEach((e,i)=>e.style.display=old[i]);await new Promise(r=>requestAnimationFrame(r));results.push({label,rows});};
+      await trial('unchanged',null);
+      await trial('hide_svg','[data-wb=canvas] svg');
+      await trial('hide_results_dom','[data-wb=results-explorer]');
+      await trial('hide_inspector',' .wb-hud');
+      await trial('hide_result_lines','[data-wb=canvas] [data-layer=result-overlay]');
+      await trial('hide_heat_label_overlay','[data-wb=canvas] [data-layer=utilization-labels],[data-wb=canvas] [data-layer=utilization-label-count]');
+      return results;}""")
+    (dest/"front-view-isolation.json").write_text(json.dumps(treatment,indent=2))
+    print(json.dumps({"front_view_isolation":treatment}),flush=True)
+    assert raw()==original
    assert ip95<=250 and rp95<=200,(frames,ip95,rp95)
    assert 0<layer("result_ur").count()<=24
    # Select a visible actual reported numeric result, then keyboard activate exact source.
