@@ -3899,14 +3899,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   refreshDrawBrush();
   studyPanel=mountStudyPanel(q("study-editor"),{
     getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");return store.getModel();},
-    getRevision:()=>rev,getCatalogue:()=>genericCatalogue,getSections,
+    getRevision:()=>rev,getCatalogue:()=>genericCatalogue,getSections,getSelectedMembers:()=>selectedKind==="members"?(selectedIds.length?[...selectedIds]:selectedId?[selectedId]:[]):[],
     onCommit:(m,reason)=>{commitContext(m,reason);view.fit();if(secondaryEnabled)view2.fit();},
     solveCandidate:async(m,onProgress,shouldStop)=>{
       if(workbenchSolving)throw Error("Current workbench analysis is already running.");
       await start();
       if(shouldStop())throw Error("Cancelled by user");
       return await call("design",{payload:{command:"workbench_solve",workbench:m}},onProgress);
-    },cancel,canRun:()=>!workbenchSolving,onStatus:state
+    },cancel,canRun:()=>!workbenchSolving&&!shearBusy&&!staadBusy,onStatus:state
   });
   async function loadGenericShapes(){
     const box=q("generic-shapes");
