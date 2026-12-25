@@ -161,15 +161,16 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   if(chosen.station)trace.append(node("p",(chosen.station.kind==="NATIVE_EXACT_EXTREMUM"?"Actual exact native extremum ":"Actual sampled station ")+chosen.station.x_m+" m ("+chosen.station.side+")"));
   if(chosen.reason)trace.append(node("p",chosen.reason));
   if(chosen.diagnostic_utilization!=null)trace.append(node("p",(chosen.demand_integrity?.status==="FAIL"?"UNBALANCED NATIVE DEMAND":"UNVERIFIED NATIVE DEMAND")+" — diagnostic UR "+fmt(chosen.diagnostic_utilization)+"; assessed ratio unavailable."));
-  if(chosen.check_id==="US.WCOMP"&&chosen.source?.classification){
-   const w=node("section");w.dataset.wCompressionSummary="true";w.append(node("h5","W-section classification and axial buckling"));
+  if(["US.WCOMP","US.WCOMP16"].includes(chosen.check_id)&&chosen.source?.classification){
+   const w=node("section");w.dataset.wCompressionSummary="true";w.append(node("h5",chosen.check_id==="US.WCOMP16"?"AISC 360-16 · nonslender W axial buckling":"W-section classification and axial buckling"));
    const table=node("table"),body=table.createTBody();
    const head=table.createTHead().insertRow();for(const title of ["Element / action","Width / thickness","Class"])head.append(node("th",title));
    for(const [k,v] of Object.entries(chosen.source.classification)){const row=body.insertRow();row.append(cell(k.replaceAll("_"," ")),cell(fmt(v.ratio)),cell(v.class));}
-   const modes=node("table"),mb=modes.createTBody(),mh=modes.createTHead().insertRow();for(const title of ["Mode","Effective area (mm²)","LRFD (kN)","ASD (kN), isolated"])mh.append(node("th",title));
-   for(const [k,v] of Object.entries(chosen.source.compression_modes??{})){const row=mb.insertRow();row.append(cell(k+(k===chosen.source.governing_mode?" · governing":"")),cell(fmt(v.effective_area_mm2)),cell(fmt(v.lrfd_kn)),cell(fmt(v.asd_kn)));}
-   w.append(table,modes,node("p","Axial UR "+fmt(chosen.utilization)+" · Pure axial H1 illustration "+fmt(chosen.source.pure_axial_h1_ratio)+" (not governing UR)."),
-            node("p","Material: "+chosen.source.material_status+" · code G "+fmt(chosen.source.code_calculation_g_mpa)+" MPa; analysis G "+fmt(chosen.source.analysis_g_mpa)+" MPa. Review only; no whole-member design approval."));trace.append(w);
+   const modes=node("table"),mb=modes.createTBody(),mh=modes.createTHead().insertRow();for(const title of (chosen.check_id==="US.WCOMP16"?["Mode","Gross area (mm²)","LRFD (kN)","Axial UR"]:["Mode","Effective area (mm²)","LRFD (kN)","ASD (kN), isolated"]))mh.append(node("th",title));
+   for(const [k,v] of Object.entries(chosen.source.compression_modes??{})){const row=mb.insertRow();row.append(cell(k+(k===chosen.source.governing_mode?" · governing":"")),cell(fmt(v.effective_area_mm2)),cell(fmt(v.lrfd_kn)),cell(chosen.check_id==="US.WCOMP16"?fmt(v.ur)+(v.ur>1?" · FAIL":" · below unity"):fmt(v.asd_kn)));}
+   w.append(table,modes,node("p","Axial UR "+fmt(chosen.utilization)+(chosen.check_id==="US.WCOMP16"?" · "+chosen.status:" · Pure axial H1 illustration "+fmt(chosen.source.pure_axial_h1_ratio)+" (not governing UR).")),
+            node("p","Material: "+chosen.source.material_status+" · code G "+fmt(chosen.source.code_calculation_g_mpa)+" MPa; analysis G "+fmt(chosen.source.analysis_g_mpa)+" MPa. No whole-member design approval."));
+   if(chosen.check_id==="US.WCOMP16")w.append(node("p","Physical length "+fmt(chosen.source.physical_length_mm)+" mm; declared effective lengths X / Y / Z "+Object.values(chosen.source.declared_effective_lengths_mm??{}).map(fmt).join(" / ")+" mm. They do not create physical braces. Separate frame stability remains authoritative."));trace.append(w);
   }
   for(const s of chosen.steps??[]){
    const div=node("div");div.className="clause-trace-step";div.dataset.clauseStep=s.id;mark(div,s.input_ids.some(id=>linked.inputIds.has(id)));
