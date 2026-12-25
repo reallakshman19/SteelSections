@@ -1,3 +1,4 @@
+import {codeBasisDisplay} from "./design-fields.mjs";
 import { mountUSACIPadPanel, mountUSACISleeperPanel } from "./us-aci-pad-panel.mjs";
 import { mountUSACIBasePanel } from "./us-aci-base-panel.mjs";
 import { mountUSJointLimitPanel } from "./us-joint-limits-panel.mjs";
@@ -233,7 +234,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <label>Exact entity ID <input type="text" data-wb="entity-id" autocomplete="off"></label>
     <button type="button" data-wb="find-entity" class="secondary">Select and inspect</button>
   </div>
-  <p class="muted" data-wb="glyph-help">Circle: joint port · triangle: support · diamond: target. Arrows: selected-case force direction, not magnitude scaled. Purple ring: signed input moment (not rotation direction). Select for full actions and offsets.</p>
+  <p class="muted" data-wb="glyph-help">Circle: joint port · triangle: support · diamond: target. Arrows: selected-case force direction, not magnitude scaled. Dense projected cues are reduced visually; exact point actions remain in the load register. Purple ring: signed input moment (not rotation direction). Select or zoom for detail.</p>
   <p data-wb="status" role="status">No workbench model loaded.</p>
   <details data-wb="inspector-box">
     <summary>Entity Inspector &amp; 6-DOF Releases</summary>
@@ -2089,7 +2090,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     host.append(show,apply);
   }
   function refreshContextEditors(){
-    const snapshot=store.getModel();q("project-basis").textContent=(snapshot.project_id||"Workbench")+" · "+(snapshot.code_basis==="EUROCODE_EN1993_EN1992"?"EN 1993 / EN 1992":snapshot.code_basis==="BS5950_BS8110_LEGACY"?"BS 5950 / BS 8110":snapshot.code_basis)+" · "+snapshot.grade;
+    const snapshot=store.getModel();q("project-basis").textContent=(snapshot.project_id||"Workbench")+" · "+codeBasisDisplay(snapshot.code_basis)+" · "+snapshot.grade;
     projectContext.title=q("project-basis").textContent+" · "+projectStatus.textContent;
     const model=snapshot, member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
     // Members own named station loads; for a selected load its existing

@@ -32,6 +32,7 @@ on:
       - 'tests/fixtures/shear-frame-cantilever.json'
       - 'tests/replay_svg_overlay_links.py'
       - 'tests/replay_svg_model_labels.py'
+      - 'tests/replay_preview_profile_load_density.py'
       - 'tests/replay_civil_ux01_native_zoom.py'
       - 'tests/replay_civil_ux02_loads.py'
       - 'tests/replay_civil_ux03_pipe_reactions.py'
@@ -182,6 +183,12 @@ jobs:
           cp _site/build-manifest.json evidence/svg-load-labels/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/svg-load-labels/commit-tree.txt
           (cd evidence/svg-load-labels && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify preview profile identity and dense actual load annotations
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_preview_profile_load_density.py --site _site --evidence evidence/preview-profile-load-density
+          cp _site/build-manifest.json evidence/preview-profile-load-density/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/preview-profile-load-density/commit-tree.txt
+          (cd evidence/preview-profile-load-density && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify overlay presets, independent label groups, result state, collision and legend filter
         run: |
           CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_overlay_config.py --site _site --evidence evidence/svg-overlay-config
@@ -323,6 +330,7 @@ jobs:
             !evidence/svg-model-labels/**
             !evidence/svg-load-labels/**
             !evidence/svg-overlay-config/**
+            !evidence/preview-profile-load-density/**
             !evidence/svg-ur-heatmap/**
             !evidence/svg-signed-heatmap/**
             !evidence/svg-component-overlay/**
@@ -392,6 +400,11 @@ jobs:
         with:
           name: svg-load-labels-exact
           path: evidence/svg-load-labels
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-profile-load-density-exact
+          path: evidence/preview-profile-load-density
       - uses: actions/upload-artifact@v4
         if: always()
         with:

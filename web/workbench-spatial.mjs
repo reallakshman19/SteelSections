@@ -2,7 +2,7 @@ import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 import {COMPONENT_MODES,componentLink} from "./workbench-component-overlay.mjs";
 import {SIGNED_MODES,SIGNED_STYLES,signedColorBin,signedSourceLink} from "./workbench-signed-heatmap.mjs";
 import {reportedURMetric,criticalURRows,urPaintLayers,urResultLink,UR_STYLES,UR_DEFAULT_BANDS,UR_METRICS,validateURBands,validateURRange} from "./workbench-ur-heatmap.mjs";
-import {normalizeLabelConfig,filterLabelLinks,placeOverlayLabels} from "./workbench-overlay-config.mjs";
+import {normalizeLabelConfig,filterLabelLinks,placeOverlayLabels,layoutLoadCues} from "./workbench-overlay-config.mjs";
 import {modelOverlayLabels,overviewOverlayLabels,labelIdentity,labelCaption,compactLabelCaption} from "./workbench-overlay-links.mjs";
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
@@ -535,13 +535,14 @@ export function createSpatialView(host, optsOrOnSelect) {
   const startRing = el("circle", { r: 6, fill: "#2563eb", "fill-opacity": 0.25, stroke: "#2563eb", "stroke-width": 2, visibility: "hidden" });
   const previewLine = el("line", { stroke: "#2563eb", "stroke-width": 2, "stroke-dasharray": "6 4", visibility: "hidden" });
   const glyphLayer = el("g", { "data-layer": "entity-glyphs", "aria-label": "Canonical support, joint port and load location markers" });
+  const loadCueCount=el("text",{"data-layer":"load-cue-count","pointer-events":"none",x:8,y:17,"font-size":11,"font-weight":"600",fill:"#715014",stroke:"#fff","paint-order":"stroke","stroke-width":"3",visibility:"hidden"});
   const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
   const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
-  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing,heatPointLayer,heatLabelsLayer,heatCountLayer);
+  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing,heatPointLayer,heatLabelsLayer,heatCountLayer,loadCueCount);
   const labelLayer=el("g",{"data-layer":"interactive-input-labels","aria-label":"Selected entity input shortcuts"});
   const labelLeaderLayer=el("g",{"data-layer":"input-label-leaders","pointer-events":"none"});
   overlay.append(labelLeaderLayer,labelLayer);
-  let labelsEnabled=false, labelNodes=[], labelSignature="", labelHighlight=null;
+  let labelsEnabled=false, labelNodes=[], labelSignature="", labelHighlight=null, occupiedInputLabels=[];
   const labelPreviews=new Map();
   let cachedLabelModel=null,cachedLabelKind=null,cachedLabelId=null,cachedLabelLinks=[];
   let labelConfig=normalizeLabelConfig(),labelCountModel=null,labelEntityCounts=new Map();
@@ -617,6 +618,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       }
     }
     const placed=placeOverlayLabels(candidates,W,H,labelConfig.font,labelConfig.density);
+    occupiedInputLabels=placed.map(({x,y,w,h})=>({x,y,w,h}));
     const links=placed.map(p=>p.link);
     const signature=JSON.stringify(links.map(link=>[labelIdentity(link.target),link.value,link.field.caption,link.field.readOnly,link.field.unit,link.route,link.resultRow?.status,link.resultRow?.paintKey,link.resultRow?.hardFailure,link.resultRow?.lowerBound,link.signedRow?.value,link.signedRow?.basis,link.componentRow?.status,link.componentRow?.paintKey,link.componentRow?.basis]));
     if(signature!==labelSignature){
@@ -870,7 +872,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         const momentRing=el("circle",{r:8,fill:"none",stroke:"#6d28d9","stroke-width":1.5,"stroke-dasharray":"3 2",visibility:"hidden","data-moment-cue":g.id});
         const momentLabel=el("text",{"font-size":"11",fill:"#5b21b6",stroke:"#fff","stroke-width":"2.8","paint-order":"stroke","data-moment-label":g.id,visibility:"hidden"});
         group.append(link,shaft,head,momentRing,text,momentLabel);node.prepend(group);
-        cue={load,group,link,shaft,head,text,momentRing,momentLabel};
+        cue={load,group,link,shaft,head,text,momentRing,momentLabel,title};
       }
       frag.append(node);
       return { ...g, node, shape, cue, yOffset: port ? 0 : support ? 9 : -9, screen: null };
@@ -1262,6 +1264,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     updateGhostLoad();
     if(geometryPreview||geometryGhostLayer.childElementCount)updateGeometryGhost();
     if(Object.keys(currentModel?.metadata?.physical_stubs??{}).length||physicalStubLayer.childElementCount)updatePhysicalStubGeometry();
+    const loadCandidates=[];
     for (const g of shownGlyphs) {
       const [x, y] = projectWorldPoint(g.xyz, lastCamState);
       const sy = y + g.yOffset;
@@ -1286,23 +1289,38 @@ export function createSpatialView(host, optsOrOnSelect) {
           c.shaft.setAttribute("visibility",q.unit?"visible":"hidden");
           c.head.setAttribute("visibility",q.unit?"visible":"hidden");
           c.head.setAttribute("points",[[tx,ty],[tx-ux*8-uy*4,ty-uy*8+ux*4],[tx-ux*8+uy*4,ty-uy*8-ux*4]].map(p=>p.map(a=>a.toFixed(1)).join(",")).join(" "));
-          // Label selected/nearby small model loads, with legible direction and exact case.
-          const showLabel=active||selectedKind==="members"&&c.load?.target_id===selectedId||shownGlyphs.length<40;
-          c.text.setAttribute("visibility",showLabel?"visible":"hidden");
-          c.text.setAttribute("x",lx+6);c.text.setAttribute("y",ly-6);
-          c.text.textContent=q.magnitude? `${c.load?.label||g.id} · ${loadCase} ${Number(q.magnitude.toPrecision(4))} kN${q.unit?"":" (normal to view)"}` : `${c.load?.label||g.id} · ${loadCase} moment only`;
+          const forceText=q.magnitude? `${c.load?.label||g.id} · ${loadCase} ${Number(q.magnitude.toPrecision(4))} kN${q.unit?"":" (normal to view)"}` : `${c.load?.label||g.id} · ${loadCase} moment only`;
           const hasMoment=q.moments.some(v=>v!==null&&v!==0);
-          c.momentRing.setAttribute("visibility",hasMoment?"visible":"hidden");c.momentLabel.setAttribute("visibility",hasMoment&&showLabel?"visible":"hidden");
-          if(hasMoment){
-            c.momentRing.setAttribute("cx",tx);c.momentRing.setAttribute("cy",ty);
-            c.momentLabel.setAttribute("x",tx+10);c.momentLabel.setAttribute("y",ty+15);
-            c.momentLabel.textContent="Input M ("+q.moments.map(v=>v===null?"—":Number(v.toPrecision(4))).join(", ")+") kN·m";
-            placeLoadLabel(c.momentLabel,x+tx+10,sy+ty+15,x,sy);
-          }
-          placeLoadLabel(c.text,x+lx+6,sy+ly-6,x,sy);
+          const momentText=hasMoment?"Input M ("+q.moments.map(v=>v===null?"—":Number(v.toPrecision(4))).join(", ")+") kN·m":"";
+          c.text.textContent=forceText;c.momentLabel.textContent=momentText;
+          c.title.textContent=forceText+(momentText?" · "+momentText:"")+" · select for exact signed action and offsets";
+          c.text.setAttribute("visibility","hidden");c.momentLabel.setAttribute("visibility","hidden");
+          c.momentRing.setAttribute("visibility",hasMoment?"visible":"hidden");
+          if(hasMoment){c.momentRing.setAttribute("cx",tx);c.momentRing.setAttribute("cy",ty);}
+          const priority=active?2:selectedKind==="members"&&c.load?.target_id===selectedId?1:0;
+          loadCandidates.push({g,c,x,sy,tip:[px,py],tail:[x+lx,sy+ly],forceText,momentText,priority,measureForce:()=>c.text.getComputedTextLength?.(),measureMoment:()=>c.momentLabel.getComputedTextLength?.()});
+        }else{
+          c.title.textContent="Load target: "+g.id;
         }
       }
     }
+    // Screen-space decluttering is deliberately independent of the physical
+    // actions. The canonical markers, exact signed loads, and picking stay intact.
+    const placed=layoutLoadCues(loadCandidates,W,H,{density:labelConfig.density,occupied:[{x:4,y:4,w:Math.min(420,W-8),h:19},...occupiedInputLabels]});
+    const visibleCues=new Set(placed.shown.map(i=>i.g));
+    for(const i of loadCandidates)if(!visibleCues.has(i.g))i.c.group.setAttribute("visibility","hidden");
+    let labelCount=0;
+    const showText=(node,label,x,y)=>{
+      if(!label)return;
+      node.setAttribute("visibility","visible");node.setAttribute("text-anchor",label.textAnchor);
+      node.setAttribute("x",(label.textX-x).toFixed(1));node.setAttribute("y",(label.textY-y).toFixed(1));
+    };
+    for(const i of placed.shown){showText(i.c.text,i.forceLabel,i.x,i.sy);showText(i.c.momentLabel,i.momentLabel,i.x,i.sy);if(i.forceLabel||i.momentLabel)labelCount++;}
+    loadCueCount.setAttribute("visibility",placed.visible?"visible":"hidden");
+    loadCueCount.setAttribute("data-visible",String(placed.visible));
+    loadCueCount.setAttribute("data-shown",String(placed.shown.length));
+    loadCueCount.setAttribute("data-labelled",String(labelCount));
+    loadCueCount.textContent=placed.visible?placed.shown.length+" / "+placed.visible+" visible case cues · "+labelCount+" labelled · zoom/select or load register":"";
     renderHeatLabels();
     if (pendingStart) {
       const [sx, sy] = projectWorldPoint(pendingStart.xyz, lastCamState);
