@@ -109,6 +109,7 @@ const sourcePaths = [
   "core/workbench_shear_frame.py",
   "core/workbench_shear_staad.py",
   "core/workbench_sleeper.py",
+  "core/workbench_sleeper_transfer.py",
   "core/workbench_solver.py",
   "core/workbench_validation.py",
   "data/aisc_benchmark_manifest.json",
