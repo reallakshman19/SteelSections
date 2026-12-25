@@ -551,7 +551,7 @@
                 "tension_only_path_confirmed": true,
                 "method": "ACI_ESR2691_TWO_ANCHOR_DIAGNOSTIC",
                 "source": "Synthetic actual two FH II 12 S M8 anchors at exact seat, concentric transverse pair cracked normal-weight concrete, no supplementary reinforcement; source diagnostic only",
-                "spacing_mm": 100.0,
+                "spacing_mm": 120.0,
                 "fc_mpa": 30.0,
                 "concrete_phi": 0.65,
                 "confirm_equal_centered_transverse_pair": true

@@ -38,7 +38,9 @@ def anchor_interaction(*,tension_kn,shear_kn,tension_available_kn,shear_availabl
     if confirmed is not True:raise ValueError("Project-reviewed governing factored tension/shear strengths of the same group, all applicable limit states, required")
     n,v=_nn(tension_kn),_nn(shear_kn);cn,cv=_p(tension_available_kn),_p(shear_available_kn)
     rn,rv=n/cn,v/cv
-    exempt=rn<=.2 or rv<=.2
+    # Treat few-ULP roundoff at the exact 0.2 branch boundary as equality.
+    # This is a floating-point guard, not a design tolerance.
+    exempt=rn<=.2 or rv<=.2 or math.isclose(rn,.2,rel_tol=0.,abs_tol=4*math.ulp(.2)) or math.isclose(rv,.2,rel_tol=0.,abs_tol=4*math.ulp(.2))
     pair=None if exempt else (rn+rv)/1.2
     ur=max(rn,rv,pair or 0.)
     return {"clause":"17.8.1 / 17.8.2 / 17.8.3","status":"FAIL" if ur>1 else "REVIEW","method":"LRFD","ur":ur,

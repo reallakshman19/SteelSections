@@ -96,6 +96,7 @@ def nonseismic_case_provenance(model,case_id,manual_roles=None,manual_reference=
 
 def prepare_group_binding(model,support_id,case_id,*,mode,edge_direction,host_rect,anchor_points_xz_m,product_id,fc_mpa,hef_mm,phi,lambda_a,da_mm=None,le_mm=None,host_reference,product_reference,source_reference,load_path_reference,confirmed_sole_concentric_path,confirmed,product_limits_confirmed=False,product_limits_reference=None,manual_action_roles=None,manual_nonseismic_reference=None):
     from core.us_code_basis import jurisdiction_applicability
+    if model.design_opts.get("us_aci_base_bindings",{}).get(support_id,{}).get(case_id,{}).get("kind")=="ESR_GROUP":raise ValueError("Remove same-case combined product declaration before binding legacy isolated breakout")
     if model.code_basis!="AISC360_ASCE7_ACI318" or jurisdiction_applicability(model)["status"]=="EDITION_MISMATCH":raise ValueError("Declare matching US code edition profile")
     if mode not in ("TENSION","SHEAR") or confirmed is not True or confirmed_sole_concentric_path is not True or not all(_ref(x) for x in (host_reference,product_reference,source_reference,load_path_reference)):
         raise ValueError("Explicit static product, independent host, source geometry and sole load path confirmations required")
@@ -119,12 +120,9 @@ def prepare_group_binding(model,support_id,case_id,*,mode,edge_direction,host_re
     dof=1 if mode=="TENSION" else 0 if edge_direction in ("+X","-X") else 2
     if not sp.restraint_6dof[dof]:raise ValueError("Actual relevant support translational restraint not fixed")
     g=geometry_from_group(sp,host_rect,anchor_points_xz_m,edge_direction,mode,hef_mm)
-    # ESR2691 Table 4 (printed p.11): min edge/spacing are coupled, not two independent minima.
-    min_edge=min(g["edge_mm"],g["opposite_edge_mm"],g["side_edge_mm"])
-    min_spacing=60.0 if min_edge>=100 else 120.0-1.5*(min_edge-60.0)
-    if min_edge<60-1e-6 or g["thickness_mm"]<120-1e-6 or g["spacing_mm"]<min_spacing-1e-6:
-        raise ValueError("Outside ESR2691 FH II 12 minimum thickness / coupled edge-spacing installation geometry")
-    g.update(min_product_thickness_mm=120.0,min_product_edge_mm=60.0,min_product_spacing_mm=min_spacing)
+    from core.us_aci_esr_group import installation_geometry
+    install=installation_geometry(**{k:g[k] for k in ("edge_mm","opposite_edge_mm","side_edge_mm","spacing_mm","thickness_mm")})
+    g.update(min_product_thickness_mm=install["minimum_product_thickness_mm"],min_product_edge_mm=install["minimum_product_edge_mm"],min_product_spacing_mm=install["minimum_required_spacing_mm"])
 
     c=two_anchor_static_breakout(mode=mode,fc_mpa=fc_mpa,hef_mm=hef_mm,spacing_mm=g["spacing_mm"],edge_mm=g["edge_mm"],thickness_mm=g["thickness_mm"],side_edge_mm=g["side_edge_mm"],phi=phi,lambda_a=lambda_a,source_reference=source_reference,confirmed=True,da_mm=da_mm,le_mm=le_mm)
     result={"schema":SCHEMA,"model_basis_sha256":member_basis_sha(model),"support_id":support_id,"case_id":case_id,"port_id":sp.port_id,"method":"LRFD","host_kind":"INDEPENDENT_PROJECT_DECLARED_CONCRETE_HOST",

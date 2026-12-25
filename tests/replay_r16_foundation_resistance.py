@@ -42,7 +42,7 @@ try:
   box=select();expect(box).to_contain_text("STALE resistance declarations");page.screenshot(path=a.evidence/"held.png")
   page.get_by_role("button",name="Open benchmark library").click();page.get_by_role("button",name="ACI coupled anchor reference").click();expect(q("status")).to_contain_text("R16 synthetic ACI anchor control")
   aci=solve("aci-anchor");ar=aci["coupled_sleeper_studies"]["SL"]["foundation_resistance"]["cases"]["U"]["anchors"]["SC"]
-  assert ar["status"]=="REVIEW_INCOMPLETE" and ar["limit_states"]["pullout"]["status"]=="NOT_EVALUATED"
+  assert ar["status"]=="REVIEW_INCOMPLETE" and ar["limit_states"]["pullout"]["status"]=="NOT_APPLICABLE_SOURCE_PRODUCT"
   assert abs(ar["geometry"]["edge_mm"]-60)<1e-8 and ar["action_provenance"]["origin"]=="PROJECT_DECLARED_NONSEISMIC_ACTIONS"
   box=select();expect(box).to_contain_text("concrete_breakout");expect(box).to_contain_text("pullout");page.screenshot(path=a.evidence/"aci-anchor.png")
   assert not errors,errors

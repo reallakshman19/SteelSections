@@ -124,6 +124,7 @@ REVIEWED={
  "US.ACI.STEEL.TENSION":("17.6.1.2","ACI 318M-19 Ch.17; ESR-2691 Table 3 p.10 / Fig.5 p.13"),
  "US.ACI.STEEL.SHEAR":("17.7.1.2","ACI 318M-19 Ch.17; ESR-2691 Table 3 p.10 / Fig.7 p.15"),
  "US.ACI.PRYOUT":("17.7.3.1b / 17.7.3.1.2","ACI 318M-19 Ch.17; ESR-2691 Fig.7 p.15"),
+ "US.ACI.SPLITTING":("17.9 / 17.6.2.6; product installation and uncracked breakout factor","ACI 318M-19 PDF pp.255,272–274; ESR-2691 4.1.4, 4.1.9 and Table 4 pp.3,11"),
 }
 def source_register(package):
     if package!="US_DEVELOPMENT": return {"sources":[],"obligation_requirements":{},"reviewed_formulae":{}}

@@ -1,0 +1,41 @@
+name: R20 source-bound RC detailing
+on:
+  pull_request:
+    paths:
+      - 'core/trench_rc_detailing.py'
+      - 'core/trench_rc_combined.py'
+      - 'core/trench_shell.py'
+      - 'web/trench-rc-detailing-panel.mjs'
+      - 'web/trench-shell-panel.mjs'
+      - 'tests/test_r20_rc_detailing.py'
+      - 'tests/replay_r20_rc_detailing.py'
+      - '.github/workflows/r20-rc-detailing.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  r20-native-desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-native.lock playwright==1.62.0
+      - run: python -m pytest -q tests/test_r20_rc_detailing.py tests/test_r16_trench_rc_combined.py tests/test_r15d_trench_shell.py
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/replay_r20_rc_detailing.py --site _site --evidence evidence/r20-desktop
+      - if: always()
+        run: |
+          mkdir -p evidence
+          cp _site/build-manifest.json evidence/build-manifest.json || true
+          git rev-parse HEAD HEAD^{tree} > evidence/commit-tree.txt
+          (cd evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r20-rc-detailing-exact
+          path: evidence/

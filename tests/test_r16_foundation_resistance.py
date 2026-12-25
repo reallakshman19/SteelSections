@@ -39,15 +39,18 @@ def test_anchor_source_and_mesh_and_aci_existing_product_scope():
     assert anchor_screen(seat_id="S",coarse_kn=-10,fine_kn=9,mesh_status="MESH_SENSITIVE",level="ULS",declaration=a)["status"]=="NOT_EVALUATED"
     assert anchor_screen(seat_id="S",coarse_kn=-10,fine_kn=-9,mesh_status="REVIEW_DIRECTION_ONLY",level="SLS",declaration=a)["status"]=="NOT_EVALUATED"
     # Frozen independently calculable clipped one-edge breakout geometry:
-    # near=60mm, side=(400-100)/2=150mm, thickness=.35 m.
+    # near=60mm requires min spacing 120mm, side=(400-120)/2=140mm.
     s=ProjectModel.from_dict(portal()).sleepers[0]
-    a.update(method="ACI_ESR2691_TWO_ANCHOR_DIAGNOSTIC",spacing_mm=100.,fc_mpa=30.,concrete_phi=.65,confirm_equal_centered_transverse_pair=True)
+    a.update(method="ACI_ESR2691_TWO_ANCHOR_DIAGNOSTIC",spacing_mm=120.,fc_mpa=30.,concrete_phi=.65,confirm_equal_centered_transverse_pair=True)
     o=anchor_screen(seat_id="S",coarse_kn=-10,fine_kn=-9,mesh_status="REVIEW_DIRECTION_ONLY",level="ULS",declaration=a,sleeper=s,station_ratio=.02)
     assert o["limit_states"]["steel_tension"]["available_kn"]==pytest.approx(43.5)
-    expected=.65*(90+60)*(180+100)/(9*60**2)*(.7+.3*60/90)*7*math.sqrt(30)*60**1.5/1000
+    expected=.65*(90+60)*(180+120)/(9*60**2)*(.7+.3*60/90)*7.1*math.sqrt(30)*60**1.5/1000
     assert o["limit_states"]["concrete_breakout"]["resistance"]==pytest.approx(expected)
-    assert o["limit_states"]["pullout"]["status"]=="NOT_EVALUATED"
+    assert o["limit_states"]["pullout"]["status"]=="NOT_APPLICABLE_SOURCE_PRODUCT"
     assert o["engineering_qualified"] is False
+    a["spacing_mm"]=100.
+    bad=anchor_screen(seat_id="S",coarse_kn=-10,fine_kn=-9,mesh_status="REVIEW_DIRECTION_ONLY",level="ULS",declaration=a,sleeper=s,station_ratio=.02)
+    assert bad["status"]=="NOT_EVALUATED" and "coupled edge-spacing" in bad["reason"]
 
 def actual():
     raw=portal(); l=copy.deepcopy(raw["interface_loads"][0])
@@ -125,17 +128,17 @@ def aci_actual():
     raw["design_opts"]["us_code_basis"]={"aci":"318-19","aisc":"360-22","asce":"7-22","method":"LRFD","jurisdiction":"Synthetic source witness; no actual adoption claim","combination_reference":"Explicit nonseismic synthetic loads"}
     review(raw,64);s=run(raw)["coupled_sleeper_studies"]["SL"];assert s["status"]=="REVIEW_ONLY"
     d=declaration("ULS");d["manual_nonseismic_roles"]={"D":"NONSEISMIC"};d["manual_nonseismic_reference"]="Synthetic known gravity and uplift action vector, nonseismic."
-    d["anchors"]={"SC":{"seat_id":"SC","tension_only_path_confirmed":True,"method":"ACI_ESR2691_TWO_ANCHOR_DIAGNOSTIC","source":"Synthetic actual two FH II 12 S M8 anchors at exact seat, concentric transverse pair cracked normal-weight concrete, no supplementary reinforcement; source diagnostic only","spacing_mm":100.,"fc_mpa":30.,"concrete_phi":.65,"confirm_equal_centered_transverse_pair":True}}
+    d["anchors"]={"SC":{"seat_id":"SC","tension_only_path_confirmed":True,"method":"ACI_ESR2691_TWO_ANCHOR_DIAGNOSTIC","source":"Synthetic actual two FH II 12 S M8 anchors at exact seat, concentric transverse pair cracked normal-weight concrete, no supplementary reinforcement; source diagnostic only","spacing_mm":120.,"fc_mpa":30.,"concrete_phi":.65,"confirm_equal_centered_transverse_pair":True}}
     raw["metadata"]["foundation_resistance_reviews"]={"SL":{"schema":SCHEMA,"study_basis_sha256":s["resistance_study_basis_sha256"],"confirmed":True,"case_groups":{"S":"SLS","U":"ULS"},"cases":{"U":d}}}
     return raw
 
 def test_actual_aci_source_group_nonseismic_and_factor_guard():
     raw=aci_actual();study=run(raw)["coupled_sleeper_studies"]["SL"];r=study["foundation_resistance"]["cases"]["U"]["anchors"]["SC"]
     assert r["status"]=="REVIEW_INCOMPLETE" and r["engineering_qualified"] is False
-    assert r["geometry"]["edge_mm"]==pytest.approx(60) and r["geometry"]["side_edge_mm"]==pytest.approx(150)
+    assert r["geometry"]["edge_mm"]==pytest.approx(60) and r["geometry"]["side_edge_mm"]==pytest.approx(140)
     assert r["limit_states"]["steel_tension"]["available_kn"]==pytest.approx(43.5)
     assert r["action_provenance"]["origin"]=="PROJECT_DECLARED_NONSEISMIC_ACTIONS"
-    assert r["limit_states"]["pullout"]["status"]=="NOT_EVALUATED"
+    assert r["limit_states"]["pullout"]["status"]=="NOT_APPLICABLE_SOURCE_PRODUCT"
     changed=copy.deepcopy(raw);changed["metadata"]["foundation_resistance_reviews"]["SL"]["cases"]["U"]["manual_nonseismic_roles"]["D"]="SEISMIC"
     held=run(changed)["coupled_sleeper_studies"]["SL"]["foundation_resistance"]["cases"]["U"]["anchors"]["SC"]
     assert held["status"]=="NOT_EVALUATED" and "seismic" in held["reason"]

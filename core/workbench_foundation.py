@@ -435,6 +435,7 @@ def foundation_screen(
         arm = np.array([s.xyz_m[0] - f.center_xz_m[0], 0.0, s.xyz_m[2] - f.center_xz_m[1]], dtype=float)
         offset_moment += np.cross(arm, np.array([0.0, per_ped - excluded_soil, 0.0], dtype=float))
 
+    from core.foundation_stability import rigid_pad_geometry_witness
     cases: dict[str, Any] = {}
     for group, names in (("SLS", sls), ("ULS", uls)):
         for name in names:
@@ -474,6 +475,7 @@ def foundation_screen(
                 "state": group,
                 "status": "FAIL" if fail else "REVIEW",
                 "soil_contact": asdict(contact),
+                "rigid_contact_stability_geometry": rigid_pad_geometry_witness(contact,P,M.tolist(),f.B_m,f.L_m,f.center_xz_m),
                 "net_compression_kn": P,
                 "force_kn": F.tolist(),
                 "moment_at_underside_knm": M.tolist(),

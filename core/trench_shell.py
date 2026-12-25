@@ -274,9 +274,15 @@ def solve_trench_shell(geometry,shell):
           "Shell effective E factor applies all stiffness terms; independent of analytical EI multiplier. Midsurface idealization omits joint haunch reinforcement and local stress concentration.",
           "No induced earth pressure, water, surcharge, self-weight or load factors. User must provide explicit source and named case. No project combination completeness.",
           "Horizontal reference anchor reactions are idealized; sliding, lateral soil/friction, bearing limit, ground failure and adjacent structure transfer not qualified.",
-          "RC pure-flexure screen remains separate. Optional explicit ACI combined directional P-M section assessment uses same-Gauss N/M only within complete tension-controlled intervals. Cross membrane, twist, shear, orthogonal/biaxial interaction, wall/member compression eligibility, cracking, serviceability, reinforcement minimums, detailing, durability and all joint checks remain NOT_EVALUATED.",
+          "RC pure-flexure screen remains separate. Optional explicit ACI combined directional P-M section assessment uses same-Gauss N/M only within complete tension-controlled intervals. Optional explicitly declared one-way wall concrete shear remains separate. Cross membrane, twist, base/orthogonal shear, P-M-Q interaction, wall/member compression eligibility, cracking, serviceability, reinforcement minimums, detailing, durability and all joint checks remain NOT_EVALUATED.",
           "Gauss-point results only, no corner/peak singularity or full envelope claim; compare mesh refinement before design. No coupling to steel-frame solver."]}
     if shell.get("foundation_resistance") is not None:
         from core.foundation_resistance import assess_trench_foundation
         result["foundation_resistance"]=assess_trench_foundation(result,shell["foundation_resistance"])
+    if shell.get("foundation_stability") is not None:
+        from core.foundation_stability import assess_trench_stability
+        result["foundation_stability"]=assess_trench_stability(result,shell["foundation_stability"])
+    if shell.get("rc_detailing") is not None:
+        from core.trench_rc_detailing import assess_trench_detailing
+        result["rc_detailing"]=assess_trench_detailing(result,shell["rc_detailing"])
     return result

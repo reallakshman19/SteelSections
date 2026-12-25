@@ -1,0 +1,44 @@
+name: R17 exact RC witnesses and bounded wall shear
+on:
+  pull_request:
+    paths:
+      - 'core/trench_rc*.py'
+      - 'core/trench_shell.py'
+      - 'core/design_api.py'
+      - 'web/trench-rc*.mjs'
+      - 'web/trench-shell-panel.mjs'
+      - 'web/workbench-panel.mjs'
+      - 'web/analysis-worker.mjs'
+      - 'web/sw.js'
+      - 'tests/test_r17_trench_rc_review.py'
+      - 'tests/replay_r17_trench_rc_review.py'
+      - 'tests/fixtures/r17_rc_review_reference.py'
+      - '.github/workflows/r17-rc-review.yml'
+  workflow_dispatch:
+jobs:
+  native-and-desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-native.lock playwright==1.62.0
+      - run: python -m pytest -q tests/test_r17_trench_rc_review.py tests/test_r16_trench_rc_combined.py tests/test_r15d_trench_shell.py tests/test_engineering_status_contract.py
+      - run: node --test tests/test_r15_trench_review.mjs
+      - run: PYTHONPATH=. python tests/fixtures/r17_rc_review_reference.py --evidence evidence/r17-rc/native
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/replay_r17_trench_rc_review.py --site _site --evidence evidence/r17-rc
+      - if: always()
+        run: |
+          mkdir -p evidence/r17-rc
+          cp _site/build-manifest.json evidence/r17-rc/build-manifest.json || true
+          git rev-parse HEAD HEAD^{tree} > evidence/r17-rc/commit-tree.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r17-rc-witness-shear-evidence
+          path: evidence/r17-rc/

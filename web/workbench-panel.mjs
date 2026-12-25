@@ -2100,9 +2100,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const foundationResistance=ui("button","Foundation resistance reference");foundationResistance.type="button";foundationResistance.title="Load synthetic bearing, sliding and seat-tension falsifiers";
     foundationResistance.onclick=async()=>{if(!window.confirm("Load synthetic foundation resistance benchmark as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R16_coupled_resistance.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R16 synthetic resistance control, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(foundationResistance);
+    const foundationStability=ui("button","Foundation stability reference");foundationStability.type="button";foundationStability.title="Load synthetic same-case contact and local friction-wrench falsifiers";
+    foundationStability.onclick=async()=>{if(!window.confirm("Load synthetic stability benchmark as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R19_coupled_stability.json",import.meta.url));if(!res.ok)throw Error("Benchmark unavailable");load(await res.json(),"Draft model loaded; R19 synthetic contact stability, solve separately.");}catch(err){state(err.message);}};
+    benchmarkNav.append(foundationStability);
     const aciSeat=ui("button","ACI coupled anchor reference");aciSeat.type="button";aciSeat.title="Load actual uplift portal and source-specific ESR2691 diagnostic";
     aciSeat.onclick=async()=>{if(!window.confirm("Load synthetic ACI coupled anchor reference as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R16_aci_coupled_anchor.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R16 synthetic ACI anchor control, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(aciSeat);
+    const esrGroup=ui("button","ACI combined anchor group reference");esrGroup.type="button";esrGroup.title="Load actual concurrent uplift and edge shear, source-derived group limits";
+    esrGroup.onclick=async()=>{if(!window.confirm("Load synthetic ESR2691 combined anchor reference as current draft? No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R18_ACI_combined_anchor.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R18 synthetic combined anchor control, solve separately.");}catch(err){state(err.message);}};
+    benchmarkNav.append(esrGroup);
     host.append(benchmarkNav);
     const captureProject=()=>[store.getModel(),jsonEdited?q("json").value:null];
     const projectUnchanged=stamp=>{const now=captureProject();return now[0]===stamp[0]&&now[1]===stamp[1];};
@@ -4262,10 +4268,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(()=>{environmentalSeismic.refresh();currentExchange.invalidatePreview();});
   const trenchReview=mountTrenchReview(q("trench-review"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,shellHost:q("trench-shell"),
     canRunShell:()=>!workbenchSolving&&!shearBusy&&!staadBusy&&!studyPanel?.isRunning(),
-    solveShell:async(geometry,shell,onProgress)=>{
+    solveShell:async(geometry,shell,onProgress,command="trench_shell_solve")=>{
       if(workbenchSolving||shearBusy||staadBusy||studyPanel?.isRunning())throw Error("Finish the current analysis or study first.");
       workbenchSolving=true;
-      try{await start();return await call("design",{payload:{command:"trench_shell_solve",geometry,shell}},onProgress);}finally{workbenchSolving=false;}
+      try{await start();return await call("design",{payload:{command,geometry,shell}},onProgress);}finally{workbenchSolving=false;}
     }});
   store.subscribe(()=>trenchReview.refresh());
   const environmentalExternal=mountEnvironmentalExternal(q("environmental-external"),{getModel:()=>store.getModel(),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}}});
