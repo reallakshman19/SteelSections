@@ -87,7 +87,7 @@ hinge/spring joint moment with 0.1 rad joint rotation but zero released
 member torque; objective superposed rigid rotation, finite energy
 derivative, symmetric tangent and independent physical virtual-work
 spring couple; genuine hinged mechanism refusal and subcritical Euler
-screen plus supercritical refusal; prior rigid-joint solver parity,
+screen plus supercritical refusal; prior rigid-joint solver parity and an oblique unloaded free-tip hinge chart gauge parity,
 unsupported-release/gauge and endpoint-offset refusals.
 
 External reference solver: aligned planar propped beam, double hinge

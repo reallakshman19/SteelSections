@@ -155,3 +155,19 @@ def test_hinged_tip_euler_buckling_screen_and_supercritical_refusal():
     # the rotational chart gauge.
     m["interface_loads"][0]["actions_by_case"]["D"]["FX"]=-1.05*pcr
     with pytest.raises(ValueError,match="buckling"):solve_corotational_joints_3d(m,opt(8))
+
+
+def test_oblique_unloaded_axis_chart_gauge_free_tip_exact_parity():
+    # A genuinely oblique hinge with all joint rotations free and one
+    # incident member changes only the joint chart convention, not the
+    # free member-end physical orientation or translation.
+    m=plain(setup((1.2,2.1,-.8),rotation=37.,load=(1.,.08,.05,0,0,0)))
+    o=opt(4)
+    old=solve_corotational_3d(m,{**o,"method":"corotational_eb_3d"})
+    m["members"][0]["releases_j"]=[False,False,False,False,False,True]
+    new=solve_corotational_joints_3d(m,o);phys(new)
+    h=new["convergence"]["hinge_witness"][0]
+    assert h["status"]=="PASS" and len(new["convergence"]["inactive_unloaded_rotation_gauges"])==1
+    assert sum(abs(x)>1e-6 for x in h["reference_axis_xyz"])==3
+    full=np.r_[new["node_displacements_m_rad"]["B"][:3],h["member_end_rotation_vector_rad"]]
+    assert full==pytest.approx(old["node_displacements_m_rad"]["B"],abs=1e-9)
