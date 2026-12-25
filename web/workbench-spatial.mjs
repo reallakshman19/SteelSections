@@ -1271,7 +1271,10 @@ export function createSpatialView(host, optsOrOnSelect) {
       const visible = x >= 0 && x <= W && sy >= 0 && sy <= H;
       g.screen = visible ? [x, sy] : null;
       g.node.setAttribute("visibility", visible ? "visible" : "hidden");
-      if (!visible) continue;
+      // Explicit child SVG visibility can override ancestor visibility. Display
+      // is non-inherited and suppresses painting of the entire offscreen group.
+      if (!visible){g.node.setAttribute("display","none");continue;}
+      g.node.removeAttribute("display");
       g.node.setAttribute("transform", `translate(${x.toFixed(1)},${sy.toFixed(1)})`);
       const active = selectedId === g.id && selectedKind === g.kind;
       g.shape.setAttribute("fill", active ? "#fef2f2" : "#fff");
@@ -1280,6 +1283,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       if(g.cue){
         const c=g.cue,q=showForceCues?loadActionCue(c.load,loadCase,lastCamState.axes):null;
         c.group.setAttribute("visibility",q?"visible":"hidden");
+        if(q)c.group.removeAttribute("display");else c.group.setAttribute("display","none");
         if(q){
           const [px,py]=projectWorldPoint(q.point,lastCamState),tx=px-x,ty=py-sy;
           const setLine=(line,x1,y1,x2,y2)=>{for(const [k,v] of Object.entries({x1,y1,x2,y2}))line.setAttribute(k,v.toFixed(2));};
@@ -1308,7 +1312,11 @@ export function createSpatialView(host, optsOrOnSelect) {
     // actions. The canonical markers, exact signed loads, and picking stay intact.
     const placed=layoutLoadCues(loadCandidates,W,H,{density:labelConfig.density,occupied:[{x:4,y:4,w:Math.min(420,W-8),h:19},...occupiedInputLabels]});
     const visibleCues=new Set(placed.shown.map(i=>i.g));
-    for(const i of loadCandidates)if(!visibleCues.has(i.g))i.c.group.setAttribute("visibility","hidden");
+    for(const i of loadCandidates)if(!visibleCues.has(i.g)){
+      // Do not let explicit child visibility paint a hidden shaft/head/ring.
+      i.c.group.setAttribute("visibility","hidden");
+      i.c.group.setAttribute("display","none");
+    }
     let labelCount=0;
     const showText=(node,label,x,y)=>{
       if(!label)return;

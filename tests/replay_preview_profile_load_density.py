@@ -37,6 +37,13 @@ try:
   expect(counter).to_have_attribute("data-visible","40",timeout=10000)
   shown=int(counter.get_attribute("data-shown"));assert 3<shown<40
   assert c.locator('[data-entity-kind="interface_loads"]').count()==40
+  def rendered_count():
+   # Actual rendering oracle: child style visibility plus nonempty geometry.
+   # Parent visibility alone gave a false pass with painted arrowheads.
+   return c.locator('[data-force-cue] polygon').evaluate_all("els=>els.filter(e=>{const b=e.getBoundingClientRect();return getComputedStyle(e).visibility==='visible' && b.width>0 && b.height>0}).length")
+  assert rendered_count()==shown,(rendered_count(),shown)
+  suppressed=c.locator('[data-force-cue][visibility=hidden] *').evaluate_all("els=>els.every(e=>{const b=e.getBoundingClientRect();return b.width===0 && b.height===0})")
+  assert suppressed,"Hidden projected cues still paint their descendants"
   def label_boxes():
    return c.locator('[data-force-cue][visibility=visible] text[visibility=visible]').evaluate_all("els=>els.map(e=>{const b=e.getBoundingClientRect();return [b.left,b.top,b.right,b.bottom]})")
   def disjoint(boxes):
@@ -47,13 +54,14 @@ try:
   page.screenshot(path=str(a.evidence/"dense-case-D.png"))
   q("tool").select_option("select");q("entity-kind").select_option("interface_loads");q("entity-id").fill("udl-09");q("find-entity").click()
   expect(c.locator('[data-force-cue="udl-09"]')).to_have_attribute("visibility","visible")
+  expect(c.locator('[data-force-cue="udl-09"] polygon')).to_be_visible()
   q("load-case").select_option("L");expect(c.locator('[data-force-cue="udl-09"]')).to_have_attribute("visibility","visible")
   expect(c.locator('[data-force-cue="udl-09"] text').first).to_contain_text("L 4.003 kN")
-  disjoint(label_boxes())
-  q("view").select_option("front");q("fit").click();disjoint(label_boxes());assert raw()==before
-  q("load-case").select_option("");expect(counter).to_have_attribute("visibility","hidden");assert c.locator('[data-force-cue][visibility=visible]').count()==0;assert raw()==before
+  disjoint(label_boxes());assert rendered_count()==int(counter.get_attribute("data-shown"))
+  q("view").select_option("front");q("fit").click();disjoint(label_boxes());assert rendered_count()==int(counter.get_attribute("data-shown"));assert raw()==before
+  q("load-case").select_option("");expect(counter).to_have_attribute("visibility","hidden");assert c.locator('[data-force-cue][visibility=visible]').count()==0;assert rendered_count()==0;assert raw()==before
   # Mode switch does not pretend single support is US qualified.
   page.get_by_role("button",name="Single Support",exact=True).click();expect(page.locator("#code-badge")).to_contain_text("legacy screening")
   assert not errors,errors
-  (a.evidence/"receipt.json").write_text(json.dumps({"raw_loads":40,"visible_case_cues":40,"displayed_cues":shown,"displayed_labels":len(boxes),"case_direction_switched":True,"selected_hidden_load_recovered":True,"all_model_markers_retained":True,"input_unchanged":True,"labels_disjoint":True,"case_off":True,"profile_banner":True,"single_support_legacy":True,"page_errors":errors},indent=2));b.close()
+  (a.evidence/"receipt.json").write_text(json.dumps({"raw_loads":40,"visible_case_cues":40,"displayed_cues":shown,"actual_painted_arrowheads":shown,"hidden_descendants_not_painted":suppressed,"displayed_labels":len(boxes),"case_direction_switched":True,"selected_hidden_load_recovered":True,"all_model_markers_retained":True,"input_unchanged":True,"labels_disjoint":True,"case_off":True,"profile_banner":True,"single_support_legacy":True,"page_errors":errors},indent=2));b.close()
 finally:s.shutdown()
