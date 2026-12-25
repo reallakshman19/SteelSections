@@ -99,7 +99,31 @@ export function planPortMove(model,{portId,xyzM,loadDatum}={}){
   return {model:draft,portId,memberIds:[...moved.keys()],loadIds:following,warnings};
 }
 
-export function planSectionReassignment(model,{memberIds,section,sections,sectionBinding}={}){
+// Property editing is not geometric attachment. For a generated longitudinal
+// tie, both ports intentionally belong to distinct exact stations of one
+// array. Accept that identity only for explicit instance-property overrides.
+export function memberPropertyOwner(model,memberId){
+  const m=exact(model.members,memberId,"member");
+  if(m.role!=="tie"||!m.provenance?.array_def_id)return attachmentHostOwner(model,memberId);
+  const own=exact(model.array_instances,m.provenance.array_instance_id,"owning array station");
+  const definition=exact(model.array_defs,m.provenance.array_def_id,"array definition");
+  if(own.array_def_id!==definition.id)err("Tie has inconsistent owning array station.");
+  const pa=exact(model.joint_ports,m.ni_port,"tie i-port"),pb=exact(model.joint_ports,m.nj_port,"tie j-port");
+  if(pa.provenance?.array_instance_id===pb.provenance?.array_instance_id)return attachmentHostOwner(model,memberId);
+  if(pa.provenance?.array_instance_id!==own.id||[pa,pb].some(p=>p.provenance?.array_def_id!==definition.id))err("Tie source/endpoints have ambiguous array ownership.");
+  const other=exact(model.array_instances,pb.provenance.array_instance_id,"tie j-station");
+  if(other.array_def_id!==definition.id)err("Tie endpoints do not share an exact array definition.");
+  return {instanceId:own.id,arrayDefId:definition.id,detached:own.detached===true};
+}
+function editOwner(model,id,explicit){
+  const o=explicit?memberPropertyOwner(model,id):attachmentHostOwner(model,id);
+  if(o&&!o.detached&&!explicit)err("Linked array member "+id+": use its explicit override path or detach the station.");
+  return o;
+}
+export function markMemberPropertyOverride(draft,memberId,owner){
+  if(owner&&!owner.detached){const inst=exact(draft.array_instances,owner.instanceId,"owning array station");inst.override_ownership={...(inst.override_ownership??{}),[memberId]:"instance_override"};}
+}
+export function planSectionReassignment(model,{memberIds,section,sections,sectionBinding,instanceOverride=false}={}){
   schema(model);
   if(!Array.isArray(memberIds)||!memberIds.length||new Set(memberIds).size!==memberIds.length)err('Select distinct member IDs.');
   const matches=(sections??[]).filter(x=>x.name===section);
@@ -109,18 +133,18 @@ export function planSectionReassignment(model,{memberIds,section,sections,sectio
     if(row.published_supplement!==true||sectionBinding!==publishedDigestForName(section)||row.supplement_sha256!==sectionBinding)
       err('Explicit verified versioned published section binding required.');
   }else if(sectionBinding!=null||row.published_supplement===true)err('Unexpected source binding for a nonpublished section.');
+  const owners=new Map();
   for(const id of memberIds){
     const m=exact(model.members,id,'member');
     if(m.section!==section&&Object.values(model.metadata?.physical_stubs??{}).some(r=>r.host_id===m.id))err('Physical-stub equivalent receipt on this host. Remove or regenerate it before reassigning section.');
-    const owner=attachmentHostOwner(model,m.id);
-    if(owner&&!owner.detached)err('Linked array member '+m.id+': use its override path or detach the station.');
+    owners.set(id,editOwner(model,id,instanceOverride));
     for(const mate of model.members)if(span(mate)===span(m)&&mate.section!==section&&!memberIds.includes(mate.id))
       err('Reassign all affected pieces of physical span '+span(m)+' together.');
   }
   const draft=structuredClone(model), ids=new Set(memberIds);
   for(const member of draft.members)if(ids.has(member.id)){
     if(member.section!==section){
-      member.section=section;
+      member.section=section;markMemberPropertyOverride(draft,member.id,owners.get(member.id));
       if(member.provenance?.section_identity)member.provenance={...member.provenance,section_identity:{name:section,identity:row.custom?"model_custom":row.published_supplement?"published_bound":"locked_catalogue",reference:row.source??"explicit catalogue selection",locator:row.source_line??"",...(row.published_supplement?{published_section_sha256:sectionBinding}:{})},section_overridden:true};
     }
   }
@@ -138,7 +162,7 @@ export function planSectionReassignment(model,{memberIds,section,sections,sectio
     else delete draft.metadata.published_section_bindings;
   }
   const stale=staleConnections(model,draft);
-  return {model:draft,memberIds:[...memberIds],warnings:['Section changed; rotation, restraints, load data and material grade were not changed. Review connection and member checks.',...(stale.length?['RECONFIRM REQUIRED for physical connections: '+stale.map(([id,end])=>id+'/'+end).join(', ')]:[])]};
+  return {model:draft,memberIds:[...memberIds],warnings:['Section changed; rotation, restraints, load data and material grade were not changed. Review connection and member checks.',...(Array.from(owners.values()).some(o=>o&&!o.detached)?['Selected linked members retain explicit instance overrides; no station detachment.']:[]),...(stale.length?['RECONFIRM REQUIRED for physical connections: '+stale.map(([id,end])=>id+'/'+end).join(', ')]:[])]};
 }
 
 
@@ -308,16 +332,14 @@ export function planMemberSplit(model, { memberId, mode = 'midspan', count = 2, 
   return { model: draft, memberIds: newMemberIds, portIds: newPortIds, loadIds: remappedLoads, warnings };
 }
 
-export function planBatchMemberReleases(model, { memberIds, mode } = {}) {
+export function planBatchMemberReleases(model, { memberIds, mode, instanceOverride=false, convertLegacyPins=false } = {}) {
   schema(model);
   if (!Array.isArray(memberIds) || !memberIds.length || new Set(memberIds).size !== memberIds.length) err('Select distinct member IDs.');
   if (!['pin-both', 'fix-both', 'pin-i', 'fix-i', 'pin-j', 'fix-j'].includes(mode)) err('Unknown release action: ' + mode);
-  for (const id of memberIds) {
-    const m = exact(model.members, id, 'member');
-    const owner = attachmentHostOwner(model, m.id);
-    if (owner && !owner.detached) err('Linked array member ' + m.id + ': detach the station or use its override path.');
-  }
+  const owners=new Map();
+  for (const id of memberIds) {exact(model.members,id,'member');owners.set(id,editOwner(model,id,instanceOverride));}
   let draft=model;
+  if(convertLegacyPins){draft=structuredClone(model);for(const m of draft.members)if(memberIds.includes(m.id)&&m.pinned)m.pinned=false;}
   for(const id of memberIds)for(const end of END){
     if(!mode.endsWith('both')&&!mode.endsWith('-'+end))continue;
     const m=exact(draft.members,id,'member');
@@ -325,20 +347,21 @@ export function planBatchMemberReleases(model, { memberIds, mode } = {}) {
     const portId=m['n'+end+'_port'];
     draft=patchJointEndReleases(draft,{memberId:id,end,portId,rotations:[flags[3],mode.startsWith('pin'),mode.startsWith('pin')]});
   }
-  return { model: draft, memberIds: [...memberIds], warnings: ['End releases updated; review stability and connection capacity separately.'] };
+  if(draft!==model)for(const id of memberIds)markMemberPropertyOverride(draft,id,owners.get(id));
+  return { model: draft, memberIds: [...memberIds], warnings: ['End releases updated; review stability and connection capacity separately.',...(Array.from(owners.values()).some(o=>o&&!o.detached)?['Explicit instance overrides retained.']:[])] };
 }
 
-export function planBatchMemberRotation(model, { memberIds, deltaDeg = 90 } = {}) {
+export function planBatchMemberRotation(model, { memberIds, deltaDeg = 90, instanceOverride=false } = {}) {
   schema(model);
   if (!Array.isArray(memberIds) || !memberIds.length || new Set(memberIds).size !== memberIds.length) err('Select distinct member IDs.');
   if (!Number.isFinite(Number(deltaDeg))) err('Rotation increment must be finite.');
+  const owners=new Map();
   for (const id of memberIds) {
     const m = exact(model.members, id, 'member');
     if (Object.values(model.metadata?.physical_stubs ?? {}).some(r => r.host_id === m.id)) {
       err('Physical-stub equivalent receipt on ' + m.id + '. Remove or regenerate it before rotating.');
     }
-    const owner = attachmentHostOwner(model, m.id);
-    if (owner && !owner.detached) err('Linked array member ' + m.id + ': detach the station or use its override path.');
+    owners.set(id,editOwner(model,id,instanceOverride));
   }
   const draft = structuredClone(model);
   const ids = new Set(memberIds);
@@ -346,9 +369,9 @@ export function planBatchMemberRotation(model, { memberIds, deltaDeg = 90 } = {}
   for (const m of draft.members) {
     if (!ids.has(m.id)) continue;
     const next = (((Number(m.rotation_deg || 0) + step) % 360) + 360) % 360;
-    m.rotation_deg = Math.round(next * 1e6) / 1e6;
+    m.rotation_deg = Math.round(next * 1e6) / 1e6;markMemberPropertyOverride(draft,m.id,owners.get(m.id));
   }
-  return { model: draft, memberIds: [...memberIds], warnings: ['Section rotation updated; review member and connection checks.'] };
+  return { model: draft, memberIds: [...memberIds], warnings: ['Section rotation updated; review member and connection checks.',...(Array.from(owners.values()).some(o=>o&&!o.detached)?['Explicit instance overrides retained.']:[])] };
 }
 
 export function selectSimilarMembers(model, memberId, criterion, utilizationMap = null) {

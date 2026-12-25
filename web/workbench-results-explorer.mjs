@@ -77,8 +77,14 @@ export function resultReviewRows(model,result){
   for(const r of result.component_design?.joint_connections?.checks||[]){
     if(typeof r.member_id!=="string"||!["i","j"].includes(r.end))continue;
     const status=r.status||"NOT_REPORTED";
-    rows.push({kind:"members",id:r.member_id+" / "+r.end,selectId:r.member_id,selectEnd:r.end,scope:"Internal joint",status,category:categoryFor(status),ur:null,combo:null,
-      warning:r.reason||r.bearing_basis_reason||r.basis||"Named component cases are available in the connection assessment.",section:r.section||null,lowerBound:false});
+    // Only actual scoped, balanced, named isolated resistance cases count.
+    // NOT_EVALUATED and diagnostic ratios never become a governing check.
+    const cases=Object.entries(r.cases??{}).filter(([name,c])=>finite(c?.ur)&&c.ur>=0&&["PASS","REVIEW","FAIL"].includes(c.status)&&c.joint_balance?.status==="PASS"&&result.equilibrium_by_combo?.[name]?.status==="PASS");
+    const peak=cases.reduce((a,b)=>!a||b[1].ur>a[1].ur?b:a,null);
+    const ties=peak?cases.filter(([,c])=>Math.abs(c.ur-peak[1].ur)<=1e-10*Math.max(1,peak[1].ur)).map(([name])=>name):[];
+    rows.push({kind:"members",id:r.member_id+" / "+r.end,selectId:r.member_id,selectEnd:r.end,scope:"Internal joint",status,category:categoryFor(status),ur:peak?.[1].ur??null,combo:ties.join(" / ")||null,
+      warning:r.reason||r.bearing_basis_reason||r.basis||"Named component cases are available in the connection assessment.",section:r.section||null,lowerBound:!!peak&&cases.length<Object.keys(r.cases??{}).length,
+      ...(peak?{scopeNote:"Isolated "+(r.type??"connection")+" resistance screen; whole joint not qualified."}:{})});
   }
   const declared=model?.design_opts?.joint_connection_checks??[];
   if(Array.isArray(declared))for(const check of declared){
@@ -190,7 +196,7 @@ export function resultOverlayModes(result){
  if(result?.steel_design?.members||result?.component_design)modes.push(["utilization_heat","Utilization heat map"]);
  if(result?.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"],["ur","Numeric reported steel UR"]);
  if(result?.reactions&&comboOptions(result).length)modes.push(["reactions","Signed global reaction force arrows"]);
- if(result?.node_displacements_all&&comboOptions(result).some(x=>x.group==="SLS"))modes.push(["deflection","SLS deflected nodal chords"],["displacement","SLS signed nodal values"]);
+ if(result?.node_displacements_all&&comboOptions(result).some(x=>x.group==="SLS"))modes.push(["deflection","SLS displaced member shape"],["displacement","SLS signed nodal values"]);
  if(result?.members&&comboOptions(result).some(x=>x.group==="ULS"))modes.push(["station","ULS signed cut samples"],["station-envelope","ULS sampled scalar envelope"]);
  if(result?.reactions&&comboOptions(result).length)modes.push(["reaction-values","Signed support port values"]);
  const cd=result?.component_design;
@@ -210,7 +216,7 @@ export function setResultExplorerOverlay(host,{mode,group,combo,scale}={}){
  if(requested&&index<0)return false;
  if(s.mode!==mode){s.mode=mode;s.overlayIndex=0;}
  if(requested)s.overlayIndex=index;
- if([1,10,50,100].includes(scale))s.scale=scale;
+ if([1,10,25,50,100].includes(scale))s.scale=scale;
  return true;
 }
 export function renderResultsExplorer(host,{
@@ -309,7 +315,7 @@ export function renderResultsExplorer(host,{
         const b=text("button",row.id);b.type="button";b.className="secondary wb-review-select";b.setAttribute("aria-label","Inspect "+row.scope+" "+row.id);
         b.onclick=()=>{if(row.scope==="Internal joint"){onSelectJoint(targetId,row.selectEnd);return;}if(row.scope==="Steel member"){s.comboByMember.delete(targetId);s.mode="utilization";}onSelect(targetId,row.kind);requestAnimationFrame(()=>host.querySelector("[data-review-selected]")?.scrollIntoView({block:"start"}));};td.append(b);
       }else td.append(text("span",row.id));
-      td.append(text("small",row.scope+(row.section?" · "+row.section:"")));
+      td.append(text("small",row.scope+(row.section?" · "+row.section:"")));if(row.scopeNote)td.append(text("small",row.scopeNote));
       for(const v of [row.status,row.hardFailure?"No residual capacity":(row.lowerBound?"≥ ":"")+format(row.ur),row.combo||"Not reported"])tr.insertCell().textContent=v;
       if(row.hardFailure||row.warning)tr.title=row.hardFailure??row.warning;
     }
@@ -389,8 +395,8 @@ export function renderResultsExplorer(host,{
   if(["reactions","deflection","station","displacement","reaction-values"].includes(s.mode)){
     pieces.push(selectOf("Overlay combination",overlayCombos.map((v,i)=>[String(i),v.group+" · "+v.combo]),String(overlayCombos.indexOf(chosenOverlay)),v=>{s.overlayIndex=Number(v);repeat();}));
     if(s.mode==="deflection"){
-      pieces.push(selectOf("Displacement display scale",[[1,"1× actual"],[10,"10×"],[50,"50×"],[100,"100×"]],String(s.scale),v=>{s.scale=Number(v);repeat();}));
-      pieces.push(text("p","Dashed displaced end-to-end chords; this is not the recovered interior bending shape. Selected node translations are available below in mm."));
+      pieces.push(selectOf("Displacement display scale",[[1,"1× actual"],[10,"10×"],[25,"25×"],[50,"50×"],[100,"100×"]],String(s.scale),v=>{s.scale=Number(v);repeat();}));
+      pieces.push(text("p","Solid lines: actual recovered native linear displacement shape where qualified. Dashed lines: displaced nodal chords only; interior field not verified. Scale is display-only, selected node translations remain actual mm."));
     }else if(s.mode==="reactions")pieces.push(text("p","Arrow directions follow forces on the structure (kN); lengths scaled to the largest returned support force in this combination. Moments are listed, not drawn."));
     else pieces.push(text("p","Use the canvas Overlays controls for exact metric, signed/absolute display scale and source labels. Cut samples and node/port values are discrete returned quantities."));
   }

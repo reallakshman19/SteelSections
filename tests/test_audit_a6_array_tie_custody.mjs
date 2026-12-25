@@ -31,3 +31,27 @@ test("mixed rebuild still holds removal of loaded station and associated foundat
  const m=mixed(),d=m.array_defs[0];const r=stageArrayGeometry(m,d,[0,4.5,14],{connect_ties:true,tie_section:"UB 127x76x13",pinned_ties:false});
  assert.ok(r.blocked.join(" ").includes("PL_RACK1_S3__BEAM_T1"));assert.ok(r.blocked.join(" ").includes("F_ISO_2_0"));
 });
+test("explicit selected cross-station tie property overrides do not weaken attachment ownership",async()=>{
+ const {planSectionReassignment,planBatchMemberRotation,planBatchMemberReleases}=await import("../web/workbench-canvas-geometry.mjs");
+ const {attachmentHostOwner}=await import("../web/workbench-attachment.mjs");
+ const m=mixed(),t=ties(m).find(t=>t.provenance.array_instance_id==="RACK1_S2"),old=JSON.stringify(m);
+ assert.throws(()=>attachmentHostOwner(m,t.id),/Cross-station/);
+ const sec={memberIds:[t.id],section:"UB 127x76x13",sections:[{name:"UB 127x76x13"}]};
+ assert.throws(()=>planSectionReassignment(m,sec),/Cross-station/);
+ const revised=planSectionReassignment(m,{...sec,instanceOverride:true}).model;
+ const r=revised.members.find(x=>x.id===t.id);assert.equal(r.section,sec.section);assert.equal(r.rotation_deg,15);
+ const owner=revised.array_instances.find(i=>i.id==="RACK1_S2");assert.equal(owner.override_ownership[t.id],"instance_override");assert.equal(owner.detached,false);
+ const rotated=planBatchMemberRotation(revised,{memberIds:[t.id],deltaDeg:90,instanceOverride:true}).model;
+ assert.equal(rotated.members.find(x=>x.id===t.id).rotation_deg,105);
+ const pinned=planBatchMemberReleases(rotated,{memberIds:[t.id],mode:"pin-both",instanceOverride:true}).model;
+ const p=pinned.members.find(x=>x.id===t.id);assert.equal(p.pinned,false);assert.deepEqual(p.releases_i.slice(4),[true,true]);assert.deepEqual(p.releases_j.slice(4),[true,true]);
+ assert.throws(()=>attachmentHostOwner(pinned,t.id),/Cross-station/);assert.equal(JSON.stringify(m),old);
+ const rebuild=stageArrayGeometry(pinned,m.array_defs[0],[0,4.5,10,14],{connect_ties:true});assert.deepEqual(rebuild.model.members.find(x=>x.id===t.id),p);
+});
+test("legacy axial-only tie pin conversion requires explicit action; new frame pins are not axial-only",async()=>{
+ const {planBatchMemberReleases}=await import("../web/workbench-canvas-geometry.mjs");
+ const m=src(),t=ties(m).find(t=>t.provenance.array_instance_id==="RACK1_S2");
+ assert.throws(()=>planBatchMemberReleases(m,{memberIds:[t.id],mode:"pin-both",instanceOverride:true}),/legacy axial-only/i);
+ const changed=planBatchMemberReleases(m,{memberIds:[t.id],mode:"pin-both",instanceOverride:true,convertLegacyPins:true}).model;
+ assert.equal(changed.members.find(x=>x.id===t.id).pinned,false);assert.equal(t.pinned,true);
+});

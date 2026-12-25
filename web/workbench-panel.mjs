@@ -35,7 +35,7 @@ import {mountEnvironmentalWind} from "./workbench-environmental-wind.mjs";
 import {environmentalWindIssues} from "./environmental-wind.mjs";
 import {mountEnvironmentalLoads} from "./workbench-environmental-loads.mjs";
 import {inspectRawWorkbench,assertRawWorkbench,previewRawRepair,applyRawRepair} from "./workbench-raw-contract.mjs";
-import { planPortMove, planSectionReassignment, adjacentFamilySection, planMemberSplit, planBatchMemberReleases, planBatchMemberRotation, selectSimilarMembers, planCopyJointReleases, planBayBracing } from "./workbench-canvas-geometry.mjs";
+import { planPortMove, planSectionReassignment, memberPropertyOwner, markMemberPropertyOverride, adjacentFamilySection, planMemberSplit, planBatchMemberReleases, planBatchMemberRotation, selectSimilarMembers, planCopyJointReleases, planBayBracing } from "./workbench-canvas-geometry.mjs";
 import { readGenericSupportShapes, generateGenericSupportShape } from "./generic-support-shapes.mjs";
 import {recordParametricRecipe} from "./workbench-parametric-study.mjs";
 import {mountBuildCalculationCard} from "./workbench-build-card.mjs";
@@ -47,7 +47,7 @@ import { createSupportTemplatePanel } from "./workbench-support-templates.mjs";
 import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
 import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
 import { renderWorkbenchEntityInspector,patchWorkbenchEntity } from "./workbench-entity-inspector.mjs";
-import {renderFoundationDetail,renderSleeperDetail,matKeys,topKeys,starterKeys,patchFoundationRebar,sleeperFaces,sleeperFaceLayout,patchSleeperFaces} from "./workbench-site-detail.mjs";
+import {renderFoundationDetail,renderSleeperDetail,matKeys,topKeys,starterKeys,patchFoundationRebar,sleeperFaces,sleeperFaceLayout,patchSleeperFaces,availableSiteSupports,stageIsolatedPads,stageLinkedGroundSleeper} from "./workbench-site-detail.mjs";
 import { renderMemberLoadEditor } from "./workbench-load-editor.mjs";
 import { renderBulkLoadRegister } from "./workbench-bulk-load-register.mjs";
 import { renderPipeReactionImport } from "./workbench-pipe-reactions.mjs";
@@ -335,11 +335,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </details>
   <details data-wb="sleeper-box"><summary>Sleeper endpoint restraints (local axes)</summary>
     <p class="muted">Left = P1; right = P2. Axial and torsion: rigid restraint at selected ends. Transverse: both simple pins or none. Legacy unspecified is not verified. Vertical support is unchanged; no hold-down or warping resistance implied.</p>
-    <div data-wb="sleeper-selector"></div><div data-wb="sleeper-detail" class="wb-site-detail"></div><details><summary>Selected sleeper · dimensions and soil</summary><div data-wb="sleeper-site-inputs"></div></details><div data-wb="sleeper-restraints"></div><div data-wb="sleeper-rebar"></div>
+    <div data-wb="sleeper-create"></div><div data-wb="sleeper-selector"></div><div data-wb="sleeper-detail" class="wb-site-detail"></div><details><summary>Selected sleeper · dimensions and soil</summary><div data-wb="sleeper-site-inputs"></div></details><div data-wb="sleeper-restraints"></div><div data-wb="sleeper-rebar"></div>
   </details>
   <details data-wb="foundation-rebar-box"><summary>Foundation reinforcement and pedestal starter bars</summary>
     <p class="muted">Blank groups remain unspecified. All dimensions mm. Bottom mat values are used for punching; starter bars define a symmetric perimeter layout. Development, links, shear and torsion still require separate assessment.</p>
-    <div data-wb="foundation-selector"></div><div data-wb="foundation-detail" class="wb-site-detail"></div><details><summary>Selected foundation · dimensions and soil</summary><div data-wb="foundation-site-inputs"></div></details><div data-wb="foundation-rebar"></div>
+    <div data-wb="foundation-create"></div><div data-wb="foundation-selector"></div><div data-wb="foundation-detail" class="wb-site-detail"></div><details><summary>Selected foundation · dimensions and soil</summary><div data-wb="foundation-site-inputs"></div></details><div data-wb="foundation-rebar"></div>
   </details>
   <details data-wb="joint-box"><summary>Non-baseplate connection groups</summary>
     <p class="muted">Select a member end at an internal joint. Normal/u/v are successive right-handed axes in the end-local system (i: x/y/z; j: -x/y/-z). Coordinates and face offsets in mm. Enter only actual effective weld lines or bolt centres and documented capacities; no assumed geometry or stiffness.</p>
@@ -450,7 +450,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="signed-envelope-options" class="wb-signed-envelope-controls" hidden><label>Envelope <select data-wb="signed-envelope" aria-label="Sampled envelope type"><option value="minmax">Sampled min/max</option><option value="absolute">Sampled max absolute</option></select></label><details data-wb="signed-case-details" class="wb-overlay-settings"><summary>ULS cases</summary><div class="wb-overlay-settings-panel wb-signed-cases-popover"><fieldset data-wb="signed-case-list"><legend>Named ULS combinations in envelope</legend></fieldset></div></details></div>
     <label data-wb="ur-metric-wrap" hidden>UR metric <select data-wb="ur-metric" aria-label="Reported UR metric"></select></label><div data-wb="ur-nav" class="wb-ur-nav" hidden><button type="button" data-wb="ur-prev" class="secondary" aria-label="Previous critical member">◀</button><button type="button" data-wb="ur-next" class="secondary" aria-label="Next critical member">Critical ▶</button><span data-wb="ur-count"></span></div>
     <label data-wb="overlay-combo-wrap" hidden>Combo <select data-wb="overlay-combo" aria-label="Canvas overlay combination"></select></label>
-    <label data-wb="overlay-scale-wrap" hidden>Scale <select data-wb="overlay-scale" aria-label="Canvas displacement scale"><option value="1">1×</option><option value="10">10×</option><option value="50">50×</option><option value="100">100×</option></select></label>
+    <label data-wb="overlay-scale-wrap" hidden>Scale <select data-wb="overlay-scale" aria-label="Canvas displacement scale"><option value="1">1×</option><option value="10">10×</option><option value="25">25×</option><option value="50">50×</option><option value="100">100×</option></select></label>
     <details data-wb="overlay-settings" class="wb-overlay-settings"><summary>Labels &amp; filters</summary><div class="wb-overlay-settings-panel">
       <label>Scope <select data-wb="overlay-scope" aria-label="Label scope"><option value="selected">Selected</option><option value="visible">Visible overview</option><option value="critical">Reported critical</option></select></label>
       <label>Font <select data-wb="overlay-font" aria-label="Label font size"><option value="9">Small</option><option value="11" selected>Normal</option><option value="13">Large</option></select></label>
@@ -702,7 +702,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       spanSet.add(m.physical_span_id || m.id);
     }
     const expandedIds = base.members.filter((x) => spanSet.has(x.physical_span_id || x.id)).map((x) => x.id);
-    const r = planSectionReassignment(base, { memberIds: expandedIds, section: chosen.section, sections: canvasSectionRows(getSections(), base), sectionBinding: chosen.sectionBinding });
+    const r = planSectionReassignment(base, { memberIds: expandedIds, section: chosen.section, sections: canvasSectionRows(getSections(), base), sectionBinding: chosen.sectionBinding, instanceOverride:true });
     commitContext(r.model, "canvas_section_reassign");
     if (expandedIds.length > 1) handleMultiSelect(expandedIds);
     else handleSelection(expandedIds[0], "members");
@@ -729,7 +729,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
     const ids = explicitIds ?? (selectedKind === "members" ? (selectedIds.length ? selectedIds : [selectedId]) : []);
     if (!ids.length) throw Error("Select at least one member first.");
-    const r = planBatchMemberReleases(store.getModel(), { memberIds: ids, mode });
+    const legacy=store.getModel().members.filter(m=>ids.includes(m.id)&&m.pinned);
+    if(legacy.length&&!window.confirm("Selected legacy axial-only tie(s) use solver-overridden end releases. Convert these exact members to frame elements with explicit local release flags? "+legacy.map(m=>m.id).join(", "))) {state("Legacy axial-only member retained; no changes.");return;}
+    const r = planBatchMemberReleases(store.getModel(), { memberIds: ids, mode, instanceOverride:true, convertLegacyPins:!!legacy.length });
     commitContext(r.model, "canvas_batch_release");
     if (ids.length > 1) handleMultiSelect(ids);
     else handleSelection(ids[0], "members");
@@ -740,7 +742,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
     const ids = explicitIds ?? (selectedKind === "members" ? (selectedIds.length ? selectedIds : [selectedId]) : []);
     if (!ids.length) throw Error("Select at least one member first.");
-    const r = planBatchMemberRotation(store.getModel(), { memberIds: ids, deltaDeg });
+    const r = planBatchMemberRotation(store.getModel(), { memberIds: ids, deltaDeg, instanceOverride:true });
     commitContext(r.model, "canvas_batch_rotate");
     if (ids.length > 1) handleMultiSelect(ids);
     else handleSelection(ids[0], "members");
@@ -1163,7 +1165,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(chosen.customSection){base=structuredClone(model);base.custom_sections=[...(base.custom_sections||[]),chosen.customSection];}
     const m=base.members.find(x=>x.id===id);if(!m)throw Error("Select an actual member.");
     const span=m.physical_span_id||m.id,ids=base.members.filter(x=>(x.physical_span_id||x.id)===span).map(x=>x.id);
-    const r=planSectionReassignment(base,{memberIds:ids,section:chosen.section,sections:canvasSectionRows(getSections(),base),sectionBinding:chosen.sectionBinding});
+    const r=planSectionReassignment(base,{memberIds:ids,section:chosen.section,sections:canvasSectionRows(getSections(),base),sectionBinding:chosen.sectionBinding,instanceOverride:true});
     commitContext(r.model,"canvas_section_reassign");handleSelection(id,"members");state("Assigned "+name+" to "+ids.length+" segment(s); "+r.warnings.join(" "));
   }
   function handleSectionDrop({name,entity,snap,ambiguous}){
@@ -1562,7 +1564,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     else if(SIGNED_MODES.includes(config.mode))paintSignedLegend(legend);
     else if(COMPONENT_MODES.includes(config.mode))paintComponentLegend(legend);
     else if(config.mode==="reactions")legend.textContent="Signed support-on-structure force arrows · kN · "+(fixedArrowMax()!=null?"fixed 0–"+fixedArrowMax()+" kN (above max clipped)":q("overlay-range").value==="fixed"?"auto until positive fixed max supplied":"auto range")+" · moments not drawn";
-    else if(config.mode==="deflection")legend.textContent="Displaced nodal chords · "+(config.scale??1)+"× · not recovered interior bending";
+    else if(config.mode==="deflection")legend.textContent="Solid: recovered native linear displacement · dashed: nodal fallback · "+(config.scale??1)+"× display only";
     legend.hidden=config.mode==="off";
   }
   function applyOverlayLayer(config){
@@ -2505,8 +2507,44 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(kind==="foundation")renderFoundationDetail(host,{...args,onSupport:sid=>handleSelection(sid,"supports")});
     else renderSleeperDetail(host,args);
   }
+  function renderSiteCreation(kind,model){
+    const host=q(kind+"-create"),supports=availableSiteSupports(model);host.replaceChildren();
+    const details=ui("details");details.append(ui("summary",kind==="foundation"?"+ Create isolated pad(s) at exact floor supports":"+ Create linked ground sleeper geometry"));
+    host.append(details);if(!supports.length){details.append(ui("p","No unlinked exact floor supports. Existing site links are not overwritten."));return;}
+    details.append(ui("p",kind==="foundation"?"Enter actual project dimensions/material; optional soil values remain unspecified if blank. New pads retain original analytical restraints and baseplates.":"Geometry reference only: linked support reactions are not transferred; coupled analysis remains NOT_EVALUATED."));
+    const choices=ui("div"),checks=[];
+    for(const sp of supports){const label=ui("label",sp.id+" · "+sp.xyz_m.map(x=>Number(x.toPrecision(6))).join(", ")+" m");const c=ui("input");c.type=kind==="foundation"?"checkbox":"radio";if(kind==="sleeper")c.name="new-linked-sleeper-support";c.value=sp.id;c.checked=selectedKind==="supports"&&selectedId===sp.id;label.prepend(c);choices.append(label);checks.push(c);}
+    choices.className="wb-review-table-scroll";details.append(choices);
+    if(kind==="foundation"){const all=ui("button","Select all eligible floor supports");all.type="button";all.className="secondary";all.onclick=()=>{checks.forEach(c=>c.checked=true);invalidate();};details.append(all);}
+    const fields=ui("div");fields.className="wb-entity-fields";details.append(fields);
+    const defs=kind==="foundation"?[["B_m","Pad width X (mm)",.001],["L_m","Pad length Z (mm)",.001],["h_m","Pad thickness (mm)",.001],["pedestal_m","Square pedestal width (mm)",.001],["pedestal_h_m","Pedestal height (mm)",.001],["overburden_m","Overburden (mm)",.001],["soil_gamma_kn_m3","Soil unit weight (kN/m³)",1]]:
+      [["length_m","Sleeper length (mm)",.001],["width_m","Sleeper width (mm)",.001],["depth_m","Sleeper depth (mm)",.001],["below_support_m","Centreline below support (mm)",.001]];
+    defs.push(["fcu_mpa","Concrete strength fcu (MPa)",1],["fy_mpa","Rebar grade fy (MPa)",1],["cover_mm","Concrete cover (mm)",1],["q_allow_kpa","Allowable bearing q (kPa), optional",1,true],["soil_k_kn_m3","Soil stiffness k (kN/m³), optional",1,true],["mu_soil","Soil friction, optional",1,true]);
+    if(kind==="sleeper")defs.push(["concrete_E_mpa","Concrete modulus (MPa), optional",1,true],["unit_weight_kn_m3","Concrete unit weight (kN/m³), optional",1,true]);
+    const values={};for(const [key,label] of defs)values[key]=inputField(fields,label,{type:"number",value:""});
+    const axis=kind==="sleeper"?inputField(fields,"Sleeper axis",{options:[["","Select direction"],["X","Global X"],["Z","Global Z"]],value:""}):null;
+    const ref=inputField(fields,"Project geometry/material reference",{value:""});
+    const preview=ui("button",kind==="foundation"?"Preview exact pads":"Preview linked sleeper");preview.type="button";const review=ui("div");review.className="wb-geometry-review";
+    const apply=ui("button","Apply reviewed site geometry");apply.type="button";apply.disabled=true;details.append(preview,review,apply);
+    let staged=null;function invalidate(){staged=null;apply.disabled=true;review.replaceChildren();}
+    details.addEventListener("input",invalidate);details.addEventListener("change",invalidate);
+    preview.onclick=()=>{try{
+      if(jsonEdited||store.getModel()!==model)throw Error("Model changed; reopen site creation.");
+      const input={reference:ref.value};for(const [key,label,mult,optional] of defs){const e=values[key];if(optional&&!e.value.trim()){input[key]=null;continue;}input[key]=finiteInput(e,label)*mult;}
+      if(axis)input.axis=axis.value;
+      const selected=checks.filter(c=>c.checked).map(c=>c.value);
+      staged=kind==="foundation"?stageIsolatedPads(model,{supportIds:selected,input}):stageLinkedGroundSleeper(model,{supportId:selected[0],input});
+      review.replaceChildren(ui("strong",staged.ids.join(", ")));for(const w of staged.warnings)review.append(ui("p","REVIEW · "+w));
+      const first=staged.ids[0],visual=ui("div");review.append(visual);
+      if(kind==="foundation")renderFoundationDetail(visual,{model:staged.model,id:first,draftLabel:"Staged only · no solver result"});
+      else renderSleeperDetail(visual,{model:staged.model,id:first,draftLabel:"Staged geometry link · coupled analysis not evaluated"});
+      apply.disabled=false;state("Exact site preview ready; no canonical changes.");
+    }catch(e){invalidate();state(String(e.message||e));}};
+    apply.onclick=()=>{try{if(!staged||store.getModel()!==model||jsonEdited)throw Error("Preview stale; stage current site geometry again.");const id=staged.ids[0];commitContext(staged.model,"create_site_geometry");handleSelection(id,kind==="foundation"?"foundations":"sleepers");state("Created "+staged.ids.length+" explicit site record(s); solve and review actual engineering coverage.");}catch(e){state(String(e.message||e));}};
+  }
   function renderSiteContext(kind){
     const model=store.getModel(),k=kind==="foundation"?"foundations":"sleepers",id=siteId(kind,model);siteChoice[kind]=id;
+    renderSiteCreation(kind,model);
     const picker=q(kind+"-selector");picker.replaceChildren();
     const field=inputField(picker,"Selected "+kind,{options:[["","Choose exact "+kind],...(model[k]||[]).map(x=>[x.id,x.id])],value:id||""});
     field.onchange=()=>{siteDraft=null;siteChoice[kind]=field.value||null;if(field.value)handleSelection(field.value,k);else{renderSiteVisual(kind,null);q(kind+"-site-inputs").replaceChildren();if(kind==="foundation")q("foundation-rebar").replaceChildren();else{q("sleeper-restraints").replaceChildren();q("sleeper-rebar").replaceChildren();}}};
@@ -2767,11 +2805,23 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         if(rotation.validity.badInput||rotation.value.trim()===""||!Number.isFinite(Number(rotation.value)))throw Error("Enter a finite section rotation; blank is not zero.");
         const section=q("edit-sec").value.trim();if(!section)throw Error("Select a section explicitly.");
         const patch={section,role:q("edit-role").value,rotation_deg:Number(rotation.value),releases_i:ri,releases_j:rj};
-        if(JSON.stringify(ri)!==JSON.stringify(current.releases_i)||JSON.stringify(rj)!==JSON.stringify(current.releases_j))patch.pinned=ri[4]&&ri[5]&&rj[4]&&rj[5];
+        const releaseChanged=JSON.stringify(ri)!==JSON.stringify(current.releases_i)||JSON.stringify(rj)!==JSON.stringify(current.releases_j);
+        if(releaseChanged&&current.pinned){
+          if(!window.confirm("This member is legacy axial-only. Convert to frame member with explicit end releases?")){state("Legacy axial-only member retained; no changes.");return;}
+          patch.pinned=false;
+        }
         if(Object.entries(patch).every(([key,value])=>JSON.stringify(value)===JSON.stringify(current[key]))) {state("No member changes.");return;}
-        const owning=store.getModel().array_instances.find(i=>i.id===current.provenance?.array_instance_id&&!i.detached);
-        if(owning)store.overrideInstanceMember(owning.id,current.id,patch);else store.updateMember(current.id,patch);
-        state(owning?`Updated ${current.id}; explicit instance override persists across array rebuilds. Re-solve required.`:`Updated member ${current.id}; re-solve required.`);
+        const model=store.getModel(),owner=memberPropertyOwner(model,current.id);
+        let next=structuredClone(model);
+        if(section!==current.section){
+          const chosen=resolveCanvasSection(getSections(),next,section);
+          if(chosen.customSection)next.custom_sections=[...(next.custom_sections??[]),chosen.customSection];
+          const span=current.physical_span_id||current.id,ids=next.members.filter(x=>(x.physical_span_id||x.id)===span).map(x=>x.id);
+          next=planSectionReassignment(next,{memberIds:ids,section:chosen.section,sections:canvasSectionRows(getSections(),next),sectionBinding:chosen.sectionBinding,instanceOverride:true}).model;
+        }
+        // A bending release on a frame is not the legacy axial-only preset.
+        Object.assign(next.members.find(x=>x.id===current.id),patch);markMemberPropertyOverride(next,current.id,owner);
+        commitContext(next,"member_properties");state(owner&&!owner.detached?`Updated ${current.id}; explicit instance override persists across array rebuilds. Re-solve required.`:`Updated member ${current.id}; re-solve required.`);
       } catch (e) {
         state(String(e.message || e));
       }
@@ -3851,14 +3901,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         const member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
         if(!member)throw Error("Select an actual member.");
         if(member.section===record.name)return "Member already uses this section.";
-        const owning=model.array_instances.find(i=>i.id===member.provenance?.array_instance_id&&!i.detached);
-        if(owning)store.overrideInstanceMember(owning.id,member.id,{section:record.name});
-        else {
-          applyBrushToMember(record.name,member.id);
-          // Catalogue assignment is a staging workflow; preserve the selected
-          // row and visible actions instead of jumping to the member inspector.
-          showHud("section-catalogue-box");
-        }
+        applyBrushToMember(record.name,member.id);
+        // Catalogue assignment shares the exact source-bound mutation path.
+        showHud("section-catalogue-box");
         state(`Updated ${member.id}; re-solve required.`);
         return `Assigned ${record.name} to ${member.id}. Material grade unchanged; re-solve required.`;
       }

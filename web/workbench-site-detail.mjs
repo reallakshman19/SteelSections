@@ -251,3 +251,58 @@ export function renderSleeperDetail(host,{model,id,result=null,draftLabel="",sta
  if(Array.isArray(c.interface_warnings)&&c.interface_warnings.length)host.append(docEl(doc,"p",c.interface_warnings.join("; ")));
  host.append(docEl(doc,"p","Discrete vertical reaction values are as reported, positive upward on the sleeper. No pressure distribution or restraint inferred. No coupled soil-frame feedback or engineering qualification."));
 }
+
+// Explicit site geometry creation; no assumed soil, resistance, spring or
+// support-to-sleeper load transfer. All records are committed atomically.
+function eligibleFloorSupport(model,id){
+  const matches=(model.supports??[]).filter(s=>s.id===id);
+  if(matches.length!==1)throw Error("Select exact existing support: "+id);
+  const s=matches[0],p=(model.joint_ports??[]).filter(p=>p.id===s.port_id);
+  if(s.orientation!=="floor_post"||p.length!==1||!vec(s.xyz_m,3)||!vec(p[0].xyz_m,3)||s.xyz_m.some((v,i)=>!close(v,p[0].xyz_m[i])))throw Error("Only an exact floor support with matching port datum is eligible: "+id);
+  if(s.foundation_id||s.sleeper_id||(model.foundations??[]).some(f=>f.support_ids?.includes(id)))throw Error("Support already has a foundation or sleeper link: "+id);
+  return s;
+}
+export function availableSiteSupports(model){return (model.supports??[]).filter(s=>{try{eligibleFloorSupport(model,s.id);return true;}catch{return false;}});}
+function uniqueSiteIds(model,kind,prefix,sourceIds){
+ const used=new Set((model[kind]??[]).map(x=>x.id));return sourceIds.map(id=>{let k=prefix+id,n=2;while(used.has(k))k=prefix+id+"-"+n++;used.add(k);return k;});
+}
+const fieldsPositive=(input,keys)=>{for(const k of keys)if(!positive(input[k]))throw Error("Enter explicit positive "+k);};
+const fieldsNonnegative=(input,keys)=>{for(const k of keys)if(!finite(input[k])||input[k]<0)throw Error("Enter explicit nonnegative "+k);};
+const optionalPositive=(input,k)=>{if(input[k]!=null&&!positive(input[k]))throw Error("Enter positive "+k+" or leave unspecified.");};
+const validSource=input=>{if(typeof input.reference!=="string"||!input.reference.trim())throw Error("Enter actual project geometry/material input reference.");};
+export function stageIsolatedPads(model,{supportIds,input}={}){
+ if(!Array.isArray(supportIds)||!supportIds.length||new Set(supportIds).size!==supportIds.length)throw Error("Select one or more distinct eligible floor supports.");
+ validSource(input);fieldsPositive(input,["B_m","L_m","h_m","pedestal_m","soil_gamma_kn_m3","fcu_mpa","fy_mpa","cover_mm"]);fieldsNonnegative(input,["pedestal_h_m","overburden_m"]);
+ for(const k of ["q_allow_kpa","soil_k_kn_m3"])optionalPositive(input,k);
+ if(input.mu_soil!=null&&(!finite(input.mu_soil)||input.mu_soil<0))throw Error("Soil friction must be explicit nonnegative or unspecified.");
+ if(input.pedestal_m>Math.min(input.B_m,input.L_m)||input.cover_mm>=input.h_m*1000)throw Error("Pedestal footprint or reinforcement cover does not fit pad geometry.");
+ const supports=supportIds.map(id=>eligibleFloorSupport(model,id)),ids=uniqueSiteIds(model,"foundations","PAD-",supportIds);
+ const draft=structuredClone(model);draft.foundations??=[];draft.metadata={...draft.metadata};const provenance={...(draft.metadata.site_creation_records??{})};
+ const pads=supports.map((s,i)=>({id:ids[i],foundation_type:"isolated",support_ids:[s.id],center_xz_m:[s.xyz_m[0],s.xyz_m[2]],B_m:input.B_m,L_m:input.L_m,h_m:input.h_m,pedestal_m:input.pedestal_m,pedestal_h_m:input.pedestal_h_m,column_offsets_xz_m:[[0,0]],overburden_m:input.overburden_m,q_allow_kpa:input.q_allow_kpa??null,soil_k_kn_m3:input.soil_k_kn_m3??null,soil_gamma_kn_m3:input.soil_gamma_kn_m3,soil_gamma_sat_kn_m3:null,mu_soil:input.mu_soil??null,gwt_depth_m:null,fcu_mpa:input.fcu_mpa,fy_mpa:input.fy_mpa,cover_mm:input.cover_mm,rebar_layout:null,uls_dead_factor:null,uls_water_factor:null}));
+ const warned=[];
+ const combined=[...(model.foundations??[]),...pads];
+ for(const f of pads)for(const other of combined){
+  if(f.id===other.id||!vec(other.center_xz_m,2))continue;
+  if(Math.abs(f.center_xz_m[0]-other.center_xz_m[0])<(f.B_m+other.B_m)/2-1e-8&&Math.abs(f.center_xz_m[1]-other.center_xz_m[1])<(f.L_m+other.L_m)/2-1e-8)warned.push("Overlapping plan footprint: "+f.id+" / "+other.id+". Review elevations or combined footing before design use.");
+ }
+ for(const f of pads){
+  draft.foundations.push(f);draft.supports.find(s=>s.id===f.support_ids[0]).foundation_id=f.id;
+  provenance[f.id]={kind:"ISOLATED_PAD",support_ids:f.support_ids,reference:input.reference.trim(),basis:"Explicit user-entered geometry and materials; original analytical support and baseplate unchanged."};
+ }
+ draft.metadata.site_creation_records=provenance;
+ if(input.q_allow_kpa==null)warned.push("Allowable soil bearing unspecified; not evaluated.");
+ if(input.mu_soil==null)warned.push("Soil friction unspecified; sliding not evaluated.");
+ warned.push("No reinforcement, anchor, baseplate or soil stiffness inferred. Review applicable code resistance separately.");
+ return {model:draft,ids,warnings:[...new Set(warned)]};
+}
+export function stageLinkedGroundSleeper(model,{supportId,input}={}){
+ validSource(input);fieldsPositive(input,["length_m","width_m","depth_m","fcu_mpa","fy_mpa","cover_mm"]);fieldsNonnegative(input,["below_support_m"]);
+ for(const k of ["q_allow_kpa","soil_k_kn_m3","concrete_E_mpa","unit_weight_kn_m3"])optionalPositive(input,k);
+ if(input.cover_mm>=input.depth_m*1000||!["X","Z"].includes(input.axis))throw Error("Enter actual X/Z direction and fitting cover.");
+ if(input.mu_soil!=null&&(!finite(input.mu_soil)||input.mu_soil<0))throw Error("Soil friction must be explicit nonnegative or unspecified.");
+ const support=eligibleFloorSupport(model,supportId),[id]=uniqueSiteIds(model,"sleepers","SLEEPER-",[supportId]),c=[support.xyz_m[0],support.xyz_m[1]-input.below_support_m,support.xyz_m[2]],delta=input.axis==="X"?[input.length_m/2,0,0]:[0,0,input.length_m/2];
+ const draft=structuredClone(model);draft.sleepers??=[];draft.sleepers.push({id,sleeper_type:"ground_winkler_rc",p1_xyz_m:c.map((v,i)=>v-delta[i]),p2_xyz_m:c.map((v,i)=>v+delta[i]),width_m:input.width_m,depth_m:input.depth_m,section:null,pedestal_stations_m:[],soil_k_kn_m3:input.soil_k_kn_m3??null,q_allow_kpa:input.q_allow_kpa??null,mu_soil:input.mu_soil??null,fcu_mpa:input.fcu_mpa,fy_mpa:input.fy_mpa,cover_mm:input.cover_mm,rebar_layout:null,foundation_ids:[],coupled_tie_ids:[],concrete_E_mpa:input.concrete_E_mpa??null,unit_weight_kn_m3:input.unit_weight_kn_m3??null,pedestal_restraints:null});
+ draft.supports.find(s=>s.id===supportId).sleeper_id=id;
+ draft.metadata={...draft.metadata,site_creation_records:{...(draft.metadata.site_creation_records??{}),[id]:{kind:"LINKED_GROUND_SLEEPER_GEOMETRY",support_ids:[supportId],reference:input.reference.trim(),basis:"Geometry link only; no support reaction transfer, coupling or soil stiffness inferred."}}};
+ return {model:draft,ids:[id],warnings:["Linked support-to-sleeper coupled analysis is NOT_EVALUATED; geometry link is not reaction transfer.","Original support restraint/baseplate unchanged. Supply actual sleeper actions and verify coupled mechanics separately."]};
+}

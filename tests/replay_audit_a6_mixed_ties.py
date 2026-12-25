@@ -30,15 +30,26 @@ try:
         page.get_by_role("button",name="3D Workbench",exact=True).click();page.wait_for_function("document.querySelector('#engine').textContent.includes('PyNite ready')",timeout=180000)
         q=lambda k:page.locator(f'[data-wb="{k}"]')
         model=lambda:json.loads(q("json").input_value())
-        def solve(name):
+        def solve(name,expected=4):
             q("solve").click();expect(q("status")).to_contain_text("Analysis returned",timeout=180000)
             with page.expect_download(timeout=180000) as ev:q("download-result").click()
             path=a.evidence/(name+".json");ev.value.save_as(path);r=json.loads(path.read_text())["result"]
-            assert len(r["equilibrium_by_combo"])==4 and all(x["status"]=="PASS" for x in r["equilibrium_by_combo"].values());return r
+            assert len(r["equilibrium_by_combo"])==expected and all(x["status"]=="PASS" for x in r["equilibrium_by_combo"].values());return r
         def arrays():
             page.locator('[data-ux-stage="model"]').click();page.locator('[data-hud="arrays-box"]').click()
             q("arr-id").fill("RACK1");q("arr-load-settings").click();expect(q("arr-stations")).to_have_value("0, 4.5, 10, 14")
-        q("file").set_input_files(source);expect(q("status")).to_contain_text("Draft model loaded");before=model();original=solve("before")
+        q("file").set_input_files(source);expect(q("status")).to_contain_text("Draft model loaded");before=model()
+        q("entity-kind").select_option("members");q("entity-id").fill(t["id"]);q("find-entity").click();q("tool").select_option("select")
+        bar=q("mini-toolbar");bar.get_by_label("Quick assign section").select_option("UB 127x76x13");expect(q("status")).to_contain_text("instance overrides")
+        changed=model();assert next(x for x in changed["members"] if x["id"]==t["id"])["section"]=="UB 127x76x13"
+        assert next(i for i in changed["array_instances"] if i["id"]=="RACK1_S2")["override_ownership"][t["id"]]=="instance_override"
+        bar.get_by_role("button",name="Rot 90°",exact=True).click();expect(q("status")).to_contain_text("Rotated")
+        bar.get_by_role("button",name="Pin both",exact=True).click();expect(q("status")).to_contain_text("Applied pin-both")
+        edited=next(x for x in model()["members"] if x["id"]==t["id"]);assert edited["rotation_deg"]==105 and not edited["pinned"] and all(edited["releases_i"][4:]+edited["releases_j"][4:])
+        page.screenshot(path=a.evidence/"linked-tie-quick-properties.png")
+        for _ in range(3):q("undo").click()
+        assert model()==before
+        original=solve("before")
         arrays();expect(q("arr-tie-section")).to_have_value("");expect(q("arr-tie-mode")).to_have_value("auto")
         expect(q("arr-tie-basis")).to_contain_text("UB 254x146x31")
         q("arr-preview").click();expect(q("arr-apply-preview")).to_be_enabled()
@@ -75,7 +86,33 @@ try:
         for key in ("PL_RACK1_S3__BEAM_T1","F_ISO_2_0"):expect(q("arr-review")).to_contain_text(key)
         assert model()==more
         page.screenshot(path=a.evidence/"loaded-foundation-removal-held.png")
+        # Create a real linked isolated pad from the explicit existing support,
+        # retain original frame reactions, then create a geometry-only sleeper.
+        q("file").set_input_files(Path(__file__).parent/"fixtures/shear-frame-cantilever.json");expect(q("status")).to_contain_text("Draft model loaded")
+        seed=model();seed_result=solve("site-before",2)
+        def support_panel(key):
+            q("entity-kind").select_option("supports");q("entity-id").fill("SA");q("find-entity").click()
+            page.locator('[data-ux-stage="connections"]').click();page.locator('[data-hud="'+key+'"]').click()
+        support_panel("foundation-rebar-box");box=q("foundation-create");box.locator("summary").click()
+        for label,value in [("Pad width X (mm)","1500"),("Pad length Z (mm)","1500"),("Pad thickness (mm)","400"),("Square pedestal width (mm)","400"),("Pedestal height (mm)","400"),("Overburden (mm)","0"),("Soil unit weight (kN/m³)","18"),("Concrete strength fcu (MPa)","35"),("Rebar grade fy (MPa)","460"),("Concrete cover (mm)","50"),("Allowable bearing q (kPa), optional","150")]:
+            box.get_by_label(label,exact=True).fill(value)
+        box.get_by_label("Project geometry/material reference",exact=True).fill("Independent synthetic source")
+        box.get_by_role("button",name="Preview exact pads").click();expect(box.get_by_role("button",name="Apply reviewed site geometry")).to_be_enabled();assert model()==seed
+        box.get_by_role("button",name="Apply reviewed site geometry").scroll_into_view_if_needed();page.screenshot(path=a.evidence/"actual-pad-preview.png")
+        box.get_by_role("button",name="Apply reviewed site geometry").click();expect(q("status")).to_contain_text("Created 1 explicit site")
+        pad=model();fid=pad["foundations"][-1]["id"];assert pad["supports"][0]=={**seed["supports"][0],"foundation_id":fid}
+        pad_result=solve("site-pad",2);close(seed_result["reactions"],pad_result["reactions"]);assert pad_result["component_design"]["foundations"][fid]["status"]!="PASS"
+        q("undo").click();assert model()==seed
+        support_panel("sleeper-box");box=q("sleeper-create");box.locator("summary").click()
+        for label,value in [("Sleeper length (mm)","2000"),("Sleeper width (mm)","400"),("Sleeper depth (mm)","350"),("Centreline below support (mm)","175"),("Concrete strength fcu (MPa)","35"),("Rebar grade fy (MPa)","460"),("Concrete cover (mm)","40")]:
+            box.get_by_label(label,exact=True).fill(value)
+        box.get_by_label("Sleeper axis",exact=True).select_option("X");box.get_by_label("Project geometry/material reference",exact=True).fill("Independent synthetic source")
+        box.get_by_role("button",name="Preview linked sleeper").click();expect(box.get_by_role("button",name="Apply reviewed site geometry")).to_be_enabled();assert model()==seed
+        expect(box).to_contain_text("NOT_EVALUATED");page.screenshot(path=a.evidence/"linked-sleeper-preview.png")
+        box.get_by_role("button",name="Apply reviewed site geometry").click();expect(q("status")).to_contain_text("Created 1 explicit site")
+        sl=model();sid=sl["sleepers"][-1]["id"];assert sl["supports"][0]=={**seed["supports"][0],"sleeper_id":sid};assert sl["interface_loads"]==seed["interface_loads"]
+        sl_result=solve("site-linked-sleeper",2);close(seed_result["reactions"],sl_result["reactions"]);assert sl_result["component_design"]["sleepers"][sid]["status"]=="NOT_EVALUATED"
         assert not errors,errors
-        receipt={"source_ties":12,"preserved_ties":12,"new_ties":added,"baseline_signed_parity":True,"equilibria":[len(x["equilibrium_by_combo"]) for x in (original,unchanged,result)],"source_foundations_preserved":True,"exact_undo_redo_reopen":True,"loaded_station_removal_held":True,"errors":errors}
+        receipt={"quick_property_override":True,"pad_status":pad_result["component_design"]["foundations"][fid]["status"],"linked_sleeper_status":sl_result["component_design"]["sleepers"][sid]["status"],"site_equal_frame_reactions":True,"source_ties":12,"preserved_ties":12,"new_ties":added,"baseline_signed_parity":True,"equilibria":[len(x["equilibrium_by_combo"]) for x in (original,unchanged,result)],"source_foundations_preserved":True,"exact_undo_redo_reopen":True,"loaded_station_removal_held":True,"errors":errors}
         (a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2));print(json.dumps(receipt));b.close()
 finally:srv.shutdown()
