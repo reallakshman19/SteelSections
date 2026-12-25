@@ -8,6 +8,9 @@ on:
       - 'tests/test_corotational_joints_3d.py'
       - 'tests/corotational_joints_external.py'
       - 'tests/replay_corotational_joints_ui.py'
+      - 'tests/test_corotational_pins_3d.py'
+      - 'tests/corotational_pins_external.py'
+      - 'tests/replay_corotational_pins_ui.py'
       - '.github/workflows/corotational-joints-qualification.yml'
   workflow_dispatch:
 permissions:
@@ -34,9 +37,11 @@ jobs:
           python -m pip show openseespy openseespylinux > evidence/package-versions.txt
           python -c 'import openseespy.opensees as ops; print(ops.version())' | tee evidence/opensees-version.txt
       - name: Independent analytical, objective hinge, spring and refusal falsifiers
-        run: set -o pipefail; python -m pytest -q tests/test_corotational_joints_3d.py | tee evidence/analytical-tests.txt
+        run: set -o pipefail; python -m pytest -q tests/test_corotational_joints_3d.py tests/test_corotational_pins_3d.py | tee evidence/analytical-tests.txt
       - name: Fresh OpenSees aligned planar and bounded spatial comparisons
-        run: python tests/corotational_joints_external.py --out evidence/reference
+        run: |
+          python tests/corotational_joints_external.py --out evidence/reference
+          python tests/corotational_pins_external.py --out evidence/pins
       - name: Seal exact candidate evidence
         if: always()
         run: |
@@ -64,7 +69,9 @@ jobs:
       - run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
       - run: python -m playwright install --with-deps chromium
       - name: Actual offline hinge, spring, combined and unsupported model controls
-        run: python tests/replay_corotational_joints_ui.py --site _site --evidence evidence
+        run: |
+          python tests/replay_corotational_joints_ui.py --site _site --evidence evidence
+          python tests/replay_corotational_pins_ui.py --site _site --evidence evidence/pins
       - name: Seal exact static browser receipt
         if: always()
         run: |
