@@ -305,6 +305,11 @@ export function renderResultsExplorer(host,{
   search.oninput=()=>{s.reviewSearch=search.value;s.reviewLimit=50;renderRows();};filter.append(search);register.append(filter,registerBody);
   register.append(text("p","Member UR is the solver's steel-design governing value; component UR is scoped to its reported check, not comparable as a common capacity. Missing values stay missing."));
   renderRows();pieces.push(register);
+  if(result.load_case_coverage){
+    const lc=result.load_case_coverage;
+    pieces.push(text("p","Load case coverage: "+lc.status+" · "+lc.policy+(lc.omitted_from_all.length?" · omitted nonzero cases: "+lc.omitted_from_all.join(", "):"")+" · "+lc.basis));
+    pieces.push(dataTable(["Actual case","ULS combinations","SLS combinations"],lc.actual_nonzero_cases.map(c=>[c,lc.combination_membership.ULS[c].join(", ")||"Not covered",lc.combination_membership.SLS[c].join(", ")||"Not covered"])));
+  }
   const absolute=result.absolute_translation_screen;
   pieces.push(text("p",`Absolute frame movement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm legacy screen${absolute?" · "+absolute.status:typeof result.defl_ok==="boolean"?(result.defl_ok?" · within limit":" · exceeds limit"):""}. Combined deflection: ${coverage.deflection}. No design approval inferred.`));
   if(result.physical_span_serviceability){

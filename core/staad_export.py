@@ -6,7 +6,7 @@ import hashlib, json, math, re
 from collections import defaultdict
 from types import SimpleNamespace
 from core.workbench_schema import ProjectModel, validate_draft, validate_solve_ready, compute_model_hashes
-from core.analysis_settings import load_combinations
+from core.analysis_settings import load_combinations, action_case_coverage
 from core.workbench_actions import actions_at_target, member_station_m, gravity_uses_distributed
 from core.workbench_physical_stub import check_physical_stubs
 from core.spatial_axes import member_axes
@@ -218,6 +218,9 @@ def export_staad(raw, options=None):
     has_hydro="H" in active
     sw_cases=("D","H") if has_hydro else ("D",)
     ul,sl=({}, {}) if geometry else ((model.load_combinations["ULS"],model.load_combinations["SLS"]) if model.load_combinations and "ULS" in model.load_combinations and "SLS" in model.load_combinations else load_combinations(model.analysis,has_hydro,"E" in active))
+    coverage=action_case_coverage(model,ul,sl) if not geometry else None
+    if coverage and coverage['omitted_from_all']:
+        warnings.append('Nonzero action cases absent from every exported named combination: '+', '.join(coverage['omitted_from_all'])+'. Primary loads remain exported; incomplete envelope is not an accepted comparison.')
     primary=list(dict.fromkeys([*sorted(active),*(sw_cases if model.metadata.get("include_self_weight",True) else ()),*(c for group in (ul,sl) for v in group.values() for c in v)]))
     pmap={c:i for i,c in enumerate(primary,1)}
     combos=[{"group":g,"source_name":c,"staad_id":len(primary)+i,"factors":f} for i,(g,c,f) in enumerate([(g,c,f) for g,group in (("ULS",ul),("SLS",sl)) for c,f in group.items()],1)]
@@ -310,10 +313,10 @@ def export_staad(raw, options=None):
     elif geometry:scope="GEOMETRY_ONLY_NOT_ANALYSIS_INPUT"
     else:scope="CONFIGURED_LINEAR_SNAPSHOT_NOT_EQUIVALENCE"
     mapping={"schema":SCHEMA,"status":scope,"external_validation":"STAAD_PRO_NOT_RUN","source_project_id":model.project_id,"source_input_sha256":hashes["canonical_sha256"],"source_hashes":hashes,"std_sha256":_sha(std.encode("ascii")),"options":opts,
-      "source_method":method,"material":{"E_kN_m2":E,"G_kN_m2":G,"poisson_ratio":nu,"density_kN_m3":77,"shear_deformation":"not modelled; SET SHEAR"},
+      "source_method":method,"load_case_coverage":coverage,"material":{"E_kN_m2":E,"G_kN_m2":G,"poisson_ratio":nu,"density_kN_m3":77,"shear_deformation":"not modelled; SET SHEAR"},
       "nodes":nodes,"members":member_rows,"supports":supports,"primary_cases":emitted,"combinations":combos if not geometry else [],"source_actions":source_actions if not geometry else [],"self_weight":gravity if not geometry else [],
       "omitted":{"inactive_ports":omitted,"foundations":[f.id for f in model.foundations],"sleepers":[s.id for s in model.sleepers],"sleeper_loads":excluded_loads,"all_loads_and_combinations":geometry},
       "warnings":warnings,"configuration_differences":changes,"numeric_rounding":rounding,
       "reconciliation":{"reference":"Use exact unchanged SteelSections source analysis JSON input_sha256 and mapped STAAD node/member/case IDs. Actual STAAD run not performed.",
-      "comparison_eligible":scope=="LINEAR_FRAME_INPUT_CANDIDATE" and not rounding,"force_moment_origin_m":[0,0,0],"result_units":"kN, kNm; global reactions; STAAD printed metric joint translations in cm, rotations rad; normalize signed local member end convention via axes_rows before comparison."}}
+      "comparison_eligible":scope=="LINEAR_FRAME_INPUT_CANDIDATE" and not rounding and not (coverage and coverage["omitted_from_all"]),"force_moment_origin_m":[0,0,0],"result_units":"kN, kNm; global reactions; STAAD printed metric joint translations in cm, rotations rad; normalize signed local member end convention via axes_rows before comparison."}}
     return {"schema":SCHEMA,"std_text":std,"mapping":mapping}

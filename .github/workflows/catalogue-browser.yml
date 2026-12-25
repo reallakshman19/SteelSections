@@ -28,6 +28,7 @@ on:
       - 'tests/replay_roadmap_browser.py'
       - 'tests/replay_b5_01_ui.py'
       - 'tests/replay_audit_a1_ui.py'
+      - 'tests/replay_audit_a2_case_ui.py'
       - 'tests/fixtures/audit-a1-*.json'
       - 'tests/b5_public_benchmark.py'
       - 'tests/fixtures/roadmap-industrial-reference.json'
@@ -261,6 +262,12 @@ jobs:
           cp _site/build-manifest.json evidence/audit-a1/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/audit-a1/commit-tree.txt
           (cd evidence/audit-a1 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify actual Live actions and incomplete versus explicit load case coverage
+        run: |
+          python tests/replay_audit_a2_case_ui.py --site _site --evidence evidence/audit-a2-case
+          cp _site/build-manifest.json evidence/audit-a2-case/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a2-case/commit-tree.txt
+          (cd evidence/audit-a2-case && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
         run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
       - name: Verify graphical draft load application and exact signed six actions
@@ -360,6 +367,7 @@ jobs:
             !evidence/roadmap/**
             !evidence/b5-01/**
             !evidence/audit-a1/**
+            !evidence/audit-a2-case/**
             !evidence/environmental-ws02/**
             !evidence/environmental-ws03/**
             !evidence/environmental-ws04/**
@@ -468,3 +476,8 @@ jobs:
         with:
           name: audit-a1-serviceability-exact
           path: evidence/audit-a1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a2-live-case-exact
+          path: evidence/audit-a2-case
