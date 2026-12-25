@@ -41,6 +41,8 @@ def review(model,result):
             raise ValueError("This diagnostic uses explicitly represented gravity, not unallocated self-weight, foundations or springs")
         case=raw["case"];factors=model.load_combinations["ULS"][case];actual_factors=result["combination_factors"]["ULS"][case]
         if actual_factors!=factors:raise ValueError("Native factors disagree with declared exact LRFD row")
+        if any(factors.get(c,0)!=0 and (any(v["start_kn_m"]) or any(v["end_kn_m"])) for l in model.member_line_loads for c,v in l.actions_by_case.items()):
+            raise ValueError("Chapter C gravity/notional allocation is not qualified for active member line loads")
         nominal=raw["nominal_e_mpa"];fy=raw["fy_mpa"];height=raw["level_y_m"];direction=raw["direction"]
         if not positive(nominal,fy) or nominal<=fy or not math.isfinite(height) or direction not in ("+X","-X","+Z","-Z"):
             raise ValueError("Invalid nominal material or explicit level/direction")

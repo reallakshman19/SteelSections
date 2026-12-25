@@ -38,6 +38,7 @@ const sourcePaths = [
   "core/input_rows.py",
   "core/ltb_solver.py",
   "core/member_deflection.py",
+  "core/member_line_load.py",
   "core/member_orientation.py",
   "core/open_section_warping.py",
   "core/plate2d.py",

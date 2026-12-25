@@ -45,6 +45,8 @@ def validate_contract(model):
     arrays=unique(model.array_defs,"ArrayDef")
     unique(model.array_instances,"ArrayInstance")
     unique(model.interface_loads,"InterfaceLoad")
+    unique(model.member_line_loads,"MemberLineLoad")
+    check(not ({l.id for l in model.interface_loads}&{l.id for l in model.member_line_loads}),"Point and member line load IDs must be distinct")
     warn_ratio=model.metadata.get("large_translation_warning_ratio",0.05)
     check(finite(warn_ratio) and warn_ratio>0,"Invalid large_translation_warning_ratio")
     check(model.units=="kN-m-deg","Unsupported units; convert explicitly to kN-m-deg")
@@ -160,6 +162,9 @@ def validate_contract(model):
         for c,values in l.actions_by_case.items():
             active.add(c)
             check(bool(c.strip()) and all(k in ACTIONS and finite(v) for k,v in values.items()),f"Load {l.id}: invalid action component or case")
+    for l in model.member_line_loads:
+        check(l.member_id in members,f"Line load {l.id}: missing member reference")
+        active.update(l.actions_by_case)
     combos=model.load_combinations
     if combos:
         check(set(combos)=={"ULS","SLS"} and all(bool(g) for g in combos.values()),"Explicit combinations need nonempty ULS and SLS")

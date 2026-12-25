@@ -140,13 +140,13 @@ function canonical(member, draft, old = null) {
 }
 
 function assertUnique(model, id) {
-  if ((model.interface_loads || []).some(l => l.id === id)) fail('Load ID already exists: ' + id);
+  if ([...(model.interface_loads || []),...(model.member_line_loads || [])].some(l => l.id === id)) fail('Load ID already exists: ' + id);
 }
 function preservedCases(model, nextRows, old) {
   // A canonical custom case exists only while any interface declares it.
   // Never silently remove the last declaration for a case a combination names.
   for (const name of Object.keys(old.actions_by_case || {})) {
-    if (STANDARD_CASES.includes(name) || nextRows.some(row => own(row.actions_by_case || {}, name))) continue;
+    if (STANDARD_CASES.includes(name) || [...nextRows,...(model.member_line_loads??[])].some(row => own(row.actions_by_case || {}, name))) continue;
     const uses = Object.values(model.load_combinations || {}).flatMap(group =>
       Object.entries(group || {}).filter(([, factors]) => own(factors || {}, name)).map(([combo]) => combo));
     if (uses.length) fail('Case ' + name + ' is still referenced by ' + uses.join(', ') + '; change those combinations first.');
@@ -202,7 +202,7 @@ export function createEquallySpacedMemberLoads(model, memberID, {
   const points=stationsMm.map(s=>memberStation(member,end,s));
   if(new Set(points.map(p=>p.station_ratio)).size!==n||new Set(points.map(p=>JSON.stringify(p.xyz_m))).size!==n)
     fail('Repeated analytical targets are not distinct at available precision.');
-  const used = new Set((model.interface_loads || []).map(l => l.id));
+  const used = new Set([...(model.interface_loads || []),...(model.member_line_loads || [])].map(l => l.id));
   const prefix = label(idPrefix, 'Load ID prefix');
   const lblPrefix = label(labelPrefix, 'Load label prefix');
   let seq = 1;
@@ -396,7 +396,7 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
   box.append(title,help,bounds,filters,tableWrap,topActions,editor,status);
   editor.addEventListener('keydown',e=>{if(e.key==='Escape'&&editor.childElementCount){e.preventDefault();e.stopPropagation();onPreview(null);editor.replaceChildren();say('Draft cancelled; model unchanged.');topActions.querySelector('button')?.focus({preventScroll:true});}});
   host.replaceChildren(box);
-  const suggestedId=()=>{const used=new Set((model.interface_loads||[]).map(l=>l.id));let i=1;while(used.has('PL-'+i))i++;return 'PL-'+i;};
+  const suggestedId=()=>{const used=new Set([...(model.interface_loads||[]),...(model.member_line_loads||[])].map(l=>l.id));let i=1;while(used.has('PL-'+i))i++;return 'PL-'+i;};
   // Visible, editable drafting conveniences only. These do not alter solver
   // defaults or apply any action until the user saves a signed value.
   const defaultDraft = () => ({id:suggestedId(),label:'Point load',end:'i',station_mm:'',interface_kind:'shoe',

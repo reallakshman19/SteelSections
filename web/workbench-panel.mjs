@@ -1,3 +1,4 @@
+import {renderLineLoadEditor} from "./workbench-line-loads.mjs";
 import {codeBasisDisplay} from "./design-fields.mjs";
 import { mountUSACIPadPanel, mountUSACISleeperPanel } from "./us-aci-pad-panel.mjs";
 import { mountUSACIBasePanel } from "./us-aci-base-panel.mjs";
@@ -1958,7 +1959,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       let combos=null;
       if(combinationMode.value==="explicit"){
         combos={ULS:Object.create(null),SLS:Object.create(null)};
-        const allowed=new Set(["D","L","T","W","H","E",...(model.interface_loads||[]).flatMap(l=>Object.keys(l.actions_by_case||{}))]);
+        const allowed=new Set(["D","L","T","W","H","E",...([...(model.interface_loads||[]),...(model.member_line_loads||[])]).flatMap(l=>Object.keys(l.actions_by_case||{}))]);
         for(const row of body.rows){
           const [g,cn,lc,f]=Array.from(row.querySelectorAll("select,input"));
           const group=g.value,combo=cn.value.trim(),k=lc.value.trim();
@@ -2107,6 +2108,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       onFilterCase:caseId=>{if(loadMember?.id)loadFilterByMember.set(loadMember.id,caseId);const select=q("load-case");if(caseId&&Array.from(select.options).some(o=>o.value===caseId)){select.value=caseId;select.dispatchEvent(new Event("change"));}},
       onPreview:spec=>{memberLoadPreviewSpec=spec;const visible=activeHudKey==="member-loads-box"?spec:null;view.setGhostLoad(visible);if(secondaryEnabled)view2.setGhostLoad(visible);}
     })){memberLoadPreviewSpec=null;view.setGhostLoad(null);if(secondaryEnabled)view2.setGhostLoad(null);q("member-loads").textContent="Select a steel member to add or edit its independent loads.";}
+    if(loadMember)renderLineLoadEditor(q("member-loads"),{model,member:loadMember,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});
     pendingLoadPick=null;
     buildAttachEditor(model,member);pendingAttachPick=null;
     buildExactMemberEditor(model);
@@ -3014,7 +3016,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   function refreshLoadCases(model){
     const selector=q("load-case"),prior=selector.value;
-    const cases=[...new Set((model.interface_loads||[]).flatMap(ld=>Object.keys(ld.actions_by_case||{})))].sort();
+    const cases=[...new Set([...(model.interface_loads||[]),...(model.member_line_loads||[])].flatMap(ld=>Object.keys(ld.actions_by_case||{})))].sort();
     const wasEmpty=selector.options.length===1;
     selector.replaceChildren(new Option("Off",""),...cases.map(c=>new Option(c,c)));
     selector.value=cases.includes(prior)?prior:wasEmpty?(cases.includes("D")?"D":cases[0]||""):"";

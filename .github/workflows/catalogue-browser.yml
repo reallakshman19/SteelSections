@@ -29,6 +29,7 @@ on:
       - 'tests/replay_b5_01_ui.py'
       - 'tests/replay_audit_a1_ui.py'
       - 'tests/replay_audit_a2_case_ui.py'
+      - 'tests/replay_audit_a2b_line_load_ui.py'
       - 'tests/fixtures/audit-a1-*.json'
       - 'tests/b5_public_benchmark.py'
       - 'tests/fixtures/roadmap-industrial-reference.json'
@@ -268,6 +269,12 @@ jobs:
           cp _site/build-manifest.json evidence/audit-a2-case/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/audit-a2-case/commit-tree.txt
           (cd evidence/audit-a2-case && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify native UDL, partial and trapezoid loads in browser and exact split
+        run: |
+          python tests/replay_audit_a2b_line_load_ui.py --site _site --evidence evidence/audit-a2b-line
+          cp _site/build-manifest.json evidence/audit-a2b-line/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a2b-line/commit-tree.txt
+          (cd evidence/audit-a2b-line && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
         run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
       - name: Verify graphical draft load application and exact signed six actions
@@ -368,6 +375,7 @@ jobs:
             !evidence/b5-01/**
             !evidence/audit-a1/**
             !evidence/audit-a2-case/**
+            !evidence/audit-a2b-line/**
             !evidence/environmental-ws02/**
             !evidence/environmental-ws03/**
             !evidence/environmental-ws04/**
@@ -481,3 +489,8 @@ jobs:
         with:
           name: audit-a2-live-case-exact
           path: evidence/audit-a2-case
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a2b-line-load-exact
+          path: evidence/audit-a2b-line

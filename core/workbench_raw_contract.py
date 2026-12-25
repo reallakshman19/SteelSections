@@ -140,6 +140,12 @@ def raw_contract_errors(raw):
         for case,cs in actions.items():
             text(case,p+"/actions_by_case")
             for k,v in obj(cs,p+"/actions_by_case/"+case).items():number(v,p+"/actions_by_case/"+case+"/"+k)
+    for row,p in rows("member_line_loads"):
+        try:
+            from core.member_line_load import MemberLineLoad
+            MemberLineLoad.from_dict(row)
+        except (TypeError,ValueError,OverflowError) as exc:
+            error(p,str(exc))
     for row,p in rows("foundations"):
         if "center_xz_m" in row:vector(row["center_xz_m"],p+"/center_xz_m",2)
         if "column_offsets_xz_m" in row:

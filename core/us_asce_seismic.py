@@ -124,7 +124,7 @@ def assess_applied_seismic(model):
     if not isinstance(declaration,dict):return None
     try:
         g=generate_seismic_strength(**declaration["input"])
-        active={c for l in model.interface_loads for c in l.actions_by_case}
+        active={c for l in (*model.interface_loads,*model.member_line_loads) for c in l.actions_by_case}
         if model.metadata.get("include_self_weight",True):active.add("D")
         if not g["ordinary_apply_eligible"] or set(g["input"]["active_case_ids"])!=active or g["combinations"]!=model.load_combinations.get("ULS") or g["factors_sha256"]!=declaration.get("factors_sha256"):raise ValueError("Factor matrix changed or overstrength cannot apply globally")
         return {"status":"EXACT_ORDINARY_SEISMIC_FACTOR_REPLAY","source_pdf_sha256":SOURCE_SHA,"source_locator":g["source_locator"],"factors_sha256":g["factors_sha256"],"rows":g["rows"],"warnings":g["warnings"],"engineering_qualified":False,"scope":g["scope"]}

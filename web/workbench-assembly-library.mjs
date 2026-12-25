@@ -133,6 +133,8 @@ export function captureAssembly(model,{name:label,memberIds,includeLoads=false,i
   const boundary=new Set(others.flatMap(m=>[m.ni_port,m.nj_port]).filter(p=>portIds.has(p)));
   const ports=model.joint_ports.filter(p=>portIds.has(p.id));
   const matchingSupports=model.supports.filter(r=>portIds.has(r.port_id));
+  const lineLoads=(model.member_line_loads??[]).filter(l=>ids.has(l.member_id));
+  if(includeLoads&&lineLoads.length)throw Error("Assembly line-load copy is not yet qualified. Capture without loads or use full project JSON; line-load IDs are explicitly listed as omitted.");
   const matchingLoads=model.interface_loads.filter(l=>l.target_type==="member"?ids.has(l.target_id):l.target_type==="port"&&portIds.has(l.target_id));
   if(includeLoads&&matchingLoads.some(isPipeSourceLoad))throw Error("Source-linked pipe actions cannot be copied or mirrored. Capture geometry without loads; re-import original source at the intended location.");
   const stubLoads=matchingLoads.filter(l=>isStubLoad(l,model.metadata?.physical_stubs));
@@ -144,7 +146,7 @@ export function captureAssembly(model,{name:label,memberIds,includeLoads=false,i
   const jointChecks=(model.design_opts?.joint_connection_checks??[]).filter?.(d=>ids.has(d.member_id)||portIds.has(d.port_id))??[];
   const detail={
     external_boundary_ports:[...boundary],excluded_support_ids:matchingSupports.filter(r=>!support.includes(r)).map(r=>r.id),
-    excluded_load_ids:matchingLoads.filter(l=>!loads.includes(l)).map(l=>l.id),
+    excluded_load_ids:[...matchingLoads.filter(l=>!loads.includes(l)).map(l=>l.id),...lineLoads.map(l=>l.id)],
     excluded_stub_load_ids:stubLoads.map(l=>l.id),
     excluded_joint_check_count:jointChecks.length, member_restraint_recheck_count:members.filter(hasSiteCredit).length,
     basis:"No external ties, array ownership, site foundations, baseplates, connection checks or verified bracing/restraint credit are carried."

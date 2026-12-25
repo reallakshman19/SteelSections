@@ -249,6 +249,10 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
       parts.push("<h4>Current independently recomputed raw-case elastic stub response</h4>"+table(cases,[["ID","id"],["Raw case","caseName"],["Host moment kN·m","hostM"],["Relative tip displacement mm","relative"],["Nominal elastic stress components MPa","stress"]]));
     }
   }
+  if(model.member_line_loads?.length){
+    const rows=model.member_line_loads.flatMap(l=>Object.entries(l.actions_by_case).map(([caseName,v])=>({id:l.id,member:l.member_id,caseName,axes:l.axes,start:l.start_ratio,end:l.end_ratio,w0:v.start_kn_m,w1:v.end_kn_m})));
+    parts.push("<h3>Native member line loads — unfactored force per actual member length (kN/m)</h3><p>Start/end are member i-to-j station fractions; no point-load equivalence.</p>"+table(rows,[["Load ID","id"],["Member","member"],["Case","caseName"],["Axes","axes"],["Start ratio","start"],["End ratio","end"],["Start XYZ kN/m","w0"],["End XYZ kN/m","w1"]]));
+  }
   if(!result)parts.push("<p><strong>Results withheld:</strong> "+(payload?.resultExport?"Large result preview is not the complete verified analysis; export the full report or retain the verified JSON attachment.":"No verified solver result matches this exact model snapshot. Input schedules only.")+"</p>");
   else {
     parts.push(facts([["Overall screening",result.overall_status??result.analysis_status??na],["Frame analysis",result.frame_analysis_status??na],
