@@ -145,7 +145,7 @@ def main():
     for case in ("S","U"):
         ref,D,ends=spatial_rack(raw,case)
         for sid,(xs,u,R,Q) in ref.items():
-            c=r[sid]["cases"][case];f=c["fine"];assert np.allclose(xs,f["station_m"],atol=1e-9)
+            c=r[sid]["cases"][case];assert "fine" in c,(sid,case,c);f=c["fine"];assert np.allclose(xs,f["station_m"],atol=1e-9)
             diff={"settlement_m":float(np.max(abs(u-f["settlement_m"]))),"ground_kn":float(np.max(abs(R-f["ground_reaction_kn"]))),"seat_kn":float(np.max(abs(Q-f["seat_force_down_kn"]))),"frame_m_rad":max(float(np.max(abs(np.asarray(d)-c["frame_nodes_m_rad"][n]))) for n,d in D.items())}
             diff["member_local_end_kn_knm"]=max(float(np.max(abs(np.asarray(v)-c["member_local_end_actions"][mid]))) for mid,v in ends.items())
             assert diff["member_local_end_kn_knm"]<1e-4,diff

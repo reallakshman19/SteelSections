@@ -57,3 +57,20 @@ change checks with explicit 0.001 kN reporting deadband (not capacity). Sign
 classification changes or >2% seat-local change outside deadband request
 refinement; both values remain visible and any coarse or fine tension is
 flagged. Actual native spatial rack and portal still converge.
+
+## Cross-platform conditioning correction
+A Linux hosted OpenSees replay intermittently refused the spatial rack while
+the identical case passed Windows and WASM; the previous assembled nodal
+beam stiffness has severe fine-mesh cancellation between rigid translation
+and bending terms. Replace only the numerical coordinates with exact rigid
+translation, initial slope and element-relative end displacement/slope
+increments. The element bending energy becomes a direct 2x2 block per
+interval. Soil and frame seat terms are transformed by the exact displacement
+mapping; compression law and final rank/equilibrium tolerances are unchanged.
+Verify inverse-transpose physical nodal residual and independent force/moment
+balance. Native mathematical energy congruence, two rigid modes and actual
+OpenSees portal/rack comparisons pass; local worst member end difference
+9.984e-13 kN/kNm after conditioning (previous 1.852e-7). No artificial soil
+stiffness. Static build preflight remains strict; its synthetic bundle case
+now supplies its required numeric service worker identity, plus a negative
+cache-name falsifier.

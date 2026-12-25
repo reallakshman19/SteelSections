@@ -45,6 +45,8 @@ def stack(tmp_path, monkeypatch):
     # Raw preview inventory is now a required build input; generate it from the same fixture bytes.
     (source / "web/analysis-worker.mjs").write_text("const sourcePaths = [];\n")
     build_pages.sync_worker_source_paths(source,write=True)
+    # The static build now requires the production versioned shell contract.
+    (source / "web/sw.js").write_text('const CACHE_VERSION = "steelsections-static-v1-str1";\n')
     config = {"bundleURL": None, "sourceBaseURL": "../", "wheelURLs": ["../wheels/test.whl"]}
     (source / "web/runtime-config.json").write_text(json.dumps(config))
     (runtime / "pyodide-lock.json").write_text("{}")
@@ -105,3 +107,9 @@ def test_source_preview_explicitly_selects_unbundled_files():
     root = Path(__file__).resolve().parents[1]
     config = json.loads((root / "web/runtime-config.json").read_text())
     assert "bundleURL" in config and config["bundleURL"] is None
+
+def test_invalid_cache_version_rejected_before_pack(stack):
+    source, build, _, _ = stack
+    (source/"web/sw.js").write_text('const CACHE_VERSION = "steelsections-static-v112-r15d-coupled";\n')
+    with pytest.raises(ValueError,match="Static cache version must use"):
+        build("invalid-cache")

@@ -104,3 +104,17 @@ def test_light_seat_direction_cannot_be_hidden_by_global_norm():
     assert r[0]["status"]=="REVIEW_DIRECTION_ONLY"
     assert r[1]["status"]=="MESH_SENSITIVE" and r[1]["coarse_direction"]=="TENSION" and r[1]["fine_direction"]=="COMPRESSION"
     assert seat_mesh_direction([.0001],[-.0001],["NEAR"])[0]["status"]=="REVIEW_DIRECTION_ONLY"
+def test_relative_beam_coordinates_preserve_exact_element_energy():
+    from core.workbench_coupled_sleeper import beam,strip_coordinate_transform
+    xs,K,P,s,idx,trib,els=beam(3.,42875.,.4,1000.,12,[.5,2.5],[],0.)
+    T,B=strip_coordinate_transform(xs,els)
+    # Independently compare direct physical nodal element energy against
+    # the transformed energy, using deterministic irregular displacement.
+    rng=np.random.default_rng(612);z=rng.normal(size=len(P))*1e-4
+    u=T@z
+    assert float(u@K@u)==pytest.approx(float(z@B@z),rel=1e-9,abs=1e-9)
+    assert np.allclose(B[:2],0.) and np.allclose(B[:,:2],0.)
+    # Translation and rotation are exact rigid modes, not stabilizing springs.
+    assert T[::2,0]==pytest.approx(np.ones(len(xs)))
+    assert T[::2,1]==pytest.approx(xs)
+    assert T[1::2,1]==pytest.approx(np.ones(len(xs)))

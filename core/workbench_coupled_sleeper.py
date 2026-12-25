@@ -86,7 +86,7 @@ def _strip_outputs(xs,P,r,u,idx,trib,els,q,points,weight,width,it):
         raise ValueError("Independent sleeper force or moment equilibrium did not close")
     mom=[];shear=[]
     for a,ke,pe,h in els:
-        e=ke@u[a]-pe
+        local=u[a].copy(); local[2]-=local[0]+h*local[1]; local[3]-=local[1]; local[:2]=0.; e=ke@local-pe
         mom.extend([e[1],-e[3]])
         sa,sb=-e[0],e[2]
         shear.extend([sa,sb])
@@ -101,6 +101,61 @@ def _strip_outputs(xs,P,r,u,idx,trib,els,q,points,weight,width,it):
             "iterations":it,"mesh_segments":len(xs)-1}
 
 
+def strip_coordinate_transform(xs, elements):
+    """Exact element relative-displacement coordinates.
+
+    First two coordinates are rigid translation and initial slope. Every
+    following pair is local end translation minus rigid sweep, and slope
+    change. Assemble block energy directly rather than subtracting nearly
+    equal large nodal bending terms at a fine mesh.
+    """
+    n=2*len(xs);T=np.zeros((n,n));Kb=np.zeros((n,n));T[:2,:2]=np.eye(2)
+    for i,(_,ke,_,h) in enumerate(elements):
+        j=2*i+2
+        T[j]=T[j-2]+h*T[j-1];T[j,j]=1.
+        T[j+1]=T[j-1];T[j+1,j+1]=1.
+        Kb[j:j+2,j:j+2]=ke[2:,2:]
+    return T,Kb
+
+
+def transformed_contact(K,P,spring,T,physical_p):
+    """Same convex compression-only energy, in exact relative coordinates.
+
+    No spring regularization or stiffness relaxation. Verify physical nodal
+    residual after inverse transpose transformation and independently verify
+    each strip force/moment outside this solve.
+    """
+    from scipy.linalg import solve_triangular
+    B=T*np.sqrt(spring)[:,None]
+    scale=np.sqrt(np.diag(K)+np.sum(B*B,axis=0))
+    if np.any(scale<=0) or not np.isfinite(scale).all():raise ValueError("Zero transformed stiffness coordinate")
+    A=K/scale[:,None]/scale[None,:];C=B/scale[None,:];f=P/scale
+    full=A+C.T@C
+    def good(M):
+        eig=np.linalg.eigvalsh((M+M.T)/2)
+        return eig[0]>1e-11*max(1.,eig[-1])
+    if not good(full):raise ValueError("Full-contact mechanism")
+    x=np.linalg.solve(full,f)
+    def energy(v):return .5*v@A@v+.5*np.sum(np.maximum(C@v,0.)**2)-f@v
+    for i in range(100):
+        z=C@x; g=A@x+C.T@np.maximum(z,0.)-f
+        err=solve_triangular(T.T,scale*g,lower=False)
+        u=T@(x/scale)
+        if np.max(abs(err))<=5e-7*max(1.,np.max(abs(physical_p))):
+            mask=(u>1e-10)&(spring>0)
+            if not good(A+C[mask].T@C[mask]):raise ValueError("Open/touchdown tangent mechanism: equilibrium not uniquely qualified")
+            return u,spring*np.maximum(u,0.),i+1
+        active=z>0; tangent=A+C[active].T@C[active]
+        step=np.linalg.solve(tangent if good(tangent) else full,-g)
+        e=energy(x);slope=g@step;accepted=False
+        for j in range(30):
+            trial=x+step*.5**j
+            if energy(trial)<=e+1e-4*.5**j*slope+1e-14*max(1.,abs(e)):
+                x=trial;accepted=True;break
+        if not accepted or not np.isfinite(x).all() or np.max(abs(u))>1e3:break
+    raise ValueError("No qualified transformed unilateral equilibrium / contact convergence")
+
+
 def _multi_mech(inputs,kf,pf,refinement):
     from scipy.linalg import block_diag
     blocks=[]; offsets=[]; indices=[]; pos=0
@@ -109,9 +164,11 @@ def _multi_mech(inputs,kf,pf,refinement):
         b=beam(L,d["EI"],s.width_m,s.soil_k_kn_m3,d["mesh"]*refinement,d["seats"],d["points"],d["weight"])
         offsets.append(pos);indices.extend(pos+i for i in b[4]);pos+=len(b[2]);blocks.append(b)
     if pos>720:raise ValueError("Coupled study budget: 720 sleeper coordinates at refined mesh; reduce mesh or use dedicated solver")
-    K=block_diag(*[b[1] for b in blocks]); P=np.concatenate([b[2] for b in blocks]); springs=np.concatenate([b[3] for b in blocks])
-    K[np.ix_(indices,indices)]+=kf; P[indices]+=pf
-    u,r,it=contact(K,P,springs); q=pf-kf@u[indices]
+    transformations=[strip_coordinate_transform(b[0],b[6]) for b in blocks]
+    T=block_diag(*[v[0] for v in transformations]); K=block_diag(*[v[1] for v in transformations])
+    P=np.concatenate([b[2] for b in blocks]); springs=np.concatenate([b[3] for b in blocks])
+    seat_map=T[indices,:]; K+=seat_map.T@kf@seat_map; P[indices]+=pf
+    u,r,it=transformed_contact(K,T.T@P,springs,T,P); q=pf-kf@u[indices]
     rows={}; j=0
     for d,b,offset in zip(inputs,blocks,offsets):
         xs,k,p,sp,idx,trib,els=b; end=offset+len(p); qpart=q[j:j+len(idx)];j+=len(idx)
