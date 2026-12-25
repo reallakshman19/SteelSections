@@ -4,3 +4,8 @@
 - Current model export/import runs in a cancellable browser worker. The heavy geometry, canonical digest, XML verification and optional GA do not block the canvas. Presentation GA withheld for >500 physical pieces without blocking engineering exchange; detail coverage budget is explicit. A tolerance-inflated chord broad phase preserves exact endpoint-on-span checks.
 - Qualification tests: native source mapping and edit falsifiers; real downstream editable consumer roundtrip and geometry edit rejection; actual source sample native output validates pinned JSON schema and XSD; actual 1002-node archived model transfer. Windows 5000×30 full transport and desktop interaction require distinct qualification; do not imply scale certification from 1002 nodes.
 - All source drawings and MTO remain provisional. No solver default is changed.
+
+## D06 acceptance corrections
+- Exact material-family mapping tied to repository material and US code profile identities; unknown parts generate explicit quantity holds and prevent falsely complete gross steel subtotal. No prefix acceptance or implied plate resistance. Drafting fixture ASTM A36 gives the same gross mass as the explicit density/S355 control; S355-UNVERIFIED is held.
+- All source connection groups are included in the normal SVG; each A3 frame contains at most four groups, numbered continuation sheets and a matching per-page receipt index. Every MTO detail reference has a drawing entry.
+- Windows static worker inventory is sorted by case-sensitive relative POSIX paths, matching Linux deterministic build order. This removes the prior need for a Windows path-sort validation wrapper; no solver or catalogue values change.
