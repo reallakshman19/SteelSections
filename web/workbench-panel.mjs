@@ -2097,6 +2097,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const spatialCoupled=ui("button","Coupled spatial rack reference");spatialCoupled.type="button";spatialCoupled.title="Load synthetic four-seat rack with two coupled sleepers";
     spatialCoupled.onclick=async()=>{if(!window.confirm("Load synthetic simultaneous two-sleeper rack as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R15D_coupled_spatial_rack.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R15D synthetic coupled spatial rack, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(spatialCoupled);
+    const foundationResistance=ui("button","Foundation resistance reference");foundationResistance.type="button";foundationResistance.title="Load synthetic bearing, sliding and seat-tension falsifiers";
+    foundationResistance.onclick=async()=>{if(!window.confirm("Load synthetic foundation resistance benchmark as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R16_coupled_resistance.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R16 synthetic resistance control, solve separately.");}catch(err){state(err.message);}};
+    benchmarkNav.append(foundationResistance);
     host.append(benchmarkNav);
     const captureProject=()=>[store.getModel(),jsonEdited?q("json").value:null];
     const projectUnchanged=stamp=>{const now=captureProject();return now[0]===stamp[0]&&now[1]===stamp[1];};

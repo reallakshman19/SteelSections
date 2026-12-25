@@ -735,6 +735,8 @@ def solve_workbench_v2(
     components["joint_connections"] = joint_checks
     from core.workbench_coupled_sleeper import assess as coupled_sleeper_assess
     coupled_sleeper_studies = coupled_sleeper_assess(model, fe, all_combos, use_p_delta, unilateral)
+    from core.foundation_resistance import assess_coupled as foundation_assess
+    foundation_assess(model,coupled_sleeper_studies,hashes,uls_combos,sls_combos,case_coverage)
     existing_component_rows = [row for family in ("foundations", "sleepers", "connections")
                                for row in components[family].values()]
     declared_joints = model.design_opts.get("joint_connection_checks", [])
@@ -836,7 +838,10 @@ def solve_workbench_v2(
         scopes.append(steel_design)
     if any(x["status"]=="REVIEW" for x in physical_stubs.values()):
         scopes.append({"status":"NOT_EVALUATED"})
-    if coupled_sleeper_studies: scopes.append({"status":"NOT_EVALUATED"})
+    if coupled_sleeper_studies:
+        capacity_fail=any(x.get("foundation_resistance",{}).get("status")=="FAIL_BOUNDED_SCREEN" for x in coupled_sleeper_studies.values())
+        scopes.append({"status":"FAIL" if capacity_fail else "NOT_EVALUATED"})
+        if capacity_fail:warnings.append("COUPLED_FOUNDATION_RESISTANCE_EXCEEDED: a source-bound current case resistance screen exceeds its declared limit; no whole-project qualification.")
     overall_status = component_status(*scopes)
 
     return {

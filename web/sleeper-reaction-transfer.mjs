@@ -1,3 +1,4 @@
+import {renderFoundationResistance} from "./foundation-resistance-panel.mjs";
 // Source-custodied one-way reaction transfer review; not a coupled FE soil model.
 const fail=m=>{throw Error(m);};const finite=Number.isFinite;const vec=v=>Array.isArray(v)&&v.length===3&&v.every(finite);
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0),norm=v=>Math.hypot(...v);
@@ -22,6 +23,7 @@ export function renderSleeperTransfer(host,{model,id,getModel,onCommit,onStatus,
  const d=host.ownerDocument,e=(tag,t)=>{const x=d.createElement(tag);if(t!==undefined)x.textContent=t;return x;};host.replaceChildren();if(!id)return;
  const box=e("details");box.dataset.sleeperTransfer="true";box.append(e("summary","Linked frame reactions - one-way sleeper review"),e("p","Transfers already factored named support reactions, opposite sign with exact moment offset. No feedback of soil deformation into frame, no construction approval. Direct sleeper loads must be distinct."));host.append(box);
  renderCoupledSleeper(host,{model,id,getModel,onCommit,onStatus,currentResult});
+ renderFoundationResistance(host,{model,id,getModel,onCommit,onStatus,currentResult});
  let snapshot;try{snapshot=sleeperTransferSnapshot(model,id);}catch(err){box.append(e("p",err.message));return;}
  const recorded=model.metadata?.sleeper_reaction_transfer_reviews?.[id];const current=recorded?.schema==="steel-sections/sleeper-reaction-transfer/v2"&&same(snapshot,recorded.snapshot);const status=e("p",current?"Review recorded; current solve validates exact link and direct loads":recorded?"STALE review: direct loads, geometry or record changed; re-confirm before transfer.":"Preview and explicitly confirm transfer geometry and direct loads before solving.");status.setAttribute("role","status");box.append(status);
  const table=e("table");table.className="wb-joint-geometry-grid";const hr=table.createTHead().insertRow();for(const t of ["Support","Station m", "Offset XYZ m"])hr.append(e("th",t));const body=table.createTBody(),L=norm(sub(snapshot.p2_xyz_m,snapshot.p1_xyz_m));for(const r of snapshot.supports){const row=body.insertRow();for(const t of [r.support_id,(r.station_ratio*L).toFixed(4),r.offset_xyz_m.map(v=>v.toFixed(4)).join(" / ")])row.insertCell().textContent=t;}box.append(table);
