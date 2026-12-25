@@ -204,8 +204,10 @@ def design_json(payload):
         from core.workbench_shear_3d import METHODS,solve_spatial_shear
         opt=obj.get("options") or {}
         from core.workbench_corot_3d import METHODS as COROT_3D,solve_corotational_3d
+        from core.workbench_corot_joints_3d import METHOD as COROT_JOINTS,solve_corotational_joints_3d
         from core.workbench_modal_3d import METHOD as MODAL_3D,solve_modal_3d
-        solver=(solve_corotational_3d if opt.get("method") in COROT_3D else
+        solver=(solve_corotational_joints_3d if opt.get("method")==COROT_JOINTS else
+                solve_corotational_3d if opt.get("method") in COROT_3D else
                 solve_modal_3d if opt.get("method")==MODAL_3D else
                 solve_spatial_shear if opt.get("method") in METHODS else solve_shear_frame)
         return json.dumps(_to_native_scalars(solver(obj["workbench"],opt)),allow_nan=False)

@@ -126,7 +126,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <summary>Shear-flexible frame · experimental comparison</summary>
     <p data-wb="shear-status" class="wb-health-summary" role="status" aria-live="polite">No comparison.</p>
     <p>3D linear and two-step reference support both principal shear areas and releases. Spatial corotational is bounded to rigid joints and explicit loads. Modal/spectrum uses explicit mass and reviewed curves. No code design qualification.</p>
-    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="corotational_eb">XY corotational Euler–Bernoulli (no shear deformation)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational shear-flexible (rigid joint)</option><option value="corotational_eb_3d">3D corotational Euler–Bernoulli (rigid joints)</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
+    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="corotational_eb">XY corotational Euler–Bernoulli (no shear deformation)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational shear-flexible (rigid joint)</option><option value="corotational_eb_3d">3D corotational Euler–Bernoulli (rigid joints)</option><option value="corotational_eb_joints_3d">3D corotational EB + one-axis hinges / rotational springs</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
     <label>Named combination <select data-wb="shear-combination"><option value="">Select explicit combination</option></select></label>
     <label>Mesh subdivisions <select data-wb="shear-subdivisions"><option>1</option><option selected>2</option><option>4</option><option>8</option><option>16</option></select> (corotational / modal mesh)</label>
     <p data-wb="shear-area-note">Supply effective areas in mm² with a source. No missing area is guessed.</p>
@@ -3285,7 +3285,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(major||minor||source)Object.defineProperty(rows,row.dataset.shearSection,{value:{
         major_mm2:major===""?null:Number(major),minor_mm2:minor===""?null:Number(minor),source},enumerable:true});
     }
-    const method=q("shear-method").value,eb=method==="corotational_eb"||method==="corotational_eb_3d";
+    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d"].includes(method);
     const opts={method,combination:q("shear-combination").value,
       subdivisions:Number(q("shear-subdivisions").value),use_aisc_gross_web:!eb&&q("shear-aisc").checked,shear_areas:eb?{}:rows};
     if(opts.method==="modal_spectrum_3d")opts.modal={include_steel_mass:q("modal-steel").checked,additional_masses:JSON.parse(q("modal-masses").value),source:q("modal-source").value,mode_count:Number(q("modal-count").value),participation_target:Number(q("modal-target").value),spectra:JSON.parse(q("modal-spectra").value),damping_ratio:q("modal-damping").value===""?null:Number(q("modal-damping").value),modal_combination:q("modal-combine").value,directional_combination:q("modal-direction").value};
@@ -3293,10 +3293,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   q("shear-refresh").onclick=()=>refreshShearInputs();
   q("shear-method").onchange=()=>{
-    const method=q("shear-method").value,eb=method==="corotational_eb"||method==="corotational_eb_3d";
+    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d"].includes(method);
     q("modal-options").hidden=method!=="modal_spectrum_3d";
     q("shear-aisc-label").hidden=q("shear-manual").hidden=eb;
-    q("shear-area-note").textContent=eb?(method==="corotational_eb_3d"?"Spatial Euler–Bernoulli: shear deformation omitted; rigid joints, reviewed rotating interface offsets and bilateral translational springs. No release, rotational spring or design qualification.":"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM."):"Supply effective areas in mm² with a source. No missing area is guessed.";
+    q("shear-area-note").textContent=eb?(method==="corotational_eb_joints_3d"?"Spatial EB hinge/spring review: one explicit rotational release per end, bilateral global rotation-vector spring energy (kNm/rad); no inferred shear, multi-axis/pinned or directional spring qualification.":method==="corotational_eb_3d"?"Spatial Euler–Bernoulli: shear deformation omitted; rigid joints, reviewed rotating interface offsets and bilateral translational springs. No release, rotational spring or design qualification.":"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM."):"Supply effective areas in mm² with a source. No missing area is guessed.";
     const restrict=method==="corotational_3d"||method==="modal_spectrum_3d";
     const mesh=q("shear-subdivisions");
     for(const option of mesh.options)if(option.value==="16"){option.disabled=restrict;option.hidden=restrict;}
@@ -3338,11 +3338,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const ds=Object.entries(reply.node_displacements_m_rad),spatial=reply.schema.endsWith("/v2"),n=spatial?3:2;
       ds.sort((a,b)=>Math.hypot(...b[1].slice(0,n))-Math.hypot(...a[1].slice(0,n)));
       const vmax=ds[0];
-      q("shear-status").textContent="REVIEW ONLY · physical equilibrium "+reply.equilibrium.status+" · max translation "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(3)+" mm · legacy analysis unchanged";
+      const meshPeak=reply.convergence.mesh_displacement_peak;
+      q("shear-status").textContent="REVIEW ONLY · physical equilibrium "+reply.equilibrium.status+" · "+(meshPeak?"max mesh translation "+meshPeak.max_mm.toFixed(3):"max translation "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(3))+" mm · legacy analysis unchanged";
       q("shear-summary").textContent=[reply.scope,reply.method+" · "+reply.convergence.status,
-        "Largest translation: "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(5)+" mm · joint "+vmax[0],
+        "Largest "+(meshPeak?"original joint ":"")+"translation: "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(5)+" mm · joint "+vmax[0],
+        ...(meshPeak?["Largest mesh-node translation: "+meshPeak.max_mm.toFixed(5)+" mm · "+meshPeak.member_stations.map(v=>v.member_id+" @ "+(100*v.station_ratio).toFixed(3)+"%").join("; ")+" · nodal mesh only, not a continuous recovered peak"]:[]),
         "Signed equilibrium residual "+(spatial?"FX, FY, FZ, MX, MY, MZ: ":"FX, FY, MZ: ")+(spatial?reply.equilibrium.residual_fx_fy_fz_mx_my_mz:reply.equilibrium.residual_fx_fy_mz).map(v=>v.toExponential(4)).join(", "),
         "Basis: "+reply.equilibrium.basis,
+        ...(reply.convergence.hinge_witness?["Physical released-axis moments: "+reply.convergence.hinge_witness.filter(h=>h.status==="PASS").length+"/"+reply.convergence.hinge_witness.length+" PASS",...reply.convergence.hinge_witness.map(h=>h.member_id+" "+h.end+": "+h.relative_angle_rad.toFixed(6)+" rad · released-axis M "+h.released_axis_moment_knm.toExponential(3)+" kNm")]:[]),
+        ...(reply.convergence.support_spring_witness?["Support springs: "+reply.convergence.support_spring_witness.length+" explicit bilateral energy-law receipts",...reply.convergence.support_spring_witness.map(h=>h.support_id+": physical spring moment "+h.spatial_reaction_kn_knm.slice(3).map(v=>v.toFixed(5)).join(", ")+" kNm")]:[]),
         ...(reply.engineering_status?["Service displacement check: "+reply.engineering_status.deflection.status+" (comparison only; no qualified continuous service-limit assessment)"]:[]),
         "Tolerances: "+(spatial?reply.equilibrium.tolerance_fx_fy_fz_mx_my_mz:reply.equilibrium.tolerance_fx_fy_mz).map(v=>v.toExponential(4)).join(", "),
         ...(reply.convergence.mesh_nodes?["Mesh: "+reply.convergence.mesh_nodes+" nodes · "+reply.convergence.mesh_elements+" elements"]:[]),

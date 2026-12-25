@@ -89,6 +89,7 @@ const sourcePaths = [
   "core/workbench_arrays.py",
   "core/workbench_check_receipt.py",
   "core/workbench_corot_3d.py",
+  "core/workbench_corot_joints_3d.py",
   "core/workbench_foundation.py",
   "core/workbench_joint_connections.py",
   "core/workbench_modal_3d.py",
