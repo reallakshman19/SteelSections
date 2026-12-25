@@ -82,3 +82,18 @@ def test_mixed_per_interface_laws_and_reject_unknown():
     assert {x["load_id"]:x["law"] for x in r["interface_offset_load_laws"]}=={first:F,"SECOND":R}
     with pytest.raises(ValueError,match="unknown or non-offset"):solve_corotational_joints_3d(m,{**o,"interface_offset_laws":{"bogus":F}},preflight_only=True)
     with pytest.raises(ValueError,match="Unknown interface"):solve_corotational_joints_3d(m,{**o,"interface_offset_law":"guessed"},preflight_only=True)
+
+def test_external_gate_rejects_masked_sign_flip_and_missing_end():
+    from industrial_load_transfer_reference import signed_local_gate,external_closure_gate
+    from spatial_eb_external import discrepancy
+    ref={"A":[400.,0,0],"B":[-.2,0,0]}
+    candidate={"A":[400.,0,0],"B":[.2,0,0],"EXTRA":[0.,0,0]}
+    assert discrepancy(candidate,ref,slice(0,3))[1]<.005
+    gate=signed_local_gate(candidate,ref,slice(0,3),.005,1e-7)
+    assert gate["status"]=="HOLD" and gate["extra_keys"]==["EXTRA"] and gate["failure_count"]==1
+    assert signed_local_gate({"A":ref["A"]},ref,slice(0,3),.005,1e-7)["missing_keys"]==["B"]
+    assert signed_local_gate(ref,ref,slice(0,3),.005,1e-7)["status"]=="MATCH"
+    r={"external_independent_deformed_statics":[0.]*6,"external_independent_deformed_statics_tolerance":[1e-7]*6}
+    assert external_closure_gate(r)
+    r["external_independent_deformed_statics"][5]=1e-6
+    assert not external_closure_gate(r)

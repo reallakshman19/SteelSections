@@ -175,7 +175,9 @@ def oracle(model,n,combo="C",*,pin_scope=False,axial_legacy=False):
         pos=coordinates[i]+np.array(ops.nodeDisp(i)[:3]);terms.append(np.r_[f[:3],f[3:]+np.cross(pos-origin,f[:3])])
     for k,(i,_) in supports.items():
         f=np.array(reac[k]);pos=coordinates[i]+np.array(ops.nodeDisp(i)[:3]);terms.append(np.r_[f[:3],f[3:]+np.cross(pos-origin,f[:3])])
-    res["external_independent_deformed_statics"]=np.asarray(terms).sum(axis=0).tolist()
+    terms=np.asarray(terms)
+    res["external_independent_deformed_statics"]=terms.sum(axis=0).tolist()
+    res["external_independent_deformed_statics_tolerance"]=np.maximum(1e-7,1e-8*abs(terms).sum(axis=0)).tolist()
     ops.wipe();return res
 
 def station_values(rows):
