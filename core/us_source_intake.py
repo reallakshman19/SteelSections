@@ -18,6 +18,7 @@ ACI="https://www.concrete.org/store/productdetail.aspx?ItemID=318U19"
 AISC_EXAMPLES="https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/"
 CATALOGUE="https://www.aisc.org/aisc/publications/steel-construction-manual/aisc-shapes-database-v160/"
 _RECORDS=(
+    _record("AISC_360_16_H1B_SCOPE","ANSI/AISC 360-16 H1.B comparison","PUBLISHER_RECORD_VERIFIED","https://www.aisc.org/globalassets/aisc/publications/standards/a360-16-spec-and-commentary_march-2021.pdf",scope="Indexed H1-1a/b, F2/F3/F6 and B4.1 clauses reviewed; E3/E4 source comparison. Chapter C and project adoption not established."),
     _record("AISC_360_16_F2_SCOPE","ANSI/AISC 360-16 F1/F2 compact W flexure","PUBLISHER_RECORD_VERIFIED","https://www.aisc.org/globalassets/aisc/publications/standards/a360-16-spec-and-commentary_march-2021.pdf",scope="Publisher indexed B4.1b/F1/F2 reviewed for isolated compact W major bending; source printing/errata and project adoption not independently qualified."),
     _record("AISC_360_16_W_SCOPE","ANSI/AISC 360-16 W compression clauses","PUBLISHER_RECORD_VERIFIED","https://www.aisc.org/globalassets/aisc/publications/standards/a360-16-spec-and-commentary_march-2021.pdf",scope="Publisher indexed B4.1/E1/E3/E4 clauses independently reviewed for isolated nonslender W comparison; full source bytes and adopted printing/errata not retained."),
     _record("AISC_360_22","ANSI/AISC 360-22, Aug 2022 first printing","BYTES_VERIFIED",AISC,"c729ca85fe1d196177dd002631c009a12d80023e79ad3b3ba7c7fb353a6f744a",scope="Normative document; individual reviewed formula IDs and exact bounded receipts below are controlling. No full chapter qualification."),
@@ -89,6 +90,7 @@ GAPS={
 REVIEWED={
  "US.D2.YIELD":("D2-1","16.1-32"),
  "US.D2.RUPTURE":("D2-2 / D3-1","16.1-33"),
+ "US.H1B16":("H1-1a/b; B4.1; E3/E4; F2/F3/F6","16.1-17–19,33–36,46–56,77"),
  "US.H1":("H1-1a / H1-1b; H1.2","16.1-82–83"),
  "US.G2.MAJOR":("G2.1(a)/(b), Cv1=1 only","16.1-75–76"),
  "US.G6.MINOR":("G6-1, Cv2=1 without torsion","16.1-81"),
@@ -126,6 +128,6 @@ REVIEWED={
 def source_register(package):
     if package!="US_DEVELOPMENT": return {"sources":[],"obligation_requirements":{},"reviewed_formulae":{}}
     return {"sources":list(deepcopy(_RECORDS)),"obligation_requirements":deepcopy(GAPS),
-            "reviewed_formulae":{k:{"source_ids":list(_CONCRETE if k.startswith("US.ACI.") else ["AISC_360_16_W_SCOPE"] if k=="US.WCOMP16" else ["AISC_360_16_F2_SCOPE"] if k=="US.F2LTB16" else _STEEL),"clause":clause,"locator":page,
+            "reviewed_formulae":{k:{"source_ids":list(_CONCRETE if k.startswith("US.ACI.") else ["AISC_360_16_H1B_SCOPE"] if k=="US.H1B16" else ["AISC_360_16_W_SCOPE"] if k=="US.WCOMP16" else ["AISC_360_16_F2_SCOPE"] if k=="US.F2LTB16" else _STEEL),"clause":clause,"locator":page,
                     "status":"FORMULA_REVIEWED_BOUNDED","validation":"NOT_FULLY_QUALIFIED"}
                     for k,(clause,page) in REVIEWED.items()}}

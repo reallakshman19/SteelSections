@@ -212,6 +212,17 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
     detail.append(g,node("p","Red: reviewed free edge; orange: actual support resultant point. Click a geometry term to link its calculation."));trace.append(detail);
    }
   }
+  if(chosen.check_id==="US.H1B16"&&chosen.source?.paired_method_comparisons){
+   const h=node("section");h.dataset.h1b16Summary="true";
+   h.append(node("h5","AISC 360-16 H1.B · independent LRFD and ASD source comparison"),node("p","First-order review only. Separate actual source actions; declared Cb=1.0 comparison; actual gradient is diagnostic only. No Chapter C or physical twist restraint qualification."));
+   const t=node("table"),header=t.createTHead().insertRow(),body=t.createTBody();
+   for(const l of ["Method / actual case","Pc (kN)","Mc major (kN·m)","Mc minor (kN·m)","Signed P / Mmajor / Mminor","Station (m)","Clause","UR / status","Actual gradient Cb (diagnostic)"])header.append(node("th",l));
+   for(const [method,r] of Object.entries(chosen.source.paired_method_comparisons)){
+    const a=r.resistance,s=r.governing_station,check=s.check,row=body.insertRow();
+    row.append(cell(method+" · "+r.case_id),cell(fmt(a.axial.available_kn)),cell(fmt(a.major_available_knm)),cell(fmt(a.minor_available_knm)),cell([s.section.N_compression_kn,s.section.M_major_knm,s.section.M_minor_knm].map(fmt).join(" / ")),cell(fmt(s.x_m)),cell(check.clause),cell(fmt(r.ur)+" · "+r.status),cell(fmt(a.cb_gradient_diagnostic)+" · UR "+fmt(r.gradient_diagnostic_governing_station.gradient_diagnostic.ur)));
+   }
+   h.append(t);trace.append(h);
+  }
   if(chosen.check_id==="US.F2LTB16"&&chosen.source?.unbraced_intervals?.length){
    const d=chosen.source.declared_cb_comparison,section=node("section");section.dataset.f2Comparison="true";
    section.append(node("h5","AISC 360-16 · isolated F2 comparison"),node("p","Actual signed moment-derived Cb governs. Brace positions are declared design stations, not physical supports. ASD resistance in isolation: "+fmt(chosen.source.actual_cb_asd_available_knm)+" kN·m."));

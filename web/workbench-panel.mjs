@@ -1887,6 +1887,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };adoption.onchange=renderAdoptionNote;renderAdoptionNote();usPanel.append(adoptionNote);
 
     const comboReference=inputField(usPanel,"US load combination reference",{value:prevUS.combination_reference??""});
+    const independentActions=inputField(usPanel,"Independent source action sets reference (optional; review only)",{value:prevUS.independent_action_sets_reference??""});
+    usPanel.append(ui("p","Only for independent already-combined source ULS and service action sets. All cases must be covered by separate unity-factor groups; no inferred conversion or generated factors."));
     fields.append(usPanel);
     grade.dataset.wb="overlay-project-grade";
     const propertyDefs=[["elastic_modulus_mpa","Elastic modulus (MPa)"],["poisson_ratio","Poisson ratio"],["gravity_m_s2","Gravity (m/s²)"],["cantilever_deflection_ratio","Cantilever L / δ limit"],["portal_deflection_ratio","Portal L / δ limit"]];
@@ -1972,7 +1974,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       next.metadata={...next.metadata,include_self_weight:weight.value==="yes"};next.load_combinations=combos;
       if(code.value===US){
         if(!combos||!jurisdiction.value.trim()||!comboReference.value.trim())throw Error("US development requires explicit project load combinations, jurisdiction and combination reference.");
-        next.design_opts={...next.design_opts,us_code_basis:{aisc:"360-22",asce:"7-22",aci:"318-19",method:"LRFD",jurisdiction:jurisdiction.value.trim(),combination_reference:comboReference.value.trim(),...(adoption.value?{adoption_reference:adoption.value}:{})}};
+        next.design_opts={...next.design_opts,us_code_basis:{aisc:"360-22",asce:"7-22",aci:"318-19",method:"LRFD",jurisdiction:jurisdiction.value.trim(),combination_reference:comboReference.value.trim(),...(adoption.value?{adoption_reference:adoption.value}:{}),...(independentActions.value.trim()?{independent_action_sets_reference:independentActions.value.trim()}:{})}};
         if(next.analysis.combinations_json?.trim())throw Error("Review and clear legacy analysis.combinations_json in the explicit model before selecting US code.");
       }
       for(const receipt of pendingEnvironmentalReviews)next=appendCombinationReview(next,receipt,{confirmed:true});
