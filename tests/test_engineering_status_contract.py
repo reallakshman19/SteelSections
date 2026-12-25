@@ -93,3 +93,15 @@ def test_offline_shell_lists_all_web_modules():
     shell=set(re.findall(r'"\./([^"]+)"',text.split("function isImmutableAsset")[0]))
     assert {p.name for p in web.glob("*.mjs")}<=shell
     assert "(runtime|wheels|web|data)" in text
+
+
+def test_combined_serviceability_keeps_failure_and_incomplete_coverage_separate():
+    from core.engineering_status import combined_serviceability_receipt
+    absolute=deflection_check({"max_mm":6.},5.)
+    fail={"status":"FAIL","cases":{"S":{"status":"FAIL","coverage":"CONTINUOUS"}}}
+    held={"status":"NOT_EVALUATED","cases":{}}
+    result=combined_serviceability_receipt(absolute,{"status":"FAIL","spans":[fail,held]},"FAIL")
+    assert result["status"]=="FAIL" and not result["coverage_complete"]
+    assert result["observed_exceeds_limit"] is True and compatibility_defl_ok(result) is False
+    result=combined_serviceability_receipt(absolute,{"status":"FAIL","spans":[fail]},"FAIL")
+    assert result["coverage_complete"] and result["status"]=="FAIL"

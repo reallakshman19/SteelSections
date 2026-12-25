@@ -42,6 +42,23 @@ def deflection_check(peak,limit_mm):
             "observed_exceeds_limit":exceeds,"basis":peak.get("basis"),"withheld_member_ids":peak.get("withheld_member_ids",[]),
             "reason":reason}
 
+def combined_serviceability_receipt(absolute, spans, combined_status):
+    """A verified exceedance and incomplete physical-span coverage can coexist.
+    A failing span must not hide another explicitly held span.
+    This adds coverage semantics only; the existing A1 status remains authoritative.
+    """
+    rows=spans.get("spans",[])
+    span_complete=bool(rows) and all(
+        row.get("status") in ("PASS","FAIL") and bool(row.get("cases")) and
+        all(c.get("coverage")=="CONTINUOUS" and c.get("status") in ("PASS","FAIL") for c in row["cases"].values())
+        for row in rows)
+    return {**absolute,"status":combined_status,
+        "coverage_complete":bool(absolute["coverage_complete"] and span_complete),
+        "reason":"Combined absolute movement and relative physical-span serviceability: "+combined_status+
+           "; absolute "+absolute["status"]+"; physical spans "+spans["status"]+".",
+        "basis":"Combined absolute displacement and member-relative physical-span serviceability; separate receipts retained."}
+
+
 def compatibility_defl_ok(check):
     return True if check["status"]=="PASS" else False if check["status"]=="FAIL" else None
 

@@ -797,14 +797,11 @@ def solve_workbench_v2(
         warnings.append("P_DELTA_PHYSICAL_BALANCE: algebraic convergence is distinct from independent displaced-geometry force/moment balance; this is a small-rotation approximation.")
         warnings.append("P_DELTA_DISCRETIZATION_NOTE: Second-order geometric stiffness acts on element chords; subdivide slender beam-columns (>=4 elements) for member-interior P-little-delta fidelity.")
 
-    from core.engineering_status import engineering_status
+    from core.engineering_status import engineering_status,combined_serviceability_receipt
     receipt_status=engineering_status(deflection_peak,defl_limit_mm,equilibrium,all_combos)
-    deflection_check=receipt_status["deflection"];equilibrium_check=receipt_status["equilibrium"]
-    deflection_check.update(status=deflection_status,
-        coverage_complete=bool(deflection_check["coverage_complete"] and span_checks_sls["status"] in ("PASS","FAIL")),
-        reason="Combined absolute movement and relative physical-span serviceability: "+deflection_status+
-               "; absolute "+absolute_status+"; physical spans "+span_checks_sls["status"]+".",
-        basis="Combined absolute displacement and member-relative physical-span serviceability; separate receipts retained.")
+    deflection_check=combined_serviceability_receipt(receipt_status["deflection"],span_checks_sls,deflection_status)
+    receipt_status["deflection"]=deflection_check
+    equilibrium_check=receipt_status["equilibrium"]
     if equilibrium_check["status"] in ("NOT_EVALUATED","REVIEW","ERROR") or not equilibrium_check["coverage_complete"]:
         warnings.append("EQUILIBRIUM_COVERAGE_INCOMPLETE: at least one physical force or moment evaluation is incomplete; diagnostic residuals are not verified.")
     if absolute_status == "FAIL":

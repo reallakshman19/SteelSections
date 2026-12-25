@@ -54,11 +54,19 @@ def result_body(payload, additive_receipts=None, model=None, audit_receipt=None)
  if additive_receipts is not None:
   receipt=r.pop("engineering_status",None)
   assert receipt and receipt["schema"]=="steel-sections/engineering-status/v1"
-  # The matched linear journeys must preserve the old boolean and every
-  # numerical output. Independently validate exactly this additive contract.
-  d=receipt["deflection"];expected_deflection="PASS" if r["max_defl_mm"]<=r["defl_limit_mm"] else "FAIL"
-  assert d["status"]==expected_deflection and d["coverage_complete"] and r["defl_ok"]==(expected_deflection=="PASS")
+  # The old absolute boolean is not a proof of physical-span coverage.
+  # Independently validate every source span and preserve an observed FAIL
+  # even when a different span remains held. No numerical tolerance changes.
+  d=receipt["deflection"];span=r["physical_span_serviceability"]
+  expected_absolute="FAIL" if r["max_defl_mm"]>r["defl_limit_mm"] else "PASS"
+  expected_deflection="FAIL" if expected_absolute=="FAIL" or span["status"]=="FAIL" else "REVIEW" if span["status"]=="REVIEW" else "PASS"
+  spans_complete=bool(span["spans"]) and all(s["status"] in ("PASS","FAIL") and bool(s["cases"]) and all(c["coverage"]=="CONTINUOUS" and c["status"] in ("PASS","FAIL") for c in s["cases"].values()) for s in span["spans"])
+  expected_coverage=not bool(r["deflection_peak"].get("coverage")) and spans_complete
+  assert d["status"]==expected_deflection and d["coverage_complete"]==expected_coverage and r["defl_ok"]=={"PASS":True,"FAIL":False}.get(expected_deflection),(d,expected_deflection,expected_coverage)
   assert d["max_mm"]==r["max_defl_mm"] and d["limit_mm"]==r["defl_limit_mm"]
+  # Physical-span limits, statuses and relative values are checked against
+  # the original model and SLS roster by validate_and_remove_audit_receipts.
+  # Only then compare every existing baseline field without modification.
   eq=r["equilibrium_by_combo"];summary=receipt["equilibrium"]
   assert set(summary["by_combo"])==set(eq)
   assert summary["coverage_complete"] and summary["combination_count"]==len(eq)
