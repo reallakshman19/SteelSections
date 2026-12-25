@@ -1,0 +1,253 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "PUBLIC-B5-SYNTHETIC",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "BS5950_BS8110_LEGACY",
+  "grade": "S275",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 199947.96150188247,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "P1",
+      "xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "P2",
+      "xyz_m": [
+        0,
+        7.62,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M1",
+      "ni_port": "P1",
+      "nj_port": "P2",
+      "xi_m": 0.0,
+      "yi_m": 0.0,
+      "zi_m": 0.0,
+      "xj_m": 0.0,
+      "yj_m": 7.62,
+      "zj_m": 0.0,
+      "section": "SYNTHETIC-BENTLEY-EB",
+      "role": "column",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "",
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "L_ltb_m": null,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": true,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "SUP1",
+      "port_id": "P1",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "SUP-Z",
+      "port_id": "P2",
+      "xyz_m": [
+        0,
+        7.62,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "P",
+      "label": "tip",
+      "target_type": "member",
+      "target_id": "M1",
+      "xyz_m": [
+        0,
+        7.62,
+        0
+      ],
+      "station_ratio": 1.0,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "D": {
+          "FX": 0.40033994537344497,
+          "FY": -133.446648457815
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "B5-01": {
+        "D": 1.0
+      }
+    },
+    "SLS": {
+      "B5-01-S": {
+        "D": 1.0
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "name": "SYNTHETIC-BENTLEY-EB",
+      "section_type": "UB",
+      "mass_kg_m": 26.78695098425197,
+      "D": 0.2,
+      "B": 0.13,
+      "t": 0.006,
+      "T": 0.009,
+      "A": 0.003419575971731449,
+      "Ixx": 2.5764725244639994e-05,
+      "Iyy": 3e-06,
+      "Zxx": 0.00025764725244639995,
+      "Zyy": 4.615384615384615e-05,
+      "Sxx": 0.00028856492273996793,
+      "Syy": 5.1692307692307694e-05,
+      "rxx": 0.08680137991222642,
+      "ryy": 0.029619280116226814,
+      "J": 1e-07,
+      "u": 0.85,
+      "x": 15,
+      "source_line": "Synthetic benchmark only; Bentley public major inertia and nominal mass, approximate axial area, illustrative other dimensions"
+    }
+  ],
+  "design_opts": {},
+  "metadata": {
+    "include_self_weight": false,
+    "analysis_method": "p_delta"
+  },
+  "revision": 1
+}
