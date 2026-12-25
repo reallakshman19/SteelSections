@@ -456,6 +456,8 @@ def solve_workbench_v2(
         uls_combos, sls_combos = load_combinations(cfg, has_hydro, "E" in active_cases)
 
     case_coverage = action_case_coverage(model, uls_combos, sls_combos)
+    from core.material_stiffness_basis import stiffness_receipt
+    stiffness_basis=stiffness_receipt(model)
     all_combos = {**uls_combos, **sls_combos}
     for cname, factors in all_combos.items():
         fe.add_load_combo(cname, factors)
@@ -826,6 +828,7 @@ def solve_workbench_v2(
         "p_delta_convergence_by_combo": p_delta_convergence,
         "equilibrium_by_combo": equilibrium,
         "load_case_coverage":case_coverage,
+        "material_stiffness_basis":stiffness_basis,
         "component_design": components,
         "steel_design": steel_design,
         "model_gaps": ready["gaps"],

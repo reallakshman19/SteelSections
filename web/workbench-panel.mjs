@@ -1,3 +1,4 @@
+import {loadStiffnessReferences,declaredStiffnessBasis} from "./workbench-material-basis.mjs";
 import {renderLineLoadEditor} from "./workbench-line-loads.mjs";
 import {codeBasisDisplay} from "./design-fields.mjs";
 import { mountUSACIPadPanel, mountUSACISleeperPanel } from "./us-aci-pad-panel.mjs";
@@ -1892,6 +1893,20 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     grade.dataset.wb="overlay-project-grade";
     const propertyDefs=[["elastic_modulus_mpa","Elastic modulus (MPa)"],["poisson_ratio","Poisson ratio"],["gravity_m_s2","Gravity (m/s²)"],["cantilever_deflection_ratio","Cantilever L / δ limit"],["portal_deflection_ratio","Portal L / δ limit"]];
     const properties=Object.fromEntries(propertyDefs.map(([key,label])=>[key,inputField(fields,label,{type:"number",value:model.analysis?.[key]??""})]));
+    const elasticNote=ui("p","Material stiffness reference loading; existing values remain unchanged.");
+    elasticNote.setAttribute("role","note");fields.append(elasticNote);
+    const ESource=inputField(fields,"Elastic modulus project source / override reason",{value:""});
+    const adoptE=ui("button","Use displayed elastic reference E");adoptE.type="button";adoptE.className="secondary";adoptE.disabled=true;fields.append(adoptE);
+    let stiffnessRefs={},acceptedE=false;
+    const refreshE=()=>{
+      const r=stiffnessRefs[code.value],actual=Number(properties.elastic_modulus_mpa.value);
+      adoptE.disabled=!r;
+      elasticNote.textContent=r?"Actual E "+actual+" MPa · reference "+r.E_mpa+" MPa · "+(actual===r.E_mpa?"matches reference":"differs; verify retained or project-defined stiffness")+" · "+r.source+(acceptedE?" · explicitly selected, Apply project settings to commit":""):"Reference unavailable; retained existing E, no automatic substitution.";
+    };
+    adoptE.onclick=()=>{const r=stiffnessRefs[code.value];if(!r)return;properties.elastic_modulus_mpa.value=String(r.E_mpa);acceptedE=true;ESource.value="";refreshE();};
+    properties.elastic_modulus_mpa.addEventListener("input",()=>{acceptedE=false;refreshE()});
+    ESource.addEventListener("input",()=>{acceptedE=false;refreshE()});
+    loadStiffnessReferences().then(r=>{stiffnessRefs=r;refreshE()}).catch(()=>refreshE());
     const weight=inputField(fields,"Include self-weight",{options:[["yes","Yes"],["no","No"]],value:model.metadata?.include_self_weight===false?"no":"yes"});
     const combinationMode=inputField(fields,"Load combination basis",{options:[["default","Existing generated policy"],["explicit","Explicit combination register"]],value:model.load_combinations?.ULS&&model.load_combinations?.SLS?"explicit":"default"});
     combinationMode.dataset.wb="combination-mode";
@@ -1948,7 +1963,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const add=ui("button","Add combination factor");add.type="button";add.className="secondary";add.onclick=()=>addRow();comboWrap.append(add);
     const update=()=>{comboWrap.hidden=combinationMode.value!=="explicit";usPanel.hidden=code.value!==US;policyNote.textContent=combinationMode.value==="default"?"Legacy generated factors (D/T/W/H/E only): not code-specific. Live L and custom cases require explicit combinations; omitted actions remain unassessed.":"Explicit project factors: source and completeness must be reviewed for the selected code.";};
     combinationMode.onchange=update;
-    code.onchange=()=>{const g=grade.value;grade.replaceChildren(...[["","Select grade"],...(code.value===US?usGrades:oldGrades)].map(([v,l])=>new Option(l,v)));grade.value=g;if(code.value===US){combinationMode.value="explicit";}update();};
+    code.onchange=()=>{acceptedE=false;refreshE();const g=grade.value;grade.replaceChildren(...[["","Select grade"],...(code.value===US?usGrades:oldGrades)].map(([v,l])=>new Option(l,v)));grade.value=g;if(code.value===US){combinationMode.value="explicit";}update();};
     update();
     const apply=ui("button","Apply project settings");apply.type="button";
     apply.onclick=()=>{try{
@@ -1972,6 +1987,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }
       let next=structuredClone(model);next.code_basis=code.value;next.grade=grade.value;next.analysis={...next.analysis,...values};
       next.metadata={...next.metadata,include_self_weight:weight.value==="yes"};next.load_combinations=combos;
+      const eb=declaredStiffnessBasis({code:code.value,E:values.elastic_modulus_mpa,previousCode:model.code_basis,previousE:model.analysis.elastic_modulus_mpa,old:model.metadata?.elastic_modulus_basis,reference:stiffnessRefs[code.value],accepted:acceptedE,reason:ESource.value});
+      if(eb)next.metadata.elastic_modulus_basis=eb;
       if(code.value===US){
         if(!combos||!jurisdiction.value.trim()||!comboReference.value.trim())throw Error("US development requires explicit project load combinations, jurisdiction and combination reference.");
         next.design_opts={...next.design_opts,us_code_basis:{aisc:"360-22",asce:"7-22",aci:"318-19",method:"LRFD",jurisdiction:jurisdiction.value.trim(),combination_reference:comboReference.value.trim(),...(adoption.value?{adoption_reference:adoption.value}:{})}};
@@ -2324,7 +2341,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
     const list=q("joint-list");list.replaceChildren();
     for(const spec of Array.isArray(model.design_opts?.joint_connection_checks)?model.design_opts.joint_connection_checks:[]) {
-      const row=document.createElement("div");row.textContent=spec&&typeof spec==="object"?spec.member_id+" / "+spec.end+" / "+spec.type+" / "+spec.port_id+(bearingStale(model,spec)?" — Bearing: RECONFIRM REQUIRED":""):"Invalid connection assignment; correct canonical JSON.";list.append(row);
+      const row=document.createElement("div");row.textContent=spec&&typeof spec==="object"?spec.member_id+" / "+spec.end+" / "+spec.type+" / "+spec.port_id+(spec.reconfirm_required?" — Physical connection: RECONFIRM REQUIRED":"")+(bearingStale(model,spec)?" — Bearing: RECONFIRM REQUIRED":""):"Invalid connection assignment; correct canonical JSON.";list.append(row);
     }
     if(!list.childElementCount)list.textContent="No non-baseplate connections assigned. Member forces are not connection capacities.";
   }
@@ -2355,7 +2372,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const model=store.getModel(),ctx=bearingContext(model,port);
     const checks=model.design_opts?.joint_connection_checks;
     const spec=(Array.isArray(checks)?checks:[]).find(s=>s?.member_id===m.id&&s?.end===e)||{};
-    q("joint-bound").textContent=port+" / "+(ctx?.members||[]).map(p=>p.member_id+" · "+p.section+" · "+p.rotation_deg+"°"+(p.rotated_90?" +90°":"")).join("; ")+" / "+(ctx?.grade??"")+(bearingStale(model,spec)?" — Bearing capacities no longer confirmed. Review and reconfirm.":"");
+    q("joint-bound").textContent=port+" / "+(ctx?.members||[]).map(p=>p.member_id+" · "+p.section+" · "+p.rotation_deg+"°"+(p.rotated_90?" +90°":"")).join("; ")+" / "+(ctx?.grade??"")+(spec.reconfirm_required?" — Physical connection: RECONFIRM REQUIRED.":"")+(bearingStale(model,spec)?" — Bearing capacities no longer confirmed. Review and reconfirm.":"");
     q("joint-type").value=spec.type||"";q("joint-plane").value=spec.plane||"";
     q("joint-offset").value=spec.offset_nuv_mm?.join(",")||"";
     q("joint-reference").value=spec.reference||"";
@@ -2364,7 +2381,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     renderJointParams(spec);
     renderJointGeometryControls();
     refreshJointTemplates();
-    loadedJointSignature=jointSignature();refreshJointDemand();
+    loadedJointSignature=jointSignature();
+    if(spec.reconfirm_required){q("joint-template-review").hidden=false;q("joint-template-confirm").checked=false;}
+    refreshJointDemand();
   }
   q("joint-box").addEventListener("toggle",()=>{if(q("joint-box").open){refreshJointList(store.getModel());
     // Refresh the list once the catalogue hash is available; do not reset
@@ -2394,7 +2413,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         if(!q("joint-template-confirm").checked)throw Error("Review the candidate coordinates as actual effective weld/bolt geometry before applying.");
       }
       const parse=(s,n)=>{const a=s.split(",").map(v=>v.trim());if(a.length!==n||a.some(v=>v===""||!Number.isFinite(Number(v))))throw Error("Enter "+n+" finite comma-separated numbers per row.");return a.map(Number);};
-      if(jointDraftChanged()&&!q("joint-template-confirm").checked)throw Error("Review and confirm the actual effective geometry and face datum before applying.");
+      const prior=(model.design_opts?.joint_connection_checks??[]).find(s=>s?.member_id===m.id&&s?.end===end);
+      if((jointDraftChanged()||prior?.reconfirm_required)&&!q("joint-template-confirm").checked)throw Error("Review and confirm the actual effective geometry and face datum before applying.");
       const offset=parse(q("joint-offset").value,3),outline=jointOutline();
       const gt=geometryType(type),rows=validateEffectiveGeometry(q("joint-geometry").value.trim().split(/\r?\n/).map(v=>parse(v,gt==="weld"?4:2)),gt,outline);
       const axis=[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m],len=Math.hypot(...axis);
@@ -2430,6 +2450,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         spec.bearing_context=bearingContext(model,port);
         if(!spec.bearing_context?.sections_sha256)throw Error("Connected-part bearing context unavailable; review the joint port.");
       }
+      if(prior?.reconfirm_required&&!spec.connection_context){await loadBearingCatalog();if(store.getModel()!==model)throw Error("Model changed during connection review.");spec.connection_context=bearingContext(model,port);}
       const copy=structuredClone(model);copy.design_opts ||= {};
       copy.design_opts.joint_connection_checks=[...(Array.isArray(copy.design_opts.joint_connection_checks)?copy.design_opts.joint_connection_checks:[]).filter(s=>s?.member_id!==m.id||s?.end!==end),spec];
       store.applyCanonicalEdit(copy,"joint_connection");q("status").textContent="Connection saved. Rerun analysis.";
@@ -2744,9 +2765,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };
     q("delete-selected").onclick = () => {
       if (jsonEdited) { state("Apply or discard pending canonical JSON edits first."); return; }
-      store.deleteEntity(m.id);
-      handleSelection(null);
-      state(`Deleted member ${m.id}; re-solve required.`);
+      try{store.deleteEntity(m.id);handleSelection(null);state(`Deleted member ${m.id}; re-solve required.`);}
+      catch(e){state(String(e.message||e));}
     };
   }
 
@@ -2783,6 +2803,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         addRow("P-Delta algebraic convergence", conv.length ? `${conv.filter(v => v.status === "CONVERGED").length}/${eqEntries.length} converged; ${conv.filter(v => v.tangent_stiffness_status === "VERIFIED_POSITIVE").length}/${eqEntries.length} positive tangent verified; physical balance checked separately` : "Not reported");
       }
     }
+    if(r.material_stiffness_basis) addRow("Material stiffness basis",r.material_stiffness_basis.actual_E_mpa+" MPa · "+r.material_stiffness_basis.status+(r.material_stiffness_basis.matches_reference?" · matches reference":" · differs from reference"));
     if(r.load_case_coverage) addRow("Load case coverage",r.load_case_coverage.status+(r.load_case_coverage.omitted_from_all.length?" · omitted: "+r.load_case_coverage.omitted_from_all.join(", "):" · transport only, not code-complete"));
     if(r.deflection_status) addRow("Combined deflection screening",r.deflection_status+" · absolute movement "+Number(r.max_defl_mm).toFixed(3)+" mm; review physical spans");
     if (r.elastic_stability) {

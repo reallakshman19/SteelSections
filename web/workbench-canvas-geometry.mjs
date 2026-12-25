@@ -1,3 +1,4 @@
+import {staleConnections,RECONFIRM_REASON} from "./workbench-connection-freshness.mjs";
 import {splitLineLoads} from "./workbench-line-loads.mjs";
 import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 // Pure canvas plans: callers commit one complete model through applyCanonicalEdit.
@@ -136,7 +137,8 @@ export function planSectionReassignment(model,{memberIds,section,sections,sectio
     if(Object.keys(bindings).length)draft.metadata.published_section_bindings=bindings;
     else delete draft.metadata.published_section_bindings;
   }
-  return {model:draft,memberIds:[...memberIds],warnings:['Section changed; rotation, restraints, load data and material grade were not changed. Review connection and member checks.']};
+  const stale=staleConnections(model,draft);
+  return {model:draft,memberIds:[...memberIds],warnings:['Section changed; rotation, restraints, load data and material grade were not changed. Review connection and member checks.',...(stale.length?['RECONFIRM REQUIRED for physical connections: '+stale.map(([id,end])=>id+'/'+end).join(', ')]:[])]};
 }
 
 
@@ -292,10 +294,13 @@ export function planMemberSplit(model, { memberId, mode = 'midspan', count = 2, 
       if(check?.member_id!==m.id)return check;
       if(!END.includes(check.end)||check.port_id!==m['n'+check.end+'_port'])
         err('Existing joint assessment does not match the original member end.');
-      return check.end==='j'?{...check,member_id:newMemberIds.at(-1)}:check;
+      return {...check,member_id:check.end==='j'?newMemberIds.at(-1):m.id,
+        reconfirm_required:true,reconfirm_reason:RECONFIRM_REASON};
     });
   draft.grid = deriveWorkbenchGrid(draft);
   const warnings = [];
+  if((model.design_opts?.joint_connection_checks??[]).some?.(c=>c?.member_id===m.id))
+    warnings.push('Physical end resistance records follow the original ports, but require explicit reconfirmation after split.');
   if((model.metadata?.parametric_recipes??[]).some(r=>r.ids?.members?.includes(m.id)))
     warnings.push('This explicit split changes a generated recipe. Its parametric study will hold until regenerated from a new baseline.');
   if (remappedLoads.length) warnings.push('Remapped ' + remappedLoads.length + ' member load(s) to split segments.');

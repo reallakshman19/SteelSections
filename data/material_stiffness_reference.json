@@ -1,0 +1,8 @@
+{
+  "schema":"steel-sections/material-stiffness-reference-v1",
+  "references":{
+    "BS5950_BS8110_LEGACY":{"E_mpa":205000,"source":"Repository materials_catalog.json BS5950_BS8110_LEGACY default_E_mpa; legacy screening reference, not independent current-code qualification","reference_status":"REPOSITORY_LEGACY"},
+    "EUROCODE_EN1993_EN1992":{"E_mpa":210000,"source":"Repository materials_catalog.json EUROCODE_EN1993_EN1992 default_E_mpa; SCI P185 Guidance Note 3.01 (EN 1993-1-1 nominal E)","url":"https://steelconstruction.info/upload/Wiki-Files/1/10/SCI_P185.pdf#page=125","reference_status":"PUBLISHED_REFERENCE"},
+    "AISC360_ASCE7_ACI318":{"E_mpa":200000,"source":"Repository legacy AISC nominal E; ANSI/AISC 360-16 H1 official published reference. Project review needed for selected 360-22 profile; not edition-specific qualification.","url":"https://www.aisc.org/globalassets/aisc/publications/standards/a360-16w-rev-june-2019.pdf#page=137","reference_status":"EARLIER_EDITION_REFERENCE"}
+  }
+}

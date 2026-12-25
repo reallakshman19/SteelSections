@@ -136,10 +136,14 @@ try:
     # Grade edit must invalidate current component coverage, with no resistance re-use.
     nav('settings-box');settings=q('project-settings');settings.get_by_label('Steel grade',exact=True).select_option('S355')
     settings.get_by_role('button',name='Apply project settings').click();expect(q('status')).to_contain_text('Project settings applied')
-    grade_model=model();assert grade_model['grade']=='S355' and grade_model['design_opts']==bolt['design_opts']
+    grade_model=model();assert grade_model['grade']=='S355'
+    grade_checks=grade_model["design_opts"]["joint_connection_checks"]
+    assert all(c.get("reconfirm_required") is True and c.get("reconfirm_reason") for c in grade_checks)
+    assert [{k:v for k,v in c.items() if k not in ("reconfirm_required","reconfirm_reason")} for c in grade_checks]==bolt["design_opts"]["joint_connection_checks"]
+    assert {k:v for k,v in grade_model["design_opts"].items() if k!="joint_connection_checks"}=={k:v for k,v in bolt["design_opts"].items() if k!="joint_connection_checks"}
     select('joint_ports','B');nav('joint-context-box');ctx.get_by_role('button',name='Inspect M2 i-end',exact=True).click();ctx.get_by_role('button',name='Open weld / bolt assessment').click()
     expect(demand.locator('[data-face-capacity]')).to_have_attribute('data-face-capacity','NOT_EVALUATED')
-    expect(demand.locator('[data-face-capacity]')).to_have_attribute('data-face-freshness','NO_CURRENT_RESULT')
+    expect(demand.locator('[data-face-capacity]')).to_have_attribute('data-face-freshness','RECONFIRM_REQUIRED')
     q('undo').click();assert model()==bolt
     # Actual partial source support: explicit plate but missing anchor count/edge.
     q('file').set_input_files(a.site/'data/examples/T1_2Tier_Rack_BS5950.json');expect(q('status')).to_contain_text('Draft model loaded')

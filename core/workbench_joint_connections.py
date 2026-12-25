@@ -263,6 +263,7 @@ def assess_joint_connections(model,fe,ends,uls,*,p_delta=False,physical_equilibr
         try:
             if not isinstance(spec,dict) or key[0] not in members or key[1] not in ("i","j"):raise ValueError("Missing/stale member-end binding")
             if counts[key]>1:raise ValueError("Duplicate member-end connection; neither definition evaluated")
+            if spec.get("reconfirm_required") is True:raise ValueError(spec.get("reconfirm_reason") or "Physical connection context changed; reconfirm actual geometry and resistance.")
             m=members[key[0]];port=m.ni_port if key[1]=="i" else m.nj_port
             if port in supports or len(incident[port])<2:raise ValueError("Not a non-baseplate internal joint")
             from core.published_supplement import is_elastic_reference
@@ -278,6 +279,8 @@ def assess_joint_connections(model,fe,ends,uls,*,p_delta=False,physical_equilibr
             record.update(port_id=port,section=m.section,type=spec.get("type"),reference=spec.get("reference"),
                           plane=spec.get("plane"),offset_nuv_mm=spec["offset_nuv_mm"],basis=BASIS)
             from core.us_code_basis import US_CODE, jurisdiction_applicability
+            if spec.get("connection_context") is not None and not _basis_equal(spec["connection_context"],bearing_context(model,port)):
+                raise ValueError("Source-declared connection context changed; reconfirm actual effective geometry and resistance")
             if model.code_basis==US_CODE:
                 if jurisdiction_applicability(model)["status"]=="EDITION_MISMATCH":raise ValueError("Declared adoption differs from AISC 360-22")
                 if model.design_opts.get("us_code_basis",{}).get("method")!="LRFD":raise ValueError("Explicit LRFD workbench scope required")

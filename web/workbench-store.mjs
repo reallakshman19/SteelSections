@@ -1,3 +1,4 @@
+import {markStaleConnections,staleConnections} from "./workbench-connection-freshness.mjs";
 import {assertLineLoadEdit} from "./workbench-line-loads.mjs";
 import {assertEnvironmentalFactorReviewEdit} from "./environmental-combination-review.mjs";
 import {assertExternalTransferEdit} from "./environmental-external-actions.mjs";
@@ -372,6 +373,7 @@ export function createWorkbenchStore(initialModel = null) {
       draft.grid=deriveWorkbenchGrid(draft);
     }
     assertLineLoadEdit(before,draft,reason);
+    markStaleConnections(before,draft,reason);
     assertPipeCustodyEdit(before,draft,reason);
     assertEnvironmentalWindEdit(before,draft,reason);
     assertEnvironmentalSeismicEdit(before,draft,reason);
@@ -574,6 +576,7 @@ export function createWorkbenchStore(initialModel = null) {
         previousRevision: model.revision, hadRevision: Object.hasOwn(model, "revision"), nextRevision: nextRevision() };
       const previewMembers=model.members.slice();previewMembers[index]=after;
       assertLineLoadEdit(model,{...model,members:previewMembers},"update_member");
+      if(staleConnections(model,{...model,members:previewMembers}).length)return commit("update_member",draft=>{draft.members[index]=after;return after;});
       assertPipeCustodyEdit(model,{...model,members:previewMembers},"update_member");
       assertEnvironmentalWindEdit(model,{...model,members:previewMembers},"update_member");
       assertEnvironmentalSeismicEdit(model,{...model,members:previewMembers},"update_member");
@@ -595,6 +598,16 @@ export function createWorkbenchStore(initialModel = null) {
     deleteEntity(entityId) {
       return commit("delete_entity", (draft) => {
         const victim = draft.members.find((m) => m.id === entityId);
+        const removedMembers = new Set(victim ? [victim.id] : draft.joint_ports.some(p=>p.id===entityId) ? draft.members.filter(m=>m.ni_port===entityId||m.nj_port===entityId).map(m=>m.id) : []);
+        const removedPorts=new Set(!victim&&draft.joint_ports.some(p=>p.id===entityId)?[entityId]:[]);
+        if(victim)for(const pid of [victim.ni_port,victim.nj_port]){
+          if(draft.joint_ports.find(p=>p.id===pid)?.provenance?.source==="spatial_editor"&&!draft.members.some(m=>!removedMembers.has(m.id)&&(m.ni_port===pid||m.nj_port===pid))&&!draft.supports.some(s=>s.port_id===pid))removedPorts.add(pid);
+        }
+        const checks = Array.isArray(draft.design_opts?.joint_connection_checks) ? draft.design_opts.joint_connection_checks : [];
+        const attachedChecks=checks.filter(c=>c&&(removedMembers.has(c.member_id)||removedPorts.has(c.port_id)));
+        if(attachedChecks.length)throw Error("Remove or reassign existing physical connection records first: "+attachedChecks.map(c=>c.member_id+":"+c.end).join(", "));
+        const attachedLoads=(draft.interface_loads??[]).filter(l=>l.target_type==="member"&&removedMembers.has(l.target_id)||l.target_type==="port"&&removedPorts.has(l.target_id));
+        if(attachedLoads.length)throw Error("Remove or reassign explicit point loads first: "+attachedLoads.map(l=>l.id).join(", "));
         if (victim) {
           draft.members = draft.members.filter((m) => m.id !== entityId);
           for (const pid of [victim.ni_port, victim.nj_port]) {

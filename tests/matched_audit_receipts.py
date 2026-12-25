@@ -63,4 +63,11 @@ def validate_and_remove_audit_receipts(result, model):
         assert lc["code_basis"]==model["code_basis"] and lc["status"]==("NOT_EVALUATED" if omitted else "REVIEW" if any(absent.values()) or not explicit else "PASS")
         assert not omitted,"Matched legacy journeys changed coverage: explicit reconciliation required"
         receipt["load_case_coverage"]=lc["status"]
+    mb=result.pop("material_stiffness_basis",None)
+    if mb is not None:
+        assert mb["code_basis"]==model["code_basis"] and same(mb["actual_E_mpa"],model["analysis"]["elastic_modulus_mpa"])
+        assert mb["declared"]==model["metadata"].get("elastic_modulus_basis")
+        ref=mb["reference"]
+        if ref is not None:assert mb["matches_reference"]==same(mb["actual_E_mpa"],ref["E_mpa"])
+        receipt["stiffness_basis_status"]=mb["status"]
     return receipt

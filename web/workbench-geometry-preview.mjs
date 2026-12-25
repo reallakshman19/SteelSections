@@ -1,5 +1,6 @@
 // Review existing canonical generators without making a live model edit.
 import {createWorkbenchStore} from "./workbench-store.mjs";
+import {staleConnections} from "./workbench-connection-freshness.mjs";
 import {inspectWorkbenchHealth} from "./workbench-health.mjs";
 const kinds=["members","joint_ports","supports","interface_loads","foundations","sleepers","array_instances"];
 const map=(m,k)=>new Map((m?.[k]||[]).map(x=>[x.id,x]));
@@ -58,11 +59,8 @@ export function stageArrayGeometry(base,definition,stations,options={}){
       blocked.push("Supported site datum moved: "+sid+" · use explicit station move / foundation policy.");
   }
   const warnings=newIssues.filter(x=>x.severity==="warning").map(x=>x.code+" · "+(x.id||"model")+" · "+x.detail);
-  const oldMembers=map(base,"members"),nextMembers=map(model,"members");
-  for(const j of base.design_opts?.joint_connection_checks||[]){
-    const a=oldMembers.get(j.member_id),b=nextMembers.get(j.member_id);
-    if(a&&b&&geometric(a,b))warnings.push("Existing connection basis changed · "+j.member_id+" "+j.end+" · re-solve and reconfirm physical detail.");
-  }
+  for(const [id,end] of staleConnections(base,model))
+    warnings.push("Existing connection basis changed · "+id+" "+end+" · re-solve and reconfirm physical detail.");
   const instances=(model.array_instances||[]).filter(x=>x.array_def_id===id);
   const instIds=new Set(instances.map(i=>i.id));
   const allLines=(model.members||[]).filter(x=>x.provenance?.array_def_id===id||instIds.has(x.provenance?.array_instance_id)).map(m=>line(m,"retained"));
