@@ -120,6 +120,11 @@ def solve_trench_shell(geometry,shell):
     rc=shell.get("rc_design")
     if rc is not None and not isinstance(rc,dict):raise ValueError("RC design declaration is invalid")
     caps={zone:rc_flexure_capacity(t,rc) for zone,t in (("left",tL),("right",tR),("base",tB))} if rc is not None else {}
+    rc_combined=shell.get("rc_combined")
+    combined_sections={}
+    if rc_combined is not None:
+        from core.trench_rc_combined import prepare_section
+        combined_sections={zone:prepare_section(t,rc_combined) for zone,t in (("left",tL),("right",tR),("base",tB))}
     # Actual base midsurface; physical wall pressure begins at its top face.
     xs=[-Wc/2-tL,xL]+[xL+(xR-xL)*i/nx for i in range(1,nx)]+[xR,Wc/2+tR]
     zs=[L*i/nz for i in range(nz+1)]
@@ -234,6 +239,9 @@ def solve_trench_shell(geometry,shell):
             samples.append({"quad":q,"region":region,"xi":xi,"eta":eta,"xyz_m":_vec(point),
                             "moments_knm_per_m":m,"shear_kn_per_m":v,"membrane_kn_per_m":n,
                             "individual_flexure_ur":ur})
+            if combined_sections:
+                from core.trench_rc_combined import assess_gauss_sample
+                samples[-1]["combined_rc"]=assess_gauss_sample(combined_sections[region],samples[-1],g["load_level"])
     region_summaries={}
     for region in ("left","right","base"):
         rows=[r for r in samples if r["region"]==region]
@@ -241,6 +249,10 @@ def solve_trench_shell(geometry,shell):
         ur=gov["individual_flexure_ur"]
         region_summaries[region]={"governing_moment_sample":gov,"rc_capacity":caps.get(region),
           "max_individual_flexure_ur":ur,"rc_status":("NOT_EVALUATED" if ur is None else "FAIL_FLEXURE_SCREEN" if ur>1 else "REVIEW_FLEXURE_ONLY"),"max_twist_knm_per_m":max(abs(r["moments_knm_per_m"][2]) for r in rows),"max_shear_kn_per_m":max(max(abs(a) for a in r["shear_kn_per_m"]) for r in rows)}
+    if combined_sections:
+        from core.trench_rc_combined import summarize_region
+        for region,section in combined_sections.items():
+            region_summaries[region]["combined_rc"]=summarize_region(section,[r for r in samples if r["region"]==region])
     def wall_response(x,sign):
         rows=[r for r in node_rows if abs(r["xyz_m"][0]-x)<1e-9 and abs(r["xyz_m"][1]-(e+H))<1e-9]
         # Pick largest absolute inward translation; report sign and midpoint too.
@@ -249,7 +261,7 @@ def solve_trench_shell(geometry,shell):
         return {"tip_max_abs_inward_m":sign*row["displacement_m"][0],"tip_center_inward_m":sign*center["displacement_m"][0],"tip_node":row["id"]}
     input_receipt={"geometry":geometry,"shell":shell}
     sha=hashlib.sha256(json.dumps(input_receipt,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
-    return {"schema":"steel-sections/trench-shell/v1","status":"REVIEW_ONLY_SHELL_FE_NOT_DESIGN_APPROVAL","method":"PyNite 3.3 Quad3D native membrane + DKMQ shear-flexible bending; shared midsurface nodes",
+    result={"schema":"steel-sections/trench-shell/v1","status":"REVIEW_ONLY_SHELL_FE_NOT_DESIGN_APPROVAL","method":"PyNite 3.3 Quad3D native membrane + DKMQ shear-flexible bending; shared midsurface nodes",
         "input_sha256":sha,"inputs":input_receipt,"source":{"geometry_pressure":g["source"],"shell":source},"axes":"X cross trench, Y up, Z longitudinal. Quad local x Z, local y X for base or Y for walls. Local z +Y base and -X walls.",
         "mesh":{"nodes":len(node_rows),"quads":len(records),"height_elements":ny,"longitudinal_elements":nz,"transverse_elements":nx,"wall_joint_offset_m":e,"max_axis_step_ratio":max_aspect,"sampling":"2x2 natural Gauss points, not extrapolated corners"},
         "load_basis":{"named_case":g["case_name"],"level":g["load_level"],"factors":{g["case_name"]:1.},"base_down_kpa":pbase,"self_weight":"Not automatically included. Explicit pressure basis must state gravity if included.","applied_force_kn":_vec(applied_f),"applied_moment_about_origin_knm":_vec(applied_m)},
@@ -262,5 +274,9 @@ def solve_trench_shell(geometry,shell):
           "Shell effective E factor applies all stiffness terms; independent of analytical EI multiplier. Midsurface idealization omits joint haunch reinforcement and local stress concentration.",
           "No induced earth pressure, water, surcharge, self-weight or load factors. User must provide explicit source and named case. No project combination completeness.",
           "Horizontal reference anchor reactions are idealized; sliding, lateral soil/friction, bearing limit, ground failure and adjacent structure transfer not qualified.",
-          "RC screen is individual signed-direction flexure magnitude on symmetric declared bars only; concurrent membrane, twist, shear, cracking, serviceability, reinforcement minimums, detailing, durability, code-factor entitlement beyond the explicit ACI tension-controlled section option and all joint checks remain NOT_EVALUATED.",
+          "RC pure-flexure screen remains separate. Optional explicit ACI combined directional P-M section assessment uses same-Gauss N/M only within complete tension-controlled intervals. Cross membrane, twist, shear, orthogonal/biaxial interaction, wall/member compression eligibility, cracking, serviceability, reinforcement minimums, detailing, durability and all joint checks remain NOT_EVALUATED.",
           "Gauss-point results only, no corner/peak singularity or full envelope claim; compare mesh refinement before design. No coupling to steel-frame solver."]}
+    if shell.get("foundation_resistance") is not None:
+        from core.foundation_resistance import assess_trench_foundation
+        result["foundation_resistance"]=assess_trench_foundation(result,shell["foundation_resistance"])
+    return result

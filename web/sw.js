@@ -1,6 +1,6 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v112-str112";
+const CACHE_VERSION = "steelsections-static-v114-str114";
 const SHELL_ASSETS = [
   "./index.html",
   "./structframe-icon.svg",
@@ -32,6 +32,7 @@ const SHELL_ASSETS = [
   "./workbench-load-editor.mjs",
   "./workbench-line-loads.mjs",
   "./workbench-area-loads.mjs",
+  "./foundation-resistance-panel.mjs",
   "./sleeper-reaction-transfer.mjs",
   "./workbench-material-basis.mjs",
   "./workbench-connection-freshness.mjs",
@@ -111,6 +112,8 @@ const SHELL_ASSETS = [
   "../data/published_us_reference_r01.json",
   "./published-supplement.mjs",
   "../data/anchors_eta_catalog.json",
+  "../data/examples/R16_aci_coupled_anchor.json",
+  "../data/examples/R16_coupled_resistance.json",
   "../data/examples/R15D_coupled_portal.json",
   "../data/examples/R15D_coupled_spatial_rack.json",
   "../data/examples/T1_2Tier_Rack_BS5950.json",
@@ -123,6 +126,7 @@ const SHELL_ASSETS = [
   "./workbench-panel.mjs",
   "./trench-review.mjs",
   "./trench-shell-panel.mjs",
+  "./trench-rc-combined-panel.mjs",
   "./uxml/structural-xml.mjs",
   "./uxml/structural-contract.mjs",
   "./uxml/structural-compat.mjs",
