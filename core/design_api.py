@@ -40,6 +40,9 @@ def _resolve_sections(obj: dict) -> tuple[dict, list[str]]:
 def design_json(payload):
     obj=json.loads(payload)
     command=obj.get("command","design")
+    if command=="trench_rc_review_witness":
+        from core.trench_rc_review_witness import review_witness_benchmark
+        return json.dumps(review_witness_benchmark(),allow_nan=False)
     if command=="trench_shell_solve":
         from core.trench_shell import solve_trench_shell
         return json.dumps(solve_trench_shell(obj.get("geometry"),obj.get("shell")),allow_nan=False)

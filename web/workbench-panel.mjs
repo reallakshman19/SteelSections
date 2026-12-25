@@ -4265,10 +4265,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(()=>{environmentalSeismic.refresh();currentExchange.invalidatePreview();});
   const trenchReview=mountTrenchReview(q("trench-review"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,shellHost:q("trench-shell"),
     canRunShell:()=>!workbenchSolving&&!shearBusy&&!staadBusy&&!studyPanel?.isRunning(),
-    solveShell:async(geometry,shell,onProgress)=>{
+    solveShell:async(geometry,shell,onProgress,command="trench_shell_solve")=>{
       if(workbenchSolving||shearBusy||staadBusy||studyPanel?.isRunning())throw Error("Finish the current analysis or study first.");
       workbenchSolving=true;
-      try{await start();return await call("design",{payload:{command:"trench_shell_solve",geometry,shell}},onProgress);}finally{workbenchSolving=false;}
+      try{await start();return await call("design",{payload:{command,geometry,shell}},onProgress);}finally{workbenchSolving=false;}
     }});
   store.subscribe(()=>trenchReview.refresh());
   const environmentalExternal=mountEnvironmentalExternal(q("environmental-external"),{getModel:()=>store.getModel(),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}}});

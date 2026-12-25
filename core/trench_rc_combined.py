@@ -30,7 +30,8 @@ def prepare_section(t_m,decl):
     """
     if not isinstance(decl,dict) or decl.get("design_basis")!=BASIS:
         raise ValueError("Select explicit ACI 318M-19 tension-controlled directional P-M basis")
-    if set(decl)!={"design_basis","material_basis","fc_mpa","fy_mpa","Es_mpa","reference","reinforcement"}:
+    required={"design_basis","material_basis","fc_mpa","fy_mpa","Es_mpa","reference","reinforcement"}
+    if not required<=set(decl) or set(decl)-required-{"wall_shear"}:
         raise ValueError("Combined section declaration requires exact explicit material and layer fields; manual factor overrides are not accepted")
     if decl.get("material_basis")!="NORMAL_WEIGHT_GRADE420_DEFORMED":
         raise ValueError("ACI P-M scope requires explicitly declared normal-weight Grade 420 deformed reinforcement")
@@ -72,11 +73,15 @@ def prepare_section(t_m,decl):
     # ACI metric beta1 in Table 22.2.2.4.3, explicitly bound to material above.
     from core.us_aci_foundation_limits import aci_beta1_metric
     beta=aci_beta1_metric(fc)
+    extra={}
+    if "wall_shear" in decl:
+        from core.trench_rc_shear import prepare_wall_shear
+        extra["wall_shear"]=prepare_wall_shear(decl["wall_shear"])
     return {"section_width_mm":WIDTH_MM,"thickness_mm":t,"fc_mpa":fc,"fy_mpa":fy,"Es_mpa":Es,
             "epsilon_cu":EPS_CU,"alpha":ALPHA,"beta":beta,"phi":PHI,
             "epsilon_y":fy/Es,"epsilon_t_min":fy/Es+.003,"layers":layers,
             "reference":source.strip(),"source":dict(SOURCE),"design_basis":BASIS,
-            "layer_assumption":"Same explicit four-layer arrangement on all shell regions; no implicit steel amount/depth. One-direction conventional strip: transverse reinforcement is not credited in that direction and its volume is not subtracted from the stress block."}
+            "layer_assumption":"Same explicit four-layer arrangement on all shell regions; no implicit steel amount/depth. One-direction conventional strip: transverse reinforcement is not credited in that direction and its volume is not subtracted from the stress block.",**extra}
 
 def _immersed_bar(layer,y,a):
     """Concrete displaced by the actual circular bars inside the rectangular block.
@@ -205,13 +210,22 @@ def assess_gauss_sample(section,sample,load_level):
        "holds":["Cross membrane Nxy, twist Mxy, transverse Qx/Qy and orthogonal/biaxial interaction NOT_EVALUATED; original concurrent components retained.",
                 "Wall/slab compression-member and confinement entitlement, minimum reinforcement, crack/serviceability, detailing, cover, development, durability and overall code compliance NOT_EVALUATED."]}
     if load_level!="STRENGTH":
-        return {**r,"status":"NOT_EVALUATED_NOT_STRENGTH_LEVEL"}
+        out={**r,"status":"NOT_EVALUATED_NOT_STRENGTH_LEVEL"}
+        if "wall_shear" in section:
+            from core.trench_rc_shear import assess_wall_shear
+            out["wall_shear"]=assess_wall_shear(section,sample,out,load_level)
+        return out
     directions={axis:assess_direction(section,axis,-n[i],m[i]) for i,axis in enumerate(DIRS)}
     statuses=[a["status"] for a in directions.values()]
     ratios=[v["individual_PM_ratio"] for v in directions.values() if v["individual_PM_ratio"] is not None]
     status="FAIL_DIRECTIONAL_P_M_SCREEN" if any(s.startswith("FAIL") for s in statuses) else "REVIEW_DIRECTIONAL_P_M_ONLY" if all(s=="REVIEW_DIRECTIONAL_P_M_ONLY" for s in statuses) else "NOT_EVALUATED_PARTIAL_DIRECTIONAL_SCOPE"
-    return {**r,"directions":directions,"status":status,"max_individual_PM_ratio":max(ratios,default=None),
+    out={**r,"directions":directions,"status":status,"max_individual_PM_ratio":max(ratios,default=None),
             "direction_counts":{"reviewed":sum(s=="REVIEW_DIRECTIONAL_P_M_ONLY" for s in statuses),"held":sum(s.startswith("NOT_EVALUATED") for s in statuses),"failed":sum(s.startswith("FAIL") for s in statuses)}}
+    if "wall_shear" in section:
+        from core.trench_rc_shear import assess_wall_shear
+        out["wall_shear"]=assess_wall_shear(section,sample,out,load_level)
+        out["holds"][0]="Cross membrane Nxy, twist Mxy, orthogonal shear and P-M-Q interaction NOT_EVALUATED; independently declared one-way wall shear screen retained separately."
+    return out
 
 def summarize_region(section,samples):
     assessed=[s["combined_rc"] for s in samples]
@@ -221,10 +235,17 @@ def summarize_region(section,samples):
     failures=[r for r in assessed if r["status"].startswith("FAIL")]
     held=[r for r in assessed if r["status"].startswith("NOT_EVALUATED")]
     status="FAIL_DIRECTIONAL_P_M_SCREEN" if failures else "NOT_EVALUATED_PARTIAL_DIRECTIONAL_SCOPE" if held else "REVIEW_DIRECTIONAL_P_M_ONLY"
-    return {"section":section,"status":status,"sample_count":len(assessed),"failed_samples":len(failures),
+    held_axes=[r for r in assessed if r["direction_counts"]["held"]>0]
+    out={"section":section,"status":status,"sample_count":len(assessed),"failed_samples":len(failures),
             "held_samples":len(held),"reviewed_samples":sum(s=="REVIEW_DIRECTIONAL_P_M_ONLY" for s in statuses),
             "direction_counts":{k:sum(r["direction_counts"][k] for r in assessed) for k in ("reviewed","held","failed")},
             "max_individual_PM_ratio":max(ratios,default=None),"governing_numeric_sample":gov,
             "first_failure_sample_id":failures[0]["sample_id"] if failures else None,
             "first_held_sample_id":held[0]["sample_id"] if held else None,
+            "failure_witness":failures[0] if failures else None,
+            "held_witness":held_axes[0] if held_axes else None,
             "scope":"Independent TC directional P-M intervals at exact concurrent sample. A failed interval is a failed bounded TC section screen, not a conclusion about a transition/compression-controlled alternative; not full shell design or approval."}
+    if "wall_shear" in section:
+        from core.trench_rc_shear import summarize_wall_shear
+        out["wall_shear"]=summarize_wall_shear(section,assessed)
+    return out
