@@ -587,6 +587,13 @@ def solve_workbench_v2(
                     from core.us_ltb_segments import collect_ltb_segments
                     try:c_rec["ltb_unbraced_segments"] = collect_ltb_segments(m,cname,rot90,ltb.get("brace_stations_m"))
                     except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["ltb_unbraced_error"] = str(exc)
+                h1b=scoped_case.get("H1B16") if isinstance(scoped_case,dict) else None
+                if not use_p_delta and not unilateral and model.code_basis=="AISC360_ASCE7_ACI318" and isinstance(h1b,dict) and h1b.get("asd_case_id") in sls_combos:
+                    asd=h1b["asd_case_id"]
+                    try:
+                        ae,aq,ast=fast_member_combo_actions(m,asd,rot90)
+                        c_rec["h1b16_asd_actions"]={**ae,**aq,"signed_station_actions":ast,"case_id":asd}
+                    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["h1b16_asd_error"]=str(exc)
                 h3=scoped_case.get("H3C") if isinstance(scoped_case,dict) else None
                 if model.code_basis=="AISC360_ASCE7_ACI318" and isinstance(h3,dict):
                     from core.us_h1_bounds import recover_h3_enclosure

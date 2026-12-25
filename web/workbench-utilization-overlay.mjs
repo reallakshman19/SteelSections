@@ -134,8 +134,12 @@ function clauseHeatIndex(registry){
  }
  const idx={members,metrics};clauseIndexCache.set(registry,idx);return idx;
 }
+function explicitASDCaseNames(result){
+ const members=Object.values(result?.steel_design?.members??{});
+ return Object.keys(result?.combination_factors?.SLS??{}).filter(k=>members.some(m=>m.case_checks?.[k]?.["Independent source check method"]==="ASD"));
+}
 export function heatScopes(result,registry=null){
- const actual=Object.keys(result?.combination_factors?.ULS??{});
+ const actual=[...Object.keys(result?.combination_factors?.ULS??{}),...explicitASDCaseNames(result)];
  const members=Object.values(result?.steel_design?.members??{});
  const combos=actual.filter(name=>members.some(m=>m.case_checks&&Object.hasOwn(m.case_checks,name)));
  const metrics=UR_METRICS.filter(([key,,field])=>key==="governing"||combos.some(name=>members.some(m=>finite(m.case_checks?.[name]?.[field]))));
@@ -143,7 +147,7 @@ export function heatScopes(result,registry=null){
  return {combos,metrics:[...metrics,...(indexed?[...indexed.metrics.values()].sort((a,b)=>a[0].localeCompare(b[0])):[])]};
 }
 function clauseHeatDatum(result,id,{combo,metric,registry}){
- const names=Object.keys(result?.combination_factors?.ULS??{}).filter(k=>!combo||k===combo);
+ const names=[...Object.keys(result?.combination_factors?.ULS??{}),...(metric==="clause:US.H1B16"?explicitASDCaseNames(result):[])].filter(k=>!combo||k===combo);
  const base={id,code:result?.steel_design?.code_basis??null,combo:combo||null,ratio:null,rawRatio:null,status:"NOT_EVALUATED",lowerBound:false,hardFailure:false,fail:false,review:false,style:"missing",label:"N/E",scope:"Exact clause receipt, not complete design",sourcePath:"clause_registry.receipts",warning:null,receiptId:null};
  const all=result?.steel_design?.members?.[id]?.case_checks??{};
  const family=clauseHeatIndex(registry)?.members.get(id)??new Map(),cid=metric.slice(7);
@@ -174,7 +178,7 @@ export function scopedMemberHeatDatum(result,id,{combo="",metric="governing",reg
  const r=result?.steel_design?.members?.[id];
  const code=result?.steel_design?.code_basis??null;
  const map=r?.case_checks??{};
- const available=Object.keys(result?.combination_factors?.ULS??{});
+ const available=[...Object.keys(result?.combination_factors?.ULS??{}),...explicitASDCaseNames(result)];
  const names=combo?(available.includes(combo)?[combo]:[]):available;
  const base={id,code,combo:combo||null,ratio:null,rawRatio:null,status:"NOT_EVALUATED",lowerBound:false,hardFailure:false,fail:false,review:false,style:"missing",label:"N/E",
    scope:"Non-governing case or family not assessed; no envelope substituted",sourcePath:"result.steel_design.members."+id+".case_checks",warning:null};
@@ -182,7 +186,7 @@ export function scopedMemberHeatDatum(result,id,{combo="",metric="governing",reg
   const c=names.length===1&&Object.hasOwn(map,combo)?map[combo]:null;
   if(!c)return base;
   const projected=memberHeatDatum({steel_design:{code_basis:code,members:{[id]:c}}},id);
-  return {...projected,combo,scope:demandHeld(c)?projected.scope:c.scope??"Actual concurrent ULS member check; not overall envelope or design approval",sourcePath:base.sourcePath+"."+combo};
+  return {...projected,combo,scope:demandHeld(c)?projected.scope:c.scope??"Actual concurrent member check; not overall envelope or design approval",sourcePath:base.sourcePath+"."+combo};
  }
  const def=UR_METRICS.find(([key])=>key===metric);
  if(!def||!def[2])return base;

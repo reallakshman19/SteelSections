@@ -74,6 +74,7 @@ const sourcePaths = [
   "core/us_flexure_torsion.py",
   "core/us_g2_binding.py",
   "core/us_h1_bounds.py",
+  "core/us_h1b16.py",
   "core/us_h3_combined.py",
   "core/us_h3_round.py",
   "core/us_h_binding.py",
