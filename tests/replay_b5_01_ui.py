@@ -57,7 +57,12 @@ try:
         expect(q("shear-std")).to_be_disabled();page.screenshot(path=a.evidence/"eb-candidate.png")
         q("shear-method").select_option("corotational_3d")
         expect(q("shear-subdivisions")).to_have_value("8")
-        expect(q("shear-subdivisions").locator("option").filter(has_text=re.compile(r"^16$"))).to_be_disabled()
+        # Playwright to_be_disabled() treats an individually disabled option
+        # under an enabled select as enabled. Verify native option properties.
+        spatial16=q("shear-subdivisions").locator("option").filter(has_text=re.compile(r"^16$"))
+        assert spatial16.evaluate("(o)=>o.disabled && o.hidden")
+        expect(spatial16).to_have_attribute("disabled","")
+        expect(spatial16).to_have_attribute("hidden","")
         expect(q("shear-download")).to_be_disabled()
         assert json.loads(q("json").input_value())==original and q("method").input_value()=="p_delta"
         assert not errors,errors
