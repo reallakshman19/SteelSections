@@ -74,6 +74,8 @@ def _gravity_translation(fe, member_id, pinned, combo):
 
 def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe=None):
     """Compute independent totals about global origin for each frame combination."""
+    from core.spatial_axes import member_axes
+    members={m.id:m for m in model.members}
     receipt={}
     for cname,factors in combinations.items():
         F=np.zeros(3);M=np.zeros(3);M_shift=np.zeros(3)
@@ -95,8 +97,34 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                         sub.Releases and any(sub.Releases) for sub in deformed_fe.members[l.target_id].sub_members.values()):
                         withheld_field.add(l.target_id)
                     M_shift+=np.cross(u,f)
+        for ld in model.member_line_loads:
+            m=members[ld.member_id]
+            a=(m.xi_m,m.yi_m,m.zi_m);b=(m.xj_m,m.yj_m,m.zj_m)
+            R=member_axes(a,b,m.rotation_deg).T
+            for case,factor in factors.items():
+                if case not in ld.actions_by_case or factor==0:continue
+                line=ld.intensity_for(case)
+                f,moment=line.resultants(a,b,R)
+                F+=factor*f;M+=factor*moment
+                wa,wb=line.global_ends(R)
+                total_abs_force=abs(factor)*m.length_m*(line.end_ratio-line.start_ratio)*(np.linalg.norm(wa)+np.linalg.norm(wb))/2
+                applied+=total_abs_force
+                applied_moment+=total_abs_force*max(np.linalg.norm(a),np.linalg.norm(b))
+                if deformed_fe is not None and (np.any(wa) or np.any(wb)):
+                    member=deformed_fe.members[ld.member_id]
+                    if any(any(sub.Releases) for sub in member.sub_members.values()):
+                        withheld_field.add(ld.member_id)
+                    # Degree at most four for conforming Hermite displacement
+                    # times linear load. Released interpolation is diagnostic only.
+                    pts,weights=np.polynomial.legendre.leggauss(4)
+                    for t,w in zip(pts,weights):
+                        r=(1+t)/2
+                        ratio=line.start_ratio+r*(line.end_ratio-line.start_ratio)
+                        u=_member_translation(deformed_fe,ld.member_id,ratio,cname)
+                        intensity=(1-r)*wa+r*wb
+                        M_shift+=factor*0.5*w*m.length_m*(line.end_ratio-line.start_ratio)*np.cross(u,intensity)
         if model.metadata.get("include_self_weight",True):
-            has_hydro=any("H" in l.actions_by_case for l in model.interface_loads)
+            has_hydro=any("H" in l.actions_by_case for l in (*model.interface_loads,*model.member_line_loads))
             factor=factors.get("D",0.)+(factors.get("H",0.) if has_hydro else 0.)
             for member in model.members:
                 sec=sections[member.section]

@@ -412,6 +412,10 @@ def solve_workbench_v2(
                     fe.def_support_spring(sp.port_id, dof, float(kval), sp.spring_directions.get(dof))
 
     active_cases = {case for ld in model.interface_loads for case in ld.actions_by_case}
+    active_cases.update(case for ld in model.member_line_loads for case in ld.actions_by_case)
+    for ld in model.member_line_loads:
+        for case in ld.actions_by_case:
+            ld.intensity_for(case).apply_to_pynite(fe,ld.member_id,case)
     load_nodes: list[str] = []
     for ld in model.interface_loads:
         if ld.target_type == "port" and ld.target_id not in load_nodes:
@@ -768,8 +772,10 @@ def solve_workbench_v2(
         warnings.append("P_DELTA_PHYSICAL_BALANCE: algebraic convergence is distinct from independent displaced-geometry force/moment balance; this is a small-rotation approximation.")
         warnings.append("P_DELTA_DISCRETIZATION_NOTE: Second-order geometric stiffness acts on element chords; subdivide slender beam-columns (>=4 elements) for member-interior P-little-delta fidelity.")
 
-    if deflection_status == "FAIL":
-        warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared absolute or relative physical-span service limit is exceeded")
+    if absolute_status == "FAIL":
+        warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared service limit is exceeded")
+    elif deflection_status == "FAIL":
+        warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared relative physical-span service limit is exceeded")
     elif deflection_status == "REVIEW":
         warnings.append("DEFLECTION_COVERAGE_REVIEW: incomplete continuous displacement or physical-span coverage; do not report a pass")
     frame_fail = (

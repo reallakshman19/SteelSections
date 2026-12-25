@@ -89,6 +89,7 @@ def action_case_coverage(model, uls, sls):
     """Transport coverage, not proof of code-required combination completeness."""
     active={case for ld in model.interface_loads for case,values in ld.actions_by_case.items()
             if any(v!=0.0 for v in values.values())}
+    active.update(c for l in model.member_line_loads for c,v in l.actions_by_case.items() if any(v["start_kn_m"]) or any(v["end_kn_m"]))
     if model.metadata.get("include_self_weight",True) and model.members:
         active.add("D")
     by_group={}

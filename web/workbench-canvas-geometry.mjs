@@ -1,3 +1,4 @@
+import {splitLineLoads} from "./workbench-line-loads.mjs";
 import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 // Pure canvas plans: callers commit one complete model through applyCanonicalEdit.
 import {patchJointEndReleases,incidentJointEnds} from './workbench-joint-editor.mjs';
@@ -266,6 +267,7 @@ export function planMemberSplit(model, { memberId, mode = 'midspan', count = 2, 
 
   const mIdx = draft.members.findIndex(x => x.id === m.id);
   draft.members.splice(mIdx, 1, ...newMembers);
+  if(model.member_line_loads?.length)draft.member_line_loads=splitLineLoads(model,memberId,cuts,newMemberIds);
 
   const remappedLoads = [];
   for (const ld of draft.interface_loads ?? []) {

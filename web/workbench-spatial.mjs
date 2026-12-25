@@ -536,9 +536,10 @@ export function createSpatialView(host, optsOrOnSelect) {
   const previewLine = el("line", { stroke: "#2563eb", "stroke-width": 2, "stroke-dasharray": "6 4", visibility: "hidden" });
   const glyphLayer = el("g", { "data-layer": "entity-glyphs", "aria-label": "Canonical support, joint port and load location markers" });
   const loadCueCount=el("text",{"data-layer":"load-cue-count","pointer-events":"none",x:8,y:17,"font-size":11,"font-weight":"600",fill:"#715014",stroke:"#fff","paint-order":"stroke","stroke-width":"3",visibility:"hidden"});
+  const lineLoadLayer=el("g",{"data-layer":"native-line-loads","aria-label":"Native member line loads, arrows are visual samples of intensity only","pointer-events":"none"});
   const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
   const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
-  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing,heatPointLayer,heatLabelsLayer,heatCountLayer,loadCueCount);
+  overlay.append(lineLoadLayer,physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing,heatPointLayer,heatLabelsLayer,heatCountLayer,loadCueCount);
   const labelLayer=el("g",{"data-layer":"interactive-input-labels","aria-label":"Selected entity input shortcuts"});
   const labelLeaderLayer=el("g",{"data-layer":"input-label-leaders","pointer-events":"none"});
   overlay.append(labelLeaderLayer,labelLayer);
@@ -880,6 +881,51 @@ export function createSpatialView(host, optsOrOnSelect) {
     glyphLayer.replaceChildren(frag);
   }
 
+  function updateNativeLineLoads(){
+    lineLoadLayer.replaceChildren();
+    if(!showForceCues||!loadCase)return;
+    const members=new Map((currentModel?.members??[]).map(m=>[m.id,m]));
+    const records=(currentModel?.member_line_loads??[]).filter(l=>l.actions_by_case?.[loadCase]&&members.has(l.member_id)).sort((a,b)=>Number(b.member_id===selectedId)-Number(a.member_id===selectedId));
+    const maxIntensity=Math.max(1e-12,...records.flatMap(l=>[Math.hypot(...l.actions_by_case[loadCase].start_kn_m),Math.hypot(...l.actions_by_case[loadCase].end_kn_m)]));
+    const frag=document.createDocumentFragment();let shown=0,labels=[];
+    for(const l of records.slice(0,180)){
+      const m=members.get(l.member_id),a=[m.xi_m,m.yi_m,m.zi_m],b=[m.xj_m,m.yj_m,m.zj_m],d=sub(b,a);
+      const v=l.actions_by_case[loadCase];
+      if(!finite3(v.start_kn_m)||!finite3(v.end_kn_m)||!Number.isFinite(l.start_ratio)||!Number.isFinite(l.end_ratio)||l.end_ratio<=l.start_ratio)continue;
+      const start=add(a,scaleVec(d,l.start_ratio)),end=add(a,scaleVec(d,l.end_ratio));
+      if(!pointMatchesSlice(start,sliceFilter)||!pointMatchesSlice(end,sliceFilter))continue;
+      const p=projectWorldPoint(start,lastCamState),q=projectWorldPoint(end,lastCamState);
+      if(Math.max(p[0],q[0])<0||Math.min(p[0],q[0])>W||Math.max(p[1],q[1])<0||Math.min(p[1],q[1])>H)continue;
+      const local=memberLocalAxes(a,b,m.rotation_deg??0);if(l.axes==="local"&&!local)continue;
+      const world=w=>l.axes==="global"?w:add(add(scaleVec(local.x,w[0]),scaleVec(local.y,w[1])),scaleVec(local.z,w[2]));
+      const group=el("g",{"data-native-line-load":l.id,"data-member-id":m.id,"data-case":loadCase});
+      const color="#0f766e";
+      group.append(el("line",{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:color,"stroke-width":5,opacity:0.56}));
+      const tails=[],n=Math.min(8,Math.max(2,Math.floor(Math.hypot(q[0]-p[0],q[1]-p[1])/32)+1));
+      for(let i=0;i<n;i++){
+        const t=i/(n-1),w=v.start_kn_m.map((x,k)=>(1-t)*x+t*v.end_kn_m[k]),g=world(w),tip=[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
+        const [px,py]=projectPoint(g,lastCamState.axes),norm=Math.hypot(px,py);
+        if(norm<1e-10){tails.push(tip);if(Math.hypot(...g)>1e-10)group.append(el("circle",{cx:tip[0],cy:tip[1],r:3,fill:"#fff",stroke:color}));continue;}
+        const u=[px/norm,py/norm],len=Math.max(5,42*norm/maxIntensity),tail=[tip[0]-u[0]*len,tip[1]-u[1]*len];
+        tails.push(tail);
+        group.append(el("line",{x1:tail[0],y1:tail[1],x2:tip[0],y2:tip[1],stroke:color,"stroke-width":1.6}),
+          el("polygon",{points:[[tip[0],tip[1]],[tip[0]-u[0]*6-u[1]*3,tip[1]-u[1]*6+u[0]*3],[tip[0]-u[0]*6+u[1]*3,tip[1]-u[1]*6-u[0]*3]].map(v=>v.join(",")).join(" "),fill:color}));
+      }
+      group.append(el("polyline",{points:tails.map(v=>v.join(",")).join(" "),fill:"none",stroke:color,"stroke-width":1.2}));
+      const fmt=w=>w.map(x=>Number(x.toPrecision(4))).join(",");
+      const caption=l.id+" · "+loadCase+" · "+l.axes+" ["+fmt(v.start_kn_m)+"] → ["+fmt(v.end_kn_m)+"] kN/m";
+      const title=el("title");title.textContent=caption+" · continuous line force; arrows are visual intensity only, not point actions";group.append(title);
+      const t=tails[Math.floor(n/2)],lx=t[0]+5,ly=t[1]-7,tw=caption.length*6;
+      if((selectedId===m.id||labels.length<8)&&lx>0&&lx+tw<W&&ly>13&&ly<H&&!labels.some(z=>lx<z.x+z.w&&lx+tw>z.x&&Math.abs(ly-z.y)<15)){
+        const label=el("text",{x:lx,y:ly,fill:color,"font-size":10,"font-weight":700,stroke:"#fff","stroke-width":2,"paint-order":"stroke"});label.textContent=caption;group.append(label);labels.push({x:lx,y:ly,w:tw});
+      }
+      frag.append(group);shown++;
+    }
+    lineLoadLayer.setAttribute("data-case-count",String(records.length));
+    lineLoadLayer.setAttribute("data-shown",String(shown));
+    if(records.length){const c=el("text",{x:7,y:39,"font-size":"11","font-weight":700,fill:"#0f766e",stroke:"#fff","stroke-width":2,"paint-order":"stroke"});c.textContent=shown+"/"+records.length+" line-load intervals · kN/m · visual samples only";frag.append(c)}
+    lineLoadLayer.append(frag);
+  }
   function updatePhysicalStubGeometry(){
     const list=Object.entries(currentModel?.metadata?.physical_stubs??{});
     const frag=document.createDocumentFragment();
@@ -1264,6 +1310,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     updateGhostLoad();
     if(geometryPreview||geometryGhostLayer.childElementCount)updateGeometryGhost();
     if(Object.keys(currentModel?.metadata?.physical_stubs??{}).length||physicalStubLayer.childElementCount)updatePhysicalStubGeometry();
+    updateNativeLineLoads();
     const loadCandidates=[];
     for (const g of shownGlyphs) {
       const [x, y] = projectWorldPoint(g.xyz, lastCamState);

@@ -77,3 +77,41 @@ class LineIntensity:
             wa,wb=self.start_kn_m[k],self.end_kn_m[k]
             if wa or wb:
                 fe.add_member_dist_load(member_id,direction,wa,wb,self.start_ratio*L,self.end_ratio*L,case=case)
+
+
+@dataclass(frozen=True)
+class MemberLineLoad:
+    id: str
+    member_id: str
+    start_ratio: float
+    end_ratio: float
+    axes: str
+    actions_by_case: dict
+
+    def __post_init__(self):
+        for key, value in (("id",self.id),("member_id",self.member_id)):
+            if not isinstance(value,str) or not value.strip() or value!=value.strip():
+                raise ValueError(f"Line load {key}: explicit nonempty identifier required")
+        if self.id.startswith(("PCD-","ENVW_","ENVS_","ENVR_")):
+            raise ValueError("Line loads cannot impersonate imported source records")
+        if not isinstance(self.actions_by_case,dict) or not self.actions_by_case:
+            raise ValueError("Line load requires a nonempty explicit case register")
+        cases={}
+        for case,value in self.actions_by_case.items():
+            if not isinstance(case,str) or not case.strip() or case!=case.strip() or case.startswith(("PCD_","ENVW_","ENVS_","ENVR_")):
+                raise ValueError("Line load case must be explicit and not reserved for imported actions")
+            if not isinstance(value,dict) or set(value)!={"start_kn_m","end_kn_m"}:
+                raise ValueError("Line load case requires exactly start_kn_m and end_kn_m vectors")
+            li=LineIntensity(self.start_ratio,self.end_ratio,value["start_kn_m"],value["end_kn_m"],self.axes)
+            cases[case]={"start_kn_m":li.start_kn_m,"end_kn_m":li.end_kn_m}
+        object.__setattr__(self,"actions_by_case",cases)
+
+    @classmethod
+    def from_dict(cls, raw):
+        if not isinstance(raw,dict) or set(raw)!={"id","member_id","start_ratio","end_ratio","axes","actions_by_case"}:
+            raise ValueError("Line load requires exactly id, member_id, start_ratio, end_ratio, axes, actions_by_case")
+        return cls(**raw)
+
+    def intensity_for(self, case):
+        value=self.actions_by_case[case]
+        return LineIntensity(self.start_ratio,self.end_ratio,value["start_kn_m"],value["end_kn_m"],self.axes)
