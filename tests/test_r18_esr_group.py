@@ -103,3 +103,17 @@ def test_loadable_source_catalogue_actual_execution():
     for c in d['cases']:
         r=json.loads(design_json(json.dumps({'command':'us_aci_esr_group_check','case_id':c['id']})))
         assert r['case_id']==c['id'] and r['error_pct']<.1 and r['input']==c['input']
+
+
+def test_mirrored_actual_reaction_preserves_group_interaction():
+    expected=case(run(source_model()))
+    mirror=source_model({'FY':12.,'FX':7.},edge_direction='+X',host_rect={'xmin_m':-.20,'xmax_m':.08,'zmin_m':-.25,'zmax_m':.25,'thickness_mm':120,'surface_y_m':0})
+    current=case(run(mirror));assert current['ur']==pytest.approx(expected['ur']) and current['status']=='FAIL'
+    assert current['structure_on_host_kn'][0]==pytest.approx(-expected['structure_on_host_kn'][0])
+
+
+def test_uncracked_source_requires_explicit_verification_and_same_force():
+    a=run(source_model());b=run(source_model(cracked_state='UNCRACKED'));ca,cb=case(a),case(b)
+    assert a['result']['reactions']==b['result']['reactions'] and ca['source_product']['cracked_state']=='CRACKED' and cb['source_product']['cracked_state']=='UNCRACKED'
+    assert cb['source_product']['limit_states']['SPLITTING']['steps']['splitting_factor']==pytest.approx(90/155)
+    assert cb['source_product']['tension_available_kn']==pytest.approx(NTABLE*11.3/7.1*90/155)
