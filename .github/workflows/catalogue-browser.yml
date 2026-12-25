@@ -282,6 +282,12 @@ jobs:
           cp _site/build-manifest.json evidence/audit-a3-material/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/audit-a3-material/commit-tree.txt
           (cd evidence/audit-a3-material && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Audit A4 viewport focus and persistent analysis controls
+        run: |
+          python tests/replay_audit_a4_viewport.py --site _site --evidence evidence/audit-a4-viewport
+          cp _site/build-manifest.json evidence/audit-a4-viewport/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a4-viewport/commit-tree.txt
+          (cd evidence/audit-a4-viewport && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
         run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
       - name: Verify graphical draft load application and exact signed six actions
@@ -384,6 +390,7 @@ jobs:
             !evidence/audit-a2-case/**
             !evidence/audit-a2b-line/**
             !evidence/audit-a3-material/**
+            !evidence/audit-a4-viewport/**
             !evidence/environmental-ws02/**
             !evidence/environmental-ws03/**
             !evidence/environmental-ws04/**
@@ -507,3 +514,8 @@ jobs:
         with:
           name: audit-a3-material-exact
           path: evidence/audit-a3-material
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a4-viewport-exact
+          path: evidence/audit-a4-viewport

@@ -317,7 +317,10 @@ export function renderResultsExplorer(host,{
     const criterion=r=>r.criterion==="cantilever_transverse_from_root_translation"?"Cantilever · relative to root":r.criterion==="transverse_relative_to_endpoint_chord"?"Beam · relative to span chord":r.reason;
     const rows=scope.spans.flatMap(r=>Object.entries(r.cases??{}).length?Object.entries(r.cases).map(([c,v])=>[r.span_id,c,criterion(r),format(v.max_mm),format(r.limit_mm),v.ur==null?"Not evaluated":format(v.ur),v.coverage==="CONTINUOUS"?"Continuous":v.coverage==="DISCRETE_MESH_REVIEW"?"Discrete mesh · review":"Nodal / incomplete",v.status]):[[r.span_id,"—",criterion(r),"—","—","—","Not evaluated",r.status]]);
     pieces.push(text("p","Physical-span serviceability: "+scope.status+" · "+scope.basis));
-    if(rows.length)pieces.push(dataTable(["Physical span","SLS case","Criterion","Relative mm","Limit mm","UR","Coverage","Status"],rows));
+    if(rows.length){
+      const region=text("div","");region.className="wb-span-result-scroll";region.tabIndex=0;region.setAttribute("role","region");region.setAttribute("aria-label","Physical-span serviceability table, scroll for all columns");
+      region.append(dataTable(["Physical span","SLS case","Criterion","Relative mm","Limit mm","UR","Coverage","Status"],rows));pieces.push(region);
+    }
   }
   if(result.deflection_peak?.coverage)pieces.push(text("p",result.deflection_peak.basis+(result.deflection_peak.withheld_member_ids?.length?" · continuous field withheld for released members: "+result.deflection_peak.withheld_member_ids.join(", "):"")));
   if(finite(result.weight_kg))pieces.push(text("p","Reported steel weight basis: "+format(result.weight_kg)+" kg."));
