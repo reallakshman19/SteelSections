@@ -15,17 +15,30 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
 s=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Quiet,directory=a.site.resolve()))
 threading.Thread(target=s.serve_forever,daemon=True).start()
-errors=[];out={}
+errors=[];out={};failed_requests=[];console_errors=[]
 try:
     with sync_playwright() as pw:
         b=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"),args=["--no-sandbox","--disable-dev-shm-usage"])
         ctx=b.new_context(viewport={"width":1440,"height":900},accept_downloads=True)
         page=ctx.new_page();page.on("pageerror",lambda e:errors.append(str(e)))
+        page.on("requestfailed",lambda rq:failed_requests.append({"url":rq.url,"failure":rq.failure}))
+        page.on("console",lambda msg:console_errors.append(msg.text) if msg.type=="error" else None)
         page.goto(f"http://127.0.0.1:{s.server_port}/web/index.html")
         engine="document.querySelector('#engine').textContent.includes('PyNite ready')"
         page.wait_for_function(engine,timeout=180000);page.wait_for_function("navigator.serviceWorker.controller !== null",timeout=60000)
-        assert page.evaluate("""async()=>{let c=await (await fetch('runtime-config.json')).json();return !!(await caches.match(new URL(c.bundleURL,location.href)));}""")
-        ctx.set_offline(True);page.reload(wait_until="domcontentloaded");page.wait_for_function(engine,timeout=120000)
+        # The service-worker controller proves activation, not completeness.
+        # Verify every built shell/data/runtime asset in Cache Storage,
+        # not the browser HTTP cache or only the engineering ZIP.
+        cache_check=page.evaluate(r"""async()=>{let c=await (await fetch('runtime-config.json')).json(),m=await (await fetch('../build-manifest.json')).json();
+          let urls=[new URL(c.bundleURL,location.href).href,...Object.keys(m).filter(n=>/^(runtime|wheels|web|data)\//.test(n)&&n!=='web/sw.js').map(n=>new URL('../'+n,location.href).href)];
+          let absent=[];for(const u of urls)if(!(await caches.match(u)))absent.push(u);return {expected:urls.length,absent};}""")
+        (a.evidence/"cache-inventory.json").write_text(json.dumps(cache_check,indent=2))
+        assert not cache_check["absent"],cache_check
+        ctx.set_offline(True);page.reload(wait_until="domcontentloaded")
+        try:page.wait_for_function(engine,timeout=120000)
+        except Exception:
+            (a.evidence/"offline-startup-diagnostic.json").write_text(json.dumps({"page":page.locator("body").inner_text(),"failed_requests":failed_requests,"console_errors":console_errors,"page_errors":errors},indent=2))
+            page.screenshot(path=a.evidence/"offline-startup-failed.png");raise
         page.get_by_role("button",name="3D Workbench",exact=True).click()
         q=lambda k:page.locator(f'[data-wb="{k}"]')
         def load(model,name,combination,mesh):
@@ -115,6 +128,6 @@ try:
         assert "Deflection status" in html and "NODAL_ONLY_FOR_RELEASED_MEMBERS" in html and "Equilibrium status" in html and "diagnostic only" in html
         out["released_t3_status"]=status["engineering_status"]
         assert not errors,errors
-        out.update(offline_reload=True,legacy_methods_unchanged=True,released_frame_held=True,page_errors=errors)
+        out.update(offline_reload=True,cached_built_assets=cache_check["expected"],legacy_methods_unchanged=True,released_frame_held=True,page_errors=errors)
         (a.evidence/"receipt.json").write_text(json.dumps(out,indent=2));print(json.dumps(out));b.close()
 finally:s.shutdown()

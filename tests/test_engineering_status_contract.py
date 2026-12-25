@@ -84,3 +84,12 @@ def test_actual_industrial_released_t3_force_verified_moment_unverified():
     assert eq["counts"]["NOT_EVALUATED"]==4 and eq["counts"]["FAIL"]==0
     assert eq["max_evaluated_moment_norm_knm"] is None
     assert all(v["force_status"]=="PASS" and v["moment_status"]=="NOT_EVALUATED" and v["diagnostic_moment_exceeds_tolerance"] for v in r["equilibrium_by_combo"].values())
+
+
+def test_offline_shell_lists_all_web_modules():
+    import re
+    web=Path(__file__).resolve().parents[1]/"web"
+    text=(web/"sw.js").read_text()
+    shell=set(re.findall(r'"\./([^"]+)"',text.split("function isImmutableAsset")[0]))
+    assert {p.name for p in web.glob("*.mjs")}<=shell
+    assert "(runtime|wheels|web|data)" in text

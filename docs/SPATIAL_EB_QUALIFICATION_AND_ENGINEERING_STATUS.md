@@ -113,6 +113,18 @@ linear result values and complete Boolean checks remain unchanged. The
 matched historical browser gate independently verifies the additive
 receipt before matching pre-existing fields; no numeric fields removed.
 
+## Offline cold-reload gate
+The first isolated browser run timed out after the offline reload. Inspection
+found ten actual imported browser modules absent from the service-worker
+shell inventory (ACI/ASCE/member binding and section intake). Initial online
+loads before service-worker claim can leave those modules out of Cache Storage.
+The new cache version lists all web modules and warms exact built manifest
+web/data/runtime/wheel assets plus the bundle in bounded batches with one
+retry for transient misses. Browser qualification verifies every eligible
+manifest URL in Cache Storage before the offline reload and captures failure
+diagnostics if the offline engine does not initialize. No HTTP-cache-only
+pass or weakened timeout/engineering tolerance.
+
 ## Release gates
 Native regressions, independent actual external OpenSees run, exact
 offline Workbench browser receipt and all triggered hosted workflows
