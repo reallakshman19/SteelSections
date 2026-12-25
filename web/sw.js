@@ -1,6 +1,6 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v79-uxml-d03";
+const CACHE_VERSION = "steelsections-static-v79-uxml-d04";
 const SHELL_ASSETS = [
   "./index.html",
   "./reference-catalogue.html",
@@ -99,6 +99,8 @@ const SHELL_ASSETS = [
   "./uxml/structural-ga.mjs",
   "./uxml/structural-details.mjs",
   "./uxml/structural-detail-panel.mjs",
+  "./uxml/structural-civil.mjs",
+  "./uxml/structural-civil-panel.mjs",
   "./uxml/structural-schema.mjs",
   "./uxml/schema/uxml-topology-v2.1.schema.json",
   "./uxml/schema/uxml-topology-v2.1.xsd",

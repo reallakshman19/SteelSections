@@ -1,3 +1,4 @@
+import {mountCivilHandover} from "./uxml/structural-civil-panel.mjs";
 import {mountStructuralExchange} from "./uxml/structural-panel.mjs";
 import {loadStiffnessReferences,declaredStiffnessBasis} from "./workbench-material-basis.mjs";
 import {renderLineLoadEditor} from "./workbench-line-loads.mjs";
@@ -154,6 +155,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <label>Inspect joint <select data-wb="shear-node"><option value="">Select result joint</option></select></label><pre data-wb="shear-node-result" style="white-space:pre-wrap"></pre>
   </details>
   <details data-wb="uxml-panel" class="wb-inspector"><summary>Structural UXML exchange · source preview</summary><div data-wb="uxml-preview"></div></details>
+  <details data-wb="uxml-civil-panel" class="wb-inspector"><summary>Civil handover &amp; baseplate plan</summary><div data-wb="uxml-civil"></div></details>
   <details data-wb="staad-panel" class="wb-inspector">
     <summary>STAAD.Pro analytical export · configurable</summary>
     <p>Frame input only. No STAAD run or code design verification. Configure the output and review any limitations before download.</p>
@@ -484,7 +486,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const resize=document.createElement("div");resize.className="wb-hud-resize";resize.tabIndex=0;resize.setAttribute("role","separator");resize.setAttribute("aria-label","Resize context inspector");resize.setAttribute("aria-orientation","vertical");workspace.append(resize);
   const dockResize=dock.querySelector(".wb-dock-resize");
   let dockedBox=null,dockedOriginalIndex=-1,clauseDockMode=false;
-  const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","environmental-loads-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box","staad-panel","shear-panel","uxml-panel"]);
+  const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","environmental-loads-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box","staad-panel","shear-panel","uxml-panel","uxml-civil-panel"]);
   function setDock(open){
     if(dockedBox){
       const wasClause=clauseDockMode&&dockedBox===q("results-box"),index=dockedOriginalIndex;
@@ -524,7 +526,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     ["loads","Loads",[["member-loads-box","Loads"],["bulk-load-box","Load register"],["environmental-loads-box","Environmental loads"],["physical-stub-box","Physical stub"]]],
     ["connections","Connections",[["joint-context-box","Connections"],["joint-box","Weld / bolt capacity"],["foundation-rebar-box","Foundations"],["sleeper-box","Sleepers"]]],
     ["analyze","Analyze",[["health-box","Model health"],["study-box","H/L study"],["shear-panel","Shear-flexible comparison"]]],
-    ["review","Review & report",[["results-box","Results"],["schedule-report-box","MTO / Report"],["staad-panel","STAAD export"],["uxml-panel","UXML exchange"]]]
+    ["review","Review & report",[["results-box","Results"],["schedule-report-box","MTO / Report"],["staad-panel","STAAD export"],["uxml-panel","UXML exchange"],["uxml-civil-panel","Civil handover"]]]
   ];
   const sections=workflow.flatMap(([,,items])=>items);
   const groupByPanel=new Map(workflow.flatMap(([id,label,items])=>items.map(([key])=>[key,{id,label}])));
@@ -628,6 +630,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   const moreNav=document.createElement("button");moreNav.type="button";moreNav.className="secondary wb-quick-nav-toggle";moreNav.textContent="All panels ▸";moreNav.onclick=()=>{hud.classList.remove("wb-quick-card");syncToolArrows();};nav.append(moreNav);
   mountStructuralExchange(q("uxml-preview"),{getModel:()=>store.getModel(),onApplyDraft:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before replacing the workbench.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_geometry_draft");state("UXML geometry draft imported — structural mechanics unresolved; analysis held.");}});
+  mountCivilHandover(q("uxml-civil"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before civil reporting.");return canonicalSnapshot();},getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null});
   showHud("inspector-box");
 
   let selectedId = null;
