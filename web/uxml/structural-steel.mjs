@@ -29,7 +29,9 @@ export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRow
  const schedule=buildWorkbenchSchedules(model,sectionRows);
  const payload=matchingWorkbenchResult(model,bound),body=payload&&!payload.resultExport?payload.result:null;
  const members=[],spans=[],connections=[],ends=[],stations=[],holds=[];
+ const coupledHold=!!Object.keys(body?.coupled_sleeper_studies??{}).length;
  const hold=(category,reason,more={})=>holds.push({category,reason,...more});
+ if(coupledHold)hold('RESULT','Rigid support reference only; separately exported coupled study has no code qualification.');
  if(!body)hold('RESULT',sourceWarning||'Exact current solved snapshot unavailable; geometry and quantities only; no current signed steel demands.');
  if(schedule.totals.topologyHold)hold('GEOMETRY',schedule.totals.topologyHold);
  hold('FABRICATION','Analytical workpoints and source member mass only; cut lengths, stock quantities, connection parts and fabrication approval require reconciled detailed source drawings.');
@@ -56,7 +58,7 @@ export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRow
   const mark=marks.get(r.span)??{mark:r.span,markBasis:'PHYSICAL_SPAN_ID_NOT_FABRICATION_MARK'};
   const steel=body&&m?utilizationFor(body,m.id):{status:'NOT_RUN_OR_STALE',ur:null,combo:null,lowerBound:false};
   const row={...copy(r),...mark,cutLengthM:null,sectionMassBasis:'centreline length × source section kg/m; not gross cut mass',localAxes:copy(axes),sourceMemberMark:m?.provenance?.source_mark??null,
-   steelCheck:{...steel,scope:'Reported member resistance screen; not release approval'}};
+   steelCheck:{...steel,scope:coupledHold?'Rigid reference only; coupled resistance NOT_EVALUATED':'Reported member resistance screen; not release approval'}};
   members.push(row);
   // Geometry source remains in the register even when dimensions or identity
   // are held; never use an ambiguous member or unknown local axes for demand CSV.
@@ -140,8 +142,8 @@ export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRow
     const eq=own(body.equilibrium_by_combo,id)?.status??'NOT_EVALUATED';
     const frame=body.frame_analysis_status??'NOT_EVALUATED',steel=body.steel_design?.status??'NOT_EVALUATED';
     const loadBasisStatus=body.load_case_coverage?.design_basis_status??'NOT_REPORTED',loadHold=!!loadCoverageNotice(body.load_case_coverage);
-    const frameHold=eq!=='PASS'||!['PASS','REVIEW'].includes(frame);const state=frameHold||loadHold?'REVIEW_DIAGNOSTIC':'REPORTED_CONCURRENT';
-    const reuseDisposition=frameHold?'DIAGNOSTIC_ONLY_FRAME_OR_EQUILIBRIUM_NOT_PASS':loadHold?'DIAGNOSTIC_ONLY_LOAD_BASIS_UNQUALIFIED':'REVIEW_ONLY_NOT_DESIGN_APPROVAL';
+    const frameHold=eq!=='PASS'||!['PASS','REVIEW'].includes(frame);const state=frameHold||loadHold||coupledHold?'REVIEW_DIAGNOSTIC':'REPORTED_CONCURRENT';
+    const reuseDisposition=frameHold?'DIAGNOSTIC_ONLY_FRAME_OR_EQUILIBRIUM_NOT_PASS':loadHold?'DIAGNOSTIC_ONLY_LOAD_BASIS_UNQUALIFIED':coupledHold?'DIAGNOSTIC_ONLY_RIGID_REFERENCE_COUPLED_STUDY':'REVIEW_ONLY_NOT_DESIGN_APPROVAL';
     const shared={memberId:row.id,physicalSpanId:row.span,mark:row.mark,group,comboId:id,factors:copy(factors),
       method:body.analysis_method??'NOT_REPORTED',inputSha256:payload.input_sha256,equilibriumStatus:eq,status:state,frameAnalysisStatus:frame,steelDesignStatus:steel,loadBasisStatus,reuseDisposition};
     const raw=own(own(body.member_local_end_actions,id),row.id);
@@ -177,7 +179,7 @@ export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRow
   codeBasis:model.code_basis??null,grade:model.grade??null,modelAxes:copy(model.axes),
   sectionSourceDigest,
   units:{coordinates:'m',mass:'kg',force:'kN',moment:'kN·m',rotation:'degree'},
-  method:body?.analysis_method??null,frameAnalysisStatus:body?.frame_analysis_status??'NOT_EVALUATED',steelDesignStatus:body?.steel_design?.status??'NOT_EVALUATED',
+  resultBasis:coupledHold?'RIGID_REFERENCE_ONLY_COUPLED_STUDY':'ORDINARY_FRAME_RESULT',method:body?.analysis_method??null,frameAnalysisStatus:body?.frame_analysis_status??'NOT_EVALUATED',steelDesignStatus:body?.steel_design?.status??'NOT_EVALUATED',
   materialStiffnessBasis:body?copy(body.material_stiffness_basis):copy(model.metadata?.elastic_modulus_basis),
   combinationFactors:body?copy(body.combination_factors):null,loadCaseCoverage:body?copy(body.load_case_coverage):null,sourceModelGaps:body?copy(body.model_gaps):null,nativeDiagramCoverage:body?copy(body.member_diagram_fields?.coverage):null,actionCoverage:{...counts,stationBasis:CUT_BASIS,stationAvailability:'Actual supplied sampled cuts only (native standard result typically provides ULS cut samples). SLS continuous field recovery, other cases and native polynomials remain in full analysis JSON; not fabricated here.'},
   members,physicalSpans:spans,takeoff:schedule.takeoff,quantityTotals:schedule.totals,connections,endActions:ends,stationActions:stations,holds,

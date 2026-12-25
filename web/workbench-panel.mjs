@@ -361,7 +361,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </details>
   <details data-wb="foundation-rebar-box"><summary>Foundation reinforcement and pedestal starter bars</summary>
     <p class="muted">Blank groups remain unspecified. All dimensions mm. Bottom mat values are used for punching; starter bars define a symmetric perimeter layout. Development, links, shear and torsion still require separate assessment.</p>
-    <div data-wb="trench-review"></div><div data-wb="foundation-create"></div><div data-wb="foundation-selector"></div><div data-wb="foundation-detail" class="wb-site-detail"></div><details><summary>Selected foundation · dimensions and soil</summary><div data-wb="foundation-site-inputs"></div></details><div data-wb="foundation-rebar"></div>
+    <div data-wb="trench-review"></div><div data-wb="trench-shell"></div><div data-wb="foundation-create"></div><div data-wb="foundation-selector"></div><div data-wb="foundation-detail" class="wb-site-detail"></div><details><summary>Selected foundation · dimensions and soil</summary><div data-wb="foundation-site-inputs"></div></details><div data-wb="foundation-rebar"></div>
   </details>
   <details data-wb="joint-box"><summary>Non-baseplate connection groups</summary>
     <p class="muted">Select a member end at an internal joint. Normal/u/v are successive right-handed axes in the end-local system (i: x/y/z; j: -x/y/-z). Coordinates and face offsets in mm. Enter only actual effective weld lines or bolt centres and documented capacities; no assumed geometry or stiffness.</p>
@@ -2091,6 +2091,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     for(const [label,selector] of [["Bentley references","[data-bentley-register]"],["Industrial references","[data-industrial-register]"]]){
       const b=ui("button",label);b.type="button";b.onclick=()=>{const target=host.querySelector(selector);target?.openBenchmark();target?.querySelector("summary")?.scrollIntoView({block:"start",inline:"nearest"});};benchmarkNav.append(b);
     }
+    const coupledBenchmark=ui("button","Coupled sleeper FEA reference");coupledBenchmark.type="button";coupledBenchmark.title="Load synthetic two-seat portal; no project approval";
+    coupledBenchmark.onclick=async()=>{if(!window.confirm("Load synthetic coupled portal benchmark as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R15D_coupled_portal.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R15D synthetic coupled portal, solve separately.");}catch(err){state(err.message);}};
+    benchmarkNav.append(coupledBenchmark);
+    const spatialCoupled=ui("button","Coupled spatial rack reference");spatialCoupled.type="button";spatialCoupled.title="Load synthetic four-seat rack with two coupled sleepers";
+    spatialCoupled.onclick=async()=>{if(!window.confirm("Load synthetic simultaneous two-sleeper rack as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R15D_coupled_spatial_rack.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R15D synthetic coupled spatial rack, solve separately.");}catch(err){state(err.message);}};
+    benchmarkNav.append(spatialCoupled);
     host.append(benchmarkNav);
     const captureProject=()=>[store.getModel(),jsonEdited?q("json").value:null];
     const projectUnchanged=stamp=>{const now=captureProject();return now[0]===stamp[0]&&now[1]===stamp[1];};
@@ -4248,7 +4254,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(()=>environmentalWind.refresh());
   const environmentalSeismic=mountEnvironmentalSeismic(q("environmental-seismic"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}});
   store.subscribe(()=>{environmentalSeismic.refresh();currentExchange.invalidatePreview();});
-  const trenchReview=mountTrenchReview(q("trench-review"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});
+  const trenchReview=mountTrenchReview(q("trench-review"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,shellHost:q("trench-shell"),
+    canRunShell:()=>!workbenchSolving&&!shearBusy&&!staadBusy&&!studyPanel?.isRunning(),
+    solveShell:async(geometry,shell,onProgress)=>{
+      if(workbenchSolving||shearBusy||staadBusy||studyPanel?.isRunning())throw Error("Finish the current analysis or study first.");
+      workbenchSolving=true;
+      try{await start();return await call("design",{payload:{command:"trench_shell_solve",geometry,shell}},onProgress);}finally{workbenchSolving=false;}
+    }});
   store.subscribe(()=>trenchReview.refresh());
   const environmentalExternal=mountEnvironmentalExternal(q("environmental-external"),{getModel:()=>store.getModel(),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}}});
   store.subscribe(()=>{if(!q("environmental-external").hidden)environmentalExternal.refresh();});

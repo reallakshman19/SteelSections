@@ -1,0 +1,43 @@
+name: R15D native trench shell
+on:
+  pull_request:
+    paths:
+      - 'core/trench_shell.py'
+      - 'core/design_api.py'
+      - 'web/trench-shell-panel.mjs'
+      - 'web/trench-review.mjs'
+      - 'web/workbench-panel.mjs'
+      - 'web/analysis-worker.mjs'
+      - 'web/sw.js'
+      - 'tests/test_r15d_trench_shell.py'
+      - 'tests/replay_r15d_trench_shell.py'
+      - '.github/workflows/r15d-trench-shell.yml'
+  workflow_dispatch:
+jobs:
+  shell-native-and-desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-native.lock playwright==1.62.0
+      - run: python -m pytest -q tests/test_r15d_trench_shell.py tests/test_engineering_status_contract.py
+      - run: node --test tests/test_r15_trench_review.mjs
+      - run: PYTHONPATH=. python tests/fixtures/r15d_trench_native_reference.py --evidence evidence/trench-native
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/replay_r15_trench_review.py --site _site --evidence evidence/trench-analytic
+      - run: python tests/replay_r15d_trench_shell.py --site _site --evidence evidence/trench-shell
+      - if: always()
+        run: |
+          mkdir -p evidence
+          cp _site/build-manifest.json evidence/build-manifest.json || true
+          git rev-parse HEAD HEAD^{tree} > evidence/commit-tree.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r15d-trench-shell-evidence
+          path: evidence/

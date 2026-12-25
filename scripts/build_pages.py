@@ -96,6 +96,8 @@ def main() -> None:
         return
     if any(getattr(args,a) is None for a in ("runtime","wheels","out")):parser.error("--runtime, --wheels and --out are required for a build")
     sync_worker_source_paths(ROOT)
+    if not re.search(r'CACHE_VERSION = "steelsections-static-v\d+-str\d+"', (ROOT/"web/sw.js").read_text(encoding="utf-8")):
+        raise ValueError("Static cache version must use the established numeric vN-strN contract")
     print(f"Verified {verify_catalogue_source_hashes(ROOT)} pinned catalogue byte identities")
     print(f"Verified {verify_benchmark_source_hashes(ROOT)} pinned benchmark source/model byte identities")
     manifest = json.loads((ROOT / "web/runtime-manifest.json").read_text(encoding="utf-8"))
