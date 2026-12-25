@@ -402,6 +402,9 @@ def foundation_screen(
     sls: dict[str, Any],
     code_basis: str,
 ) -> dict[str, Any]:
+    from core.us_code_basis import US_CODE
+    if code_basis==US_CODE:
+        return {"status":"NOT_EVALUATED","code_basis":code_basis,"reason":"ACI 318 foundation strength, geotechnical checks and detailing not qualified; frame reactions retained."}
     f = foundation
     if not supports or any(s.port_id not in reactions for s in supports):
         return {"status": "NOT_EVALUATED", "reason": "No corresponding structural reaction"}
@@ -703,6 +706,7 @@ def assess_support_components(
     uls: dict[str, Any],
     sls: dict[str, Any],
     sections: dict[str, Any],
+    *, physical_equilibrium=None,
 ) -> dict[str, Any]:
     supports = {s.id: s for s in model.supports}
     # Historical horizontal XZ arrays remain loadable. Their template
@@ -720,8 +724,15 @@ def assess_support_components(
     from core.published_supplement import is_elastic_reference
     def hold_elastic():
         return {"status":"NOT_EVALUATED","reason":"Published elastic-reference carrier; local resistance not qualified"}
+    from core.us_code_basis import US_CODE
+    if model.code_basis==US_CODE:
+        from core.us_aci_foundation_binding import evaluate as evaluate_aci_foundation
+        for f in model.foundations:
+            if any(supports[x].port_id in xz_ports for x in f.support_ids):continue
+            value=evaluate_aci_foundation(model,f,reactions,physical_equilibrium)
+            if value is not None:foundations[f.id]=value
     sleepers = {
-        s.id: hold_elastic() if is_elastic_reference(s.section) else sleeper_screen(
+        s.id: {"status":"NOT_EVALUATED","code_basis":US_CODE,"reason":"US-code sleeper design not qualified"} if model.code_basis==US_CODE else hold_elastic() if is_elastic_reference(s.section) else sleeper_screen(
             s,
             [l for l in model.interface_loads if l.target_type == "sleeper" and l.target_id == s.id],
             uls,
@@ -736,6 +747,12 @@ def assess_support_components(
         for s in model.sleepers
     }
 
+    if model.code_basis==US_CODE:
+        from core.us_aci_sleeper_binding import evaluate as evaluate_aci_sleeper
+        for s in model.sleepers:
+            value=evaluate_aci_sleeper(model,s)
+            if value is not None:sleepers[s.id]=value
+
     # Map support port -> attached structural column/hanger member for connection screening
     port_member: dict[str, Any] = {}
     for m in model.members:
@@ -744,6 +761,18 @@ def assess_support_components(
             port_member.setdefault(m.nj_port, m)
     connections: dict[str, Any] = {}
     for sp in model.supports:
+        if model.code_basis==US_CODE:
+            from core.us_aci_group_binding import evaluate_aci_support_group
+            aci=evaluate_aci_support_group(model,sp,reactions)
+            from core.us_aci_base_binding import evaluate as evaluate_base_limits
+            isolated=evaluate_base_limits(model,sp,reactions,physical_equilibrium=physical_equilibrium)
+            if aci is not None or isolated is not None:
+                if aci is not None and isolated is not None:
+                    aci.update(aci_base_limit_cases=isolated["aci_base_limit_cases"])
+                    aci["status"]="FAIL" if "FAIL" in (aci["status"],isolated["status"]) else "NOT_EVALUATED"
+                    aci["gov_ur"]=max((v for v in (aci.get("gov_ur"),isolated.get("gov_ur")) if v is not None),default=None)
+                connections[sp.id]=aci if aci is not None else isolated
+                continue
         if sp.baseplate:
             connections[sp.id] = hold_xz() if sp.port_id in xz_ports else hold_elastic() if any(is_elastic_reference(m.section) and sp.port_id in (m.ni_port,m.nj_port) for m in model.members) else _connection_screen(
                 sp, port_member.get(sp.port_id), reactions.get(sp.port_id, {}), sections,

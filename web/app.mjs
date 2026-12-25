@@ -3,7 +3,7 @@ import { copyCaseSections, caseSectionRows, caseSectionPayload } from "./case-ca
 import { plateView } from "./plate-view.mjs";
 import { attachDesignFields } from "./design-fields.mjs";
 import { readCataloguePart } from "./db-catalog.mjs";
-import {readPublishedSupplement,readPublishedSupplementR02,reservedPublishedName,publishedBindings,validateSavedBindings} from "./published-supplement.mjs";
+import {readPublishedSupplement,readPublishedSupplementR02,readUSReference,usReferenceName,reservedPublishedName,publishedBindings,validateSavedBindings} from "./published-supplement.mjs";
 import { buildPreviewSceneFromState, renderStructureSvgModeller } from "./svg-structure.mjs";
 import {
   saveProjectLocal,
@@ -93,6 +93,7 @@ let recommendation;
 let baseCatalogRows = [];
 let publishedSectionRows = [];
 let pilotSectionRows = [];
+let usReferenceRows = [];
 let casePublishedBindings = null;
 let customSectionsCache = [];
 let caseCustomSections = [];
@@ -101,6 +102,7 @@ let activeMode = "single";
 let workbenchStore;
 let workbenchPanel;
 let engineReady = false;
+let swReady=Promise.resolve(false),engineEpoch=0;
 let svgAutoSolve = true;
 let svgSelectedTarget = null;
 let svgWeldDraft = null;
@@ -131,20 +133,25 @@ function updateCodeBadge() {
   }
 }
 
-function registerServiceWorker() {
-  const swEl = $("sw-status");
-  if (!("serviceWorker" in navigator)) {
-    if (swEl) swEl.textContent = "Offline cache: unavailable";
-    return;
-  }
-  navigator.serviceWorker
-    .register(new URL("sw.js", import.meta.url))
-    .then(() => {
-      if (swEl) swEl.textContent = "Offline cache: active (sw.js)";
-    })
-    .catch(() => {
-      if (swEl) swEl.textContent = "Offline cache: skipped";
-    });
+async function registerServiceWorker() {
+  const swEl=$("sw-status");
+  if(!("serviceWorker" in navigator)){if(swEl)swEl.textContent="Offline cache: unavailable";return false;}
+  try {
+    await navigator.serviceWorker.register(new URL("sw.js",import.meta.url));
+    if(!navigator.serviceWorker.controller){
+      if(swEl)swEl.textContent="Offline cache: preparing…";
+      await new Promise(resolve=>{
+        let timer;
+        const done=()=>{clearTimeout(timer);navigator.serviceWorker.removeEventListener("controllerchange",done);resolve();};
+        timer=setTimeout(done,15000);
+        navigator.serviceWorker.addEventListener("controllerchange",done);
+        if(navigator.serviceWorker.controller)done();
+      });
+    }
+    const controlled=!!navigator.serviceWorker.controller;
+    if(swEl)swEl.textContent=controlled?"Offline cache: active (sw.js)":"Offline cache: still preparing";
+    return controlled;
+  }catch(_){if(swEl)swEl.textContent="Offline cache: skipped";return false;}
 }
 
 function model() {
@@ -208,8 +215,12 @@ function tryModelSnapshot() {
   return { tag, input: inp, design: designObj, preview_errors };
 }
 
+function selectedUSReferenceRows(){
+  const current=workbenchPanel?.getStore()?.getModel();
+  return current?.code_basis==="AISC360_ASCE7_ACI318"||[...(current?.members??[]),...(current?.sleepers??[])].some(x=>usReferenceName(x.section))?usReferenceRows:[];
+}
 function getGlobalSectionRows() {
-  return caseSectionRows([...baseCatalogRows,...publishedSectionRows,...pilotSectionRows],customSectionsCache.filter(c=>!reservedPublishedName(c.name)),[]);
+  return caseSectionRows([...baseCatalogRows,...publishedSectionRows,...pilotSectionRows,...selectedUSReferenceRows()],customSectionsCache.filter(c=>!reservedPublishedName(c.name)),[]);
 }
 function getAllSectionRows() {
   return caseSectionRows([...baseCatalogRows,...publishedSectionRows],customSectionsCache.filter(c=>!reservedPublishedName(c.name)),caseCustomSections);
@@ -362,7 +373,7 @@ function call(kind, payload, onProgress) {
 }
 
 function cancelActive(reason = "Cancelled by user") {
-  revision++;
+  revision++;engineEpoch++;
   engineReady = false;
   worker?.terminate();
   worker = undefined;
@@ -373,49 +384,37 @@ function cancelActive(reason = "Cancelled by user") {
   $("status").textContent = "Cancelled";
 }
 
-async function start() {
+function start() {
   if (ready) return ready;
-  const response = await fetch(new URL("runtime-config.json", import.meta.url), { cache: "no-cache" });
-  if (!response.ok) throw Error(`Solver configuration unavailable (HTTP ${response.status}).`);
-  const config = await response.json();
-  if (config.bundleURL !== null && (typeof config.bundleURL !== "string" || !config.bundleURL)) {
-    throw Error("Solver configuration lacks an explicit bundle selection.");
-  }
-  worker = new Worker(new URL("analysis-worker.mjs", import.meta.url), { type: "module" });
-  worker.onmessage = ({ data }) => {
-    const p = pending.get(data.id);
-    if (!p) return;
-    if (data.kind === "progress") {
-      p.onProgress?.(data.phase);
-      return;
-    }
-    pending.delete(data.id);
-    data.kind === "error" ? p.reject(Error(data.message)) : p.resolve(data.answer ?? data);
-  };
-  worker.onerror = (e) => {
-    for (const p of pending.values()) p.reject(Error(e.message));
-    pending.clear();
-    ready = undefined;
-  };
-  $("engine").textContent = "Loading real PyNite…";
-  const url = (x) => new URL(x, import.meta.url).href;
-  ready = call("init", {
-    pyodideModule: url(config.pyodideModule),
-    indexURL: url(config.indexURL),
-    sourceBaseURL: url(config.sourceBaseURL),
-    bundleURL: config.bundleURL ? url(config.bundleURL) : null,
-    wheelURLs: config.wheelURLs.map(url),
-  })
-    .then(() => {
-      engineReady = true;
-      $("engine").textContent = "PyNite ready";
-      refreshSvgModeller();
-    })
-    .catch((e) => {
-      engineReady = false;
-      ready = undefined;
-      throw e;
-    });
+  const epoch=++engineEpoch;
+  const attempt=(async()=>{
+    // Register/claim once before immutable worker requests. The bounded SW
+    // wait still permits ordinary online use in browsers without control.
+    await swReady;
+    if(epoch!==engineEpoch)throw Error("Cancelled by user");
+    const response=await fetch(new URL("runtime-config.json",import.meta.url),{cache:"no-cache"});
+    if(!response.ok)throw Error(`Solver configuration unavailable (HTTP ${response.status}).`);
+    const config=await response.json();
+    if(epoch!==engineEpoch)throw Error("Cancelled by user");
+    if(config.bundleURL!==null&&(typeof config.bundleURL!=="string"||!config.bundleURL))throw Error("Solver configuration lacks an explicit bundle selection.");
+    worker=new Worker(new URL("analysis-worker.mjs",import.meta.url),{type:"module"});
+    worker.onmessage=({data})=>{
+      if(epoch!==engineEpoch)return;
+      const p=pending.get(data.id);if(!p)return;
+      if(data.kind==="progress"){p.onProgress?.(data.phase);return;}
+      pending.delete(data.id);data.kind==="error"?p.reject(Error(data.message)):p.resolve(data.answer??data);
+    };
+    worker.onerror=e=>{
+      if(epoch!==engineEpoch)return;
+      for(const p of pending.values())p.reject(Error(e.message));pending.clear();ready=undefined;
+    };
+    $("engine").textContent="Loading real PyNite…";
+    const url=x=>new URL(x,import.meta.url).href;
+    await call("init",{pyodideModule:url(config.pyodideModule),indexURL:url(config.indexURL),sourceBaseURL:url(config.sourceBaseURL),bundleURL:config.bundleURL?url(config.bundleURL):null,wheelURLs:config.wheelURLs.map(url)});
+    if(epoch!==engineEpoch)throw Error("Cancelled by user");
+    engineReady=true;$("engine").textContent="PyNite ready";refreshSvgModeller();
+  })();
+  ready=attempt.catch(e=>{if(epoch===engineEpoch){engineReady=false;ready=undefined;}throw e;});
   return ready;
 }
 
@@ -424,7 +423,7 @@ const initialSectionNames = {
   beam_section: "UB 203x133x25",
   brace_section: "EA 75x75x8",
 };
-const catalogueStatus = { sections: "loading", published: "loading", pilot: "loading", materials: "loading", anchors: "loading" };
+const catalogueStatus = { sections: "loading", published: "loading", pilot: "loading", usReference: "loading", materials: "loading", anchors: "loading" };
 const catalogueNote = text("p", "Loading same-origin catalogues…");
 catalogueNote.className = "hint";
 catalogueNote.id = "catalogue-status";
@@ -476,7 +475,7 @@ function loadCatalogueAndStorage() {
   refreshSvgModeller();
   const load = async (part, apply, describe) => {
     try {
-      const data = part==="published" ? await readPublishedSupplement(baseCatalogRows) : part==="pilot" ? await readPublishedSupplementR02([...baseCatalogRows,...publishedSectionRows]) : await readCataloguePart(part);
+      const data = part==="published" ? await readPublishedSupplement(baseCatalogRows) : part==="pilot" ? await readPublishedSupplementR02([...baseCatalogRows,...publishedSectionRows]) : part==="usReference" ? await readUSReference([...baseCatalogRows,...publishedSectionRows,...pilotSectionRows]) : await readCataloguePart(part);
       apply(data);
       catalogueStatus[part] = describe(data);
     } catch (e) {
@@ -484,13 +483,13 @@ function loadCatalogueAndStorage() {
       if(part==="sections") catalogueStatus.published="unavailable until locked catalogue is validated";
     }
     catalogueNote.textContent = Object.entries(catalogueStatus).map(([k,v]) => `${k}: ${v}`).join(" · ");
-    if(part==="sections"||part==="published"||part==="pilot")workbenchPanel?.refreshSectionCatalogue();
+    if(part==="sections"||part==="published"||part==="pilot"||part==="usReference")workbenchPanel?.refreshSectionCatalogue();
   };
   void load("sections", data => {
     baseCatalogRows = data;
     populateSectionSelects();
     refreshSvgModeller();
-    void load("published", rows=>{publishedSectionRows=rows;populateSectionSelects();refreshSvgModeller();}, rows=>`${rows.length} separately selectable published sections, opt-in by selection; grade unchanged`).then(()=>load("pilot",rows=>{pilotSectionRows=rows;},rows=>`${rows.length} Workbench R02 sections, including two elastic references; grade unchanged`));
+    void load("published", rows=>{publishedSectionRows=rows;populateSectionSelects();refreshSvgModeller();}, rows=>`${rows.length} separately selectable published sections, opt-in by selection; grade unchanged`).then(()=>load("pilot",rows=>{pilotSectionRows=rows;},rows=>`${rows.length} Workbench R02 sections, including two elastic references; grade unchanged`)).then(()=>load("usReference",rows=>{usReferenceRows=rows;},rows=>`${rows.length} US manufacturer W-shape elastic references; not AISC catalogue or capacity`));
   }, data => `${data.length} from locked CSV`);
   void load("materials", materials => syncDesign.setCatalogue({materials}), () => "reference loaded");
   void load("anchors", anchors => syncDesign.setCatalogue({anchors}), () => "reference loaded");
@@ -1061,11 +1060,11 @@ $("batch").onclick = async () => {
   }
 };
 
-registerServiceWorker();
+swReady=registerServiceWorker();
 loadCatalogueAndStorage();
 start().catch(e => { $("engine").textContent = `Solver unavailable: ${e.message || e}`; });
 
-workbenchPanel = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getGlobalSectionRows,getReportSections:()=>[...baseCatalogRows,...publishedSectionRows,...pilotSectionRows],getSectionStatus:()=>`Existing: ${catalogueStatus.sections} · Published: ${catalogueStatus.published} · Workbench R02: ${catalogueStatus.pilot}`});
+workbenchPanel = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getGlobalSectionRows,getReportSections:()=>[...baseCatalogRows,...publishedSectionRows,...pilotSectionRows,...selectedUSReferenceRows()],getSectionStatus:()=>`Existing: ${catalogueStatus.sections} · Published: ${catalogueStatus.published} · Workbench R02: ${catalogueStatus.pilot}${selectedUSReferenceRows().length?" · US source geometry: "+catalogueStatus.usReference:""}`});
 workbenchStore = workbenchPanel.getStore();
 workbenchPanel.refreshSectionCatalogue();
 workbenchStore.subscribe(updateCodeBadge);

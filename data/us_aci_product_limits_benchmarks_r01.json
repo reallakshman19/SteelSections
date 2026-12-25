@@ -1,0 +1,48 @@
+{
+  "schema": "steel-sections/us-aci-product-limits/1",
+  "source": "ICC-ES ESR-2691 Table 3 and SI Figures 5/7, FH II 12 S M8",
+  "source_url": "https://cdn-v2.icc-es.org/wp-content/uploads/report-directory/ESR-2691.pdf",
+  "source_pdf_sha256": "f9bcd0f566a1ef153925d8edf60997fbc70d3939ca3bbb3db08123a61e3c9f55",
+  "scope": "Static-only source product group subresults, not generic/installed/combined qualification. SI errata pending.",
+  "cases": [
+    {
+      "id": "ESR2691-F5-STEEL",
+      "kind": "STEEL_TENSION",
+      "mode": "TENSION",
+      "page": 13,
+      "expected_factored_kn": 43.5,
+      "source_note": "Table 3 29 kN per anchor, two, phi .75."
+    },
+    {
+      "id": "ESR2691-F7-STEEL",
+      "kind": "STEEL_SHEAR",
+      "mode": "SHEAR",
+      "page": 15,
+      "expected_factored_kn": 42.9,
+      "source_note": "Table 3 33 kN per S/SK anchor; 2x33=66, phi .65. Figure 7 mentions erroneous 68 multiplier but printed 42.9 equals .65x66."
+    },
+    {
+      "id": "ESR2691-F7-PRYOUT",
+      "kind": "PRYOUT",
+      "mode": "SHEAR",
+      "page": 15,
+      "expected_factored_kn": 19.13,
+      "source_note": "Use nominal tension group concrete breakout, kcp=1, shear phi .70, not factored tension resistance."
+    }
+  ],
+  "input": {
+    "product_id": "ESR2691_FHII12S_M8",
+    "demand_kn": 0,
+    "fc_mpa": 35,
+    "geometry": {
+      "spacing_mm": 100,
+      "edge_mm": 80,
+      "thickness_mm": 120,
+      "side_edge_mm": 200
+    },
+    "hef_mm": 60,
+    "lambda_a": 1,
+    "confirmed_equal_participation": true,
+    "source_reference": "ESR-2691 source benchmark; not actual installed product declaration"
+  }
+}

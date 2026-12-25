@@ -1,7 +1,10 @@
+import {externalTransferIssues} from "./environmental-external-actions.mjs";
+import {environmentalSeismicIssues} from "./environmental-seismic.mjs";
+import {environmentalWindIssues} from "./environmental-wind.mjs";
 // Raw input health and explicit repair preview. No automatic guessing or
 // migration. The native parser repeats the critical checks before coercion.
 const SCHEMA='steel-sections/workbench-v2';
-const CODES=new Set(['BS5950_BS8110_LEGACY','EUROCODE_EN1993_EN1992','AISC360_ACI318_GULF']);
+const CODES=new Set(['BS5950_BS8110_LEGACY','EUROCODE_EN1993_EN1992','AISC360_ACI318_GULF','AISC360_ASCE7_ACI318']);
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const has=(x,k)=>obj(x)&&Object.hasOwn(x,k);
 const same=(a,b)=>a===b||Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((x,i)=>same(x,b[i]))||obj(a)&&obj(b)&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>has(b,k)&&same(a[k],b[k]));
@@ -45,6 +48,7 @@ export function inspectRawWorkbench(model){
   rows('sleepers',(r,p)=>{vector(r.p1_xyz_m,p+'/p1_xyz_m',3);vector(r.p2_xyz_m,p+'/p2_xyz_m',3);if(has(r,'pedestal_stations_m'))vector(r.pedestal_stations_m,p+'/pedestal_stations_m');fields(r,p,[],['width_m','depth_m','fcu_mpa','fy_mpa','cover_mm'],['soil_k_kn_m3','q_allow_kpa','mu_soil','concrete_E_mpa','unit_weight_kn_m3']);});
   const meta=object(has(m,'metadata')?m.metadata:{},'$/metadata');
   booleans(meta,'$/metadata',['include_self_weight','skip_steel_design','bypass_stiffness_cache']);fields(meta,'$/metadata',[],['large_translation_warning_ratio','defl_ref_m','p_delta_max_iter']);
+  if(!issues.length)issues.push(...environmentalWindIssues(m),...environmentalSeismicIssues(m),...externalTransferIssues(m));
   return issues;
 }
 export function assertRawWorkbench(model){

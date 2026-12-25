@@ -142,6 +142,7 @@ def check_member_ec3(
     forces: dict,
     grade: str = "S275",
     use_exact_m_factors: bool = True,
+    *, clause_trace: dict | None = None,
 ) -> dict:
     """Perform EN 1993-1-1 member resistance, buckling, LTB & torsion screening."""
     fy_nom, fu_nom, _ = get_fy_fu_ec3(grade, max(sec.t, sec.T))
@@ -202,6 +203,11 @@ def check_member_ec3(
     ur_shear_y = abs(forces["Vy_kn"]) / v_pl_y
     ur_shear_z = abs(forces["Vz_kn"]) / v_pl_z
     ur_shear = max(ur_shear_y, ur_shear_z)
+    if clause_trace is not None:
+        clause_trace.update({"Vy_kn":float(forces["Vy_kn"]),"Vz_kn":float(forces["Vz_kn"]),
+                            "Av_y_m2":av_y,"Av_z_m2":av_z,"strength_mpa":fy_nom,
+                            "resistance_y_kn":v_pl_y,"resistance_z_kn":v_pl_z,"ur_y":ur_shear_y,"ur_z":ur_shear_z,"ur":ur_shear})
+
 
     wy = sec.Sxx if is_plastic else sec.Zxx
     wz = sec.Syy if is_plastic else sec.Zyy
@@ -346,6 +352,8 @@ def evaluate_member_combos_ec3(
     member_data: dict,
     grade: str = "S275",
     use_exact_m_factors: bool = True,
+    *, capture_case_checks: bool = False,
+    clause_trace: dict | None = None,
 ) -> dict:
     """Evaluate every concurrent ULS combo per EN 1993-1-1 and return the governing check."""
     combo_map = member_data.get("combo_forces")
@@ -353,14 +361,21 @@ def evaluate_member_combos_ec3(
         return check_member_ec3(sec, member_data, grade=grade, use_exact_m_factors=use_exact_m_factors)
     best_chk = None
     all_warnings = set()
+    case_checks = {}
+    if capture_case_checks:
+        from core.workbench_check_receipt import compact_case_check
     for cname, c_forces in combo_map.items():
         merged = {**member_data, **c_forces, "combo": cname}
-        chk = check_member_ec3(sec, merged, grade=grade, use_exact_m_factors=use_exact_m_factors)
+        chk = check_member_ec3(sec, merged, grade=grade, use_exact_m_factors=use_exact_m_factors, clause_trace=clause_trace.setdefault(cname,{}) if clause_trace is not None else None)
+        if capture_case_checks:
+            case_checks[cname] = compact_case_check(chk)
         if chk.get("Review warnings"):
             all_warnings.update(chk["Review warnings"].split("; "))
         if best_chk is None or chk["Gov. UR"] > best_chk["Gov. UR"]:
             best_chk = chk
     best_chk["Review warnings"] = "; ".join(sorted(all_warnings))
+    if capture_case_checks:
+        best_chk["case_checks"] = case_checks
     return best_chk
 
 

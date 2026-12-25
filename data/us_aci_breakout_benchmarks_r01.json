@@ -1,0 +1,11 @@
+{
+ "schema":"steel-sections/us-aci-breakout-benchmarks/1",
+ "source":"ICC-ES ESR-2691 (reissued April 2025), SI figures 5 and 7",
+ "source_url":"https://cdn-v2.icc-es.org/wp-content/uploads/report-directory/ESR-2691.pdf",
+ "source_pdf_sha256":"f9bcd0f566a1ef153925d8edf60997fbc70d3939ca3bbb3db08123a61e3c9f55",
+ "scope":"Product-specific two-anchor static breakout calculation comparisons only; ACI 318M-19 SI first printing errata pending. Neither product nor generic anchorage compliance.",
+ "cases":[
+  {"id":"ESR2691-F5-TENSION","page":13,"input":{"mode":"TENSION","fc_mpa":35,"hef_mm":60,"spacing_mm":100,"edge_mm":80,"thickness_mm":120,"side_edge_mm":90,"phi":0.65,"lambda_a":1,"source_reference":"ESR-2691 Fig.5 p.13, remote other edges per scoped projection; side_edge_mm=1.5hef minimum remote-edge witness","confirmed":true},"expected_factored_kn":17.77,"independent_factored_kn":17.76687226937811,"source_note":"The printed edge modifier rounds to 0.97; evaluate using unrounded geometry. Remote side-edge minimum is a scope witness, not an asserted measured dimension.","source_class":"PUBLISHED_SUBRESULT_RECOMPUTED"},
+  {"id":"ESR2691-F7-SHEAR","page":15,"input":{"mode":"SHEAR","fc_mpa":35,"hef_mm":60,"spacing_mm":100,"edge_mm":80,"thickness_mm":120,"side_edge_mm":200,"phi":0.7,"lambda_a":1,"da_mm":12,"le_mm":24,"source_reference":"ESR-2691 Fig.7 p.15, static shear breakout; other side boundary remote per scope","confirmed":true},"expected_factored_kn":10.02,"independent_factored_kn":10.0226505972956,"source_note":"Printed area variable labels are reversed and steel line has a 66/68 kN conflict; use only reconciled breakout geometry and equation. Steel/pryout not validated.","source_class":"PUBLISHED_SUBRESULT_RECOMPUTED_WITH_DISCLOSED_CONFLICT"}
+ ]
+}

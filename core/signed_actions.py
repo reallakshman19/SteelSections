@@ -125,6 +125,64 @@ def signed_station_actions(member: Any, combo: str, rotated: bool) -> list[dict[
     return result
 
 
+def h1_concurrent_sample_actions(member: Any, combo: str, rotated: bool,
+                                 quarter_stations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Supplement the five display cuts with exact one-sided native load boundaries.
+
+    Preserve the five legacy stations unchanged. Split physical members and
+    distributed-load intervals contribute both limits at internal boundaries.
+    All six components are evaluated from the same native submember, side,
+    coordinate and combination. This is still a sampled lower bound.
+    """
+    result = [{**s, "sample_side": "native_quarter"} for s in quarter_stations]
+    total = member.L()
+    offset = 0.0
+    p_delta = member.model.solution == "P-Delta" or (
+        member.model.solution == "Pushover" and bool(getattr(member.model, "_pushover_P_Delta", False))
+    )
+    for sub in member.sub_members.values():
+        if sub._solved_combo is None or sub._solved_combo.name != combo:
+            sub._segment_member(combo)
+            sub._solved_combo = sub.model.load_combos[combo]
+        axes = [sub.SegmentsZ, sub.SegmentsY, sub.SegmentsX]
+        if all(axes):
+            # Native segment lists generally have identical partitioning.
+            # Use the union so a directional split cannot make a mixed-side cut.
+            boundaries = sorted({float(x) for segs in axes for seg in segs
+                                 for x in (seg.x1, seg.x2)})
+            for lo, hi in zip(boundaries, boundaries[1:]):
+                if hi <= lo:
+                    continue
+                mid = (lo + hi) / 2
+                segments = [next((seg for seg in seq if seg.x1 <= mid < seg.x2), None)
+                            for seq in axes]
+                if any(seg is None for seg in segments):
+                    # Never synthesize actions when a native interval is absent.
+                    continue
+                sz, sy, sx = segments
+                for x, side in ((lo, "right"), (hi, "left")):
+                    xx = offset + x
+                    if math.isclose(xx, 0., abs_tol=1e-10) or math.isclose(xx, total, rel_tol=0., abs_tol=1e-10):
+                        continue
+                    n = float(sz.axial(x - sz.x1))
+                    fy = float(sz.shear(x - sz.x1))
+                    fz = float(sy.shear(x - sy.x1))
+                    mz = float(sz.moment(x - sz.x1, p_delta))
+                    my = float(sy.moment(x - sy.x1, p_delta))
+                    t = float(sx.torsion())
+                    result.append({
+                        "x_m": xx, "fraction": xx / total, "sample_side": side,
+                        "local": {"N_compression_kn": n, "Fy_kn": fy, "Fz_kn": fz,
+                                  "Mx_torsion_knm": t, "My_knm": my, "Mz_knm": mz},
+                        "section": {"N_compression_kn": n, "Vy_kn": -fz if rotated else fy,
+                                    "Vz_kn": fy if rotated else fz, "T_knm": t,
+                                    "M_major_knm": my if rotated else mz,
+                                    "M_minor_knm": -mz if rotated else my},
+                    })
+        offset += sub.L()
+    return sorted(result, key=lambda s: (s["x_m"], {"left": 0, "native_quarter": 1, "right": 2}[s["sample_side"]]))
+
+
 def fast_member_combo_actions(member: Any, combo: str, rotated: bool) -> tuple[dict[str, float], dict[str, float], list[dict[str, Any]]]:
     """Compute member extrema envelopes, 5 quarter moments, and signed cut stations in one segmentation pass."""
     length = member.L()

@@ -1,0 +1,170 @@
+{
+  "schema": "steel-sections/asce-wind-benchmarks/1",
+  "source": "FEMA/NIST Design Guide for New Tornado Load Requirements in ASCE 7-22, January 2023, printed pages 20–21 and 30",
+  "source_url": "https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=935883",
+  "source_pdf_sha256": "35bbd22e30df2e7ce62e2e11e5e804e787aeb2d3811f689bc7385e3d88184684",
+  "scope": "Seven published pressure quantities only. No industrial pipe-rack or site design qualification.",
+  "cases": [
+    {
+      "id": "NIST-WIND-ROOF-Q",
+      "page": 20,
+      "source_note": "Source-rounded pressure, not pipe-rack design; area unspecified in this comparison.",
+      "input": {
+        "hazard": "WIND",
+        "units": "US",
+        "purpose": "VELOCITY",
+        "speed": 120,
+        "kz": 0.86,
+        "ke": 1,
+        "kzt": 1,
+        "kd": null,
+        "gc": null,
+        "kvt": null,
+        "area": null,
+        "source_reference": "FEMA/NIST 2023 printed page 20",
+        "confirmed": true
+      },
+      "quantity": "velocity_pressure",
+      "expected_psf": 31.7,
+      "independent_psf": 31.70304
+    },
+    {
+      "id": "NIST-WIND-PARAPET-Q",
+      "page": 21,
+      "source_note": "Source-rounded pressure, not pipe-rack design; area unspecified in this comparison.",
+      "input": {
+        "hazard": "WIND",
+        "units": "US",
+        "purpose": "VELOCITY",
+        "speed": 120,
+        "kz": 0.88,
+        "ke": 1,
+        "kzt": 1,
+        "kd": null,
+        "gc": null,
+        "kvt": null,
+        "area": null,
+        "source_reference": "FEMA/NIST 2023 printed page 21",
+        "confirmed": true
+      },
+      "quantity": "velocity_pressure",
+      "expected_psf": 32.4,
+      "independent_psf": 32.44032
+    },
+    {
+      "id": "NIST-TORNADO-Q",
+      "page": 20,
+      "source_note": "Source-rounded pressure, not pipe-rack design; area unspecified in this comparison.",
+      "input": {
+        "hazard": "TORNADO",
+        "units": "US",
+        "purpose": "VELOCITY",
+        "speed": 107,
+        "kz": 1,
+        "ke": 1,
+        "kzt": null,
+        "kd": null,
+        "gc": null,
+        "kvt": null,
+        "area": null,
+        "source_reference": "FEMA/NIST 2023 printed page 20",
+        "confirmed": true
+      },
+      "quantity": "velocity_pressure",
+      "expected_psf": 29.3,
+      "independent_psf": 29.309440000000002
+    },
+    {
+      "id": "NIST-WIND-ROOFTOP-H",
+      "page": 30,
+      "source_note": "Source-rounded pressure, not pipe-rack design; area unspecified in this comparison.",
+      "input": {
+        "hazard": "WIND",
+        "units": "US",
+        "purpose": "ROOFTOP_HORIZONTAL",
+        "speed": 120,
+        "kz": 0.86,
+        "ke": 1,
+        "kzt": 1,
+        "kd": 0.85,
+        "gc": 1.9,
+        "kvt": null,
+        "area": null,
+        "source_reference": "FEMA/NIST 2023 printed page 30",
+        "confirmed": true
+      },
+      "quantity": "reference_pressure",
+      "expected_psf": 51.2,
+      "independent_psf": 51.20040959999999
+    },
+    {
+      "id": "NIST-WIND-ROOFTOP-V",
+      "page": 30,
+      "source_note": "Source-rounded pressure, not pipe-rack design; area unspecified in this comparison.",
+      "input": {
+        "hazard": "WIND",
+        "units": "US",
+        "purpose": "ROOFTOP_UPLIFT",
+        "speed": 120,
+        "kz": 0.86,
+        "ke": 1,
+        "kzt": 1,
+        "kd": 0.85,
+        "gc": 1.5,
+        "kvt": null,
+        "area": null,
+        "source_reference": "FEMA/NIST 2023 printed page 30",
+        "confirmed": true
+      },
+      "quantity": "reference_pressure",
+      "expected_psf": 40.4,
+      "independent_psf": 40.421375999999995
+    },
+    {
+      "id": "NIST-TORNADO-ROOFTOP-H",
+      "page": 30,
+      "source_note": "Source-rounded pressure, not pipe-rack design; area unspecified in this comparison.",
+      "input": {
+        "hazard": "TORNADO",
+        "units": "US",
+        "purpose": "ROOFTOP_HORIZONTAL",
+        "speed": 107,
+        "kz": 1,
+        "ke": 1,
+        "kzt": null,
+        "kd": 0.85,
+        "gc": 1.9,
+        "kvt": null,
+        "area": null,
+        "source_reference": "FEMA/NIST 2023 printed page 30",
+        "confirmed": true
+      },
+      "quantity": "reference_pressure",
+      "expected_psf": 47.3,
+      "independent_psf": 47.3347456
+    },
+    {
+      "id": "NIST-TORNADO-ROOFTOP-V",
+      "page": 30,
+      "source_note": "Source-rounded pressure, not pipe-rack design; area unspecified in this comparison.",
+      "input": {
+        "hazard": "TORNADO",
+        "units": "US",
+        "purpose": "ROOFTOP_UPLIFT",
+        "speed": 107,
+        "kz": 1,
+        "ke": 1,
+        "kzt": null,
+        "kd": 0.85,
+        "gc": 1.5,
+        "kvt": 1.1,
+        "area": null,
+        "source_reference": "FEMA/NIST 2023 printed page 30",
+        "confirmed": true
+      },
+      "quantity": "reference_pressure",
+      "expected_psf": 41.1,
+      "independent_psf": 41.1064896
+    }
+  ]
+}

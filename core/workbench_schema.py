@@ -14,12 +14,12 @@ from core.engineering_db import catalog_sha256_bundle, validate_custom_section
 from core.solve_api import _numeric_canonical
 
 WORKBENCH_SCHEMA_V2 = "steel-sections/workbench-v2"
-VALID_CODE_BASES = {"BS5950_BS8110_LEGACY", "EUROCODE_EN1993_EN1992", "AISC360_ACI318_GULF"}
+VALID_CODE_BASES = {"BS5950_BS8110_LEGACY", "EUROCODE_EN1993_EN1992", "AISC360_ACI318_GULF", "AISC360_ASCE7_ACI318"}
 VALID_PLANES = {"XY", "YZ", "XZ"}
 VALID_MEMBER_ROLES = {"column", "post", "hanger", "beam", "girder", "brace", "sleeper", "tie"}
 VALID_FOUNDATION_TYPES = {"isolated", "eccentric", "n_column_combined", "continuous_strip"}
 VALID_SLEEPER_TYPES = {"ground_winkler_rc", "pedestal_rc", "pedestal_steel"}
-VALID_INTERFACE_KINDS = {"shoe", "guide", "stop", "anchor"}
+VALID_INTERFACE_KINDS = {"shoe", "guide", "stop", "anchor", "environmental", "environmental_seismic", "environmental_external"}
 
 
 def _f3(vals: Any, label: str) -> tuple[float, float, float]:
@@ -487,6 +487,8 @@ def validate_draft(model: ProjectModel) -> list[str]:
             gaps.append(f"UNRESOLVED_SOIL_STIFFNESS ({sl.id}): explicit Winkler k_s not supplied")
     from core.workbench_validation import validate_contract
     gaps.extend("INVALID_MODEL: " + x for x in validate_contract(model))
+    from core.us_code_basis import us_basis_gaps
+    gaps.extend(us_basis_gaps(model))
     return gaps
 
 
@@ -495,6 +497,9 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
     if model.code_basis == "AISC360_ACI318_GULF":
         raise ValueError("Code basis AISC360_ACI318_GULF is NOT_YET_QUALIFIED; select BS5950_BS8110_LEGACY or EUROCODE_EN1993_EN1992.")
     gaps = validate_draft(model)
+    from core.us_code_basis import us_basis_gaps
+    us_gaps=us_basis_gaps(model)
+    if us_gaps: raise ValueError("; ".join(us_gaps))
     model.analysis.validate()
     if not model.members:
         raise ValueError("Cannot solve empty structural member graph")
@@ -506,7 +511,10 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
         raise ValueError("Invalid analytical model: " + "; ".join(invalid))
     sec_db = dict(BS_SECTIONS)
     for c in model.custom_sections:
-        sec = validate_custom_section(c)
+        sec = validate_custom_section(c, allow_us_wt=model.code_basis=="AISC360_ASCE7_ACI318",allow_us_hss=model.code_basis=="AISC360_ASCE7_ACI318")
+        from core.aisc_benchmark_sections import is_aisc_reference
+        if is_aisc_reference(sec.name) and sec.name in sec_db:
+            raise ValueError("Duplicate AISC source identity: "+sec.name)
         sec_db[sec.name] = sec
     verify_declared(bindings(workbench_names(model)),model.metadata.get("published_section_bindings"))
     sec_db=with_selected(sec_db,workbench_names(model))

@@ -1,0 +1,24 @@
+{
+  "schema": "steel-sections/project-environmental-reactions/v1",
+  "source_id": "SYNTHETIC_REVIEWED_ACTIONS",
+  "source_revision": "Fixture-R1",
+  "authority_ref": "Synthetic independent signed action witness; no upstream analysis claim",
+  "support_scope": "SUPPORTED_SYSTEM_ONLY_NO_DIRECT_STEEL",
+  "action_sense": "REACTION_ON_SUPPORTED_SYSTEM",
+  "source_axes": "zup-x",
+  "units": {"force":"N","moment":"N·mm","coordinates":"mm"},
+  "supports": [{"id":"S-1","xyz":[1000,0,0],"source_ref":"Synthetic support point"}],
+  "cases": [
+    {
+      "id":"W_TEST","hazard":"WIND","load_level":"CHARACTERISTIC","semantics":"ABSOLUTE_CONCURRENT","operating_state":"Synthetic full load state A","event_ref":"Synthetic reviewed wind 1.25 kPa",
+      "physical_input":{"value":1.25,"unit":"kPa","direction_source_xyz":[0,1,0],"gravity_m_s2":null},
+      "actions":[{"support_id":"S-1","six_actions":[100,-2000,3000,4000,-5000,-6000]}]
+    },
+    {
+      "id":"Q_TEST","hazard":"SEISMIC","load_level":"CHARACTERISTIC","semantics":"ABSOLUTE_CONCURRENT","operating_state":"Synthetic full load state A","event_ref":"Synthetic reviewed static acceleration 2 m/s²",
+      "physical_input":{"value":2,"unit":"m/s²","direction_source_xyz":[0,1,0],"gravity_m_s2":null},
+      "actions":[{"support_id":"S-1","six_actions":[0,-1000,3000,0,-5000,-4000]}]
+    }
+  ],
+  "source_reviewed":true
+}

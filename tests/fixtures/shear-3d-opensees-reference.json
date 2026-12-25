@@ -1,0 +1,855 @@
+{
+  "model": {
+    "schema": "steel-sections/workbench-v2",
+    "project_id": "3D-SHEAR-EXTERNAL",
+    "units": "kN-m-deg",
+    "axes": {
+      "X": "transverse",
+      "Y": "vertical",
+      "Z": "longitudinal"
+    },
+    "code_basis": "BS5950_BS8110_LEGACY",
+    "grade": "S275",
+    "weld_leg_mm": 8.0,
+    "analysis": {
+      "elastic_modulus_mpa": 205000.0,
+      "poisson_ratio": 0.3,
+      "gravity_m_s2": 9.81,
+      "seismic_z_ratio": 0.3,
+      "hydrotest_basis": "total",
+      "cantilever_deflection_ratio": 150.0,
+      "portal_deflection_ratio": 200.0,
+      "combinations_json": "",
+      "restraint_lengths_json": "",
+      "ltb_profiles_json": "",
+      "section_rotation_json": "",
+      "portal_joint_json": ""
+    },
+    "grid": {
+      "x_stations_m": [
+        0.0
+      ],
+      "y_elevations_m": [
+        0.0
+      ],
+      "z_stations_m": [
+        0.0
+      ]
+    },
+    "array_defs": [],
+    "array_instances": [],
+    "joint_ports": [
+      {
+        "id": "A",
+        "xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "connection_kind": "welded_moment",
+        "releases_6dof": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stiffness_6dof": null,
+        "eccentric_offset_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spec": "",
+        "provenance": {}
+      },
+      {
+        "id": "B",
+        "xyz_m": [
+          0.0,
+          2.0,
+          0.0
+        ],
+        "connection_kind": "welded_moment",
+        "releases_6dof": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stiffness_6dof": null,
+        "eccentric_offset_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spec": "",
+        "provenance": {}
+      },
+      {
+        "id": "C",
+        "xyz_m": [
+          3.0,
+          2.0,
+          0.0
+        ],
+        "connection_kind": "welded_moment",
+        "releases_6dof": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stiffness_6dof": null,
+        "eccentric_offset_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spec": "",
+        "provenance": {}
+      },
+      {
+        "id": "D",
+        "xyz_m": [
+          3.0,
+          0.0,
+          0.0
+        ],
+        "connection_kind": "welded_moment",
+        "releases_6dof": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stiffness_6dof": null,
+        "eccentric_offset_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spec": "",
+        "provenance": {}
+      },
+      {
+        "id": "E",
+        "xyz_m": [
+          1.0,
+          1.7,
+          2.0
+        ],
+        "connection_kind": "welded_moment",
+        "releases_6dof": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stiffness_6dof": null,
+        "eccentric_offset_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spec": "",
+        "provenance": {}
+      },
+      {
+        "id": "F",
+        "xyz_m": [
+          1.0,
+          0.0,
+          2.0
+        ],
+        "connection_kind": "welded_moment",
+        "releases_6dof": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stiffness_6dof": null,
+        "eccentric_offset_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "spec": "",
+        "provenance": {}
+      }
+    ],
+    "members": [
+      {
+        "id": "AB",
+        "ni_port": "A",
+        "nj_port": "B",
+        "xi_m": 0.0,
+        "yi_m": 0.0,
+        "zi_m": 0.0,
+        "xj_m": 0.0,
+        "yj_m": 2.0,
+        "zj_m": 0.0,
+        "section": "UB 127x76x13",
+        "role": "beam",
+        "rotation_deg": 12.0,
+        "rotated_90": false,
+        "physical_span_id": "",
+        "Le_x_m": null,
+        "Le_y_m": null,
+        "L_ltb_m": null,
+        "restraint_directions": {},
+        "releases_i": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "releases_j": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "is_cantilever": false,
+        "pinned": false,
+        "provenance": {}
+      },
+      {
+        "id": "BC",
+        "ni_port": "B",
+        "nj_port": "C",
+        "xi_m": 0.0,
+        "yi_m": 2.0,
+        "zi_m": 0.0,
+        "xj_m": 3.0,
+        "yj_m": 2.0,
+        "zj_m": 0.0,
+        "section": "UB 127x76x13",
+        "role": "beam",
+        "rotation_deg": 0.0,
+        "rotated_90": false,
+        "physical_span_id": "",
+        "Le_x_m": null,
+        "Le_y_m": null,
+        "L_ltb_m": null,
+        "restraint_directions": {},
+        "releases_i": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "releases_j": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          true
+        ],
+        "is_cantilever": false,
+        "pinned": false,
+        "provenance": {}
+      },
+      {
+        "id": "DC",
+        "ni_port": "D",
+        "nj_port": "C",
+        "xi_m": 3.0,
+        "yi_m": 0.0,
+        "zi_m": 0.0,
+        "xj_m": 3.0,
+        "yj_m": 2.0,
+        "zj_m": 0.0,
+        "section": "UB 127x76x13",
+        "role": "beam",
+        "rotation_deg": 37.0,
+        "rotated_90": true,
+        "physical_span_id": "",
+        "Le_x_m": null,
+        "Le_y_m": null,
+        "L_ltb_m": null,
+        "restraint_directions": {},
+        "releases_i": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "releases_j": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "is_cantilever": false,
+        "pinned": false,
+        "provenance": {}
+      },
+      {
+        "id": "BE",
+        "ni_port": "B",
+        "nj_port": "E",
+        "xi_m": 0.0,
+        "yi_m": 2.0,
+        "zi_m": 0.0,
+        "xj_m": 1.0,
+        "yj_m": 1.7,
+        "zj_m": 2.0,
+        "section": "UB 127x76x13",
+        "role": "beam",
+        "rotation_deg": -23.0,
+        "rotated_90": false,
+        "physical_span_id": "",
+        "Le_x_m": null,
+        "Le_y_m": null,
+        "L_ltb_m": null,
+        "restraint_directions": {},
+        "releases_i": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "releases_j": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "is_cantilever": false,
+        "pinned": false,
+        "provenance": {}
+      },
+      {
+        "id": "CE",
+        "ni_port": "C",
+        "nj_port": "E",
+        "xi_m": 3.0,
+        "yi_m": 2.0,
+        "zi_m": 0.0,
+        "xj_m": 1.0,
+        "yj_m": 1.7,
+        "zj_m": 2.0,
+        "section": "UB 127x76x13",
+        "role": "beam",
+        "rotation_deg": 41.0,
+        "rotated_90": false,
+        "physical_span_id": "",
+        "Le_x_m": null,
+        "Le_y_m": null,
+        "L_ltb_m": null,
+        "restraint_directions": {},
+        "releases_i": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "releases_j": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "is_cantilever": false,
+        "pinned": false,
+        "provenance": {}
+      },
+      {
+        "id": "FE",
+        "ni_port": "F",
+        "nj_port": "E",
+        "xi_m": 1.0,
+        "yi_m": 0.0,
+        "zi_m": 2.0,
+        "xj_m": 1.0,
+        "yj_m": 1.7,
+        "zj_m": 2.0,
+        "section": "UB 127x76x13",
+        "role": "beam",
+        "rotation_deg": 8.0,
+        "rotated_90": false,
+        "physical_span_id": "",
+        "Le_x_m": null,
+        "Le_y_m": null,
+        "L_ltb_m": null,
+        "restraint_directions": {},
+        "releases_i": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "releases_j": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "is_cantilever": false,
+        "pinned": false,
+        "provenance": {}
+      }
+    ],
+    "supports": [
+      {
+        "id": "SA",
+        "port_id": "A",
+        "xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "orientation": "floor_post",
+        "restraint_6dof": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "spring_stiffness_6dof": null,
+        "spring_directions": {},
+        "baseplate": {},
+        "foundation_id": null,
+        "sleeper_id": null
+      },
+      {
+        "id": "SD",
+        "port_id": "D",
+        "xyz_m": [
+          3.0,
+          0.0,
+          0.0
+        ],
+        "orientation": "floor_post",
+        "restraint_6dof": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "spring_stiffness_6dof": null,
+        "spring_directions": {},
+        "baseplate": {},
+        "foundation_id": null,
+        "sleeper_id": null
+      },
+      {
+        "id": "SF",
+        "port_id": "F",
+        "xyz_m": [
+          1.0,
+          0.0,
+          2.0
+        ],
+        "orientation": "floor_post",
+        "restraint_6dof": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "spring_stiffness_6dof": null,
+        "spring_directions": {},
+        "baseplate": {},
+        "foundation_id": null,
+        "sleeper_id": null
+      }
+    ],
+    "foundations": [],
+    "sleepers": [],
+    "interface_loads": [
+      {
+        "id": "LB",
+        "label": "joint",
+        "target_type": "port",
+        "target_id": "B",
+        "xyz_m": [
+          0.0,
+          2.0,
+          0.0
+        ],
+        "station_ratio": null,
+        "interface_kind": "shoe",
+        "friction_mu": null,
+        "eccentricity_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "actions_by_case": {
+          "D": {
+            "FX": 5.0,
+            "FY": -8.0,
+            "FZ": 3.0,
+            "MX": 0.4,
+            "MY": 0.3,
+            "MZ": 0.2
+          }
+        },
+        "action_reference": "target"
+      },
+      {
+        "id": "LC",
+        "label": "joint",
+        "target_type": "port",
+        "target_id": "C",
+        "xyz_m": [
+          3.0,
+          2.0,
+          0.0
+        ],
+        "station_ratio": null,
+        "interface_kind": "shoe",
+        "friction_mu": null,
+        "eccentricity_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "actions_by_case": {
+          "D": {
+            "FX": 2.0,
+            "FY": -7.0,
+            "FZ": 1.0,
+            "MX": -0.3,
+            "MY": 0.8,
+            "MZ": 0.5
+          }
+        },
+        "action_reference": "target"
+      },
+      {
+        "id": "LE",
+        "label": "joint",
+        "target_type": "port",
+        "target_id": "E",
+        "xyz_m": [
+          1.0,
+          1.7,
+          2.0
+        ],
+        "station_ratio": null,
+        "interface_kind": "shoe",
+        "friction_mu": null,
+        "eccentricity_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "actions_by_case": {
+          "D": {
+            "FX": -3.0,
+            "FY": -4.0,
+            "FZ": 8.0,
+            "MX": 0.5,
+            "MY": 0.4,
+            "MZ": -0.7
+          }
+        },
+        "action_reference": "target"
+      },
+      {
+        "id": "LP",
+        "label": "actual interior",
+        "target_type": "member",
+        "target_id": "BE",
+        "xyz_m": [
+          0.37,
+          1.889,
+          0.74
+        ],
+        "station_ratio": 0.37,
+        "interface_kind": "shoe",
+        "friction_mu": null,
+        "eccentricity_xyz_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "actions_by_case": {
+          "D": {
+            "FX": 2.0,
+            "FY": -3.0,
+            "FZ": 1.0,
+            "MY": 0.5,
+            "MZ": -0.25
+          }
+        },
+        "action_reference": "target"
+      }
+    ],
+    "load_combinations": {
+      "ULS": {
+        "C": {
+          "D": 1.0
+        }
+      },
+      "SLS": {
+        "S": {
+          "D": 1.0
+        }
+      }
+    },
+    "custom_sections": [],
+    "design_opts": {},
+    "metadata": {
+      "include_self_weight": false,
+      "analysis_method": "linear"
+    },
+    "revision": 1
+  },
+  "options": {
+    "method": "linear_shear_3d",
+    "combination": "C",
+    "shear_areas": {
+      "UB 127x76x13": {
+        "major_mm2": 577.5,
+        "minor_mm2": 907.5000000000001,
+        "source": "Synthetic external solver reference, not catalogue claims"
+      }
+    }
+  },
+  "reference": {
+    "version": "3.7.1",
+    "nodes": {
+      "A": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "B": [
+        0.0027307820011637255,
+        -3.687519204528638e-05,
+        0.021831949917741636,
+        0.0047103405470681585,
+        0.0072049939538641325,
+        0.0006233579784888966
+      ],
+      "C": [
+        0.002681436345174267,
+        -4.0854246746379506e-05,
+        0.0160336492350945,
+        0.00906806155906242,
+        0.0010458179519729318,
+        -0.005064135319586581
+      ],
+      "D": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "E": [
+        0.006501971038292243,
+        -4.449908271814361e-05,
+        0.019933347689995613,
+        0.0014579282157236421,
+        0.003906715828731717,
+        -0.003205892040685439
+      ],
+      "F": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "reactions": {
+      "SA": [
+        -0.2452472220270811,
+        6.236516854659059,
+        -2.9879745806980376,
+        -3.3982167137516037,
+        -0.00809522637989446,
+        -0.45518612885148924
+      ],
+      "SD": [
+        -2.5674636436821983,
+        6.909474480981434,
+        -5.133493568361743,
+        -9.16621434079955,
+        -0.001175036804692664,
+        5.505332135205752
+      ],
+      "SF": [
+        -3.187289134289065,
+        8.854008664360045,
+        -4.8785318509373985,
+        -4.03655161672417,
+        -0.005164024260037343,
+        4.405421886338416
+      ]
+    },
+    "member_actions": {
+      "AB": [
+        6.236516854659059,
+        -0.38134686538099416,
+        -2.9736699317633932,
+        -0.00809522637989446,
+        3.229319007643345,
+        -1.1517682025446585,
+        -6.236516854659059,
+        0.38134686538099416,
+        2.9736699317633932,
+        0.00809522637989446,
+        2.7180208558834416,
+        0.38907447178266974
+      ],
+      "BC": [
+        5.563722712811455,
+        0.2004852597658111,
+        -0.3331132061896997,
+        -0.003264100642638009,
+        0.7340983132098649,
+        0.6014557792974322,
+        -5.563722712811455,
+        -0.2004852597658111,
+        0.3331132061896997,
+        0.003264100642638009,
+        0.26524130535923385,
+        1.1657341758564144e-15
+      ],
+      "DC": [
+        6.909474480981434,
+        -1.0389459140945,
+        -5.6449284464577225,
+        -0.001175036804692664,
+        10.633655851675824,
+        -1.1196117579451208,
+        -6.909474480981434,
+        1.0389459140945,
+        5.6449284464577225,
+        0.001175036804692664,
+        0.6562010412396191,
+        -0.9582800702438795
+      ],
+      "BE": [
+        0.20854450004298997,
+        -2.141314365214445,
+        0.04479847504114898,
+        0.18588776155861225,
+        0.8894678357580899,
+        -3.1734751626625606,
+        -2.380431315215901,
+        4.135125725277549,
+        2.259029626741973,
+        0.10221967310709579,
+        1.8115158544968375,
+        -4.57054087635672
+      ],
+      "CE": [
+        -6.665530850003506,
+        -0.6958238770175454,
+        0.10862563572228434,
+        -0.005021562331338998,
+        -0.36919382779851856,
+        -1.2417757203019375,
+        6.665530850003506,
+        0.6958238770175454,
+        -0.10862563572228434,
+        0.005021562331338998,
+        0.060230743474825155,
+        -0.7373509357578316
+      ],
+      "FE": [
+        8.854008664360045,
+        2.4773102497060187,
+        -5.274639226797348,
+        -0.005164024260037343,
+        4.610384398828165,
+        3.8007692176913204,
+        -8.854008664360045,
+        -2.4773102497060187,
+        5.274639226797348,
+        0.005164024260037343,
+        4.356502286727325,
+        0.41065820680891285
+      ]
+    }
+  },
+  "receipt": {
+    "nodes_max_abs_error": 6.0021432268797525e-15,
+    "reactions_max_abs_error": 2.8554936193359026e-12,
+    "member_actions_max_abs_error": 2.730260462158185e-12,
+    "parsed_std_nodes_max_abs_error": 1.6197980456933436e-14,
+    "parsed_std_reactions_max_abs_error": 7.44293515708705e-12,
+    "parsed_std_member_actions_max_abs_error": 1.2875478461182865e-11,
+    "opensees_version": "3.7.1",
+    "equilibrium": {
+      "status": "PASS",
+      "residual_fx_fy_fz_mx_my_mz": [
+        -5.018208071305708e-13,
+        5.5067062021407764e-14,
+        3.8191672047105385e-13,
+        6.998845947236987e-13,
+        -1.4133139103478243e-12,
+        9.485745522397337e-13
+      ],
+      "tolerance_fx_fy_fz_mx_my_mz": [
+        1.80000000000005e-07,
+        4.4000000000000055e-07,
+        2.599999999999962e-07,
+        6.861799999999932e-07,
+        3.4618611336565643e-07,
+        7.978637225770484e-07
+      ],
+      "basis": "undeformed spatial statics",
+      "moment_datum_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "release_recovery": 5.551115123125783e-17,
+    "licensed_staad_run": false
+  }
+}

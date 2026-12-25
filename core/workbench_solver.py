@@ -18,6 +18,7 @@ from core.member_deflection import frame_peak_translation
 from core.signed_actions import (
     fast_member_combo_actions,
     fast_member_diagrams,
+    h1_concurrent_sample_actions,
     recover_member_local_end_forces,
     linear_member_recovery,
     global_reaction,
@@ -242,6 +243,7 @@ def _evaluate_steel_members(
     sec_db: dict[str, BSSection],
     code_basis: str,
     grade: str,
+    clause_trace: dict | None = None,
 ) -> dict[str, Any]:
     """Run non-blended BS 5950 or Eurocode 3 member screening on solved member envelopes."""
     if code_basis == "EUROCODE_EN1993_EN1992":
@@ -264,7 +266,7 @@ def _evaluate_steel_members(
             checks[m_name] = {"Status":"NOT_EVALUATED","Gov. UR":None,"reason":"Published elastic-reference carrier; section resistance not qualified"}
             unassessed += 1
             continue
-        out = fn(sec, m_res, grade)
+        out = fn(sec, m_res, grade, capture_case_checks=True, clause_trace=clause_trace.setdefault(m_name,{}) if clause_trace is not None else None)
         checks[m_name] = out
         ur = float(out.get("Gov. UR", 0.0))
         max_ur = max(max_ur, ur)
@@ -284,6 +286,7 @@ def solve_workbench_v2(
     sections: dict[str, BSSection] | None = None,
     *,
     analysis_method: str | None = None,
+    clause_trace_sink: dict | None = None,
 ) -> dict[str, Any]:
     """Compile a canonical workbench-v2 ProjectModel directly into global XYZ FEModel3D and solve."""
     t0 = time.perf_counter()
@@ -291,6 +294,15 @@ def solve_workbench_v2(
     req_method = str(analysis_method if analysis_method is not None else model.metadata.get("analysis_method", "linear")).lower()
     if req_method not in {"linear", "p_delta", "p_delta_second_order", "p-delta"}:
         raise ValueError(f"Unsupported workbench analysis method: {req_method}")
+    if req_method != "linear":
+        # Source-reviewed environmental transfers are qualified for linear
+        # statics only. Guard here, not just at the JSON/browser wrapper.
+        for key, reason in (
+            ("environmental_wind_receipts","Environmental wind HOLD: P2 wind witness is linear only"),
+            ("environmental_seismic_receipts","Environmental seismic HOLD: static inertia witness is linear only"),
+            ("environmental_external_receipts","External environmental HOLD: static input transfer is linear only"),
+        ):
+            if model.metadata.get(key):raise ValueError(reason)
     use_p_delta = req_method != "linear"
     from core.workbench_physical_stub import check_physical_stubs
     physical_stubs = check_physical_stubs(model,req_method)
@@ -545,12 +557,45 @@ def solve_workbench_v2(
             }
             gov_metric = -1.0
             sec = sec_db[meta["section"]]
+            if sec.section_type=="WT":env["section_axis_basis"]="SOURCE_CENTROIDAL_X_X_Y_Y_NOT_MAJOR_MINOR_ORDER";env["section_scope"]="WT native centroidal frame mechanics; warping resistance only by scoped E4 formula, no installed restraint qualification"
             twist_den = 8.0 * G * sec.J
             stability_axial[m_name] = {}
             for cname in uls_combos:
                 f_env, q_moms, stations = fast_member_combo_actions(m, cname, rot90)
                 stability_axial[m_name][cname] = physical_axial_segments(m, cname)
                 c_rec: dict[str, Any] = {**f_env, **q_moms, "signed_station_actions": stations}
+                # Only explicit G2-bound US cases need the signed extrema pair.
+                g2 = model.design_opts.get("us_g2_bindings", {})
+                g2_member = g2.get(m_name, {}) if isinstance(g2, dict) else {}
+                if (model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(g2_member, dict)
+                        and cname in g2_member):
+                    axis = "Fz" if rot90 else "Fy"
+                    lo, hi = float(m.min_shear(axis, cname)), float(m.max_shear(axis, cname))
+                    c_rec["section_major_shear_extrema"] = {"min_kn": -hi if rot90 else lo, "max_kn": -lo if rot90 else hi}
+                scoped = model.design_opts.get("us_member_bindings", {})
+                scoped_member = scoped.get(m_name, {}) if isinstance(scoped, dict) else {}
+                scoped_case = scoped_member.get(cname, {}) if isinstance(scoped_member, dict) else {}
+                ltb = scoped_case.get("F2LTB") if isinstance(scoped_case, dict) else None
+                if model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(ltb, dict):
+                    from core.us_ltb_segments import collect_ltb_segments
+                    try:c_rec["ltb_unbraced_segments"] = collect_ltb_segments(m,cname,rot90,ltb.get("brace_stations_m"))
+                    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["ltb_unbraced_error"] = str(exc)
+                h3=scoped_case.get("H3C") if isinstance(scoped_case,dict) else None
+                if model.code_basis=="AISC360_ASCE7_ACI318" and isinstance(h3,dict):
+                    from core.us_h1_bounds import recover_h3_enclosure
+                    try:c_rec["h3_continuous_enclosure"]=recover_h3_enclosure(m,cname,rot90,h3)
+                    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["h3_continuous_enclosure"]={"status":"NOT_EVALUATED","reason":str(exc)}
+                # Only H1-bound US cases need the supplementary sampled cuts;
+                # do not expand legacy diagram/stability/force result contracts.
+                h1 = model.design_opts.get("us_h_bindings", {})
+                member_bind = h1.get(m_name, {}) if isinstance(h1, dict) else {}
+                if (model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(member_bind, dict)
+                        and cname in member_bind):
+                    c_rec["h1_concurrent_sample_actions"] = h1_concurrent_sample_actions(m, cname, rot90, stations)
+                    from core.us_h1_bounds import recover_h1_enclosure
+                    try:c_rec["h1_continuous_enclosure"]=recover_h1_enclosure(m,cname,rot90,member_bind[cname])
+                    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["h1_continuous_enclosure"]={"status":"NOT_EVALUATED","reason":str(exc)}
+
                 tor = [s["local"]["Mx_torsion_knm"] for s in stations]
                 c_rec["st_venant_twist_increment_rad"] = float(L_m * (tor[0] + 2.0 * sum(tor[1:-1]) + tor[-1]) / twist_den)
                 combo_forces[cname] = c_rec
@@ -644,9 +689,10 @@ def solve_workbench_v2(
 
     t6 = time.perf_counter()
     from core.workbench_foundation import assess_support_components, component_status
-    components = assess_support_components(model, reactions, uls_combos, sls_combos, sec_db)
+    equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db, deformed_fe=fe if use_p_delta else None)
+    components = assess_support_components(model, reactions, uls_combos, sls_combos, sec_db, physical_equilibrium=equilibrium)
     from core.workbench_joint_connections import assess_joint_connections
-    joint_checks=assess_joint_connections(model,fe,ends,uls_combos,p_delta=use_p_delta)
+    joint_checks=assess_joint_connections(model,fe,ends,uls_combos,p_delta=use_p_delta,physical_equilibrium=equilibrium)
     components["joint_connections"] = joint_checks
     existing_component_rows = [row for family in ("foundations", "sleepers", "connections")
                                for row in components[family].values()]
@@ -663,9 +709,11 @@ def solve_workbench_v2(
     steel_design = (
         {"status": "NOT_EVALUATED", "reason": "Skipped on synthetic scalability run", "members": {}}
         if model.metadata.get("skip_steel_design", False)
-        else _evaluate_steel_members(member_results, sec_db, model.code_basis, model.grade)
+        else _evaluate_steel_members(member_results, sec_db, model.code_basis, model.grade, clause_trace=clause_trace_sink.setdefault("legacy",{}) if clause_trace_sink is not None else None)
     )
-    equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db, deformed_fe=fe if use_p_delta else None)
+    from core.us_code_basis import US_CODE, evaluate_us_steel, us_receipt
+    if model.code_basis == US_CODE:
+        steel_design = evaluate_us_steel(model,member_results,sec_db,convergence=p_delta_convergence,clause_trace=clause_trace_sink.setdefault("d2",{}) if clause_trace_sink is not None else None)
     t7 = time.perf_counter()
 
     post_ms = (t4 - t3) * 1000.0
@@ -677,9 +725,17 @@ def solve_workbench_v2(
 
     translation_ratio = max_defl_mm / (1000.0 * max(defl_ref_m, 1e-6))
     warnings = list(ready["gaps"]) + bracing_warnings
+    if model.code_basis == US_CODE:
+        from core.us_code_basis import jurisdiction_applicability
+        adoption=jurisdiction_applicability(model)
+        if adoption["status"]=="EDITION_MISMATCH":
+            warnings.append("US_ADOPTION_EDITION_MISMATCH: "+adoption["reason"])
     from core.published_supplement import is_elastic_reference
-    if any(is_elastic_reference(m.section) for m in model.members):
-        warnings.append("ELASTIC_REFERENCE_ONLY: HEA/UPN source stiffness and mass used; UC/PFC are centreline carriers, not product aliases. Local strength, LTB and affected connections not qualified. Reactions and deflection available.")
+    from core.aisc_benchmark_sections import is_aisc_reference
+    if any(is_aisc_reference(m.section) for m in model.members):
+        warnings.append("AISC_ELASTIC_REFERENCE_ONLY: pinned third-party AISC v16 W-profile stiffness and nominal mass; UB is a geometry carrier only. AISC, BS/EN resistance, LTB and affected connections are not qualified.")
+    if any(is_elastic_reference(m.section) and not is_aisc_reference(m.section) for m in model.members):
+        warnings.append("ELASTIC_REFERENCE_ONLY: source stiffness and mass used; centreline carrier family is not a product alias. Local strength, LTB and affected connections not qualified. Reactions and deflection available.")
     if any(x["status"]=="REVIEW" for x in physical_stubs.values()):
         warnings.append("Physical stub: equivalent first-order host actions only. Local connection, host flange, coupled stability, self-weight and higher-order response are not evaluated.")
     if inactive_ports:
@@ -711,6 +767,9 @@ def solve_workbench_v2(
     frame_status = component_status(
         {"status": "FAIL" if frame_fail else "REVIEW"}, stability)
     scopes = [{"status": frame_status}]
+    if model.code_basis == US_CODE:
+        scopes.append(us_receipt(model))
+        warnings.append("US CODE DEVELOPMENT: ASCE loads project-declared; bounded member/isolated component checks only; complete AISC direct analysis, ACI anchorage, foundations and connections not qualified.")
     if components["scope_declared"]:
         scopes.append(components)
     if not model.metadata.get("skip_steel_design", False):
@@ -721,6 +780,7 @@ def solve_workbench_v2(
 
     return {
         "analysis_status": overall_status,
+        **({"us_code_receipt":us_receipt(model)} if model.code_basis==US_CODE else {}),
         "frame_analysis_status": frame_status,
         "physical_stubs": physical_stubs,
         "analysis_warnings": warnings,

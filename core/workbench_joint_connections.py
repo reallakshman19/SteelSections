@@ -213,6 +213,10 @@ def _basis_equal(a,b):
 
 
 def resistance_for(code,spec,actions,*,bearing_basis_valid=True,bearing_basis_reason=None):
+    from core.us_code_basis import US_CODE
+    if code==US_CODE:
+        from core.us_joint_limits import joint_limits
+        return joint_limits(spec,actions)
     mode=spec.get("type")
     if not isinstance(spec.get("reference"),str) or not spec["reference"].strip():raise ValueError("Explicit resistance source/reference required")
     if mode=="weld":
@@ -239,7 +243,7 @@ def resistance_for(code,spec,actions,*,bearing_basis_valid=True,bearing_basis_re
         return r
     raise ValueError("Select explicit weld or bolt group")
 
-def assess_joint_connections(model,fe,ends,uls,*,p_delta=False):
+def assess_joint_connections(model,fe,ends,uls,*,p_delta=False,physical_equilibrium=None):
     specs=model.design_opts.get("joint_connection_checks",[])
     if not isinstance(specs,list):return {"status":"NOT_EVALUATED","reason":"Connection checks must be a list","checks":[]}
     supports={s.port_id for s in model.supports}
@@ -273,6 +277,11 @@ def assess_joint_connections(model,fe,ends,uls,*,p_delta=False):
             _vec(spec.get("offset_nuv_mm"),3)
             record.update(port_id=port,section=m.section,type=spec.get("type"),reference=spec.get("reference"),
                           plane=spec.get("plane"),offset_nuv_mm=spec["offset_nuv_mm"],basis=BASIS)
+            from core.us_code_basis import US_CODE, jurisdiction_applicability
+            if model.code_basis==US_CODE:
+                if jurisdiction_applicability(model)["status"]=="EDITION_MISMATCH":raise ValueError("Declared adoption differs from AISC 360-22")
+                if model.design_opts.get("us_code_basis",{}).get("method")!="LRFD":raise ValueError("Explicit LRFD workbench scope required")
+                if not _basis_equal(spec.get("connection_context"),bearing_context(model,port)):raise ValueError("Source-declared connection geometry context missing or changed; reconfirm")
             binding_valid=True
             binding_reason=None
             if spec.get("type")=="bolt" and spec.get("bearing_parts"):
@@ -304,6 +313,12 @@ def assess_joint_connections(model,fe,ends,uls,*,p_delta=False):
                     "basis":"Algebraic nodal balance, not independent global physical P-Delta equilibrium"}
                 if cr["joint_balance"]["status"]=="FAIL":cr["status"]="FAIL"
                 elif cr["joint_balance"]["status"]=="NOT_EVALUATED" and cr["status"]!="FAIL":cr["status"]="NOT_EVALUATED"
+                if model.code_basis==US_CODE and cr.get("clause_checks"):
+                    eq=(physical_equilibrium or {}).get(case,{})
+                    if eq.get("status")!="PASS" or cr["joint_balance"]["status"]!="PASS":
+                        cr.update(diagnostic_ur=cr.get("ur"),ur=None,status="FAIL" if cr["status"]=="FAIL" else "NOT_EVALUATED",demand_integrity=eq)
+                        for row in cr["clause_checks"].values():
+                            row.update(diagnostic_ur=row.get("ur"),ur=None,status="FAIL" if row["status"]=="FAIL" else "NOT_EVALUATED")
             statuses=[c["status"] for c in record["cases"].values()]
             record["status"]="FAIL" if "FAIL" in statuses else "NOT_EVALUATED" if not statuses or "NOT_EVALUATED" in statuses else "REVIEW"
         except (ValueError,KeyError,TypeError,np.linalg.LinAlgError) as e:record["reason"]=str(e)

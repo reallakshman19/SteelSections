@@ -1,6 +1,6 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v44-str41";
+const CACHE_VERSION = "steelsections-static-v65-str62";
 const SHELL_ASSETS = [
   "./index.html",
   "./reference-catalogue.html",
@@ -9,12 +9,26 @@ const SHELL_ASSETS = [
   "./styles.css",
   "./app.mjs",
   "./analysis-worker.mjs",
+  "./aisc-benchmark-sections.mjs",
+  "../data/aisc_benchmark_manifest.json",
   "./design-fields.mjs",
   "./db-catalog.mjs",
   "./case-catalog.mjs",
   "./context-menu.mjs",
   "./workbench-entity-inspector.mjs",
   "./workbench-load-editor.mjs",
+  "./environmental-code-profile.mjs",
+  "./workbench-environmental-loads.mjs",
+  "./environmental-wind.mjs",
+  "./workbench-environmental-wind.mjs",
+  "./environmental-seismic.mjs",
+  "./environmental-floor-distribution.mjs",
+  "./workbench-environmental-seismic.mjs",
+  "./environmental-external-actions.mjs",
+  "./workbench-environmental-external.mjs",
+  "./environmental-combination-review.mjs",
+  "./environmental-results-review.mjs",
+  "./workbench-environmental-review.mjs",
   "./workbench-bulk-load-register.mjs",
   "./workbench-pipe-reactions.mjs",
   "./workbench-pipe-custody.mjs",
@@ -25,6 +39,19 @@ const SHELL_ASSETS = [
   "./workbench-connection-detail.mjs",
   "./workbench-joint-templates.mjs",
   "./workbench-results-explorer.mjs",
+  "./workbench-clause-explorer.mjs",
+  "./us-tension-panel.mjs",
+  "./us-flexure-panel.mjs",
+  "./us-eg-panel.mjs",
+  "./us-h-panel.mjs",
+  "./us-joint-limits-panel.mjs",
+  "./us-aci-base-panel.mjs",
+  "./us-aci-pad-panel.mjs",
+  "./us-h-binding-panel.mjs",
+  "./us-f3-f6-e4-panel.mjs",
+  "./workbench-utilization-overlay.mjs",
+  "./workbench-component-heat.mjs",
+  "./workbench-heat-export.mjs",
   "./workbench-assembly-library.mjs",
   "./workbench-geometry-preview.mjs",
   "./workbench-site-detail.mjs",
@@ -48,6 +75,7 @@ const SHELL_ASSETS = [
   "../data/materials_catalog.json",
   "../data/published_supplement_r01.json",
   "../data/published_supplement_r02.json",
+  "../data/published_us_reference_r01.json",
   "./published-supplement.mjs",
   "../data/anchors_eta_catalog.json",
   "../data/examples/T1_2Tier_Rack_BS5950.json",
@@ -58,6 +86,13 @@ const SHELL_ASSETS = [
   "./svg-structure.mjs",
   "./workbench-panel.mjs",
   "./workbench-spatial.mjs",
+  "./workbench-overlay-links.mjs",
+  "./workbench-overlay-config.mjs",
+  "./workbench-ur-heatmap.mjs",
+  "./workbench-signed-heatmap.mjs",
+  "./workbench-component-overlay.mjs",
+  "./workbench-overlay-export.mjs",
+  "./workbench-result-metrics.mjs",
   "./workbench-store.mjs",
   "./local-store.mjs",
   "./runtime-config.json",
@@ -74,11 +109,28 @@ function isImmutableAsset(pathname) {
   );
 }
 
+// First worker startup can beat clients.claim(). Cache the exact built
+// runtime and content-addressed bundle during installation too, so a warmed
+// offline reload cannot depend on the browser HTTP cache.
+async function warmBuiltRuntime(cache) {
+  try {
+    const cfg=await (await cache.match("./runtime-config.json")).json();
+    if(!cfg.bundleURL)return; // source checkout preview has no built bundle
+    const response=await fetch(new URL("../build-manifest.json",self.location.href),{cache:"no-cache"});
+    if(!response.ok)return;
+    const manifest=await response.json(),bundle=new URL(cfg.bundleURL,self.location.href);
+    const files=Object.keys(manifest).filter(name=>name.startsWith("runtime/")||name.startsWith("wheels/"));
+    const root=new URL("../",self.location.href);
+    const urls=[bundle.href,...files.map(name=>new URL(name,root).href)].filter(url=>new URL(url).origin===self.location.origin);
+    await Promise.allSettled(urls.map(async url=>{if(!(await cache.match(url)))await cache.add(url);}));
+  }catch(_){/* online worker may still hydrate and cache individual assets */}
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
-      .then((cache) => Promise.allSettled(SHELL_ASSETS.map(asset => cache.add(asset))))
+      .then(async cache => {await Promise.allSettled(SHELL_ASSETS.map(asset => cache.add(asset)));await warmBuiltRuntime(cache);})
       .then(() => self.skipWaiting())
   );
 });
@@ -106,7 +158,7 @@ self.addEventListener("fetch", (event) => {
         const hit = await cache.match(request);
         if (hit) return hit;
         const resp = await fetch(request);
-        if (resp && resp.ok) cache.put(request, resp.clone());
+        if (resp && resp.ok) {try {await cache.put(request, resp.clone());} catch (_) {/* quota must not prevent online solve */}}
         return resp;
       })
     );
@@ -118,7 +170,7 @@ self.addEventListener("fetch", (event) => {
       .then(async (resp) => {
         if (resp && resp.ok) {
           const cache = await caches.open(CACHE_VERSION);
-          cache.put(request, resp.clone());
+          try {await cache.put(request, resp.clone());} catch (_) {/* online response remains usable */}
         }
         return resp;
       })

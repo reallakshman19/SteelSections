@@ -1,0 +1,314 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "US-E4-WT7x34-E7-AXIAL",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "ASTM A992",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 199947.96150188247,
+    "poisson_ratio": 0.2946428571428572,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        6.096,
+        0,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 6.096,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "TEST DECLARED WT7x34",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M",
+      "Le_x_m": 6.096,
+      "Le_y_m": 6.096,
+      "L_ltb_m": 6.096,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S",
+      "port_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S2",
+      "port_id": "B",
+      "xyz_m": [
+        6.096,
+        0,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "L",
+      "label": "L",
+      "target_type": "port",
+      "target_id": "B",
+      "xyz_m": [
+        6.096,
+        0,
+        0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "D": {
+          "FX": -88.96443230521
+        },
+        "L": {
+          "FX": -266.89329691563
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "G2-ULS": {
+        "D": 1.2,
+        "L": 1.6
+      }
+    },
+    "SLS": {
+      "G2-SERVICE": {
+        "D": 1,
+        "L": 1
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "name": "TEST DECLARED WT7x34",
+      "section_type": "WT",
+      "mass_kg_m": 50.597574081364826,
+      "D": 0.178308,
+      "B": 0.254,
+      "t": 0.010540999999999998,
+      "T": 0.018288,
+      "A": 0.0064516,
+      "Ixx": 1.3569144474559998e-05,
+      "Iyy": 2.5265247533919997e-05,
+      "Zxx": 9.324239416000001e-05,
+      "Zyy": 0.0001982834744,
+      "Sxx": 0.0001704254656,
+      "Syy": 0.00030152197759999994,
+      "rxx": 0.045974,
+      "ryy": 0.062484,
+      "J": 6.243471383999999e-07,
+      "u": null,
+      "x": null,
+      "cw_m6": 8.620001315937079e-10,
+      "shear_center_y0_m": 0.023622,
+      "tee_axis_basis": "SOURCE_X_X_Y_Y_CENTROIDAL",
+      "tee_property_reference": "AISC Companion v16 E.7 E-49\u2013E-53; WT7x34 source geometry and shear center; declared test",
+      "source_line": "AISC E.7 example and interim CMCcomb WT7x34 geometry; not official full shape database"
+    }
+  ],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "TEST ONLY",
+      "combination_reference": "AISC E.7 published 20 kip D, 60 kip L; actual combinations 1.2D+1.6L TEST"
+    },
+    "us_member_bindings": {
+      "M": {
+        "G2-ULS": {
+          "E4": {
+            "schema": "steel-sections/us-member-binding/1",
+            "model_basis_sha256": "f178e47e2afecdbc2a4792da5c96fd45c4f916d25b716ae5cf5fb1a8fa5af505",
+            "member_id": "M",
+            "case_id": "G2-ULS",
+            "section": "TEST DECLARED WT7x34",
+            "grade": "ASTM A992",
+            "method": "LRFD",
+            "kind": "E4",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "geometry": {
+              "bf_mm": 254.0,
+              "tf_mm": 18.288,
+              "d_mm": 178.308,
+              "tw_mm": 10.540999999999999,
+              "ag_mm2": 6451.6,
+              "rx_mm": 45.974000000000004,
+              "ry_mm": 62.483999999999995,
+              "ix_mm4": 13569144.474559998,
+              "iy_mm4": 25265247.533919998,
+              "j_mm4": 624347.1383999998
+            },
+            "section_reference": "AISC Companion v16 E.7 E-49\u2013E-53; WT7x34 source geometry and shear center; declared test",
+            "material_reference": "E.7 source ASTM A992, E and G",
+            "clear_web_ratio": null,
+            "clear_web_reference": null,
+            "lx_eff_mm": 6096.0,
+            "ly_eff_mm": 6096.0,
+            "lb_mm": null,
+            "restraint_reference": "E.7 pinned-pinned 20-ft effective lengths and reviewed twist/warping scope; declared not physical design",
+            "confirmed": true,
+            "source_class": "PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED",
+            "g_mpa": 77221.28168348565,
+            "cw_mm6": 862000131.5937079,
+            "y0_mm": 23.622,
+            "lz_eff_mm": 6096.0,
+            "tee_property_reference": "AISC Companion v16 E.7 E-49\u2013E-53; WT7x34 source geometry and shear center; declared test"
+          }
+        }
+      }
+    }
+  },
+  "metadata": {
+    "include_self_weight": false
+  },
+  "revision": 1
+}

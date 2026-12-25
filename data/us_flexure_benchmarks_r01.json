@@ -1,0 +1,12 @@
+{
+ "schema":"steel-sections/us-flexure-benchmarks/1",
+ "source":"AISC v16.0 Companion Vol. 1, F.1-1B, F.1-2B, F.1-3B (F-8, F-10–11, F-14–15)",
+ "source_url":"https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/",
+ "scope":"Source-specific numerical controls only, not a licensed full AISC shape database. Source-rounded input and strength values retained.",
+ "section":{"designation":"W18x50","grade":"ASTM A992/A992M","Fy_ksi":50,"E_ksi":29000,"ry_in":1.65,"Sx_in3":88.9,"Zx_in3":101,"J_in4":1.24,"rts_in":1.98,"ho_in":17.4},
+ "cases":[
+  {"id":"F.1-1B","page":65,"lb_ft":0,"quarter_ratios":[1,1,1],"regime":"YIELDING","expected":{"LRFD":{"demand_kipft":266,"available_kipft":379},"ASD":{"demand_kipft":184,"available_kipft":252}},"cb":1,"nominal_kipft":421},
+  {"id":"F.1-2B","page":67,"lb_ft":11.7,"quarter_ratios":[0.972,1,0.972],"regime":"INELASTIC_LTB","expected":{"LRFD":{"demand_kipft":266,"available_kipft":304},"ASD":{"demand_kipft":184,"available_kipft":202}},"cb":1.01,"nominal_kipft":338},
+  {"id":"F.1-3B","page":71,"lb_ft":17.5,"quarter_ratios":[0.438,0.750,0.938],"regime":"ELASTIC_LTB","expected":{"LRFD":{"demand_kipft":266,"available_kipft":288},"ASD":{"demand_kipft":184,"available_kipft":192}},"cb":1.30,"nominal_kipft":320}
+ ]
+}

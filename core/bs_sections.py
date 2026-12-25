@@ -38,7 +38,7 @@ class BSSection:
 # closed-section LTB treatment, RHS/EA use the elastic torsional reference.
 NONAPPLICABLE_FIELDS = {
     "CHS": frozenset(("u", "x")), "SHS": frozenset(("u", "x")),
-    "RHS": frozenset(("u", "x")), "EA": frozenset(("u", "x", "Sxx", "Syy")),
+    "RHS": frozenset(("u", "x")), "EA": frozenset(("u", "x", "Sxx", "Syy")), "WT": frozenset(("u", "x")),
 }
 
 

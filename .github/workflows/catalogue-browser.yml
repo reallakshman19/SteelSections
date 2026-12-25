@@ -7,6 +7,7 @@ on:
       - 'data/bs_sections_catalog.csv'
       - 'data/published_supplement_r01.json'
       - 'data/published_supplement_r02.json'
+      - 'data/published_us_reference_r01.json'
       - 'data/generic_support_shapes_r02.json'
       - 'tests/replay_str_catalogue_autoload.py'
       - 'tests/replay_str_ir2_examples_browser.py'
@@ -22,6 +23,15 @@ on:
       - 'tests/replay_pilot06_build_calculate.py'
       - 'tests/replay_pilot07_sections.py'
       - 'tests/replay_civil_ux01_workflow.py'
+      - 'tests/replay_shear_frame_browser.py'
+      - 'tests/replay_shear_3d_browser.py'
+      - 'tests/replay_roadmap_browser.py'
+      - 'tests/fixtures/roadmap-industrial-reference.json'
+      - 'tests/fixtures/roadmap-legacy-spring.json'
+      - 'tests/fixtures/shear-3d-opensees-reference.json'
+      - 'tests/fixtures/shear-frame-cantilever.json'
+      - 'tests/replay_svg_overlay_links.py'
+      - 'tests/replay_svg_model_labels.py'
       - 'tests/replay_civil_ux01_native_zoom.py'
       - 'tests/replay_civil_ux02_loads.py'
       - 'tests/replay_civil_ux03_pipe_reactions.py'
@@ -29,6 +39,29 @@ on:
       - 'tests/replay_civil_ir03_reporting.py'
       - 'tests/replay_civil_ir03_streamed.py'
       - 'tests/replay_civil_ir04_desktop.py'
+      - 'tests/replay_environmental_ws01.py'
+      - 'tests/replay_environmental_ws02.py'
+      - 'tests/replay_environmental_ws03.py'
+      - 'tests/replay_environmental_external_ws04.py'
+      - 'tests/replay_environmental_review_ws05.py'
+      - 'tests/replay_environmental_ws06_browser.py'
+      - 'tests/replay_environmental_ws08_reference.py'
+      - 'tests/replay_environmental_ws09_reference.py'
+      - 'tests/replay_environmental_ws10_reference.py'
+      - 'tests/fixtures/ws10_is_reference_project_inputs.mjs'
+      - 'tests/fixtures/ws09_jrc_reference_project_inputs.mjs'
+      - 'tests/fixtures/ws08_fema_reference_project_inputs.mjs'
+      - 'tests/ws06_connected_environmental.py'
+      - 'tests/test_environmental_review_ws05.mjs'
+      - 'tests/fixtures/environmental-review-ws05.mjs'
+      - 'tests/test_environmental_external_ws04.mjs'
+      - 'tests/fixtures/external-environmental-ws04.mjs'
+      - 'tests/fixtures/external-environmental-ws04.json'
+      - 'tests/test_environmental_seismic_ws03.mjs'
+      - 'tests/fixtures/seismic_ws03_fixtures.mjs'
+      - 'tests/test_environmental_wind_ws02.mjs'
+      - 'tests/fixtures/wind_ws02_fixtures.mjs'
+      - 'tests/test_environmental_code_profile.mjs'
       - 'tests/test_workbench_ir04_draft_tuple.mjs'
       - 'tests/ir03_reporting_fixture.py'
       - 'tests/test_workbench_ir03_reporting.mjs'
@@ -53,6 +86,26 @@ on:
       - 'tests/fixtures/joint-s04-controlled.json'
       - 'tests/test_workbench_pipe_reactions.mjs'
       - 'tests/fixtures/pipe-reactions/**'
+      - 'tests/replay_us01_desktop.py'
+      - 'tests/replay_clause_registry_desktop.py'
+      - 'tests/replay_clause_crosscode.py'
+      - 'tests/test_clause_workbench.py'
+      - 'tests/fixtures/us-d2-h1-case-dispatch.json'
+      - 'tests/fixtures/us01-workbench-control.json'
+      - 'tests/fixtures/us-g2-major-control.json'
+      - 'tests/fixtures/us-member-*-control.json'
+      - 'tests/fixtures/us-aci-group-*.json'
+      - 'tests/fixtures/us-source-reference-cantilever.json'
+      - 'data/us_tension_benchmarks_r01.json'
+      - 'data/us_flexure_benchmarks_r01.json'
+      - 'web/us-flexure-panel.mjs'
+      - 'data/us_eg_benchmarks_r01.json'
+      - 'web/us-eg-panel.mjs'
+      - 'data/us_h_benchmarks_r01.json'
+      - 'web/us-h-panel.mjs'
+      - 'web/us-h-binding-panel.mjs'
+      - 'data/us_f3_f6_e4_benchmarks_r01.json'
+      - 'web/us-f3-f6-e4-panel.mjs'
       - 'core/**'
       - '.github/workflows/catalogue-browser.yml'
   workflow_dispatch:
@@ -61,7 +114,7 @@ permissions:
 jobs:
   desktop:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -71,6 +124,18 @@ jobs:
       - run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
       - run: python -m pip install playwright==1.62.0
       - run: python -m playwright install --with-deps chromium
+      - name: Replay US code profile and AISC published tension diagnostics
+        run: python tests/replay_us01_desktop.py --site _site --evidence evidence/us01
+      - name: Replay actual clause input and result links across US, UK and Eurocode
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/cmccomb/structural-shapes/afacff69cc69fb098d8eee6a26b11022a81a5c50/data/aisc-v16.csv -o "$RUNNER_TEMP/aisc-v16.csv"
+          echo "4748bc7fa63fddcd9d2460515e49ed0a91a9ae7c18dfb025cf8cf98870f1d3d2  $RUNNER_TEMP/aisc-v16.csv" | sha256sum -c
+          STR_INTERIM_CSV="$RUNNER_TEMP/aisc-v16.csv" node --test tests/test_us_section_intake.mjs
+          python tests/replay_clause_registry_desktop.py --site _site --evidence evidence/clauses --interim-csv "$RUNNER_TEMP/aisc-v16.csv"
+      - name: Replay nine actual industrial models across three code profiles
+        run: python tests/replay_clause_crosscode.py --site _site --evidence evidence/clause-crosscode
       - run: python tests/replay_str_catalogue_autoload.py --site _site --evidence evidence
       - name: Replay converted arrays in desktop WASM
         shell: bash
@@ -99,8 +164,80 @@ jobs:
         run: python tests/replay_pilot06_build_calculate.py --site _site --evidence evidence/build-calculate
       - name: Replay three source-bound R02 sections and D/H weight scope
         run: python tests/replay_pilot07_sections.py --site _site --evidence evidence/R02-sections
+      - name: Verify exact SVG label-to-input linkage and draft/undo
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_overlay_links.py --site _site --evidence evidence/svg-overlay-links
+          cp _site/build-manifest.json evidence/svg-overlay-links/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-overlay-links/commit-tree.txt
+          (cd evidence/svg-overlay-links && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify exact model, grade, local release, global restraint and spring labels
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_model_labels.py --site _site --evidence evidence/svg-model-labels
+          cp _site/build-manifest.json evidence/svg-model-labels/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-model-labels/commit-tree.txt
+          (cd evidence/svg-model-labels && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify exact load ID, station, signed case/component and environmental source labels
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_load_labels.py --site _site --evidence evidence/svg-load-labels
+          cp _site/build-manifest.json evidence/svg-load-labels/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-load-labels/commit-tree.txt
+          (cd evidence/svg-load-labels && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify overlay presets, independent label groups, result state, collision and legend filter
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_overlay_config.py --site _site --evidence evidence/svg-overlay-config
+          cp _site/build-manifest.json evidence/svg-overlay-config/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-overlay-config/commit-tree.txt
+          (cd evidence/svg-overlay-config && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify reported numeric UR bands, status and exact read-only source links
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_ur_heatmap.py --site _site --evidence evidence/svg-ur-heatmap
+          cp _site/build-manifest.json evidence/svg-ur-heatmap/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-ur-heatmap/commit-tree.txt
+          (cd evidence/svg-ur-heatmap && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify exact signed ULS cut samples, selected scalar envelope, SLS DOFs and six reaction components
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_signed_heatmap.py --site _site --evidence evidence/svg-signed-heatmap
+          cp _site/build-manifest.json evidence/svg-signed-heatmap/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-signed-heatmap/commit-tree.txt
+          (cd evidence/svg-signed-heatmap && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify separate exact component result sources and signed joint member-end overlays
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_component_overlay.py --site _site --evidence evidence/svg-component-overlay
+          cp _site/build-manifest.json evidence/svg-component-overlay/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-component-overlay/commit-tree.txt
+          (cd evidence/svg-component-overlay && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify 102/300/1002-node offline overlays and annotated SVG/PNG
+        run: |
+          PYTHONPATH=. CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_overlay_qualification.py --site _site --evidence evidence/svg-overlay-qualification
+          cp _site/build-manifest.json evidence/svg-overlay-qualification/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-overlay-qualification/commit-tree.txt
+          (cd evidence/svg-overlay-qualification && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify actual Chrome zoom overlays and exact renumber undo redo
+        run: |
+          python tests/replay_svg_overlay_native_zoom.py --site _site --evidence evidence/svg-overlay-native-zoom
+          cp _site/build-manifest.json evidence/svg-overlay-native-zoom/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/svg-overlay-native-zoom/commit-tree.txt
+          (cd evidence/svg-overlay-native-zoom && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Replay Civil UX workflow routing and compact desktop layout
         run: CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_civil_ux01_workflow.py --site _site --evidence evidence/civil-ux01
+      - name: Verify optional shear-flexible frame and stale-result handling offline
+        run: |
+          python tests/replay_shear_frame_browser.py --site _site --evidence evidence/shear-frame
+          cp _site/build-manifest.json evidence/shear-frame/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/shear-frame/commit-tree.txt
+          (cd evidence/shear-frame && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify spatial shear-flexible candidate against frozen independent OpenSees reference
+        run: |
+          python tests/replay_shear_3d_browser.py --site _site --evidence evidence/shear-3d
+          cp _site/build-manifest.json evidence/shear-3d/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/shear-3d/commit-tree.txt
+          (cd evidence/shear-3d && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify optional spatial nonlinear, modal spectrum and corrected STAAD spring mapping offline
+        run: |
+          python tests/replay_roadmap_browser.py --site _site --evidence evidence/roadmap
+          cp _site/build-manifest.json evidence/roadmap/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/roadmap/commit-tree.txt
+          (cd evidence/roadmap && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
         run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
       - name: Verify graphical draft load application and exact signed six actions
@@ -139,6 +276,26 @@ jobs:
         run: python tests/replay_civil_ir03_streamed.py --site _site --evidence evidence/civil-ir03-streamed
       - name: Replay desktop canvas size, resizable dock and keyboard controls
         run: python tests/replay_civil_ir04_desktop.py --site _site --evidence evidence/civil-ir04
+      - name: Verify environmental basis input, provenance and unchanged physical model
+        run: node --test tests/test_environmental_code_profile.mjs
+      - name: Replay environmental basis preview, review, save/reopen and solver parity
+        run: python tests/replay_environmental_ws01.py --site _site --evidence evidence/environmental-ws01
+      - name: Verify direct steel wind projection, quadrature and receipt custody
+        run: node --test tests/test_environmental_wind_ws02.mjs
+      - name: Replay actual generated wind, explicit combinations and analytical cantilever
+        run: python tests/replay_environmental_ws02.py --site _site --evidence evidence/environmental-ws02
+      - name: Verify physical mass inventory, source allocation and static inertia custody
+        run: node --test tests/test_environmental_seismic_ws03.mjs
+      - name: Replay actual static seismic mass register, eccentric action and analytical cantilever
+        run: python tests/replay_environmental_ws03.py --site _site --evidence evidence/environmental-ws03
+      - name: Verify original standalone external source and ownership custody
+        run: node --test tests/test_environmental_external_ws04.mjs
+      - name: Replay actual standalone external source mapping and paired resultants
+        run: python tests/replay_environmental_external_ws04.py --site _site --evidence evidence/environmental-ws04
+      - name: Verify project-reviewed combination and exact concurrent result review
+        run: node --test tests/test_environmental_review_ws05.mjs
+      - name: Replay actual combination staging, base datum, relative drift and connection demand
+        run: python tests/replay_environmental_review_ws05.py --site _site --evidence evidence/environmental-ws05
       - name: Replay actual catalogue, revision restore and source-matched reports
         run: python tests/replay_civil_ux09_catalogue_report.py --site _site --evidence evidence/civil-ux09
       - name: Check out exact audited baseline for matched journeys
@@ -162,8 +319,32 @@ jobs:
           name: desktop-engineering-replay
           path: |
             evidence
+            !evidence/svg-overlay-links/**
+            !evidence/svg-model-labels/**
+            !evidence/svg-load-labels/**
+            !evidence/svg-overlay-config/**
+            !evidence/svg-ur-heatmap/**
+            !evidence/svg-signed-heatmap/**
+            !evidence/svg-component-overlay/**
+            !evidence/svg-overlay-qualification/**
+            !evidence/svg-overlay-native-zoom/**
             !evidence/civil-ux09/**
             !evidence/civil-ux10/**
+            !evidence/us01/**
+            !evidence/clauses/**
+            !evidence/clause-crosscode/**
+            !evidence/roadmap/**
+            !evidence/environmental-ws02/**
+            !evidence/environmental-ws03/**
+            !evidence/environmental-ws04/**
+            !evidence/environmental-ws05/**
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: us-code-desktop-exact
+          path: |
+            evidence/us01
+            evidence/candidate-build-manifest.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -174,3 +355,75 @@ jobs:
         with:
           name: civil-ux10-exact-matched
           path: evidence/civil-ux10
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clause-registry-desktop
+          path: |
+            evidence/clauses
+            evidence/candidate-build-manifest.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: environmental-ws02-ws05-exact
+          path: |
+            evidence/environmental-ws02
+            evidence/environmental-ws03
+            evidence/environmental-ws04
+            evidence/environmental-ws05
+            evidence/candidate-build-manifest.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clause-crosscode-desktop
+          path: evidence/clause-crosscode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-overlay-links-exact
+          path: evidence/svg-overlay-links
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-model-labels-exact
+          path: evidence/svg-model-labels
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-load-labels-exact
+          path: evidence/svg-load-labels
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-overlay-config-exact
+          path: evidence/svg-overlay-config
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-ur-heatmap-exact
+          path: evidence/svg-ur-heatmap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-signed-heatmap-exact
+          path: evidence/svg-signed-heatmap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-component-overlay-exact
+          path: evidence/svg-component-overlay
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-overlay-qualification-exact
+          path: evidence/svg-overlay-qualification
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: svg-overlay-native-zoom-exact
+          path: evidence/svg-overlay-native-zoom
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sequential-roadmap-spatial-review
+          path: evidence/roadmap

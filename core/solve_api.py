@@ -93,12 +93,69 @@ def _workbench_screening_report(result):
         "hard_resistance_failure_count":hard,"max_comparable_ur":max(comparable) if comparable else None}}
 
 
+def _case_demand_integrity(result):
+    """US presentation/export guard: raw diagnostic values are not assessed demand.
+    Preserve actual frame, source checks, overload flags and balanced named ULS.
+    No change to physical or algebraic solver, no tolerance changes.
+    """
+    steel=result.get("steel_design",{})
+    if steel.get("code_basis")!="AISC360_ASCE7_ACI318":return result
+    failed={name:eq for name,eq in result.get("equilibrium_by_combo",{}).items() if eq.get("status")=="FAIL" and name in result.get("combination_factors",{}).get("ULS",{})}
+    if not failed:return result
+    note="Physical equilibrium FAILED for this exact named ULS. Numeric resistance/demand screen is diagnostic only; no assessed utilization."
+    members={}
+    def hold(row,eq):
+        value=row.get("Gov. UR")
+        if type(value) not in (int,float) or not math.isfinite(value):return row
+        raw_status=row.get("Status")
+        return {**row,"Status":"FAIL" if raw_status=="FAIL" or value>1 else "NOT_EVALUATED","Gov. UR":None,
+                "Diagnostic Gov. UR":value,"diagnostic_original_status":raw_status,"demand_integrity_status":"PHYSICAL_EQUILIBRIUM_FAIL",
+                "demand_integrity":eq,"Review warnings":note+(" "+row["Review warnings"] if row.get("Review warnings") else "")}
+    import math
+    for mid,r in steel.get("members",{}).items():
+        row={**r};cases=r.get("case_checks",{})
+        if isinstance(cases,dict):
+            row["case_checks"]={k:hold(v,failed[k]) if k in failed else v for k,v in cases.items()}
+        # Raw nested evaluator receipts remain available for trace construction;
+        # annotate their named case explicitly rather than erase the only raw.
+        for key in ("h1_case_checks","g2_case_checks","additional_member_case_checks","combo_checks"):
+            rec=r.get(key)
+            if isinstance(rec,dict):row[key]={k:{**v,"demand_integrity_status":"PHYSICAL_EQUILIBRIUM_FAIL","demand_integrity":failed[k],"diagnostic_only":True} if k in failed and isinstance(v,dict) else v for k,v in rec.items()}
+        if r.get("Gov. Combo") in failed:row=hold(row,failed[r["Gov. Combo"]])
+        else:row["Review warnings"]=(row.get("Review warnings","")+" Some named ULS have failed physical equilibrium; aggregate cannot establish full governing coverage.").strip()
+        members[mid]=row
+    assessed=[r["Gov. UR"] for r in members.values() if type(r.get("Gov. UR")) in (float,int)]
+    return {**result,"steel_design":{**steel,"members":members,"max_ur":max(assessed,default=None),"demand_integrity_failed_cases":list(failed),"demand_integrity_note":note}}
+
 def _workbench_result(obj, sections=None):
     from core.workbench_schema import ProjectModel, compute_model_hashes
     from core.template_converter import solve_workbench_v2
     model = ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
-    solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"))
-    result = _workbench_screening_report(solved)
+    trace={}
+    solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"),clause_trace_sink=trace)
+    result = _case_demand_integrity(_workbench_screening_report(solved))
+    if model.metadata.get("environmental_wind_receipts"):
+        # Reporting boundary only; do not alter displacements, forces, capacities
+        # or internal solver verdicts. Project input is not code qualification.
+        original = result.get("analysis_status","NOT_REPORTED")
+        result = {**result, "environmental_assessment": {"status":"PROJECT_INPUT_WIND_SCREENING_ONLY", "basis":"Reviewed side-only centreline pressure, composite Gauss point-action representation; end-face and aerodynamic torsion excluded; local diagrams discrete; no code or dynamic qualification.", "original_screening_status":original, "cases":[r["case_name"] for r in model.metadata["environmental_wind_receipts"]]}, **({"analysis_status":"REVIEW"} if original=="PASS" else {})}
+    if model.metadata.get("environmental_seismic_receipts"):
+        prior = result.get("environmental_assessment")
+        original = prior["original_screening_status"] if prior else result.get("analysis_status","NOT_REPORTED")
+        seismic = {"status":"PROJECT_INPUT_STATIC_SEISMIC_SCREENING_ONLY", "basis":"Reviewed physical mass register and signed equivalent-static acceleration; mass-centre eccentric moments transported once; no response spectrum, modal or code qualification.", "original_screening_status":original, "cases":[r["case_name"] for r in model.metadata["environmental_seismic_receipts"]]}
+        if prior:
+            seismic = {"status":"PROJECT_INPUT_WIND_AND_STATIC_SEISMIC_SCREENING_ONLY","original_screening_status":original,"wind":prior,"seismic":seismic,"cases":prior["cases"]+seismic["cases"]}
+        result = {**result,"environmental_assessment":seismic,**({"analysis_status":"REVIEW"} if original=="PASS" else {})}
+    if model.metadata.get("environmental_external_receipts"):
+        prior=result.get("environmental_assessment")
+        original=prior["original_screening_status"] if prior else result.get("analysis_status","NOT_REPORTED")
+        ext={"status":"PROJECT_REVIEWED_EXTERNAL_ENVIRONMENTAL_INPUT_ONLY","basis":"Original source-neutral named absolute support actions, reviewed single datum transport and ownership pairing; upstream analysis not independently certified, no code qualification.","original_screening_status":original,"cases":[c["name"] for r in model.metadata["environmental_external_receipts"] for c in r["cases"]],"pairs":[{"external_case":p["external_case"],"direct_case":p["direct_case"]} for p in model.metadata.get("environmental_external_pairings",[])]}
+        if prior:ext={**ext,"status":"PROJECT_INPUT_DIRECT_AND_EXTERNAL_ENVIRONMENTAL_SCREENING_ONLY","direct":prior,"cases":prior["cases"]+ext["cases"]}
+        result={**result,"environmental_assessment":ext,**({"analysis_status":"REVIEW"} if original=="PASS" else {})}
+    if model.metadata.get("environmental_combination_reviews"):
+        from dataclasses import asdict
+        from core.environmental_factor_review import report_factor_reviews
+        result={**result,"environmental_factor_reviews":report_factor_reviews(asdict(model))}
     hashes = compute_model_hashes(model)
     from core.published_supplement import bindings,workbench_names
     published=bindings(workbench_names(model))
@@ -113,7 +170,9 @@ def _workbench_result(obj, sections=None):
         custody={"status":"RECONCILED_ACTIVE_SOURCE_ACTIONS" if records else "HISTORICAL_REMOVED_SOURCE_ACTIONS",
                  "active_source_sha256":sorted({r["source"]["sha256"] for r in records}),
                  "basis":"Stored reviewed import reconciliation; not proof the upstream piping project is current."}
-    return {"schema":"steel-sections/workbench-v2",**({"published_section_bindings":published} if published else {}),**({"source_action_custody":custody} if custody else {}),"input_sha256":hashes["canonical_sha256"],"hashes":hashes,
+    from core.clause_registry import build_clause_registry
+    clauses=build_clause_registry(model,result,trace.get("legacy",{}),trace.get("d2",{}),hashes["canonical_sha256"])
+    return {"schema":"steel-sections/workbench-v2","clause_registry":clauses,**({"published_section_bindings":published} if published else {}),**({"source_action_custody":custody} if custody else {}),"input_sha256":hashes["canonical_sha256"],"hashes":hashes,
             "solver":{"name":"PyNiteFEA","version":importlib.metadata.version("PyNiteFEA")},"result":result}
 
 
@@ -134,10 +193,11 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
         obj["metadata"] = {**(obj.get("metadata") or {}), "analysis_method":request["analysis_method"]}
     envelope = _workbench_result(obj)
     r = envelope["result"]
-    small = {k:v for k,v in envelope.items() if k != "result"}
+    small = {k:v for k,v in envelope.items() if k not in ("result","clause_registry")}
+    small["clause_registry_summary"]={"schema":envelope["clause_registry"]["schema"],"receipt_count":len(envelope["clause_registry"]["receipts"]),"coverage_complete":False,"reason":"Load full verified result for clause details."}
     small["result"] = {k:r[k] for k in (
         "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
-        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit",
+        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews",
     ) if k in r}
     steel = r.get("steel_design", {})
     small["result"]["steel_design"] = {k:v for k,v in steel.items() if k in ("code_basis","grade","max_ur","status","hard_resistance_failure_count","max_comparable_ur")}

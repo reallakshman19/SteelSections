@@ -1,0 +1,95 @@
+name: Connected environmental static qualification (WS06)
+on:
+  pull_request:
+    paths:
+      - 'core/**'
+      - 'web/**'
+      - 'scripts/build_pages.py'
+      - 'tests/ws06_connected_environmental.py'
+      - 'tests/fixtures/environmental-connected-ws06.mjs'
+      - 'tests/test_environmental_connected_ws06.py'
+      - 'tests/replay_environmental_ws06_native.py'
+      - 'tests/replay_environmental_ws06_browser.py'
+      - '.github/workflows/environmental-ws06-connected.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        frames: [17, 50, 167]
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-native.lock
+      - name: Generate actual connected cases and verify independent signed resultants
+        run: python tests/replay_environmental_ws06_native.py --frames ${{ matrix.frames }} --evidence evidence
+      - name: Seal exact candidate and actual outputs
+        run: |
+          git rev-parse HEAD HEAD^{tree} > evidence/commit-tree.txt
+          (cd evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ws06-native-${{ matrix.frames }}
+          path: evidence/
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+    strategy:
+      fail-fast: false
+      matrix:
+        frames: [17, 50, 167]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-native.lock playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+      - name: Reproduce immutable historical WS06 build and verify actual candidate manifest
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin 97c6adcc1d43df351b68cfa1dd054abfc96f842c
+          git worktree add --detach _ws06_baseline FETCH_HEAD
+          test "$(git -C _ws06_baseline rev-parse HEAD)" = 97c6adcc1d43df351b68cfa1dd054abfc96f842c
+          python _ws06_baseline/scripts/build_pages.py --runtime runtime --wheels wheels --out _ws06_baseline_site
+          echo '658b9f45469888bade14eaca5fdc0213a9291015420ed832dc964bb68202cdf1  _ws06_baseline_site/build-manifest.json' | sha256sum -c
+          python - <<'PYVERIFY'
+          import hashlib,json
+          from pathlib import Path
+          root=Path("_site")
+          manifest=json.loads((root/"build-manifest.json").read_text())
+          assert {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()} == set(manifest)|{"build-manifest.json"}
+          for path,digest in manifest.items():
+              assert hashlib.sha256((root/path).read_bytes()).hexdigest()==digest,path
+          print("Verified actual candidate manifest, not historical bytes:",len(manifest))
+          PYVERIFY
+      - name: Actual browser engine, offline import and solve, full signed result export
+        run: python tests/replay_environmental_ws06_browser.py --site _site --frames ${{ matrix.frames }} --evidence evidence
+      - name: Seal exact candidate and actual outputs
+        run: |
+          cp _site/build-manifest.json evidence/candidate-build-manifest.json
+          cp _ws06_baseline_site/build-manifest.json evidence/historical-build-manifest.json
+          git -C _ws06_baseline rev-parse HEAD HEAD^{tree} > evidence/historical-commit-tree.txt
+          git rev-parse HEAD HEAD^{tree} > evidence/commit-tree.txt
+          (cd evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ws06-browser-${{ matrix.frames }}
+          path: evidence/

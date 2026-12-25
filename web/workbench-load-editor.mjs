@@ -370,6 +370,10 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
         detail.title='Signed global components: FX/FY/FZ kN; MX/MY/MZ kN·m. Dash = not supplied.';caseCell.append(detail);
       }
       const cell=row.insertCell(),buttons=el(doc,'div',undefined,'wb-load-actions');cell.append(buttons);
+      if(['environmental','environmental_seismic','environmental_external'].includes(load.interface_kind)||/^(ENVW_|ENVS_|ENVR_)/.test(String(load.id))){
+        buttons.append(el(doc,'small','Generated environmental action · review/remove batch in Environmental loads.','muted'));
+        const locate=btn('Locate',()=>onSelect(load.id));locate.setAttribute('aria-label','Locate load '+load.id);buttons.append(locate);continue;
+      }
       for (const [name, action] of [
         ['Edit', safe(() => { fresh(); buildForm('edit',load.id); })],
         ['Duplicate', safe(() => { fresh(); buildForm('duplicate',load.id); })],

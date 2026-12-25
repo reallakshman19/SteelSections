@@ -1,6 +1,14 @@
+import {isAiscReference} from "./aisc-benchmark-sections.mjs";
+import {COMPONENT_MODES,componentLink} from "./workbench-component-overlay.mjs";
+import {SIGNED_MODES,SIGNED_STYLES,signedColorBin,signedSourceLink} from "./workbench-signed-heatmap.mjs";
+import {reportedURMetric,criticalURRows,urPaintLayers,urResultLink,UR_STYLES,UR_DEFAULT_BANDS,UR_METRICS,validateURBands,validateURRange} from "./workbench-ur-heatmap.mjs";
+import {normalizeLabelConfig,filterLabelLinks,placeOverlayLabels} from "./workbench-overlay-config.mjs";
+import {modelOverlayLabels,overviewOverlayLabels,labelIdentity,labelCaption,compactLabelCaption} from "./workbench-overlay-links.mjs";
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
+import { memberHeatDatum, scopedMemberHeatDatum, heatFilterMatches, UR_STYLES as CLAUSE_UR_STYLES, placeHeatLabels, heatTitle } from "./workbench-utilization-overlay.mjs";
+import {componentHeatData} from "./workbench-component-heat.mjs";
 const NS = "http://www.w3.org/2000/svg";
 const V = (x, y, z) => [x, y, z];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -168,7 +176,7 @@ export function workplaneGridSegments(plane = "XZ", offsetM = 0, bounds3d = null
 export function memberFlangeSegments(member, dims = null) {
   if (!member || member.rotated_90 || !dims ||
     !["UB","UC"].includes(dims.family) || dims.sectionName!==member.section ||
-    dims.faceBasis!=="rolled-symmetric-centreline" || dims.source!=="repository-catalogue" ||
+    !(dims.faceBasis==="rolled-symmetric-centreline"&&dims.source==="repository-catalogue" || isAiscReference(member.section)&&dims.faceBasis==="aisc-v16-elastic-centreline"&&dims.source==="pinned-project-aisc") ||
     !Number.isFinite(dims.h_mm) || dims.h_mm<=0 || !Number.isFinite(dims.b_mm) || dims.b_mm<=0) return [];
   const a = [member.xi_m, member.yi_m, member.zi_m];
   const b = [member.xj_m, member.yj_m, member.zj_m];
@@ -448,9 +456,11 @@ export function createSpatialView(host, optsOrOnSelect) {
   const opts = typeof optsOrOnSelect === "function" ? { onSelect: optsOrOnSelect } : (optsOrOnSelect || {});
   const onSelect = opts.onSelect || (() => {});
   const onMultiSelect = opts.onMultiSelect || null;
+  const onLabelActivate=opts.onLabelActivate||(()=>{}), onLabelHover=opts.onLabelHover||(()=>{});
   const onContext = opts.onContext;
   const onHover = opts.onHover || (() => {});
   const onStatus = opts.onStatus || (() => {});
+  const onResultSelect=opts.onResultSelect||null;
   const onViewChange = opts.onViewChange || (() => {});
   const getSectionDims = opts.getSectionDims || (() => null);
   const onWorkplaneClick = opts.onWorkplaneClick || (() => {});
@@ -486,21 +496,28 @@ export function createSpatialView(host, optsOrOnSelect) {
   const resultLayer=el("g",{"data-layer":"result-overlay","pointer-events":"none"});
   let resultOverlay=null;
   let resultPaths={};
+  let heatCandidates=[];
+  const heatPointLayer=el("g",{"data-layer":"component-heat-markers","pointer-events":"none","aria-label":"Scoped connection markers at actual model points"});
+  const heatLabelsLayer=el("g",{"data-layer":"utilization-labels","aria-label":"Current governing member utilization labels"});
+  const heatCountLayer=el("text",{"data-layer":"utilization-label-count","pointer-events":"none",x:8,y:H-8,fill:"#26384a","font-weight":"600","paint-order":"stroke",stroke:"#fff","stroke-width":"3","visibility":"hidden"});
+  function removeHeatLabels(){heatCandidates=[];heatPointLayer.replaceChildren();heatLabelsLayer.replaceChildren();heatCountLayer.textContent="";heatCountLayer.setAttribute("visibility","hidden");}
+
   function initResultLayer(mode){
     resultLayer.replaceChildren();
-    resultPaths={};
-    paths[4].setAttribute("stroke",mode==="utilization"?"#81bce8":colors.selected);
-    paths[4].setAttribute("stroke-width",mode==="utilization"?"7":"4");
+    resultPaths={};removeHeatLabels();
+    paths[4].setAttribute("stroke",["utilization","ur","utilization_heat"].includes(mode)?"#81bce8":colors.selected);
+    paths[4].setAttribute("stroke-width",["utilization","ur","utilization_heat"].includes(mode)?"7":"4");
     if(mode==="off"){resultLayer.remove();return;}
-    resultLayer.setAttribute("aria-label", mode==="deflection"?"Exaggerated displaced nodal chords; not interior bending shape":
-      mode==="reactions"?"Signed global support force arrows":"Member utilization and review status");
-    const styles=mode==="utilization"?UTILIZATION_KEYS:mode==="deflection"?
+    resultLayer.setAttribute("data-overlay-mode",mode);
+    resultLayer.setAttribute("aria-label",mode==="utilization_heat"?"Fixed-scale governing member utilization heat map; scope not design approval": mode==="deflection"?"Exaggerated displaced nodal chords; not interior bending shape":
+      mode==="reactions"?"Signed global support force arrows":mode==="ur"?"Reported numerical steel UR with independent status patterns":SIGNED_MODES.includes(mode)?"Exact signed sample markers, no interpolated shape":COMPONENT_MODES.includes(mode)?"Exact component-specific result markers; joint face markers at canonical port":"Member utilization and review status");
+    const styles=mode==="utilization_heat"?CLAUSE_UR_STYLES:mode==="utilization"?UTILIZATION_KEYS:mode==="ur"?UR_STYLES:SIGNED_MODES.includes(mode)||mode==="joint-face"?SIGNED_STYLES:COMPONENT_MODES.includes(mode)?{...UR_STYLES,...UTILIZATION_KEYS}:mode==="deflection"?
       {deflection:{stroke:"#6e41a5",dash:"5 4"}}:{reactions:{stroke:"#2058a5",dash:"none"}};
-    for(const [k,v]of Object.entries(styles)){
-      const path=el("path",{fill:"none",stroke:v.stroke,"stroke-dasharray":v.dash,"stroke-width":"2.8","data-result-kind":k});
+    for(const [k,v]of (mode==="ur"?Object.entries(styles).sort(([a],[b])=>Number(["fail","review","lower"].includes(a))-Number(["fail","review","lower"].includes(b))):Object.entries(styles))){
+      const path=el("path",{fill:"none",stroke:v.stroke,"stroke-dasharray":v.dash??"none","stroke-width":mode==="utilization_heat"?"3.2":mode==="ur"&&["review","lower"].includes(k)?"1.6":mode==="ur"&&k==="fail"?"3.6":"2.8","data-result-kind":k,...(mode==="utilization_heat"?{"vector-effect":"non-scaling-stroke"}:{})});
       resultPaths[k]=path;resultLayer.append(path);
     }
-    if(mode==="utilization")viewportGroup.append(resultLayer);else viewportGroup.insertBefore(resultLayer,paths[4]);
+    if(["utilization","ur","utilization_heat",...SIGNED_MODES,...COMPONENT_MODES].includes(mode))viewportGroup.append(resultLayer);else viewportGroup.insertBefore(resultLayer,paths[4]);
   }
   function dropResultLayer(){
     if(resultOverlay){resultOverlay=null;initResultLayer("off");return true;}
@@ -520,7 +537,129 @@ export function createSpatialView(host, optsOrOnSelect) {
   const glyphLayer = el("g", { "data-layer": "entity-glyphs", "aria-label": "Canonical support, joint port and load location markers" });
   const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
   const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
-  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing);
+  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing,heatPointLayer,heatLabelsLayer,heatCountLayer);
+  const labelLayer=el("g",{"data-layer":"interactive-input-labels","aria-label":"Selected entity input shortcuts"});
+  const labelLeaderLayer=el("g",{"data-layer":"input-label-leaders","pointer-events":"none"});
+  overlay.append(labelLeaderLayer,labelLayer);
+  let labelsEnabled=false, labelNodes=[], labelSignature="", labelHighlight=null;
+  const labelPreviews=new Map();
+  let cachedLabelModel=null,cachedLabelKind=null,cachedLabelId=null,cachedLabelLinks=[];
+  let labelConfig=normalizeLabelConfig(),labelCountModel=null,labelEntityCounts=new Map();
+  function labelAnchor(kind,row){
+    if(kind==="members")return [(row.xi_m+row.xj_m)/2,(row.yi_m+row.yj_m)/2,(row.zi_m+row.zj_m)/2];
+    return row.xyz_m;
+  }
+  function labelVisible(kind,row){
+    return kind==="members"?packed.idToIdx.has(entityKey("members",row.id)):finite3(row.xyz_m)&&pointMatchesSlice(row.xyz_m,sliceFilter);
+  }
+  function updateInputLabels(){
+    const picked=findSpatialEntity(currentModel,selectedId,selectedKind);
+    const enabled=labelsEnabled&&lastCamState&&(toolMode==="select"||toolMode==="move-port"&&selectedKind==="joint_ports");
+    let candidates=[];
+    const validCritical=row=>resultOverlay?.mode==="ur"?resultOverlay.critical.has(row.id):analysisResult&&["fail","review"].includes(utilizationFor(analysisResult,row.id).category);
+    const resultLink=(kind,row)=>kind==="members"&&resultOverlay?.mode==="ur"&&resultOverlay.urRows.has(row.id)?urResultLink(row,resultOverlay.urRows.get(row.id)):null;
+    const anchorFor=(kind,row)=>{
+      if(!labelVisible(kind,row))return null;
+      const center=labelAnchor(kind,row);if(!finite3(center))return null;
+      const xy=projectWorldPoint(center,lastCamState);return xy[0]>=0&&xy[0]<=W&&xy[1]>=0&&xy[1]<=H?xy:null;
+    };
+    if(enabled&&toolMode==="select"&&labelConfig.groups.includes("results")&&resultOverlay?.signedState){
+      const v=resultOverlay.signedState,selectedPort=selectedKind==="supports"?picked?.entity?.port_id:selectedKind==="joint_ports"?selectedId:null;
+      const selectedRows=selectedKind==="members"?v.byEntity.get("members\u0000"+selectedId):selectedPort?v.byEntity.get("joint_ports\u0000"+selectedPort):null;
+      let rows=labelConfig.scope==="selected"?(selectedRows??[]):labelConfig.scope==="critical"?resultOverlay.signedRank:v.rows;
+      // Selected samples first; for overview, cap only after actual viewport/slice culling.
+      if(labelConfig.scope==="visible"&&selectedRows?.length){const selectedSet=new Set(selectedRows);rows=[...selectedRows,...rows.filter(s=>!selectedSet.has(s))];}
+      for(const sample of rows){
+        if(candidates.length>=labelConfig.density*3)break;
+        if(!finite3(sample.anchor)||!pointMatchesSlice(sample.anchor,sliceFilter))continue;
+        const bin=signedColorBin(sample.value,v.scale);if(resultOverlay.statusFilter&&bin!==resultOverlay.statusFilter)continue;
+        const xy=projectWorldPoint(sample.anchor,lastCamState);if(xy[0]<0||xy[0]>W||xy[1]<0||xy[1]>H)continue;
+        const kind=sample.quantity==="station"?"members":"joint_ports",entity=resultOverlay.signedEntities.get(kind+"\u0000"+sample.id);if(!entity)continue;
+        candidates.push({link:signedSourceLink(entity,sample),anchor:xy,overview:true});
+      }
+    }
+    if(enabled&&toolMode==="select"&&labelConfig.groups.includes("results")&&resultOverlay?.componentState){
+      const v=resultOverlay.componentState,selectedRows=selectedKind==="joint_ports"?v.rows.filter(r=>r.portId===selectedId):v.byEntity.get(selectedKind+"\u0000"+selectedId)??[];
+      let rows=labelConfig.scope==="selected"?selectedRows:labelConfig.scope==="critical"?v.rows.filter(r=>["FAIL","REVIEW"].includes(r.status)||r.unit==="UR"&&r.value>1):v.rows;
+      if(labelConfig.scope==="visible"&&selectedRows.length){const set=new Set(selectedRows);rows=[...selectedRows,...rows.filter(r=>!set.has(r))];}
+      for(const row of rows){
+        if(candidates.length>=labelConfig.density*3)break;
+        if(!finite3(row.anchor)||!pointMatchesSlice(row.anchor,sliceFilter)||resultOverlay.statusFilter&&row.paintKey!==resultOverlay.statusFilter)continue;
+        const xy=projectWorldPoint(row.anchor,lastCamState);if(xy[0]<0||xy[0]>W||xy[1]<0||xy[1]>H)continue;
+        candidates.push({link:componentLink(row),anchor:xy,overview:true});
+      }
+    }
+    const modelGroups=labelConfig.groups.some(g=>g!=="results");
+    if(enabled&&picked&&(modelGroups||resultOverlay?.mode==="ur")&&(selectedKind!=="members"||selectedIds.size===1)&&
+      (labelConfig.scope!=="critical"||selectedKind==="members"&&validCritical(picked.entity))){
+      const xy=anchorFor(selectedKind,picked.entity);
+      if(xy){
+        if(cachedLabelModel!==currentModel||cachedLabelKind!==selectedKind||cachedLabelId!==selectedId){
+          cachedLabelModel=currentModel;cachedLabelKind=selectedKind;cachedLabelId=selectedId;cachedLabelLinks=modelOverlayLabels(currentModel,selectedKind,selectedId);
+        }
+        candidates.push(...filterLabelLinks([resultLink(selectedKind,picked.entity),...(modelGroups?cachedLabelLinks:[])].filter(Boolean),labelConfig).map(link=>({link,anchor:xy})));
+      }
+    }
+    if(enabled&&toolMode==="select"&&labelConfig.scope!=="selected"&&(modelGroups||resultOverlay?.mode==="ur")){
+      const kinds=labelConfig.scope==="critical"?["members"]:["members","joint_ports","supports","interface_loads"];
+      for(const kind of kinds){
+        if(candidates.length>=labelConfig.density*3)break;
+        const rows=currentModel?.[kind]??[];
+        if(labelCountModel!==currentModel){labelCountModel=currentModel;labelEntityCounts=new Map();}
+        if(!labelEntityCounts.has(kind)){const counts=new Map();for(const row of rows)counts.set(row.id,(counts.get(row.id)??0)+1);labelEntityCounts.set(kind,counts);}
+        const counts=labelEntityCounts.get(kind);
+        for(const row of rows){
+          if(candidates.length>=labelConfig.density*3)break;
+          if(counts.get(row.id)!==1||kind===selectedKind&&row.id===selectedId||labelConfig.scope==="critical"&&!validCritical(row))continue;
+          const xy=anchorFor(kind,row);if(!xy)continue;
+          candidates.push(...filterLabelLinks([resultLink(kind,row),...(modelGroups?overviewOverlayLabels(currentModel,kind,row):[])].filter(Boolean),labelConfig,true).map(link=>({link,anchor:xy,overview:true})));
+        }
+      }
+    }
+    const placed=placeOverlayLabels(candidates,W,H,labelConfig.font,labelConfig.density);
+    const links=placed.map(p=>p.link);
+    const signature=JSON.stringify(links.map(link=>[labelIdentity(link.target),link.value,link.field.caption,link.field.readOnly,link.field.unit,link.route,link.resultRow?.status,link.resultRow?.paintKey,link.resultRow?.hardFailure,link.resultRow?.lowerBound,link.signedRow?.value,link.signedRow?.basis,link.componentRow?.status,link.componentRow?.paintKey,link.componentRow?.basis]));
+    if(signature!==labelSignature){
+      labelSignature=signature;
+      labelNodes=links.map(link=>{
+        const group=el("g",{"class":"wb-svg-input-label",role:"button",tabindex:"0","data-overlay-field":link.target.field,"data-overlay-entity":link.target.id,"data-overlay-case":link.target.caseId??"","data-overlay-component":link.target.component??"","data-overlay-station":link.target.station??"","data-overlay-sample":link.target.sampleKey??"","aria-label":labelCaption(link)});
+        const leader=el("line",{"class":"wb-overlay-leader","pointer-events":"none","stroke":"#71869b","stroke-width":".8","stroke-dasharray":"2 2"});
+        const rect=el("rect",{rx:4,ry:4});
+        if(link.signedRow){group.classList.add("wb-svg-signed-label");group.setAttribute("data-signed-quantity",link.signedRow.quantity);group.setAttribute("data-signed-index",link.signedRow.sourceIndex??"");group.setAttribute("data-signed-value",link.signedRow.value??"");group.setAttribute("data-signed-direction",link.signedRow.direction??"");}
+        if(link.componentRow){const r=link.componentRow;group.classList.add("wb-svg-result-label");group.setAttribute("data-component-end",r.end??"");group.setAttribute("data-component-status",r.status);group.setAttribute("data-component-value",r.value??"");group.setAttribute("data-component-port",r.portId??"");group.style.setProperty("--wb-result-stroke",(r.mode==="joint-face"?SIGNED_STYLES:({...UR_STYLES,...UTILIZATION_KEYS}))[r.paintKey]?.stroke??"#586475");}
+        if(link.resultRow){group.classList.add("wb-svg-result-label");group.setAttribute("data-result-status",link.resultRow.status);group.setAttribute("data-result-band",link.resultRow.band??"missing");group.style.setProperty("--wb-result-stroke",UR_STYLES[link.resultRow.paintKey]?.stroke??"#586475");}
+        const caption=el("text",{x:7});
+        const title=el("title",{});group.append(rect,caption,title);
+        group.addEventListener("pointerdown",e=>e.stopPropagation());
+        group.addEventListener("pointerup",e=>e.stopPropagation());
+        group.addEventListener("click",e=>{e.stopPropagation();onLabelActivate(link.target);});
+        group.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();onLabelActivate(link.target);}});
+        group.addEventListener("pointerenter",()=>onLabelHover(link.target));
+        group.addEventListener("pointerleave",()=>onLabelHover(null));
+        group.addEventListener("focus",()=>onLabelHover(link.target));
+        group.addEventListener("blur",()=>onLabelHover(null));
+        return {link,group,leader,rect,caption,title};
+      });
+      labelLayer.replaceChildren(...labelNodes.map(n=>n.group));
+      labelLeaderLayer.replaceChildren(...labelNodes.map(n=>n.leader));
+    }
+    labelLayer.setAttribute("visibility",links.length?"visible":"hidden");
+    labelLayer.setAttribute("data-label-count",String(links.length));
+    labelLayer.setAttribute("data-label-scope",labelConfig.scope);
+    labelNodes.forEach((n,i)=>{
+      const p=placed[i];n.group.setAttribute("transform",`translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
+      n.rect.setAttribute("width",p.w);n.rect.setAttribute("height",p.h);
+      const dx=p.anchor[0]-p.x,dy=p.anchor[1]-p.y;
+      n.leader.setAttribute("visibility",p.overview?"visible":"hidden");
+      n.leader.setAttribute("x1",p.anchor[0]);n.leader.setAttribute("y1",p.anchor[1]);
+      n.leader.setAttribute("x2",p.x+Math.max(0,Math.min(p.w,dx)));n.leader.setAttribute("y2",p.y+Math.max(0,Math.min(p.h,dy)));
+      n.caption.setAttribute("font-size",labelConfig.font);n.caption.setAttribute("y",labelConfig.font+3);
+      const key=labelIdentity(n.link.target),preview=labelPreviews.get(key);
+      const full=labelCaption(n.link,preview);n.title.textContent=full;n.group.setAttribute("aria-label",full);n.caption.textContent=compactLabelCaption(n.link,preview,Math.max(18,Math.floor(p.w/(labelConfig.font*.60))));
+      n.group.classList.toggle("wb-svg-label-active",key===labelHighlight);
+      n.group.classList.toggle("wb-svg-label-draft",preview!==undefined);
+    });
+  }
   const releaseLayer = el("g", { "data-layer": "release-markers", "pointer-events": "none", "aria-label": "Member end bending releases" });
   const flangeOutlineLayer = el("g", { "data-layer": "flange-outline", "pointer-events": "none", visibility: "hidden", "aria-label": "Member flange orientation outline" });
   const flangeOutlinePath = el("path", { fill: "none", stroke: "#475569", "stroke-width": 1, "stroke-opacity": 0.65 });
@@ -1029,8 +1168,92 @@ export function createSpatialView(host, optsOrOnSelect) {
     const text=el("text",{x:12,y:18,fill:"#14614f","font-size":12,"font-weight":700,stroke:"#fff","stroke-width":3,"paint-order":"stroke"});text.textContent="DRAFT PREVIEW · "+lines.length+" changed lines"+(lines.length>1800?" (first 1800 drawn)":"");frag.append(text);
     geometryGhostLayer.append(frag);
   }
+  function renderHeatLabels(){
+    heatPointLayer.replaceChildren();
+    let pointCandidates=[];
+    if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"){
+      const frag=document.createDocumentFragment();
+      for(const d of resultOverlay.utilization.values()){
+        if(!finite3(d.anchor)||!pointMatchesSlice(d.anchor,sliceFilter)||!heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold))continue;
+        const [x,y]=projectWorldPoint(d.anchor,lastCamState);
+        if(x<0||x>W||y<0||y>H)continue;
+        const v=CLAUSE_UR_STYLES[d.style],attrs={stroke:v.stroke,fill:"#fff","fill-opacity":".72","stroke-width":2.4,"stroke-dasharray":v.dash,"vector-effect":"non-scaling-stroke","data-component-id":d.id,"data-component-status":d.status,"data-component-ur":d.ratio===null?"":String(d.ratio)};
+        const badge=d.kind==="supports"?el("rect",{x:x-7,y:y-7,width:14,height:14,rx:2,...attrs}):el("circle",{cx:x,cy:y,r:6,...attrs});
+        const title=el("title");title.textContent=heatTitle(d);badge.append(title);frag.append(badge);
+        pointCandidates.push({point:d.anchor,datum:d});
+      }
+      heatPointLayer.replaceChildren(frag);
+    }
+    if(resultOverlay?.mode!=="utilization_heat"||resultOverlay.labelMode==="off"){
+      if(heatLabelsLayer.childElementCount)heatLabelsLayer.replaceChildren();
+      heatCountLayer.setAttribute("visibility","hidden");for(const a of ["data-visible","data-labelled","data-failed-omitted"])heatCountLayer.removeAttribute(a);return;
+    }
+    // Fast pan/zoom transforms the previously rendered paths; labels follow
+    // their exact world midpoint, rebuilt independently so text stays readable.
+    const font=Math.min(28,Math.max(12,11.5/Math.max(.25,Math.abs(svg.getScreenCTM()?.a||1))));
+    const candidates=[...heatCandidates,...pointCandidates].map(c=>{const [x,y]=projectWorldPoint(c.point,lastCamState);return {x,y,datum:c.datum};});
+    const obstacles=[];
+    const reserve=(node,offsetX=0,offsetY=0)=>{
+      if(!node||node.getAttribute("visibility")==="hidden"||!node.textContent)return;
+      const x=Number(node.getAttribute("x"))+offsetX,y=Number(node.getAttribute("y"))+offsetY;
+      const f=Number(node.getAttribute("font-size"))||12,w=node.textContent.length*f*.68;
+      if(Number.isFinite(x)&&Number.isFinite(y))obstacles.push({x,y:y-f,w,h:1.3*f});
+    };
+    for(const g of shownGlyphs){
+      if(g.screen&&g.cue?.group.getAttribute("visibility")!=="hidden"){
+        reserve(g.cue?.text,...g.screen);reserve(g.cue?.momentLabel,...g.screen);
+      }
+    }
+    // Dimension annotations can be positioned with transforms; reserve their
+    // actual SVG bounding box only when visible, and never rebuild geometry.
+    for(const t of authorDimensions.querySelectorAll("text")){
+      try{const b=t.getBBox();if(b.width>0&&b.height>0)obstacles.push({x:b.x,y:b.y,w:b.width,h:b.height});}catch{}
+    }
+    const placed=placeHeatLabels(candidates,{width:W,height:H,font,mode:resultOverlay.labelMode,selectedIds:candidates.filter(c=>(c.datum.kind??"members")==="joint_end"?selectedKind==="members"&&c.datum.selectId===selectedId:((c.datum.kind??"members")===selectedKind&&(c.datum.selectId??c.datum.id)===selectedId)||(selectedKind==="members"&&!c.datum.kind&&selectedIds.has(c.datum.id))).map(c=>c.datum.id),obstacles});
+    const focused=heatLabelsLayer.contains(document.activeElement)?document.activeElement.getAttribute("data-ur-label-member"):null;
+    const frag=document.createDocumentFragment();
+    for(const c of placed.labels){
+      const {rect:r,datum:d}=c;
+      const group=el("g",{"data-ur-label-member":d.id,"data-ur-value":d.ratio===null?"":String(d.ratio),"data-ur-status":d.status,...(d.receiptId?{"data-ur-receipt":d.receiptId}:{}),
+        "aria-label":heatTitle(d),role:"button",tabindex:toolMode==="select"?"0":"-1","pointer-events":toolMode==="select"?"auto":"none"});
+      const title=el("title");title.textContent=heatTitle(d);group.append(title);
+      const x=Math.min(Math.max(c.x,r.x),r.x+r.w),y=Math.min(Math.max(c.y,r.y),r.y+r.h);
+      // Keep the decorative leader outside the semantic button. Its
+      // bounding box otherwise extends past the painted label: the centre
+      // of the button may be empty SVG and cannot receive a real click.
+      frag.append(el("line",{"data-ur-label-leader":d.id,"aria-hidden":"true",x1:c.x.toFixed(2),y1:c.y.toFixed(2),x2:x.toFixed(2),y2:y.toFixed(2),stroke:CLAUSE_UR_STYLES[d.style].stroke,"stroke-width":"1","pointer-events":"none","vector-effect":"non-scaling-stroke"}));
+      group.append(el("rect",{x:r.x,y:r.y,width:r.w,height:r.h,rx:3,fill:"#fff","fill-opacity":".94",stroke:c.selected?"#1768a6":d.overallFailure?"#c5222b":CLAUSE_UR_STYLES[d.style].stroke,"stroke-width":c.selected||d.overallFailure?"1.7":"0.7","vector-effect":"non-scaling-stroke"}));
+      const t=el("text",{x:r.x+r.w/2,y:r.y+r.h*.73,"text-anchor":"middle","font-size":font,"font-weight":c.selected||d.fail?"700":"600",fill:"#182c3e","pointer-events":"none"});t.textContent=d.label;group.append(t);
+      const choose=()=>{if(toolMode!=="select"||resultOverlay?.mode!=="utilization_heat"||!resultOverlay.utilization.has(d.id))return;
+        const kind=d.kind??"members",id=d.selectId??d.id;
+        if(kind==="joint_end"){setSelection(id,"members");if(onResultSelect)onResultSelect(d);else onSelect(id,"members");}
+        else{setSelection(id,kind);if(d.receiptId&&onResultSelect)onResultSelect(d);else onSelect(id,kind);}
+      };
+      group.addEventListener("pointerdown",e=>{if(toolMode==="select"&&e.button===0&&!e.shiftKey)e.stopPropagation();});
+      group.addEventListener("pointerup",e=>{if(toolMode==="select"&&e.button===0&&!e.shiftKey)e.stopPropagation();});
+      group.addEventListener("click",e=>{if(e.button===0&&!e.shiftKey){e.stopPropagation();choose();}});
+      group.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();choose();}});
+      frag.append(group);
+      if(d.overallFailure&&d.otherFailureLabel){
+        const badge=el("g",{"data-other-clause-failure-member":d.id,role:"button",tabindex:toolMode==="select"?"0":"-1","aria-label":"Another clause failed: "+d.otherFailureLabel,"pointer-events":toolMode==="select"?"auto":"none"});
+        const tx=r.x+r.w-3,ty=r.y+3;
+        badge.append(el("circle",{cx:tx,cy:ty,r:7,fill:"#c5222b",stroke:"white","stroke-width":1.5}));
+        const mark=el("text",{x:tx,y:ty+3.5,"text-anchor":"middle","font-size":10,"font-weight":700,fill:"#fff","pointer-events":"none"});mark.textContent="!";badge.append(mark);
+        const jump=()=>{if(toolMode!=="select")return;const id=d.selectId??d.id;setSelection(id,d.kind==="joint_end"?"members":d.kind??"members");if(d.otherFailureReceiptId&&onResultSelect)onResultSelect({...d,receiptId:d.otherFailureReceiptId});else onSelect(id,d.kind??"members");};
+        badge.addEventListener("pointerdown",e=>e.stopPropagation());badge.addEventListener("pointerup",e=>e.stopPropagation());badge.addEventListener("click",e=>{e.stopPropagation();jump();});
+        badge.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();jump();}});
+        frag.append(badge);
+      }
+    }
+    heatLabelsLayer.replaceChildren(frag);
+    if(focused){const active=[...heatLabelsLayer.children].find(n=>n.getAttribute("data-ur-label-member")===focused);active?.focus?.({preventScroll:true});}
+    heatCountLayer.setAttribute("font-size",font);
+    heatCountLayer.setAttribute("visibility","visible");heatCountLayer.textContent=placed.labels.length+" / "+placed.visible+" visible "+(resultOverlay.heatScope==="steel"?"member midpoints":"component locations")+" labelled"+(placed.failedOmitted?" · "+placed.failedOmitted+" failed labels omitted; inspect register":"");
+    heatCountLayer.setAttribute("data-visible",String(placed.visible));heatCountLayer.setAttribute("data-labelled",String(placed.labels.length));heatCountLayer.setAttribute("data-failed-omitted",String(placed.failedOmitted));
+  }
   function updateOverlay() {
     updateWorkplaneGrid();
+    updateInputLabels();
     updateFlangeOutline();
     updateAuthorDimensions();
     updateReleaseMarkers();
@@ -1080,6 +1303,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         }
       }
     }
+    renderHeatLabels();
     if (pendingStart) {
       const [sx, sy] = projectWorldPoint(pendingStart.xyz, lastCamState);
       startRing.setAttribute("cx", sx.toFixed(1));
@@ -1123,7 +1347,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       viewportGroup.setAttribute("transform", `translate(${tx.toFixed(2)},${ty.toFixed(2)}) scale(${k.toFixed(4)})`);
       svg.setAttribute("shape-rendering", interacting ? "optimizeSpeed" : "auto");
       updateOverlay();
-      lastFrameMs = performance.now() - tDraw0;
+      lastFrameMs = performance.now() - tDraw0;svg.setAttribute("data-last-frame-ms",String(lastFrameMs));svg.dataset.renderMs=String(lastFrameMs);
       return;
     }
 
@@ -1160,6 +1384,8 @@ export function createSpatialView(host, optsOrOnSelect) {
     const d3 = [];
     const d4 = [];
     const rpaths=resultOverlay?Object.fromEntries(Object.keys(resultPaths).map(k=>[k,[]])):null;
+    heatCandidates=[];
+    const heatComponentsDrawn=new Set();
     const useQuantized = interacting && !precise && n > 600;
     const overviewSimplify = n > 1200;
 
@@ -1192,9 +1418,25 @@ export function createSpatialView(host, optsOrOnSelect) {
       else if (k === 1) d1.push(seg);
       else if (k === 2) d2.push(seg);
       else d3.push(seg);
+      if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"&&k<=1){
+        const id=idList[ei],d=resultOverlay.utilization.get(id);
+        if(d&&d.kind===packed.kindList[ei]&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){
+          rpaths[d.style].push(seg);heatComponentsDrawn.add(id);
+        }
+      }
       if(resultOverlay&&k>=2&&packed.kindList[ei]==="members"){
         const id=idList[ei];
-        if(resultOverlay.mode==="utilization") rpaths[resultOverlay.utilization.get(id)??"missing"].push(seg);
+        if(resultOverlay.mode==="utilization"){const category=resultOverlay.utilization.get(id)??"missing";if(!resultOverlay.statusFilter||category===resultOverlay.statusFilter)rpaths[category].push(seg);}
+        else if(resultOverlay.mode==="ur"){
+          const row=resultOverlay.urRows.get(id),keys=row?urPaintLayers(row,resultOverlay.urRange):["missing"];
+          const filter=resultOverlay.statusFilter;
+          if(!filter||keys.includes(filter)||row?.band===filter)for(const key of keys)rpaths[key].push(seg);
+        }
+        else if(resultOverlay.mode==="utilization_heat"&&resultOverlay.heatScope==="steel"){
+          const d=resultOverlay.utilization.get(id);
+          if(d&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){rpaths[d.style].push(seg);
+          if(primary[i])heatCandidates.push({datum:d,point:[(coords[b]+coords[b+3])/2,(coords[b+1]+coords[b+4])/2,(coords[b+2]+coords[b+5])/2]});}
+        }
         else if(resultOverlay.mode==="deflection"){
           const move=resultOverlay.deflected.get(id);
           if(move){
@@ -1207,6 +1449,18 @@ export function createSpatialView(host, optsOrOnSelect) {
       if (selectedIdxSet.has(ei)) d4.push(seg);
     }
 
+    if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"){
+      const supportMap=new Map((currentModel?.supports??[]).map(s=>[s.id,s]));
+      const fMap=new Map((currentModel?.foundations??[]).map(f=>[f.id,f]));
+      const sleeperMap=new Map((currentModel?.sleepers??[]).map(s=>[s.id,s]));
+      for(const id of heatComponentsDrawn){
+        const d=resultOverlay.utilization.get(id);let point=null;
+        if(d.kind==="foundations"){const f=fMap.get(id),s=supportMap.get(f?.support_ids?.[0]);
+          if(finite3(s?.xyz_m)&&Array.isArray(f?.center_xz_m)&&f.center_xz_m.every(Number.isFinite)&&Number.isFinite(f.h_m)&&Number.isFinite(f.pedestal_h_m))point=[f.center_xz_m[0],s.xyz_m[1]-f.pedestal_h_m-f.h_m/2,f.center_xz_m[1]];
+        }else if(d.kind==="sleepers"){const s=sleeperMap.get(id);if(finite3(s?.p1_xyz_m)&&finite3(s?.p2_xyz_m))point=scaleVec(add(s.p1_xyz_m,s.p2_xyz_m),.5);}
+        if(finite3(point))heatCandidates.push({datum:d,point});
+      }
+    }
     if(resultOverlay?.mode==="reactions"){
       const r=resultOverlay;
       for(const [point,force]of r.reactions){
@@ -1215,10 +1469,36 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(x<0||x>W||y<0||y>H)continue;
         const dx=dot(force,axes.right),dy=-dot(force,axes.up),norm=Math.hypot(dx,dy);
         if(norm<=r.max*1e-9)continue; // normal-to-view or zero force; no invented direction
-        const length=47*norm/r.max, u=dx/norm,v=dy/norm,tx=x+u*length,ty=y+v*length;
+        const length=47*Math.min(1,norm/(r.reactionMax??r.max)), u=dx/norm,v=dy/norm,tx=x+u*length,ty=y+v*length;
         const h=Math.min(6,length*.4);
         const points=[[x,y],[tx,ty],[tx-h*u+h*.55*v,ty-h*v-h*.55*u],[tx-h*u-h*.55*v,ty-h*v+h*.55*u]].map(p=>p.map(z=>z.toFixed(1)).join(","));
         rpaths.reactions.push(`M${points[0]}L${points[1]}L${points[2]}M${points[1]}L${points[3]}`);
+      }
+    }
+    if(resultOverlay?.signedState){
+      const v=resultOverlay.signedState;
+      for(const sample of v.rows){
+        if(!finite3(sample.anchor)||!pointMatchesSlice(sample.anchor,sliceFilter))continue;
+        const [x,y]=projectWorldPoint(sample.anchor,lastCamState);if(x<0||x>W||y<0||y>H)continue;
+        const bin=signedColorBin(sample.value,v.scale);if(resultOverlay.statusFilter&&bin!==resultOverlay.statusFilter)continue;
+        const x0=x.toFixed(1),y0=y.toFixed(1),l=(x-4).toFixed(1),r=(x+4).toFixed(1),t=(y-4).toFixed(1),b=(y+4).toFixed(1);
+        // Each marker is at the actual source coordinate, never a fabricated
+        // segment interpolation. Equal extrema at one station remain distinct ticks.
+        const d=sample.quantity==="reaction"?`M${l},${t}L${r},${t}L${r},${b}L${l},${b}Z`:
+          sample.quantity==="displacement"?`M${x0},${t}L${r},${y0}L${x0},${b}L${l},${y0}Z`:
+          sample.extremum==="minimum"?`M${l},${y0}L${r},${y0}`:sample.extremum==="maximum"?`M${x0},${t}L${x0},${b}`:
+          `M${l},${y0}L${r},${y0}M${x0},${t}L${x0},${b}`;
+        rpaths[bin].push(d);
+      }
+    }
+    if(resultOverlay?.componentState){
+      for(const row of resultOverlay.componentState.rows){
+        if(!finite3(row.anchor)||!pointMatchesSlice(row.anchor,sliceFilter)||resultOverlay.statusFilter&&row.paintKey!==resultOverlay.statusFilter)continue;
+        const [x,y]=projectWorldPoint(row.anchor,lastCamState);if(x<0||x>W||y<0||y>H)continue;
+        const cx=x.toFixed(1),cy=y.toFixed(1),l=(x-8).toFixed(1),r=(x+8).toFixed(1),t=(y-8).toFixed(1),b=(y+8).toFixed(1);
+        // Two member ends may share a port: retain distinct, centered glyphs.
+        const d=row.end==="i"?`M${l},${cy}L${cx},${t}L${r},${cy}`:row.end==="j"?`M${l},${cy}L${cx},${b}L${r},${cy}`:row.kind==="supports"?`M${l},${t}L${r},${t}L${r},${b}L${l},${b}Z`:`M${cx},${t}L${r},${cy}L${cx},${b}L${l},${cy}Z`;
+        rpaths[row.paintKey]?.push(d);
       }
     }
     if(rpaths)for(const [k,path]of Object.entries(resultPaths))path.setAttribute("d",rpaths[k].join(""));
@@ -1229,7 +1509,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     paths[4].setAttribute("d", d4.join(""));
     baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], sliceRev, selectedId, selectedKind, selectedMultiKey: [...selectedIds].join(",") };
     updateOverlay();
-    lastFrameMs = performance.now() - tDraw0;
+    lastFrameMs = performance.now() - tDraw0;svg.setAttribute("data-last-frame-ms",String(lastFrameMs));svg.dataset.renderMs=String(lastFrameMs);
   }
 
   function queue(isGesture = false) {
@@ -1655,8 +1935,9 @@ export function createSpatialView(host, optsOrOnSelect) {
 
   return {
     setModel(model, preserveCamera = true) {
+      cachedLabelModel=null;
       if (drag) finishDrag(drag.pointerId);
-      if(currentModel!==model){dropResultLayer();analysisResult=null;}
+      if(currentModel!==model){dropResultLayer();analysisResult=null;labelPreviews.clear();labelHighlight=null;}
       currentModel = model;
       modelBounds3d = computeModelBounds3d(model);
       rawLines = sceneLines(model);
@@ -1694,19 +1975,45 @@ export function createSpatialView(host, optsOrOnSelect) {
       }
       const removed=dropResultLayer();
       currentModel = model;
+      labelPreviews.clear();labelHighlight=null;
+      if(labelsEnabled)queue(false);
       if(removed){baseCam=null;queue(false);}
       return true;
     },
+    setLabelConfig(config) {labelConfig=normalizeLabelConfig(config);updateInputLabels();},
+    setInputLabels(enabled) {labelsEnabled=Boolean(enabled);labelPreviews.clear();labelHighlight=null;updateInputLabels();},
+    setLabelHighlight(target) {labelHighlight=target?labelIdentity(target):null;for(const n of labelNodes)n.group.classList.toggle("wb-svg-label-active",labelIdentity(n.link.target)===labelHighlight);},
+    setLabelPreview(target,value) {if(target){const key=labelIdentity(target);if(value===undefined)labelPreviews.delete(key);else labelPreviews.set(key,value);updateInputLabels();}},
+    clearLabelPreview() {labelPreviews.clear();labelHighlight=null;updateInputLabels();},
     setResultOverlay(next) {
       if(!next||next.mode==="off"||next.model!==currentModel||!next.result){
         if(dropResultLayer()){baseCam=null;queue(false);}
         return false;
       }
-      const {mode,combo,group,result,scale=1}=next;
-      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale)return true;
-      const out={mode,combo,group,result,scale};
+      const {mode,combo,group,result,scale=1,labelMode="priority",sourceIdentity=null,clauseRegistry=null,heatMetric="governing",heatCombo="",heatFilter="all",heatThreshold=.9,heatScope="steel"}=next;
+      const statusFilter=(mode==="utilization"&&Object.hasOwn(UTILIZATION_KEYS,next.statusFilter)||mode==="ur"&&Object.hasOwn(UR_STYLES,next.statusFilter)||SIGNED_MODES.includes(mode)&&Object.hasOwn(SIGNED_STYLES,next.statusFilter)||COMPONENT_MODES.includes(mode)&&Object.hasOwn(mode==="joint-face"?SIGNED_STYLES:{...UR_STYLES,...UTILIZATION_KEYS},next.statusFilter))?next.statusFilter:null;
+      const metric=mode==="ur"&&UR_METRICS.some(([key])=>key===next.metric)?next.metric:"Gov. UR";
+      let urBands=[...UR_DEFAULT_BANDS],urRange=null;
+      if(mode==="ur"){
+        try{urBands=validateURBands(next.urBands??UR_DEFAULT_BANDS);urRange=next.urRange?validateURRange("fixed",...next.urRange):null;}catch{return false;}
+      }
+      const urKey=JSON.stringify([metric,urBands,urRange]);const signedState=SIGNED_MODES.includes(mode)?next.signedState:null;const signedKey=signedState?.key??null;const componentState=COMPONENT_MODES.includes(mode)?next.componentState:null,componentKey=componentState?.key??null;
+      const reactionMax=mode==="reactions"&&Number.isFinite(next.reactionMax)&&next.reactionMax>0?next.reactionMax:null;
+      if(resultOverlay?.result===result&&resultOverlay.mode===mode&&resultOverlay.combo===combo&&resultOverlay.group===group&&resultOverlay.scale===scale&&resultOverlay.statusFilter===statusFilter&&resultOverlay.reactionMax===reactionMax&&resultOverlay.urKey===urKey&&resultOverlay.signedKey===signedKey&&resultOverlay.componentKey===componentKey&&resultOverlay.labelMode===labelMode&&resultOverlay.sourceIdentity===sourceIdentity&&resultOverlay.clauseRegistry===clauseRegistry&&resultOverlay.heatMetric===heatMetric&&resultOverlay.heatCombo===heatCombo&&resultOverlay.heatFilter===heatFilter&&resultOverlay.heatThreshold===heatThreshold&&resultOverlay.heatScope===heatScope)return true;
+      const out={mode,combo,group,result,scale,statusFilter,reactionMax,urKey,metric,urRange,signedKey,componentKey,labelMode,sourceIdentity,clauseRegistry,heatMetric,heatCombo,heatFilter,heatThreshold,heatScope};
       if(mode==="utilization"){
         out.utilization=new Map((currentModel.members||[]).map(m=>[m.id,utilizationFor(result,m.id).category]));
+      }else if(mode==="utilization_heat"&&(result.steel_design?.members||result.component_design)){
+        out.utilization=heatScope==="steel"?new Map((currentModel.members||[]).map(m=>[m.id,scopedMemberHeatDatum(result,m.id,{combo:heatCombo,metric:heatMetric,registry:clauseRegistry?.input_sha256===sourceIdentity?clauseRegistry:null})])):new Map(componentHeatData(currentModel,result,heatScope,{combo:heatCombo,metric:heatMetric,registry:clauseRegistry?.input_sha256===sourceIdentity?clauseRegistry:null}).map(d=>[d.id,d]));
+      }else if(mode==="ur"){
+        out.urRows=new Map((currentModel.members||[]).map(m=>[m.id,reportedURMetric(result,m.id,metric,urBands)]));
+        out.critical=new Set(criticalURRows(currentModel,result,metric,urBands).map(r=>r.id));
+      }else if(SIGNED_MODES.includes(mode)&&signedState){
+        out.signedState=signedState;
+        out.signedRank=signedState.rows.filter(s=>s.value!==null).slice().sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
+        out.signedEntities=new Map();
+        for(const kind of ["members","joint_ports"])for(const row of currentModel[kind]??[])out.signedEntities.set(kind+"\u0000"+row.id,row);
+      }else if(COMPONENT_MODES.includes(mode)&&componentState){out.componentState=componentState;
       }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
         out.deflected=new Map();
         for(const m of currentModel.members||[]){
@@ -1726,8 +2033,16 @@ export function createSpatialView(host, optsOrOnSelect) {
         if(dropResultLayer()){baseCam=null;queue(false);}
         return false;
       }
-      resultOverlay=out;initResultLayer(mode);baseCam=null;queue(false);
+      resultOverlay=out;initResultLayer(mode);
+      if(sourceIdentity)resultLayer.setAttribute("data-result-identity",sourceIdentity);else resultLayer.removeAttribute("data-result-identity");
+      baseCam=null;queue(false);
       return true;
+    },
+    getHeatExport(){
+      if(resultOverlay?.mode!=="utilization_heat"||!resultOverlay.sourceIdentity)return null;
+      draw(true);
+      return {svg:svg.cloneNode(true),sourceIdentity:resultOverlay.sourceIdentity,scope:resultOverlay.heatScope,metric:resultOverlay.heatMetric,combo:resultOverlay.heatCombo||"Envelope",
+        filter:resultOverlay.heatFilter,threshold:resultOverlay.heatThreshold,labels:resultOverlay.labelMode,view:{yaw,pitch,zoom,pan:[...pan],slice:{...sliceFilter}},count:{labelled:heatCountLayer.getAttribute("data-labelled"),visible:heatCountLayer.getAttribute("data-visible"),failedOmitted:heatCountLayer.getAttribute("data-failed-omitted")}};
     },
     setLoadCase(caseId, show = true) {
       const nextCase = String(caseId ?? "");
@@ -1818,6 +2133,8 @@ export function createSpatialView(host, optsOrOnSelect) {
       return (kind ? packed.idToIdx.has(entityKey(kind, id)) : packed.idList.includes(id)) ||
         shownGlyphs.some(g => g.id === id && (!kind || g.kind === kind));
     },
+    setCanvasTheme(theme){svg.setAttribute("data-wb-canvas-theme",theme==="dark"?"dark":"light");},
+    flushSnapshot(){draw(true);return svg;},
     getStats() {
       return { totalSegments: rawLines.length, activeSliceSegments: packed.count, entities: packed.idList.length, lastFrameMs: Math.round(lastFrameMs * 100) / 100 };
     },
@@ -1839,6 +2156,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     },
     setAnalysisResult(result) {
       analysisResult = result || null;
+      if(labelsEnabled&&labelConfig.scope==="critical")updateInputLabels();
     },
     setGeometryPreview(spec){
       if(!spec&&!geometryPreview)return;

@@ -42,9 +42,26 @@ def physical(m):
  m=json.loads(json.dumps(m));m.pop("revision",None)
  m.get("metadata",{}).pop("pipe_reaction_imports",None)
  return m
-def result_body(payload):
+def result_body(payload, additive_receipts=None):
  r=json.loads(json.dumps(payload["result"]))
  r.pop("phase_timings_ms",None)
+ # The exact historical baseline predates the additive UR03 view receipt.
+ # Validate every new field against the actual case roster and governing
+ # source BEFORE removing this one named additive field from comparison.
+ if additive_receipts is not None:
+  expected=set(r.get("combination_factors",{}).get("ULS",{}))
+  for mid,member in r.get("steel_design",{}).get("members",{}).items():
+   added=member.pop("case_checks",None)
+   if added is None:continue
+   assert set(added)==expected,(mid,set(added),expected)
+   for name,check in added.items():
+    assert check["Gov. Combo"]==name and check["Status"] in ("PASS","REVIEW","FAIL"),(mid,name,check)
+    for k,v in check.items():
+     if k.endswith(" UR") or k=="Gov. UR":assert v is None or isinstance(v,(int,float)) and math.isfinite(v) and v>=0,(mid,name,k,v)
+   g=added[member["Gov. Combo"]]
+   assert g["Gov. UR"]==member["Gov. UR"],(mid,g,member["Gov. UR"])
+   assert (g["Status"]=="FAIL")== (member["Status"]=="FAIL"),(mid,g["Status"],member["Status"])
+   additive_receipts[mid]=len(added)
  return r
 def source_preparation(member):
  """Independent source parser, no calling candidate adapter to synthesize baseline input."""
@@ -410,14 +427,15 @@ try:
  for name,(bm,br) in outputs[0].items():
   cm,cr=outputs[1][name]
   model_diffs=compare(physical(bm),physical(cm),name+".physical")
-  result_diffs=compare(result_body(br),result_body(cr),name+".result")
+  extra_checks={}
+  result_diffs=compare(result_body(br),result_body(cr,extra_checks),name+".result")
   for key in ("geometry_sha256","stiffness_sha256","load_sha256"):assert br["hashes"][key]==cr["hashes"][key],(name,key,br["hashes"],cr["hashes"])
   for payload in (br,cr):assert payload["hashes"]["canonical_sha256"]==payload["input_sha256"]
   bz,cz=[r.receipts[name] for r in runs]
   paired.append({"journey":name,"baseline_actions":bz["actions"],"candidate_actions":cz["actions"],"baseline_source_preparation_stages":len(bz["external_preparation_stages"]),"candidate_source_preparation_stages":len(cz["external_preparation_stages"]),
-    "baseline_harness_actions":bz["harness_only_actions"],"candidate_harness_actions":cz["harness_only_actions"],"baseline_eq":bz["observed"]["equilibrium"],"candidate_eq":cz["observed"]["equilibrium"],"baseline_status":bz["observed"]["overall"],"candidate_status":cz["observed"]["overall"],"physical_match":True,"engineering_result_match":True,"exact_solver_input_hash_match":br["input_sha256"]==cr["input_sha256"],"geometry_stiffness_load_hashes_match":True,"physical_float_variations":len(model_diffs),"result_float_variations":len(result_diffs),"max_result_absolute_drift":max([x[3] for x in result_diffs],default=0)})
+    "baseline_harness_actions":bz["harness_only_actions"],"candidate_harness_actions":cz["harness_only_actions"],"baseline_eq":bz["observed"]["equilibrium"],"candidate_eq":cz["observed"]["equilibrium"],"baseline_status":bz["observed"]["overall"],"candidate_status":cz["observed"]["overall"],"physical_match":True,"engineering_result_match":True,"new_case_receipt_members":len(extra_checks),"new_case_receipt_rows":sum(extra_checks.values()),"exact_solver_input_hash_match":br["input_sha256"]==cr["input_sha256"],"geometry_stiffness_load_hashes_match":True,"physical_float_variations":len(model_diffs),"result_float_variations":len(result_diffs),"max_result_absolute_drift":max([x[3] for x in result_diffs],default=0)})
   print("PAIRED",paired[-1],flush=True)
- receipt={"method":"Scripted semantic UI operations, one per explicit click/select/fill/check/file chooser; evidence-only exports and automated source prep separately; no human time or pointer click count, no manufactured savings. 1440×900 desktop. Compare complete physical model apart from revision and new source custody; compare complete engineering result minus runtime timings with 1e-8 tolerance.",
+ receipt={"method":"Scripted semantic UI operations, one per explicit click/select/fill/check/file chooser; evidence-only exports and automated source prep separately; no human time or pointer click count, no manufactured savings. 1440×900 desktop. Compare complete physical model apart from revision and new source custody; compare complete pre-existing engineering result minus runtime timings with 1e-8 tolerance; validate only additive UR03 case_checks separately against current cases and governing source.",
  "baseline_manifest_sha256":hashlib.sha256((a.baseline/"build-manifest.json").read_bytes()).hexdigest(),"candidate_manifest_sha256":hashlib.sha256((a.site/"build-manifest.json").read_bytes()).hexdigest(),"paired":paired,"startup_single_cold_sample_ms":{"baseline":runs[0].cold_ready_ms,"candidate":runs[1].cold_ready_ms,"note":"One automated initial engine-ready sample per fresh browser context; not a speed benchmark."},
  "totals":{"baseline_actions":sum(x["baseline_actions"] for x in paired),"candidate_actions":sum(x["candidate_actions"] for x in paired),"baseline_prep_stages":sum(x["baseline_source_preparation_stages"] for x in paired),"candidate_prep_stages":sum(x["candidate_source_preparation_stages"] for x in paired),"equilibrium_each":sum(x["baseline_eq"] for x in paired)},"human_trial":False,"engineering_qualification":False}
  (a.evidence/"matched-receipt.json").write_text(json.dumps(receipt,indent=2));print(json.dumps(receipt,indent=2),flush=True)

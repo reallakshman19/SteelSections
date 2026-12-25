@@ -1,0 +1,13 @@
+{
+  "schema": "steel-sections/us-tension-benchmarks/1",
+  "source": "AISC v16.0 Companion, Volume 1, teaching design examples, Chapter D",
+  "source_url": "https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/",
+  "units": {"area": "in2", "stress": "ksi", "load": "kip"},
+  "scope": "Published numerical axial resistance controls only, not verified section database or connection design. Source rounded capacities retained.",
+  "cases": [
+    {"id":"D.1","section":"W8x21","Ag":6.16,"An":4.76,"U":0.908,"Fy":50,"Fu":65,"D":30,"L":90,"expected":{"LRFD":{"demand":180,"yielding":277,"rupture":211},"ASD":{"demand":120,"yielding":184,"rupture":141}}},
+    {"id":"D.2","section":"L4x4x1/2","Ag":3.75,"An":3.31,"U":0.869,"Fy":50,"Fu":65,"D":20,"L":60,"expected":{"LRFD":{"demand":120,"yielding":169,"rupture":140},"ASD":{"demand":80,"yielding":113,"rupture":93.5}}},
+    {"id":"D.3","section":"WT6x20","Ag":5.84,"An":5.84,"U":0.860,"Fy":50,"Fu":65,"D":40,"L":120,"expected":{"LRFD":{"demand":240,"yielding":263,"rupture":245},"ASD":{"demand":160,"yielding":175,"rupture":163}}},
+    {"id":"D.6","section":"2L4x4x1/2","Ag":7.50,"An":6.63,"U":0.944,"Fy":50,"Fu":65,"D":40,"L":120,"expected":{"LRFD":{"demand":240,"yielding":338,"rupture":305},"ASD":{"demand":160,"yielding":225,"rupture":204}}}
+  ]
+}
