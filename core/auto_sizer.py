@@ -97,7 +97,7 @@ def auto_size_support(
         jw=evaluate_joint_welds(cand_res["members"],sec_db,weld_leg_mm,electrode)
         weld_ur=jw["Weld UR"]
         max_ur = max(post_ur, beam_ur, brace_ur)
-        defl_ok = cand_res["defl_ok"]
+        defl_ok = cand_res["defl_ok"] is True
         cand_wt = estimate_support_steel_weight_kg(cand_inp, sec_db)
 
         if not failed_member and max_ur <= target_ur and weld_ur <= 1.0 and defl_ok and cand_res["elastic_stability"]["status"] not in {"FAIL", "ERROR"} and cand_res["elastic_stability"].get("coverage_complete", False) and cand_res["coupled_member_ltb"]["status"]!="FAIL":

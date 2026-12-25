@@ -203,9 +203,9 @@ def design_json(payload):
         from core.workbench_shear_frame import solve_shear_frame
         from core.workbench_shear_3d import METHODS,solve_spatial_shear
         opt=obj.get("options") or {}
-        from core.workbench_corot_3d import METHOD as COROT_3D,solve_corotational_3d
+        from core.workbench_corot_3d import METHODS as COROT_3D,solve_corotational_3d
         from core.workbench_modal_3d import METHOD as MODAL_3D,solve_modal_3d
-        solver=(solve_corotational_3d if opt.get("method")==COROT_3D else
+        solver=(solve_corotational_3d if opt.get("method") in COROT_3D else
                 solve_modal_3d if opt.get("method")==MODAL_3D else
                 solve_spatial_shear if opt.get("method") in METHODS else solve_shear_frame)
         return json.dumps(_to_native_scalars(solver(obj["workbench"],opt)),allow_nan=False)
@@ -315,7 +315,8 @@ def design_json(payload):
     incomplete=[label for label,val in [("baseplate",base),("footing",footing)] if val and val.get("Status") in {"ERROR","NOT_EVALUATED"}]
     if not res["elastic_stability"]["coverage_complete"]:
         incomplete.append("elastic stability")
-    fail=("FAIL" in statuses or not res["defl_ok"] or res["elastic_stability"]["status"]=="FAIL"
+    if res.get("defl_ok") is None:incomplete.append("displacement field")
+    fail=("FAIL" in statuses or res["defl_ok"] is False or res["elastic_stability"]["status"]=="FAIL"
           or res["coupled_member_ltb"]["status"]=="FAIL")
     status="FAIL" if fail else "ERROR" if "ERROR" in statuses else "NOT_EVALUATED" if incomplete else "REVIEW"
     cat_bundle=catalog_sha256_bundle()

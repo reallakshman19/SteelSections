@@ -1,3 +1,4 @@
+import {deflectionReceipt,equilibriumReceipt,equilibriumStatusText} from "./engineering-status.mjs";
 import {renderClauseExplorer} from "./workbench-clause-explorer.mjs";
 import {jointMemberAxes} from "./workbench-joint-editor.mjs";
 import {UR_BINS,UR_FILTERS,heatFilterMatches,heatScopes,scopedMemberHeatDatum} from "./workbench-utilization-overlay.mjs";
@@ -38,7 +39,7 @@ export function utilizationFor(result,id) {
   const r=own(result?.steel_design?.members,id);
   const ur=finite(r?.["Gov. UR"])&&r["Gov. UR"]>=0?r["Gov. UR"]:null;
   const status=r?.Status;
-  if(r?.demand_integrity_status==="PHYSICAL_EQUILIBRIUM_FAIL")return {category:status==="FAIL"?"fail":"missing",status,ur:null,combo:r["Gov. Combo"]??null,lowerBound:false,warning:r["Review warnings"]};
+  if(["PHYSICAL_EQUILIBRIUM_FAIL","PHYSICAL_EQUILIBRIUM_NOT_EVALUATED"].includes(r?.demand_integrity_status))return {category:status==="FAIL"?"fail":"missing",status,ur:null,combo:r["Gov. Combo"]??null,lowerBound:false,warning:r["Review warnings"]};
   const category=status==="FAIL"?"fail":!["PASS","REVIEW"].includes(status)||ur===null?"missing":
     ur>1?"fail":status==="PASS"?"pass":"review";
   return {category,status:typeof status==="string"?status:(result?.steel_design?.status==="NOT_EVALUATED"?"NOT_EVALUATED":"NOT_REPORTED"),ur,
@@ -103,8 +104,8 @@ export function sourceSteelDetails(result,id){
 export function resultCoverage(result){
   const status=v=>typeof v==="string"?v:"NOT_REPORTED";
   return {overall:status(result?.analysis_status),frame:status(result?.frame_analysis_status),steel:status(result?.steel_design?.status),component:status(result?.component_design?.status),
-    deflection:typeof result?.defl_ok==="boolean"?(result.defl_ok?(result?.deflection_peak?.coverage?"REVIEW":"PASS"):"FAIL"):"NOT_REPORTED",
-    equilibrium:Object.entries(result?.equilibrium_by_combo||{}).map(([combo,e])=>({combo,status:status(e.status),force:finite(e.force_norm_kn)?e.force_norm_kn:null,moment:finite(e.moment_norm_knm)?e.moment_norm_knm:null}))};
+    deflection:deflectionReceipt(result).status,
+    equilibrium:Object.entries(equilibriumReceipt(result).by_combo).map(([combo,e])=>({combo,status:e.status,force_status:e.force_status,moment_status:e.moment_status,force:finite(result?.equilibrium_by_combo?.[combo]?.force_norm_kn)?result.equilibrium_by_combo[combo].force_norm_kn:null,moment:finite(result?.equilibrium_by_combo?.[combo]?.moment_norm_knm)?result.equilibrium_by_combo[combo].moment_norm_knm:null}))};
 }
 export function solvedStationActions(result,id,combo) {
   const data=own(own(result?.members,id)?.combo_forces,combo)?.signed_station_actions;
@@ -248,8 +249,8 @@ export function renderResultsExplorer(host,{
   }
   summary.append(chips);
   const eq=coverage.equilibrium,passes=eq.filter(v=>v.status==="PASS").length;
-  const eqDetails=text("details","");eqDetails.append(text("summary",eq.length?"Equilibrium: "+passes+"/"+eq.length+" named combinations PASS":"Equilibrium: not reported"));
-  if(eq.length)eqDetails.append(dataTable(["Combination","Status","|ΔF| kN","|ΔM| kN·m"],eq.map(v=>[v.combo,v.status,format(v.force),format(v.moment)])));
+  const eqDetails=text("details","");eqDetails.append(text("summary","Equilibrium: "+equilibriumStatusText(result)));
+  if(eq.length)eqDetails.append(dataTable(["Combination","Status","Force check","|ΔF| kN","Moment check","|ΔM| kN·m"],eq.map(v=>[v.combo,v.status,v.force_status,format(v.force),v.moment_status,format(v.moment)+(v.moment_status==="NOT_EVALUATED"&&v.moment!=null?" (diagnostic)":"")])));
   summary.append(eqDetails,text("p","Each domain has its own coverage. Equilibrium PASS is not design approval."));
   const peak=result.deflection_peak;
   if(peak){
@@ -305,7 +306,8 @@ export function renderResultsExplorer(host,{
   search.oninput=()=>{s.reviewSearch=search.value;s.reviewLimit=50;renderRows();};filter.append(search);register.append(filter,registerBody);
   register.append(text("p","Member UR is the solver's steel-design governing value; component UR is scoped to its reported check, not comparable as a common capacity. Missing values stay missing."));
   renderRows();pieces.push(register);
-  pieces.push(text("p",`Frame displacement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm limit${typeof result.defl_ok==="boolean"?(result.defl_ok?(result.deflection_peak?.coverage?" · reported mesh value within limit (REVIEW)":" · within limit"):" · exceeds limit"):""}${result.deflection_peak?.combo?" · "+result.deflection_peak.combo:""}. No design approval inferred.`));
+  const dr=deflectionReceipt(result);
+  pieces.push(text("p",`Frame displacement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm limit · ${dr.status} · ${dr.reason??""}${result.deflection_peak?.combo?" · "+result.deflection_peak.combo:""}. No design approval inferred.`));
   if(result.deflection_peak?.coverage)pieces.push(text("p",result.deflection_peak.basis+(result.deflection_peak.withheld_member_ids?.length?" · continuous field withheld for released members: "+result.deflection_peak.withheld_member_ids.join(", "):"")));
   if(finite(result.weight_kg))pieces.push(text("p","Reported steel weight basis: "+format(result.weight_kg)+" kg."));
   const modes=resultOverlayModes(result).filter(([key])=>!previewOnly||key!=="utilization_heat");

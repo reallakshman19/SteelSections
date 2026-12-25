@@ -1,3 +1,4 @@
+import {deflectionReceipt,equilibriumReceipt,equilibriumStatusText} from "./engineering-status.mjs";
 import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 import {resultReviewRows,resolveFullResultEnvelope} from "./workbench-results-explorer.mjs";
 import {inspectRawWorkbench} from "./workbench-raw-contract.mjs";
@@ -251,13 +252,14 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
   }
   if(!result)parts.push("<p><strong>Results withheld:</strong> "+(payload?.resultExport?"Large result preview is not the complete verified analysis; export the full report or retain the verified JSON attachment.":"No verified solver result matches this exact model snapshot. Input schedules only.")+"</p>");
   else {
+    const df=deflectionReceipt(result),eq=equilibriumReceipt(result);
     parts.push(facts([["Overall screening",result.overall_status??result.analysis_status??na],["Frame analysis",result.frame_analysis_status??na],
       ["Component coverage",result.component_design?.status??na],["Steel screening",result.steel_design?.status??na],
-      ["Declared method",result.analysis_method],["Max deflection (mm)",result.max_defl_mm],["Deflection limit (mm)",result.defl_limit_mm],
+      ["Declared method",result.analysis_method],["Max deflection (mm)",result.max_defl_mm],["Deflection limit (mm)",result.defl_limit_mm],["Deflection status",df.status],["Deflection coverage",df.coverage],["Deflection reason",df.reason],["Equilibrium status",equilibriumStatusText(result)],
       ["Solver",payload.solver?.name?payload.solver.name+" "+(payload.solver.version??""):undefined]]));
     parts.push("<h3>Named load combinations</h3><pre>"+safe(JSON.stringify(result.combination_factors??model.load_combinations??{},null,2))+"</pre>");
-    const balances=Object.entries(result.equilibrium_by_combo??{}).map(([combo,v])=>({combo,status:v.status,F:v.force_norm_kn,M:v.moment_norm_kn}));
-    parts.push("<h3>Equilibrium</h3>"+table(balances,[["Combination","combo"],["Status","status"],["Force residual (kN)","F"],["Moment residual (kN·m)","M"]]));
+    const balances=Object.entries(eq.by_combo).map(([combo,v])=>{const raw=result.equilibrium_by_combo?.[combo]??{};return {combo,status:v.status,force_status:v.force_status,moment_status:v.moment_status,F:raw.force_norm_kn,M:v.moment_status==="NOT_EVALUATED"&&known(raw.moment_norm_kn)?String(raw.moment_norm_kn)+" (diagnostic only)":raw.moment_norm_kn,reason:raw.reason??""};});
+    parts.push("<h3>Equilibrium</h3>"+table(balances,[["Combination","combo"],["Status","status"],["Force check","force_status"],["Force residual (kN)","F"],["Moment check","moment_status"],["Moment residual (kN·m)","M"],["Reason","reason"]]));
     const completeRegister=resultReviewRows(model,result);
     const checks=completeRegister.filter(x=>x.scope==="Steel member").map(x=>({member:x.id,combo:x.combo,ur:x.ur,status:x.status,reason:x.hardFailure??x.warning??""}));
     parts.push("<h3>Member screening: governing checks reported by solver</h3><p>All modeled members are included; hard resistance failures have no manufactured utilization ratio.</p>"+table(checks,[["Member","member"],["Governing combination","combo"],["UR","ur"],["Status","status"],["Reason / review","reason"]]));

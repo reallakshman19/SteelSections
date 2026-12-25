@@ -1,3 +1,4 @@
+import {deflectionReceipt,equilibriumReceipt,equilibriumStatusText} from "./engineering-status.mjs";
 import { mountUSACIPadPanel, mountUSACISleeperPanel } from "./us-aci-pad-panel.mjs";
 import { mountUSACIBasePanel } from "./us-aci-base-panel.mjs";
 import { mountUSJointLimitPanel } from "./us-joint-limits-panel.mjs";
@@ -125,7 +126,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <summary>Shear-flexible frame · experimental comparison</summary>
     <p data-wb="shear-status" class="wb-health-summary" role="status" aria-live="polite">No comparison.</p>
     <p>3D linear and two-step reference support both principal shear areas and releases. Spatial corotational is bounded to rigid joints and explicit loads. Modal/spectrum uses explicit mass and reviewed curves. No code design qualification.</p>
-    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="corotational_eb">XY corotational Euler–Bernoulli (no shear deformation)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational equilibrium (rigid joint)</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
+    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="corotational_eb">XY corotational Euler–Bernoulli (no shear deformation)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational shear-flexible (rigid joint)</option><option value="corotational_eb_3d">3D corotational Euler–Bernoulli (rigid joints)</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
     <label>Named combination <select data-wb="shear-combination"><option value="">Select explicit combination</option></select></label>
     <label>Mesh subdivisions <select data-wb="shear-subdivisions"><option>1</option><option selected>2</option><option>4</option><option>8</option><option>16</option></select> (corotational / modal mesh)</label>
     <p data-wb="shear-area-note">Supply effective areas in mm² with a source. No missing area is guessed.</p>
@@ -2764,16 +2765,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };
     if (r.analysis_status) addRow("Overall screening", r.analysis_status + " — not design qualification");
     if (r.frame_analysis_status) addRow("Frame analysis status", r.frame_analysis_status);
+    const df=deflectionReceipt(r);addRow("Deflection check",df.status+" · "+(df.reason??""));
     if(r.environmental_assessment)addRow("Environmental scope",r.environmental_assessment.basis);
     const componentsStatus=r.component_design_status??r.component_design?.status;
     if (componentsStatus) addRow("Component screening status", componentsStatus);
     const eqEntries = Object.entries(r.equilibrium_by_combo || {});
     if (eqEntries.length) {
-      const maxF = Math.max(...eqEntries.map(([, v]) => Number(v.force_norm_kn || 0)));
-      const allPass = eqEntries.every(([, v]) => v.status === "PASS");
-      const maxM = Math.max(...eqEntries.map(([, v]) => Number(v.moment_norm_knm || 0)));
-      const passCount = eqEntries.filter(([, v]) => v.status === "PASS").length;
-      addRow(r.p_delta_active ? "Displaced Frame Equilibrium" : "Frame Equilibrium", `${allPass ? "PASS" : "FAIL"} (${passCount}/${eqEntries.length} combos, max |dF|=${maxF.toExponential(2)} kN, max |dM|=${maxM.toExponential(2)} kNm)`);
+      const eq=equilibriumReceipt(r),fmtResidual=v=>v==null?"not evaluated":v.toExponential(2);
+      addRow(r.p_delta_active ? "Displaced Frame Equilibrium" : "Frame Equilibrium",
+        equilibriumStatusText(r)+`; evaluated max |dF|=${fmtResidual(eq.max_evaluated_force_norm_kn)} kN, |dM|=${fmtResidual(eq.max_evaluated_moment_norm_knm)} kNm`);
       if (r.p_delta_active) {
         const conv = Object.values(r.p_delta_convergence_by_combo || {});
         addRow("P-Delta algebraic convergence", conv.length ? `${conv.filter(v => v.status === "CONVERGED").length}/${eqEntries.length} converged; ${conv.filter(v => v.tangent_stiffness_status === "VERIFIED_POSITIVE").length}/${eqEntries.length} positive tangent verified; physical balance checked separately` : "Not reported");
@@ -3285,7 +3285,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(major||minor||source)Object.defineProperty(rows,row.dataset.shearSection,{value:{
         major_mm2:major===""?null:Number(major),minor_mm2:minor===""?null:Number(minor),source},enumerable:true});
     }
-    const method=q("shear-method").value,eb=method==="corotational_eb";
+    const method=q("shear-method").value,eb=method==="corotational_eb"||method==="corotational_eb_3d";
     const opts={method,combination:q("shear-combination").value,
       subdivisions:Number(q("shear-subdivisions").value),use_aisc_gross_web:!eb&&q("shear-aisc").checked,shear_areas:eb?{}:rows};
     if(opts.method==="modal_spectrum_3d")opts.modal={include_steel_mass:q("modal-steel").checked,additional_masses:JSON.parse(q("modal-masses").value),source:q("modal-source").value,mode_count:Number(q("modal-count").value),participation_target:Number(q("modal-target").value),spectra:JSON.parse(q("modal-spectra").value),damping_ratio:q("modal-damping").value===""?null:Number(q("modal-damping").value),modal_combination:q("modal-combine").value,directional_combination:q("modal-direction").value};
@@ -3293,10 +3293,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   q("shear-refresh").onclick=()=>refreshShearInputs();
   q("shear-method").onchange=()=>{
-    const method=q("shear-method").value,eb=method==="corotational_eb";
+    const method=q("shear-method").value,eb=method==="corotational_eb"||method==="corotational_eb_3d";
     q("modal-options").hidden=method!=="modal_spectrum_3d";
     q("shear-aisc-label").hidden=q("shear-manual").hidden=eb;
-    q("shear-area-note").textContent=eb?"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM.":"Supply effective areas in mm² with a source. No missing area is guessed.";
+    q("shear-area-note").textContent=eb?(method==="corotational_eb_3d"?"Spatial Euler–Bernoulli: shear deformation omitted; rigid joints, reviewed rotating interface offsets and bilateral translational springs. No release, rotational spring or design qualification.":"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM."):"Supply effective areas in mm² with a source. No missing area is guessed.";
     const restrict=method==="corotational_3d"||method==="modal_spectrum_3d";
     const mesh=q("shear-subdivisions");
     for(const option of mesh.options)if(option.value==="16"){option.disabled=restrict;option.hidden=restrict;}
@@ -3326,7 +3326,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           ...reply.modes.map(m=>"Mode "+m.number+" · "+m.frequency_hz.toFixed(5)+" Hz · T "+m.period_s.toFixed(5)+" s"),
           ...Object.entries(reply.participation).map(([axis,v])=>axis+" participation "+(v.cumulative_fraction===null?"N/A":(100*v.cumulative_fraction).toFixed(2)+"%")+" · "+v.status),
           ...Object.entries(reply.spectrum_directions).map(([axis,v])=>axis+" unsigned base shear "+v.base_shear_peak_kn.toFixed(5)+" kN · per-mode equilibrium |ΔF|max "+Number(v.modal_force_balance_max_kn).toExponential(2)+" kN, |ΔM|max "+Number(v.modal_moment_balance_max_knm).toExponential(2)+" kN·m"),
-          "Input SHA-256: "+reply.input_sha256].join("\n");
+          "Input SHA-256: "+reply.input_sha256,...(reply.analysis_input_sha256?["Model + comparison options SHA-256: "+reply.analysis_input_sha256]:[])].join("\n");
         q("modal-mode-label").hidden=false;
         q("modal-mode").replaceChildren(...reply.modes.map(m=>new Option("Mode "+m.number,String(m.number))));
         q("shear-node").replaceChildren(...Object.keys(reply.modes[0].node_shape_mass_normalized).map(n=>new Option(n,n)));
@@ -3343,11 +3343,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         "Largest translation: "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(5)+" mm · joint "+vmax[0],
         "Signed equilibrium residual "+(spatial?"FX, FY, FZ, MX, MY, MZ: ":"FX, FY, MZ: ")+(spatial?reply.equilibrium.residual_fx_fy_fz_mx_my_mz:reply.equilibrium.residual_fx_fy_mz).map(v=>v.toExponential(4)).join(", "),
         "Basis: "+reply.equilibrium.basis,
+        ...(reply.engineering_status?["Service displacement check: "+reply.engineering_status.deflection.status+" (comparison only; no qualified continuous service-limit assessment)"]:[]),
         "Tolerances: "+(spatial?reply.equilibrium.tolerance_fx_fy_fz_mx_my_mz:reply.equilibrium.tolerance_fx_fy_mz).map(v=>v.toExponential(4)).join(", "),
         ...(reply.convergence.mesh_nodes?["Mesh: "+reply.convergence.mesh_nodes+" nodes · "+reply.convergence.mesh_elements+" elements"]:[]),
         ...(reply.convergence.linearized_buckling_screen?["Linearized buckling screen: "+reply.convergence.linearized_buckling_screen.status+" · "+(reply.convergence.linearized_buckling_screen.elastic_load_factor?.toFixed(4)??"n/a")]:[]),
         ...(spatial?["STAAD comparison: "+(reply.staad_comparison?.mapping?.status||reply.staad_comparison?.reason||"Unavailable"),"Inactive unloaded rotation gauges: "+reply.convergence.inactive_unloaded_rotation_gauges.length]:[]),
-        "Input SHA-256: "+reply.input_sha256].join("\n");
+        "Input SHA-256: "+reply.input_sha256,...(reply.analysis_input_sha256?["Model + comparison options SHA-256: "+reply.analysis_input_sha256]:[])].join("\n");
       q("shear-node").replaceChildren(...Object.keys(reply.node_displacements_m_rad).map(n=>new Option(n,n)));
       q("shear-node").value=vmax[0];q("shear-node").onchange();
       q("shear-download").disabled=false;

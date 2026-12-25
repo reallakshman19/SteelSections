@@ -21,6 +21,7 @@ const sourcePaths = [
   "core/ec3_baseplate.py",
   "core/empirical_reference.py",
   "core/engineering_db.py",
+  "core/engineering_status.py",
   "core/environmental_external_contract.py",
   "core/environmental_factor_review.py",
   "core/environmental_seismic_contract.py",

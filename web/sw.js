@@ -1,6 +1,6 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v66-str63";
+const CACHE_VERSION = "steelsections-static-v68-str65";
 const SHELL_ASSETS = [
   "./index.html",
   "./reference-catalogue.html",
@@ -39,6 +39,7 @@ const SHELL_ASSETS = [
   "./workbench-connection-detail.mjs",
   "./workbench-joint-templates.mjs",
   "./workbench-results-explorer.mjs",
+  "./engineering-status.mjs",
   "./workbench-clause-explorer.mjs",
   "./us-tension-panel.mjs",
   "./us-flexure-panel.mjs",
@@ -48,6 +49,16 @@ const SHELL_ASSETS = [
   "./us-aci-base-panel.mjs",
   "./us-aci-pad-panel.mjs",
   "./us-h-binding-panel.mjs",
+  "./us-aci-breakout-panel.mjs",
+  "./us-aci-group-binding-panel.mjs",
+  "./us-aci-product-panel.mjs",
+  "./us-asce-basic-panel.mjs",
+  "./us-asce-factor-preview.mjs",
+  "./us-asce-seismic-panel.mjs",
+  "./us-asce-wind-panel.mjs",
+  "./us-g2-binding-panel.mjs",
+  "./us-member-binding-panel.mjs",
+  "./us-section-intake.mjs",
   "./us-f3-f6-e4-panel.mjs",
   "./workbench-utilization-overlay.mjs",
   "./workbench-component-heat.mjs",
@@ -119,10 +130,22 @@ async function warmBuiltRuntime(cache) {
     const response=await fetch(new URL("../build-manifest.json",self.location.href),{cache:"no-cache"});
     if(!response.ok)return;
     const manifest=await response.json(),bundle=new URL(cfg.bundleURL,self.location.href);
-    const files=Object.keys(manifest).filter(name=>name.startsWith("runtime/")||name.startsWith("wheels/"));
+    // Every same-origin module/data in the built app must be available
+    // before an offline reload. A hardcoded shell list can miss a newly
+    // imported panel that loaded before clients.claim() on the first visit.
+    const files=Object.keys(manifest).filter(name=>/^(runtime|wheels|web|data)\//.test(name)&&name!=="web/sw.js");
     const root=new URL("../",self.location.href);
     const urls=[bundle.href,...files.map(name=>new URL(name,root).href)].filter(url=>new URL(url).origin===self.location.origin);
-    await Promise.allSettled(urls.map(async url=>{if(!(await cache.match(url)))await cache.add(url);}));
+    // Avoid launching every runtime + shell fetch simultaneously; check
+    // completeness and retry transient misses once before activation.
+    const missing=async()=>{const flags=await Promise.all(urls.map(async url=>!(await cache.match(url))));return urls.filter((_,i)=>flags[i]);};
+    for(let attempt=0;attempt<2;attempt++){
+      const needed=await missing();
+      if(!needed.length)break;
+      for(let i=0;i<needed.length;i+=8)await Promise.allSettled(needed.slice(i,i+8).map(url=>cache.add(url)));
+    }
+    const absent=await missing();
+    if(absent.length)console.warn("Offline built asset cache incomplete",absent);
   }catch(_){/* online worker may still hydrate and cache individual assets */}
 }
 

@@ -139,6 +139,13 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                 # Keep numerical residuals, but do not turn a nonconforming
                 # released-member load-point estimate into a physical PASS.
                 receipt[cname]["unverified_released_member_fields"]=sorted(withheld_field)
-                if receipt[cname]["status"]=="PASS":
-                    receipt[cname]["status"]="NOT_EVALUATED"
+                # Force statics do not depend on the unknown displaced
+                # member field. Preserve a verified force failure; the
+                # approximate moment is diagnostic even if above tolerance.
+                from core.engineering_status import balance_status
+                force_status="PASS" if eF<=receipt[cname]["force_tolerance_kn"] else "FAIL"
+                receipt[cname].update({"force_status":force_status,"moment_status":"NOT_EVALUATED",
+                    "diagnostic_moment_exceeds_tolerance":bool(eM>receipt[cname]["moment_tolerance_knm"]),
+                    "status":balance_status(force_status,"NOT_EVALUATED"),
+                    "reason":"Displaced load field on released member is unverified; moment residual is diagnostic only."})
     return receipt
