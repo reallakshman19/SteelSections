@@ -46,7 +46,12 @@ try:
    assert opts==inspector and {"ur","station","displacement","reaction-values"}.issubset(opts),(opts,inspector)
    q("overlay-preset").select_option("strength-ur");settings(True);q("overlay-scope").select_option("visible");settings(False)
    times=page.evaluate("""async ()=>{const sel=document.querySelector('[data-wb=view]'),svg=document.querySelector('[data-wb=canvas] svg'),times=[];for(let i=0;i<24;i++){const t=performance.now();sel.value=['iso','front','rear_iso','left'][i%4];sel.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>requestAnimationFrame(r));times.push({interaction:performance.now()-t,render:Number(svg.dataset.renderMs)});}return times;}""")
-   ip95=p95([x["interaction"] for x in times]);rp95=p95([x["render"] for x in times]);assert ip95<=250 and rp95<=200,(frames,ip95,rp95)
+   ip95=p95([x["interaction"] for x in times]);rp95=p95([x["render"] for x in times])
+   # Record the full distribution even when the acceptance gate fails. Do not
+   # change / retry individual samples or hide a real compositor delay.
+   (dest/"view-timing-raw.json").write_text(json.dumps({"frames":frames,"interaction_p95_ms":ip95,"render_p95_ms":rp95,"24_view_timings":times},indent=2))
+   print(json.dumps({"frames":frames,"interaction_p95_ms":ip95,"render_p95_ms":rp95,"24_view_timings":times}),flush=True)
+   assert ip95<=250 and rp95<=200,(frames,ip95,rp95)
    assert 0<layer("result_ur").count()<=24
    # Select a visible actual reported numeric result, then keyboard activate exact source.
    q("view").select_option("iso");checks=r["steel_design"]["members"]
