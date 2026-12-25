@@ -166,7 +166,7 @@ def validate_contract(model):
         names=[]
         # Canonical traditional cases can be absent and mean zero; custom cases
         # must be declared by actions. Legacy combinations include D/T/W/H/E.
-        allowed=active|{"D","T","W","H","E"}
+        allowed=active|{"D","L","T","W","H","E"}
         for g in combos.values():
             for name, factors in g.items():
                 names.append(name)

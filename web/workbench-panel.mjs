@@ -1908,6 +1908,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     for(const [g,entries] of Object.entries(model.load_combinations||{}))for(const [combo,factors] of Object.entries(entries))for(const [k,f] of Object.entries(factors))addRow(g,combo,k,f);
     let pendingEnvironmentalReviews=[];
     const comboWrap=ui("div");comboWrap.append(ui("p","Enter one factor per case in each named combination. Both ULS and SLS are required in explicit mode."));
+    const policyNote=ui("p","");policyNote.setAttribute("role","status");fields.append(policyNote);
     const staging=ui("details");staging.dataset.wb="combination-staging";staging.append(ui("summary","Stage separate checks from actual load cases"));
     const cases=actualActionCases(model), picks=[];
     staging.append(ui("p","Only cases present in actual loads. Each selected case gets its own combination, not a sum. Enter factors explicitly (blank group is not staged); these are not code-prescribed factors. Review the editable register and Apply project settings."));
@@ -1944,7 +1945,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     renderEnvironmentalFactorStaging(envHost,{model,getSteelWeight:()=>weight.value==="yes",getExistingRows:()=>Array.from(body.rows,row=>{const [g,cn,lc,f]=Array.from(row.querySelectorAll("select,input"));return {group:g.value,name:cn.value.trim(),caseName:lc.value.trim(),factor:f.value};}),onStage:plan=>{if(store.getModel()!==model)throw Error("Stale project settings");for(const row of plan.rows)addRow(row.group,row.name,row.caseName,row.factor);pendingEnvironmentalReviews.push(plan.receipt);},onDiscard:()=>{pendingEnvironmentalReviews=[];}});
     comboWrap.append(staging,envStaging,table);
     const add=ui("button","Add combination factor");add.type="button";add.className="secondary";add.onclick=()=>addRow();comboWrap.append(add);
-    const update=()=>{comboWrap.hidden=combinationMode.value!=="explicit";usPanel.hidden=code.value!==US;};
+    const update=()=>{comboWrap.hidden=combinationMode.value!=="explicit";usPanel.hidden=code.value!==US;policyNote.textContent=combinationMode.value==="default"?"Legacy generated factors (D/T/W/H/E only): not code-specific. Live L and custom cases require explicit combinations; omitted actions remain unassessed.":"Explicit project factors: source and completeness must be reviewed for the selected code.";};
     combinationMode.onchange=update;
     code.onchange=()=>{const g=grade.value;grade.replaceChildren(...[["","Select grade"],...(code.value===US?usGrades:oldGrades)].map(([v,l])=>new Option(l,v)));grade.value=g;if(code.value===US){combinationMode.value="explicit";}update();};
     update();
@@ -1957,11 +1958,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       let combos=null;
       if(combinationMode.value==="explicit"){
         combos={ULS:Object.create(null),SLS:Object.create(null)};
-        const allowed=new Set(["D","T","W","H","E",...(model.interface_loads||[]).flatMap(l=>Object.keys(l.actions_by_case||{}))]);
+        const allowed=new Set(["D","L","T","W","H","E",...(model.interface_loads||[]).flatMap(l=>Object.keys(l.actions_by_case||{}))]);
         for(const row of body.rows){
           const [g,cn,lc,f]=Array.from(row.querySelectorAll("select,input"));
           const group=g.value,combo=cn.value.trim(),k=lc.value.trim();
-          if(!Object.hasOwn(combos,group)||!combo||!allowed.has(k))throw Error("Select ULS or SLS, a combination name, and a declared case (D/T/W/H/E or existing action case).");
+          if(!Object.hasOwn(combos,group)||!combo||!allowed.has(k))throw Error("Select ULS or SLS, a combination name, and a declared case (D/L/T/W/H/E or existing action case).");
           const entry=combos[group][combo]??=Object.create(null);if(Object.hasOwn(entry,k))throw Error("Duplicate case "+k+" in "+combo);
           entry[k]=finiteInput(f,"combination factor");
         }
@@ -2780,6 +2781,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         addRow("P-Delta algebraic convergence", conv.length ? `${conv.filter(v => v.status === "CONVERGED").length}/${eqEntries.length} converged; ${conv.filter(v => v.tangent_stiffness_status === "VERIFIED_POSITIVE").length}/${eqEntries.length} positive tangent verified; physical balance checked separately` : "Not reported");
       }
     }
+    if(r.load_case_coverage) addRow("Load case coverage",r.load_case_coverage.status+(r.load_case_coverage.omitted_from_all.length?" · omitted: "+r.load_case_coverage.omitted_from_all.join(", "):" · transport only, not code-complete"));
     if(r.deflection_status) addRow("Combined deflection screening",r.deflection_status+" · absolute movement "+Number(r.max_defl_mm).toFixed(3)+" mm; review physical spans");
     if (r.elastic_stability) {
       const ac = r.elastic_stability.alpha_cr;

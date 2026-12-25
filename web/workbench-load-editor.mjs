@@ -5,7 +5,8 @@ export const MEMBER_LOAD_COMPONENTS = Object.freeze(['FX', 'FY', 'FZ', 'MX', 'MY
 const KINDS = ['shoe', 'guide', 'stop', 'anchor'];
 const REFERENCES = ['target', 'interface'];
 const LEGACY_CASES = ['D', 'T', 'W', 'H', 'E'];
-const MATRIX_CASES = ['D', 'T', 'W', 'H'];
+const STANDARD_CASES = [...LEGACY_CASES, 'L'];
+const MATRIX_CASES = ['D', 'L', 'T', 'W', 'H'];
 const DRAFT_KEYS = ['id', 'label', 'end', 'station_mm', 'interface_kind', 'action_reference',
   'eccentricity_xyz_mm', 'actions_by_case'];
 const own = (object, key) => Object.hasOwn(object, key);
@@ -145,7 +146,7 @@ function preservedCases(model, nextRows, old) {
   // A canonical custom case exists only while any interface declares it.
   // Never silently remove the last declaration for a case a combination names.
   for (const name of Object.keys(old.actions_by_case || {})) {
-    if (LEGACY_CASES.includes(name) || nextRows.some(row => own(row.actions_by_case || {}, name))) continue;
+    if (STANDARD_CASES.includes(name) || nextRows.some(row => own(row.actions_by_case || {}, name))) continue;
     const uses = Object.values(model.load_combinations || {}).flatMap(group =>
       Object.entries(group || {}).filter(([, factors]) => own(factors || {}, name)).map(([combo]) => combo));
     if (uses.length) fail('Case ' + name + ' is still referenced by ' + uses.join(', ') + '; change those combinations first.');
@@ -638,7 +639,7 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
         row.insertCell().append(inp);
       }
     }
-    matrixWrap.append(el(doc, 'p', 'Quick multi-case matrix (D/T/W/H · kN / kN·m · blank = unsupplied):', 'muted'), matrixTable);
+    matrixWrap.append(el(doc, 'p', 'Quick multi-case matrix (D/L/T/W/H · kN / kN·m · blank = unsupplied):', 'muted'), matrixTable);
 
     const actionList = el(doc,'div',undefined,'wb-load-case-list');
     const entries = new Map();

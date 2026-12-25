@@ -11,7 +11,7 @@ from scipy.sparse.linalg import splu
 from core.bs_sections import BS_SECTIONS, BSSection
 from core.workbench_schema import ProjectModel, compute_model_hashes, validate_solve_ready
 from core.workbench_serviceability import deflection_reference_m, span_serviceability
-from core.analysis_settings import load_combinations
+from core.analysis_settings import load_combinations, action_case_coverage
 from core.frame_stability import elastic_stability, require_positive_stiffness
 from core.ltb_solver import span_checks
 from core.member_deflection import frame_peak_translation
@@ -451,6 +451,7 @@ def solve_workbench_v2(
     else:
         uls_combos, sls_combos = load_combinations(cfg, has_hydro, "E" in active_cases)
 
+    case_coverage = action_case_coverage(model, uls_combos, sls_combos)
     all_combos = {**uls_combos, **sls_combos}
     for cname, factors in all_combos.items():
         fe.add_load_combo(cname, factors)
@@ -753,6 +754,10 @@ def solve_workbench_v2(
     mapped = {case for factors in all_combos.values() for case, factor in factors.items() if factor != 0.0}
     for case in sorted(active_cases - mapped):
         warnings.append(f"UNMAPPED_ACTION_CASE: {case!r} is absent from all evaluated combinations")
+    if case_coverage["omitted_from_all"]:
+        warnings.append("INCOMPLETE_ACTION_COVERAGE: nonzero actual actions omitted from every evaluated combination: " + ", ".join(case_coverage["omitted_from_all"]))
+    if case_coverage["policy"]=="LEGACY_GENERATED_POLICY" and model.code_basis!="BS5950_BS8110_LEGACY":
+        warnings.append("LEGACY_COMBINATION_POLICY: current generated factors are not qualified for the selected code. Review or enter explicit combinations.")
     if translation_ratio > float(model.metadata.get("large_translation_warning_ratio", 0.05)):
         warnings.append("LARGE_TRANSLATION: first-order small-displacement analysis may be unreliable; second-order/nonlinear verification is required")
     if not stability["coverage_complete"]:
@@ -778,6 +783,8 @@ def solve_workbench_v2(
     frame_status = component_status(
         {"status": "FAIL" if frame_fail else "NOT_EVALUATED" if any(r["status"] != "PASS" for r in equilibrium.values()) else "REVIEW"}, stability)
     scopes = [{"status": frame_status}]
+    if case_coverage["omitted_from_all"]:
+        scopes.append({"status":"NOT_EVALUATED"})
     if model.code_basis == US_CODE:
         scopes.append(us_receipt(model))
         warnings.append("US CODE DEVELOPMENT: ASCE loads project-declared; bounded member/isolated component checks only; complete AISC direct analysis, ACI anchorage, foundations and connections not qualified.")
@@ -812,6 +819,7 @@ def solve_workbench_v2(
         "p_delta_active": use_p_delta,
         "p_delta_convergence_by_combo": p_delta_convergence,
         "equilibrium_by_combo": equilibrium,
+        "load_case_coverage":case_coverage,
         "component_design": components,
         "steel_design": steel_design,
         "model_gaps": ready["gaps"],

@@ -198,7 +198,7 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
     small["clause_registry_summary"]={"schema":envelope["clause_registry"]["schema"],"receipt_count":len(envelope["clause_registry"]["receipts"]),"coverage_complete":False,"reason":"Load full verified result for clause details."}
     small["result"] = {k:r[k] for k in (
         "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
-        "equilibrium_by_combo", "max_defl_mm", "defl_limit_mm", "defl_ok", "deflection_status", "absolute_translation_screen", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews",
+        "equilibrium_by_combo", "max_defl_mm", "defl_limit_mm", "defl_ok", "deflection_status", "absolute_translation_screen", "load_case_coverage", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews",
     ) if k in r}
     steel = r.get("steel_design", {})
     small["result"]["steel_design"] = {k:v for k,v in steel.items() if k in ("code_basis","grade","max_ur","status","hard_resistance_failure_count","max_comparable_ur")}
