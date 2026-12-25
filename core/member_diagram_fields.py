@@ -66,3 +66,19 @@ def recover_member_diagram_fields(member,combo,rotated=False):
         return {"status":"CONTINUOUS_LINEAR","segments":segments}
     except (ValueError,ArithmeticError,TypeError,KeyError,AttributeError) as exc:
         return {"status":"NOT_EVALUATED","reason":str(exc),"segments":[]}
+
+
+MAX_AUTO_MEMBER_CASES=12000
+MAX_NATIVE_INTERVALS=24000
+MAX_EXPLICIT_MEMBERS=32
+
+def plan_diagram_recovery(member_ids,case_count,selected=None):
+    """Presentation recovery budget only; never restrict the FEA solve."""
+    ids=list(member_ids)
+    selected=[] if selected is None else selected
+    if not isinstance(selected,list) or len(selected)>MAX_EXPLICIT_MEMBERS or any(not isinstance(x,str) or x not in ids for x in selected) or len(set(selected))!=len(selected):
+        raise ValueError("Select at most 32 distinct actual members for native diagram review.")
+    eligible=set(ids if len(ids)*case_count<=MAX_AUTO_MEMBER_CASES else selected)
+    return eligible,{"policy":"ALL_WITHIN_BUDGET" if len(eligible)==len(ids) else "SELECTED_ONLY_LARGE_MODEL",
+                     "model_members":len(ids),"named_cases":case_count,"requested_member_ids":selected,
+                     "max_auto_member_cases":MAX_AUTO_MEMBER_CASES,"max_native_intervals":MAX_NATIVE_INTERVALS}

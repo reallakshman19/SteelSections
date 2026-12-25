@@ -72,3 +72,30 @@ def test_loadable_example_three_independent_end_deflections_and_signed_shear_jum
     p=m["ULS_POINT"]["segments"];assert p[0]["x1_m"]==p[1]["x0_m"]==.75
     assert poly_value(p[0]["f"][1],1)==pytest.approx(8.) and poly_value(p[1]["f"][1],0)==pytest.approx(0.)
     assert poly_value(p[0]["f"][4],1)==pytest.approx(poly_value(p[1]["f"][4],0),abs=1e-9)
+
+def test_large_model_recovery_budget_does_not_limit_actual_solver_or_guess_fields():
+    from core.member_diagram_fields import plan_diagram_recovery
+    ids=[f"M{i}" for i in range(5000)]
+    chosen,coverage=plan_diagram_recovery(ids,30,None)
+    assert chosen==set() and coverage["policy"]=="SELECTED_ONLY_LARGE_MODEL"
+    chosen,coverage=plan_diagram_recovery(ids,30,["M4000"])
+    assert chosen=={"M4000"} and coverage["model_members"]==5000
+    with pytest.raises(ValueError):plan_diagram_recovery(ids,30,["MISSING"])
+    small,coverage=plan_diagram_recovery(ids[:1666],4,None);assert len(small)==1666 and coverage["policy"]=="ALL_WITHIN_BUDGET"
+
+def test_explicit_selected_member_budget_preserves_full_actual_mechanics(monkeypatch):
+    import json,copy
+    from pathlib import Path
+    import core.member_diagram_fields as f
+    from core.solve_api import solve_json
+    m=json.loads((Path(__file__).parent/"fixtures/audit-a1-mixed-span.json").read_text())
+    full=json.loads(solve_json(json.dumps(m)))
+    monkeypatch.setattr(f,"MAX_AUTO_MEMBER_CASES",1)
+    bounded=json.loads(solve_json(json.dumps({**m,"diagram_member_ids":["ARM"]})))
+    assert full["input_sha256"]==bounded["input_sha256"]
+    fr,br=copy.deepcopy(full["result"]),copy.deepcopy(bounded["result"])
+    a,b=fr.pop("member_diagram_fields"),br.pop("member_diagram_fields")
+    assert set(b["members"])=={"ARM"} and b["members"]["ARM"]==a["members"]["ARM"]
+    assert b["coverage"]["policy"]=="SELECTED_ONLY_LARGE_MODEL"
+    for r in (fr,br):r.pop("phase_timings_ms",None);r.pop("stiffness_cache_hit",None)
+    for k in ("members","member_local_end_actions","node_displacements_all","reactions","component_design","steel_design","equilibrium_by_combo"):assert fr[k]==br[k]

@@ -3259,7 +3259,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     await start();
     const result = await call(
       "design",
-      { payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", workbench: m } },
+      { payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", workbench: m, diagram_member_ids:selectedKind==="members"&&selectedId?[selectedId]:[] } },
       (phase) => { if (token === rev) state(phase); }
     );
     if (token !== rev) return;

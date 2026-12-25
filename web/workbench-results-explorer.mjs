@@ -286,6 +286,8 @@ export function renderResultsExplorer(host,{
   }
   pieces.push(summary);
   const previewOnly=!!raw?.resultExport&&!full;
+  const fieldCoverage=result.member_diagram_fields?.coverage;
+  if(fieldCoverage&&fieldCoverage.policy==="SELECTED_ONLY_LARGE_MODEL")pieces.push(text("p","Native diagram scope: large model ("+fieldCoverage.model_members+" members × "+fieldCoverage.named_cases+" named cases). Select the primary member before solving to recover its exact fields. Other engineering results and download remain available."));
   const rows=previewOnly?[]:(s.reviewRows??=resultReviewRows(model,result)),register=text("section","");register.className="wb-review-register";
   register.append(text("h4","Governing results register"));
   const counts=["fail","review","missing","pass"].map(c=>rows.filter(r=>r.category===c).length);
@@ -466,7 +468,15 @@ export function renderResultsExplorer(host,{
         const t=dataTable(["x (m)",...ACTION_STATIONS.map(a=>a[1]+" ("+a[2]+")")],rows.map(r=>[format(r.x),...r.values.map(format)]));
         pieces.push(t);
       }else pieces.push(text("p","No signed cut stations were returned for this combination."));
-    } else pieces.push(text("p","Member details were not returned in this browser result. If available, use Download full analysis JSON."));
+    } else {
+      const native=result.member_diagram_fields,fields=native?.members?.[selectedId],uls=native?.case_groups?.ULS??[],sls=native?.case_groups?.SLS??[];
+      if(fields&&uls.length&&native?.coverage?.preview_selected_only){
+        pieces.push(text("h4","Bounded selected-member native fields"),text("p","Only the primary member selected before this solve is included here. Full signed actions and design checks stay in the verified download; no full-result review claimed."));
+        const chosen=s.comboByMember.get(selectedId),active=uls.includes(chosen)?chosen:uls[0];
+        pieces.push(selectOf("Member action combination",uls.map(n=>[n,n]),active,v=>{s.comboByMember.set(selectedId,v);repeat();}),selectOf("Exact section action",FORCE_FIELDS.map((a,i)=>[String(i),a[1]+" ("+a[2]+")"]),String(s.exactForce),v=>{s.exactForce=Number(v);repeat();}),renderExactField(exactField(result,selectedId,active,"f",s.exactForce)));
+        if(sls.length){const chosen=s.dispComboByMember.get(selectedId),active=sls.includes(chosen)?chosen:sls[0];pieces.push(selectOf("Exact displacement combination",sls.map(n=>[n,n]),active,v=>{s.dispComboByMember.set(selectedId,v);repeat();}),selectOf("Exact displacement component",DISP_FIELDS.map((a,i)=>[String(i),a[1]+" ("+a[2]+")"]),String(s.exactDisp),v=>{s.exactDisp=Number(v);repeat();}),renderExactField(exactField(result,selectedId,active,"d",s.exactDisp)));}
+      }else pieces.push(text("p","Member details were not returned in this browser result. Download full analysis JSON; for bounded native fields, select this exact member and solve again."));
+    }
   }else pieces.push(text("p","Pick a member in the model to see its signed cut samples and governing utilization."));
   const support=selectedKind==="supports"&&(model?.supports||[]).find(v=>v.id===selectedId);
   const selectedPort=support?.port_id||(selectedKind==="joint_ports"?selectedId:null);

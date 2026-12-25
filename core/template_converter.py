@@ -313,8 +313,8 @@ def support_input_to_workbench_v2(
 
 
 def solve_workbench_v2(
-    model: ProjectModel, sections: dict[str, BSSection] | None = None, *, analysis_method: str | None = None, clause_trace_sink: dict | None = None
+    model: ProjectModel, sections: dict[str, BSSection] | None = None, *, analysis_method: str | None = None, clause_trace_sink: dict | None = None, diagram_member_ids: list[str] | None = None
 ) -> dict[str, Any]:
     """Compatibility export; conversion/import alone does not load the solver."""
     from core.workbench_solver import solve_workbench_v2 as solve
-    return solve(model, sections=sections, analysis_method=analysis_method,clause_trace_sink=clause_trace_sink)
+    return solve(model, sections=sections, analysis_method=analysis_method,clause_trace_sink=clause_trace_sink,diagram_member_ids=diagram_member_ids)

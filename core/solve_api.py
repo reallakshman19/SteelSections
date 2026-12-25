@@ -134,7 +134,7 @@ def _workbench_result(obj, sections=None):
     from core.template_converter import solve_workbench_v2
     model = ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
     trace={}
-    solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"),clause_trace_sink=trace)
+    solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"),clause_trace_sink=trace,diagram_member_ids=obj.get("diagram_member_ids"))
     result = _case_demand_integrity(_workbench_screening_report(solved))
     if model.metadata.get("environmental_wind_receipts"):
         # Reporting boundary only; do not alter displacements, forces, capacities
@@ -193,6 +193,7 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
     obj = dict(request["workbench"])
     if request.get("analysis_method"):
         obj["metadata"] = {**(obj.get("metadata") or {}), "analysis_method":request["analysis_method"]}
+    obj["diagram_member_ids"]=request.get("diagram_member_ids")
     envelope = _workbench_result(obj)
     r = envelope["result"]
     small = {k:v for k,v in envelope.items() if k not in ("result","clause_registry")}
@@ -201,6 +202,14 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
         "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
         "equilibrium_by_combo", "max_defl_mm", "defl_limit_mm", "defl_ok", "deflection_status", "absolute_translation_screen", "load_case_coverage", "material_stiffness_basis", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews",
     ) if k in r}
+    field=r.get("member_diagram_fields")
+    if field:
+        # Preserve only explicitly requested bounded fields in the small
+        # verified preview; full export remains complete for its declared scope.
+        requested=field["coverage"]["requested_member_ids"]
+        members={mid:field["members"][mid] for mid in requested if mid in field["members"]}
+        small["result"]["member_diagram_fields"]={**field,"members":members,"member_lengths":{mid:field["member_lengths"][mid] for mid in members},
+          "coverage":{**field["coverage"],"preview_selected_only":True,"full_export_member_count":field["coverage"]["included_member_count"],"included_member_count":len(members),"included_interval_count":sum(len(v["segments"]) for rows in members.values() for v in rows.values())}}
     steel = r.get("steel_design", {})
     small["result"]["steel_design"] = {k:v for k,v in steel.items() if k in ("code_basis","grade","max_ur","status","hard_resistance_failure_count","max_comparable_ur")}
     small["result"]["steel_design"]["member_count"] = len(steel.get("members", {}))

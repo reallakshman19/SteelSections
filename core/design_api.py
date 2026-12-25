@@ -218,6 +218,7 @@ def design_json(payload):
             wb_meta = dict(wb.get("metadata") or {})
             wb_meta["analysis_method"] = obj["analysis_method"]
             wb["metadata"] = wb_meta
+        wb["diagram_member_ids"]=obj.get("diagram_member_ids")
         return solve_json(json.dumps(wb))  # canonical model owns custom sections
     if command == "workbench_build_array":
         from core.workbench_schema import ArrayDef, ProjectModel

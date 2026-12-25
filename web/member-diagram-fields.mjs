@@ -17,7 +17,7 @@ export function exactField(result,id,combo,family,index){
  const names=family==="f"?FORCE_FIELDS:DISP_FIELDS,keys=family==="f"?source.components:source.displacements;
  if(!names[index]||!Array.isArray(keys)||keys.length!==names.length||keys.some((k,i)=>k!==names[i][0]))return {status:"NOT_EVALUATED",reason:"Field identity mismatch."};
  const row=Object.hasOwn(source.members??{},id)?source.members[id]?.[combo]:null;
- if(row?.status!=="CONTINUOUS_LINEAR")return {status:row?.status??"NOT_REPORTED",reason:row?.reason??"No exact field for this named combination."};
+ if(row?.status!=="CONTINUOUS_LINEAR")return {status:row?.status??"NOT_REPORTED",reason:row?.reason??(source.coverage?.policy==="SELECTED_ONLY_LARGE_MODEL"||source.coverage?.interval_budget_reached||source.coverage?.preview_selected_only?"Bounded native field recovery: select the exact member before solving; no field fabricated.":"No exact field for this named combination.")};
  const maxDegree=family==="f"?[2,2,2,0,3,3][index]:[3,5,5][index];
  let previous=0;const segments=[];
  for(const s of row.segments??[]){
@@ -26,7 +26,7 @@ export function exactField(result,id,combo,family,index){
   segments.push({x0:s.x0_m,x1:s.x1_m,c:[...c]});previous=s.x1_m;
  }
  if(!segments.length)return {status:"NOT_EVALUATED",reason:"Native intervals absent."};
- const L=result.members?.[id]?.L_m;
+ const L=result.members?.[id]?.L_m??source.member_lengths?.[id];
  if(!finite(L)||!near(previous,L))return {status:"NOT_EVALUATED",reason:"Native interval coverage does not equal physical member length."};
  return {status:"CONTINUOUS_LINEAR",segments,L,label:names[index][1],unit:names[index][2],family,combo};
 }
