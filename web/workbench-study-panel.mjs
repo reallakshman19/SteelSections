@@ -1,3 +1,4 @@
+import {mountBatchSizing} from "./workbench-batch-sizing-panel.mjs";
 import {deflectionReceipt,equilibriumReceipt} from "./engineering-status.mjs";
 // Browser-only, explicitly bounded studies of intact repository-shaped support recipes.
 // The existing engineering worker runs every candidate; no capacity interpolation.
@@ -75,6 +76,7 @@ export function mountStudyPanel(host,options){
   setup.open=true;setup.append(el("summary","Study inputs & optional criteria"),controls,criterionHost);
   host.replaceChildren(el("p","Study an intact repository quick shape. Every row is a full-model solve with the same project settings. Results remain separate until one row is applied."),recipeSelect,notice,output,setup);
   recipeSelect.setAttribute("aria-label","Parametric support instance");
+  const batch=mountBatchSizing(host,{...options,canRun:()=>!busy&&canRun()});
   const setNotice=s=>{notice.textContent=s;onStatus(s);};
   function controlsDisabled(){
     recipeSelect.disabled=busy;
@@ -207,7 +209,7 @@ export function mountStudyPanel(host,options){
   async function runStudy(){
     if(busy)return;
     try{
-      if(!canRun())throw Error("Current workbench analysis is running. Finish it before the study.");
+      if(!canRun()||batch.isRunning())throw Error("Current workbench analysis or batch sizing is running. Finish it before the study.");
       const model=getModel(),catalogue=getCatalogue(),sectionRows=getSections(),recipe=getCurrentRecipe(),rev=getRevision();
       if(!recipe||!catalogue)throw Error("Select an intact repository support.");
       const values=Object.fromEntries(Object.entries(dimFields).map(([id,input])=>[id,input.value]));
@@ -233,5 +235,5 @@ export function mountStudyPanel(host,options){
     }catch(e){setNotice(e.message||String(e));}
     finally{busy=false;pending=false;controlsDisabled();drawRows();}
   }
-  return {refresh:refreshRecipes,isRunning:()=>busy,cancel:requestCancel,markChanged(){if(busy){stop=true;setNotice("Model changed; stopping study after current solve.");}if(study&&baseRev!==getRevision())drawRows();},select(id){refreshRecipes({preferredId:id});}};
+  return {refresh(opts){refreshRecipes(opts);batch.refresh();},isRunning:()=>busy||batch.isRunning(),cancel(opts){requestCancel(opts);batch.cancel(opts);},markChanged(){batch.markChanged();if(busy){stop=true;setNotice("Model changed; stopping study after current solve.");}if(study&&baseRev!==getRevision())drawRows();},select(id){refreshRecipes({preferredId:id});}};
 }
