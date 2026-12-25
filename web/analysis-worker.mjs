@@ -109,6 +109,7 @@ const sourcePaths = [
   "data/aisc_benchmark_manifest.json",
   "data/anchors_eta_catalog.json",
   "data/bs_sections_catalog.csv",
+  "data/examples/AUDIT_A5_native_member_diagrams.json",
   "data/examples/T1_2Tier_Rack_BS5950.json",
   "data/examples/T2_Mixed_Sleeper_Corridor_EC3.json",
   "data/examples/T3_Equipment_Combined_Footing_Plate2D_EC3.json",
