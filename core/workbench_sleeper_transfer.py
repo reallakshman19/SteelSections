@@ -12,7 +12,7 @@ from core.workbench_sleeper import sleeper_screen
 from core.workbench_schema import InterfaceLoad
 from core.analysis_settings import action_case_coverage
 
-SCHEMA="steel-sections/sleeper-reaction-transfer/v1"
+SCHEMA="steel-sections/sleeper-reaction-transfer/v2"
 KEYS=("Fx_kn","Fy_kn","Fz_kn","Mx_knm","My_knm","Mz_knm")
 ACTIONS=("FX","FY","FZ","MX","MY","MZ")
 
@@ -39,6 +39,18 @@ def geometry_snapshot(model,s):
         rows.append({"support_id":sp.id,"port_id":sp.port_id,"source_xyz_m":xyz.tolist(),"station_ratio":t,"target_xyz_m":seat.tolist(),"offset_xyz_m":offset.tolist(),"restraint_6dof":list(sp.restraint_6dof),"spring_stiffness_6dof":sp.spring_stiffness_6dof or None})
     return {"sleeper_id":s.id,"p1_xyz_m":a.tolist(),"p2_xyz_m":b.tolist(),"width_m":s.width_m,"depth_m":s.depth_m,"supports":rows}
 
+def direct_load_snapshot(model,s):
+    rows=[]
+    for l in sorted((l for l in model.interface_loads if l.target_type=="sleeper" and l.target_id==s.id),key=lambda l:l.id):
+        row=asdict(l);row["xyz_m"]=list(row["xyz_m"]);row["eccentricity_xyz_m"]=list(row["eccentricity_xyz_m"]);rows.append(row)
+    if len({r["id"] for r in rows})!=len(rows):raise ValueError("Ambiguous direct sleeper load IDs")
+    return rows
+
+
+def transfer_review_snapshot(model,s):
+    return {**geometry_snapshot(model,s),"direct_loads":direct_load_snapshot(model,s)}
+
+
 def _equal(x,y):
     if isinstance(x,bool) or isinstance(y,bool):return type(x)==type(y) and x==y
     if isinstance(x,(int,float)) and isinstance(y,(int,float)):return math.isclose(x,y,rel_tol=1e-10,abs_tol=1e-10)
@@ -52,9 +64,11 @@ def assess_linked_sleeper(model,s,reactions,uls,sls,sections,equilibrium):
     records=model.metadata.get("sleeper_reaction_transfer_reviews",{})
     rec=records.get(s.id) if isinstance(records,dict) else None
     if not isinstance(rec,dict) or rec.get("schema")!=SCHEMA or rec.get("confirmed") is not True or rec.get("direct_loads_distinct") is not True or not isinstance(rec.get("source"),str) or not rec["source"].strip():return held("Explicit support-to-sleeper datum/reaction transfer review required; linked frame reactions not transferred")
-    try:snapshot=geometry_snapshot(model,s)
+    try:snapshot=transfer_review_snapshot(model,s)
     except ValueError as e:return held(str(e))
-    if not _equal(snapshot,rec.get("snapshot")):return held("Sleeper/support geometry or restraint changed; review transfer again")
+    recorded=rec.get("snapshot")
+    if not isinstance(recorded,dict) or snapshot["direct_loads"]!=recorded.get("direct_loads"):return held("Direct sleeper load register changed; review that these loads are distinct from frame reactions again")
+    if not _equal(snapshot,recorded):return held("Sleeper/support geometry or restraint changed; review transfer again")
     if model.code_basis not in ("BS5950_BS8110_LEGACY","EUROCODE_EN1993_EN1992"):return held("Current linked sleeper screen qualified only as bounded BS/EN review; no US concrete check or soil coupling inferred")
     direct=[l for l in model.interface_loads if l.target_type=="sleeper" and l.target_id==s.id]
     original_cases={c for l in (*model.interface_loads,*model.member_line_loads) for c in l.actions_by_case}|{c for group in (uls,sls) for by in group.values() for c in by}
