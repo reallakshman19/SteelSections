@@ -1,0 +1,877 @@
+{
+  "analysis": {
+    "cantilever_deflection_ratio": 150.0,
+    "combinations_json": "",
+    "elastic_modulus_mpa": 205000.0,
+    "gravity_m_s2": 9.81,
+    "hydrotest_basis": "total",
+    "ltb_profiles_json": "",
+    "poisson_ratio": 0.3,
+    "portal_deflection_ratio": 200.0,
+    "portal_joint_json": "",
+    "restraint_lengths_json": "",
+    "section_rotation_json": "",
+    "seismic_z_ratio": 0.3
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "EUROCODE_EN1993_EN1992",
+  "custom_sections": [],
+  "design_opts": {},
+  "foundations": [],
+  "grade": "S355",
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "interface_loads": [
+    {
+      "action_reference": "interface",
+      "actions_by_case": {
+        "D": {
+          "FY": -50.0
+        },
+        "L": {
+          "FY": -25.0
+        },
+        "W": {
+          "FX": 6.0,
+          "FZ": 5.0
+        }
+      },
+      "eccentricity_xyz_m": [
+        0.1,
+        0.45,
+        0.0
+      ],
+      "friction_mu": null,
+      "id": "EQ_S",
+      "interface_kind": "shoe",
+      "label": "Vessel South Saddle",
+      "station_ratio": 0.5,
+      "target_id": "BX_S",
+      "target_type": "member",
+      "xyz_m": [
+        1.8,
+        3.2,
+        0.0
+      ]
+    },
+    {
+      "action_reference": "interface",
+      "actions_by_case": {
+        "D": {
+          "FY": -50.0
+        },
+        "L": {
+          "FY": -25.0
+        },
+        "W": {
+          "FX": 6.0,
+          "FZ": 5.0
+        }
+      },
+      "eccentricity_xyz_m": [
+        0.1,
+        0.45,
+        0.0
+      ],
+      "friction_mu": null,
+      "id": "EQ_N",
+      "interface_kind": "shoe",
+      "label": "Vessel North Saddle",
+      "station_ratio": 0.5,
+      "target_id": "BX_N",
+      "target_type": "member",
+      "xyz_m": [
+        1.8,
+        3.2,
+        2.4
+      ]
+    }
+  ],
+  "joint_ports": [
+    {
+      "connection_kind": "welded_moment",
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "id": "P00",
+      "provenance": {},
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "spec": "",
+      "stiffness_6dof": null,
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "connection_kind": "welded_moment",
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "id": "P10",
+      "provenance": {},
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "spec": "",
+      "stiffness_6dof": null,
+      "xyz_m": [
+        3.6,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "connection_kind": "welded_moment",
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "id": "P01",
+      "provenance": {},
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "spec": "",
+      "stiffness_6dof": null,
+      "xyz_m": [
+        0.0,
+        0.0,
+        2.4
+      ]
+    },
+    {
+      "connection_kind": "welded_moment",
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "id": "P11",
+      "provenance": {},
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "spec": "",
+      "stiffness_6dof": null,
+      "xyz_m": [
+        3.6,
+        0.0,
+        2.4
+      ]
+    },
+    {
+      "connection_kind": "welded_moment",
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "id": "T00",
+      "provenance": {},
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "spec": "",
+      "stiffness_6dof": null,
+      "xyz_m": [
+        0.0,
+        3.2,
+        0.0
+      ]
+    },
+    {
+      "connection_kind": "welded_moment",
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "id": "T10",
+      "provenance": {},
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "spec": "",
+      "stiffness_6dof": null,
+      "xyz_m": [
+        3.6,
+        3.2,
+        0.0
+      ]
+    },
+    {
+      "connection_kind": "welded_moment",
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "id": "T01",
+      "provenance": {},
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "spec": "",
+      "stiffness_6dof": null,
+      "xyz_m": [
+        0.0,
+        3.2,
+        2.4
+      ]
+    },
+    {
+      "connection_kind": "welded_moment",
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "id": "T11",
+      "provenance": {},
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "spec": "",
+      "stiffness_6dof": null,
+      "xyz_m": [
+        3.6,
+        3.2,
+        2.4
+      ]
+    }
+  ],
+  "load_combinations": {
+    "SLS": {
+      "S1": {
+        "D": 1.0,
+        "L": 1.0
+      },
+      "S2": {
+        "D": 1.0,
+        "W": 1.0
+      }
+    },
+    "ULS": {
+      "U1": {
+        "D": 1.35,
+        "L": 1.5
+      },
+      "U2": {
+        "D": 1.35,
+        "L": 1.35,
+        "W": 1.5
+      }
+    }
+  },
+  "members": [
+    {
+      "L_ltb_m": null,
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "id": "C00",
+      "is_cantilever": false,
+      "ni_port": "P00",
+      "nj_port": "T00",
+      "physical_span_id": "",
+      "pinned": false,
+      "provenance": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "restraint_directions": {
+        "ltb": false,
+        "y": true,
+        "z": false
+      },
+      "role": "column",
+      "rotated_90": false,
+      "rotation_deg": 0.0,
+      "section": "UC 203x203x60",
+      "xi_m": 0.0,
+      "xj_m": 0.0,
+      "yi_m": 0.0,
+      "yj_m": 3.2,
+      "zi_m": 0.0,
+      "zj_m": 0.0
+    },
+    {
+      "L_ltb_m": null,
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "id": "C10",
+      "is_cantilever": false,
+      "ni_port": "P10",
+      "nj_port": "T10",
+      "physical_span_id": "",
+      "pinned": false,
+      "provenance": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "restraint_directions": {
+        "ltb": false,
+        "y": true,
+        "z": false
+      },
+      "role": "column",
+      "rotated_90": false,
+      "rotation_deg": 0.0,
+      "section": "UC 203x203x60",
+      "xi_m": 3.6,
+      "xj_m": 3.6,
+      "yi_m": 0.0,
+      "yj_m": 3.2,
+      "zi_m": 0.0,
+      "zj_m": 0.0
+    },
+    {
+      "L_ltb_m": null,
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "id": "C01",
+      "is_cantilever": false,
+      "ni_port": "P01",
+      "nj_port": "T01",
+      "physical_span_id": "",
+      "pinned": false,
+      "provenance": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "restraint_directions": {
+        "ltb": false,
+        "y": true,
+        "z": false
+      },
+      "role": "column",
+      "rotated_90": false,
+      "rotation_deg": 0.0,
+      "section": "UC 203x203x60",
+      "xi_m": 0.0,
+      "xj_m": 0.0,
+      "yi_m": 0.0,
+      "yj_m": 3.2,
+      "zi_m": 2.4,
+      "zj_m": 2.4
+    },
+    {
+      "L_ltb_m": null,
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "id": "C11",
+      "is_cantilever": false,
+      "ni_port": "P11",
+      "nj_port": "T11",
+      "physical_span_id": "",
+      "pinned": false,
+      "provenance": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "restraint_directions": {
+        "ltb": false,
+        "y": true,
+        "z": false
+      },
+      "role": "column",
+      "rotated_90": false,
+      "rotation_deg": 0.0,
+      "section": "UC 203x203x60",
+      "xi_m": 3.6,
+      "xj_m": 3.6,
+      "yi_m": 0.0,
+      "yj_m": 3.2,
+      "zi_m": 2.4,
+      "zj_m": 2.4
+    },
+    {
+      "L_ltb_m": null,
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "id": "BX_S",
+      "is_cantilever": false,
+      "ni_port": "T00",
+      "nj_port": "T10",
+      "physical_span_id": "",
+      "pinned": false,
+      "provenance": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "restraint_directions": {},
+      "role": "beam",
+      "rotated_90": false,
+      "rotation_deg": 0.0,
+      "section": "UB 254x146x43",
+      "xi_m": 0.0,
+      "xj_m": 3.6,
+      "yi_m": 3.2,
+      "yj_m": 3.2,
+      "zi_m": 0.0,
+      "zj_m": 0.0
+    },
+    {
+      "L_ltb_m": null,
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "id": "BX_N",
+      "is_cantilever": false,
+      "ni_port": "T01",
+      "nj_port": "T11",
+      "physical_span_id": "",
+      "pinned": false,
+      "provenance": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "restraint_directions": {},
+      "role": "beam",
+      "rotated_90": false,
+      "rotation_deg": 0.0,
+      "section": "UB 254x146x43",
+      "xi_m": 0.0,
+      "xj_m": 3.6,
+      "yi_m": 3.2,
+      "yj_m": 3.2,
+      "zi_m": 2.4,
+      "zj_m": 2.4
+    },
+    {
+      "L_ltb_m": null,
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "id": "BZ_W",
+      "is_cantilever": false,
+      "ni_port": "T00",
+      "nj_port": "T01",
+      "physical_span_id": "",
+      "pinned": false,
+      "provenance": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "restraint_directions": {},
+      "role": "girder",
+      "rotated_90": false,
+      "rotation_deg": 0.0,
+      "section": "UB 254x146x31",
+      "xi_m": 0.0,
+      "xj_m": 0.0,
+      "yi_m": 3.2,
+      "yj_m": 3.2,
+      "zi_m": 0.0,
+      "zj_m": 2.4
+    },
+    {
+      "L_ltb_m": null,
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "id": "BZ_E",
+      "is_cantilever": false,
+      "ni_port": "T10",
+      "nj_port": "T11",
+      "physical_span_id": "",
+      "pinned": false,
+      "provenance": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "restraint_directions": {},
+      "role": "girder",
+      "rotated_90": false,
+      "rotation_deg": 0.0,
+      "section": "UB 254x146x31",
+      "xi_m": 3.6,
+      "xj_m": 3.6,
+      "yi_m": 3.2,
+      "yj_m": 3.2,
+      "zi_m": 0.0,
+      "zj_m": 2.4
+    },
+    {
+      "L_ltb_m": null,
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "id": "BR_S1",
+      "is_cantilever": false,
+      "ni_port": "P00",
+      "nj_port": "T10",
+      "physical_span_id": "",
+      "pinned": false,
+      "provenance": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        true,
+        true
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      "restraint_directions": {},
+      "role": "brace",
+      "rotated_90": false,
+      "rotation_deg": 0.0,
+      "section": "EA 75x75x8",
+      "xi_m": 0.0,
+      "xj_m": 3.6,
+      "yi_m": 0.0,
+      "yj_m": 3.2,
+      "zi_m": 0.0,
+      "zj_m": 0.0
+    },
+    {
+      "L_ltb_m": null,
+      "Le_x_m": null,
+      "Le_y_m": null,
+      "id": "BR_N1",
+      "is_cantilever": false,
+      "ni_port": "P01",
+      "nj_port": "T11",
+      "physical_span_id": "",
+      "pinned": false,
+      "provenance": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        true,
+        true
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      "restraint_directions": {},
+      "role": "brace",
+      "rotated_90": false,
+      "rotation_deg": 0.0,
+      "section": "EA 75x75x8",
+      "xi_m": 0.0,
+      "xj_m": 3.6,
+      "yi_m": 0.0,
+      "yj_m": 3.2,
+      "zi_m": 2.4,
+      "zj_m": 2.4
+    }
+  ],
+  "metadata": {
+    "description": "Eurocode 3/2 equipment support skid with continuous_strip + n_column_combined GWT footings, selective 2D plate2d and stiffness advisory",
+    "include_self_weight": true
+  },
+  "project_id": "T3-SKID-COMBINED-PLATE2D-EC3",
+  "revision": 1,
+  "schema": "steel-sections/workbench-v2",
+  "sleepers": [],
+  "supports": [
+    {
+      "baseplate": {
+        "anchor_axial_k_kn_m": 200000.0,
+        "bolt_dia": "M24",
+        "concrete_contact_k_kn_m3": 1000000.0,
+        "divisions": 8,
+        "embed_depth_mm": 420,
+        "pedestal_edge_mm": 120,
+        "plate_B_mm": 440,
+        "plate_L_mm": 440,
+        "plate_t_mm": 16
+      },
+      "foundation_id": null,
+      "id": "S_00",
+      "orientation": "floor_post",
+      "port_id": "P00",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "sleeper_id": null,
+      "spring_directions": {},
+      "spring_stiffness_6dof": null,
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "baseplate": {
+        "anchor_axial_k_kn_m": 200000.0,
+        "bolt_dia": "M24",
+        "concrete_contact_k_kn_m3": 1000000.0,
+        "divisions": 8,
+        "embed_depth_mm": 420,
+        "pedestal_edge_mm": 120,
+        "plate_B_mm": 440,
+        "plate_L_mm": 440,
+        "plate_t_mm": 16
+      },
+      "foundation_id": null,
+      "id": "S_10",
+      "orientation": "floor_post",
+      "port_id": "P10",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "sleeper_id": null,
+      "spring_directions": {},
+      "spring_stiffness_6dof": null,
+      "xyz_m": [
+        3.6,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "baseplate": {
+        "bolt_dia": "M24",
+        "embed_depth_mm": 420,
+        "pedestal_edge_mm": 120,
+        "plate2d_mode": "analytical",
+        "plate_B_mm": 440,
+        "plate_L_mm": 440,
+        "plate_t_mm": 28
+      },
+      "foundation_id": null,
+      "id": "S_01",
+      "orientation": "floor_post",
+      "port_id": "P01",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "sleeper_id": null,
+      "spring_directions": {},
+      "spring_stiffness_6dof": null,
+      "xyz_m": [
+        0.0,
+        0.0,
+        2.4
+      ]
+    },
+    {
+      "baseplate": {
+        "bolt_dia": "M24",
+        "embed_depth_mm": 420,
+        "pedestal_edge_mm": 120,
+        "plate_B_mm": 440,
+        "plate_L_mm": 440,
+        "plate_t_mm": 16
+      },
+      "foundation_id": null,
+      "id": "S_11",
+      "orientation": "floor_post",
+      "port_id": "P11",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "sleeper_id": null,
+      "spring_directions": {},
+      "spring_stiffness_6dof": null,
+      "xyz_m": [
+        3.6,
+        0.0,
+        2.4
+      ]
+    }
+  ],
+  "units": "kN-m-deg",
+  "weld_leg_mm": 8.0
+}

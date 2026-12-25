@@ -15,6 +15,7 @@ import { mountUSEGPanel } from "./us-eg-panel.mjs";
 import { mountUSACIProductPanel } from "./us-aci-product-panel.mjs";
 import { mountUSACIGroupBindingPanel } from "./us-aci-group-binding-panel.mjs";
 import {mountBentleyBenchmarkPanel} from "./bentley-benchmark-panel.mjs";
+import {mountIndustrialBenchmarkPanel} from "./industrial-benchmark-panel.mjs";
 import { mountUSMemberBindingPanel } from "./us-member-binding-panel.mjs";
 import { mountUSG2BindingPanel } from "./us-g2-binding-panel.mjs";
 import { mountUSASCEWindPanel } from "./us-asce-wind-panel.mjs";
@@ -437,10 +438,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const canvasFocusButton=document.createElement("button");canvasFocusButton.type="button";canvasFocusButton.className="secondary";canvasFocusButton.dataset.wb="canvas-focus";canvasFocusButton.textContent="Focus canvas";canvasFocusButton.setAttribute("aria-pressed","false");
   const benchmarkButton=document.createElement("button");
   benchmarkButton.type="button";benchmarkButton.className="secondary wb-benchmark-icon";benchmarkButton.dataset.wb="benchmark-icon";
-  benchmarkButton.title="Bentley benchmark library";benchmarkButton.setAttribute("aria-label","Open benchmark library");
+  benchmarkButton.title="Engineering benchmark library";benchmarkButton.setAttribute("aria-label","Open benchmark library");
   benchmarkButton.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 21V5h14v16H5Z M8 15l3-3 3 2 3-5 M8 18h9 M9 3h6v4H9Z"/></svg><span>Benchmarks</span>';
   analysisActions.append(q("solve"),q("cancel"),methodLabel,benchmarkButton,canvasFocusButton);
-  benchmarkButton.onclick=()=>{showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");if(panel){panel.openBenchmark();const heading=panel.querySelector("summary");heading?.scrollIntoView({block:"start",inline:"nearest"});heading?.focus({preventScroll:true});}};
+  benchmarkButton.onclick=()=>{showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");if(panel){panel.openBenchmark();const heading=panel.querySelector("summary");const nav=q("project-settings").querySelector("[data-benchmark-nav]")||heading;nav?.scrollIntoView({block:"start",inline:"nearest"});heading?.focus({preventScroll:true});}};
   let canvasFocused=false;
   function setCanvasFocus(value){canvasFocused=Boolean(value);host.classList.toggle("wb-canvas-focus",canvasFocused);canvasFocusButton.setAttribute("aria-pressed",String(canvasFocused));canvasFocusButton.textContent=canvasFocused?"Restore workspace":"Focus canvas";}
   canvasFocusButton.onclick=()=>setCanvasFocus(!canvasFocused);
@@ -2036,11 +2037,25 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
+    const benchmarkNav=ui("div");benchmarkNav.className="wb-tools";benchmarkNav.dataset.benchmarkNav="true";
+    for(const [label,selector] of [["Bentley references","[data-bentley-register]"],["Industrial references","[data-industrial-register]"]]){
+      const b=ui("button",label);b.type="button";b.onclick=()=>{const target=host.querySelector(selector);target?.openBenchmark();target?.querySelector("summary")?.scrollIntoView({block:"start",inline:"nearest"});};benchmarkNav.append(b);
+    }
+    host.append(benchmarkNav);
     mountBentleyBenchmarkPanel(host,{call,onLoad:(raw,c)=>{
       if(store.getModel()!==model)throw Error("Project changed; reopen benchmark register before loading.");
       if(!window.confirm("Load "+c.id+" public benchmark as the current draft? Save your current model first if needed. No analysis is run."))return false;
       load(raw.model??raw,"Draft model loaded; "+c.id+" public benchmark, solve separately.");
       return true;
+    }});
+    mountIndustrialBenchmarkPanel(host,{call,canRun:()=>!workbenchSolving&&!shearBusy&&!staadBusy&&!studyPanel?.isRunning(),runReference:async payload=>{
+      if(workbenchSolving||shearBusy||staadBusy||studyPanel?.isRunning())throw Error("Finish the other analysis/export first.");
+      shearBusy=true;
+      try{await start();return await call("design",{payload});}finally{shearBusy=false;}
+    },onLoad:(raw,c)=>{
+      if(store.getModel()!==model)throw Error("Project changed; reopen benchmark register before loading.");
+      if(!window.confirm("Load "+c.id+" frame-only review fixture as the current draft? Save your current model first if needed. No analysis is run."))return false;
+      load(raw,"Draft model loaded; "+c.id+" review fixture, select analysis separately.");return true;
     }});
     if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIPadPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACISleeperPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }

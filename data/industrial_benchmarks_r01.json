@@ -1,0 +1,569 @@
+{
+  "schema": "steel-sections/industrial-benchmark-register/1",
+  "cases": [
+    {
+      "id": "IND-RACK-T1",
+      "title": "Two-tier pipe rack",
+      "source": "examples/T1_2Tier_Rack_BS5950.json",
+      "source_sha256": "ec3c7407f35291a55224353042fe3d745b9912bae7edca90001eb27eb0412227",
+      "model_path": "benchmarks/IND-RACK-T1-frame-only.json",
+      "model_sha256": "1278b0ec63066abee75dcac93238ce51cfafdf83e510a57c9b9966f0e7ca3a9c",
+      "excluded_foundations": [
+        "F_COMB_0",
+        "F_COMB_1",
+        "F_ISO_2_0",
+        "F_ISO_2_1",
+        "F_ISO_3_0",
+        "F_ISO_3_1"
+      ],
+      "scope": "Repository example, structural frame-only; foundation design records and links explicitly excluded. No plant, mass schedule, hazard or code qualification.",
+      "validation": {
+        "native_fixed_wrench_max_mesh_mm": {
+          "U1": 62.67223426,
+          "U2": 52.34389024
+        },
+        "native_subdivisions": {
+          "U1": 2,
+          "U2": 2
+        },
+        "external_status": "HOLD_DISCREPANCY: small local member-end moments; aggregate and external equilibrium matched",
+        "stability_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51774111884",
+        "modal_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51774817229",
+        "status": "HISTORICAL_REVIEW_ONLY_NOT_CURRENT_RESULT",
+        "staad": "DEFERRED_NOT_RUN"
+      },
+      "recipes": [
+        {
+          "id": "U1-rotating_material_arm",
+          "label": "U1 \u00b7 Rotating material arm initial stability",
+          "command": "workbench_spatial_stability_preflight",
+          "options": {
+            "method": "spatial_stability_preflight",
+            "combination": "U1",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "interface_offset_law": "rotating_material_arm"
+          },
+          "expected": {
+            "initial_load_factor": 0.91932954208,
+            "tolerance_relative": 0.0001,
+            "solved": false,
+            "engineering_qualified": false,
+            "status": "HOLD"
+          }
+        },
+        {
+          "id": "U1-fixed_global_wrench",
+          "label": "U1 \u00b7 Fixed global wrench initial stability",
+          "command": "workbench_spatial_stability_preflight",
+          "options": {
+            "method": "spatial_stability_preflight",
+            "combination": "U1",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "interface_offset_law": "fixed_global_wrench"
+          },
+          "expected": {
+            "initial_load_factor": 4.63813233318,
+            "tolerance_relative": 0.0001,
+            "solved": false,
+            "engineering_qualified": false,
+            "status": "REVIEW"
+          }
+        },
+        {
+          "id": "U2-rotating_material_arm",
+          "label": "U2 \u00b7 Rotating material arm initial stability",
+          "command": "workbench_spatial_stability_preflight",
+          "options": {
+            "method": "spatial_stability_preflight",
+            "combination": "U2",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "interface_offset_law": "rotating_material_arm"
+          },
+          "expected": {
+            "initial_load_factor": 1.07255205682,
+            "tolerance_relative": 0.0001,
+            "solved": false,
+            "engineering_qualified": false,
+            "status": "REVIEW"
+          }
+        },
+        {
+          "id": "U2-fixed_global_wrench",
+          "label": "U2 \u00b7 Fixed global wrench initial stability",
+          "command": "workbench_spatial_stability_preflight",
+          "options": {
+            "method": "spatial_stability_preflight",
+            "combination": "U2",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "interface_offset_law": "fixed_global_wrench"
+          },
+          "expected": {
+            "initial_load_factor": 5.31937183293,
+            "tolerance_relative": 0.0001,
+            "solved": false,
+            "engineering_qualified": false,
+            "status": "REVIEW"
+          }
+        },
+        {
+          "id": "modal-steel-only",
+          "label": "60-mode EB CQC/100\u201330 \u00b7 steel-only",
+          "command": "workbench_shear_frame",
+          "options": {
+            "method": "modal_spectrum_3d",
+            "combination": "U1",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "modal": {
+              "formulation": "euler_bernoulli",
+              "include_steel_mass": true,
+              "additional_masses": {},
+              "member_station_masses": [],
+              "source": "Explicit source-frame review sensitivity; not actual mass schedule or project hazard",
+              "mode_count": 60,
+              "damping_ratio": 0.05,
+              "modal_combination": "CQC",
+              "directional_combination": "100/30",
+              "participation_target": 0.9,
+              "spectra": {
+                "X": [
+                  [
+                    0.0,
+                    1.0
+                  ],
+                  [
+                    100.0,
+                    1.0
+                  ]
+                ],
+                "Y": [
+                  [
+                    0.0,
+                    2.0
+                  ],
+                  [
+                    100.0,
+                    2.0
+                  ]
+                ],
+                "Z": [
+                  [
+                    0.0,
+                    3.0
+                  ],
+                  [
+                    100.0,
+                    3.0
+                  ]
+                ]
+              }
+            }
+          },
+          "expected": {
+            "mass_kg": 4268.385,
+            "first_frequency_hz": 2.64548605,
+            "participation_fraction": {
+              "X": 0.9324306542,
+              "Y": 0.2685575248,
+              "Z": 0.9201912068
+            },
+            "status": "HOLD_INSUFFICIENT_PARTICIPATION",
+            "tolerance_relative": 0.0001
+          }
+        },
+        {
+          "id": "modal-D-gravity-equivalent",
+          "label": "60-mode EB CQC/100\u201330 \u00b7 D-gravity-equivalent",
+          "command": "workbench_shear_frame",
+          "options": {
+            "method": "modal_spectrum_3d",
+            "combination": "U1",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "modal": {
+              "formulation": "euler_bernoulli",
+              "include_steel_mass": true,
+              "additional_masses": {},
+              "member_station_masses": [
+                {
+                  "id": "PL_RACK1_S1__BEAM_T1",
+                  "member_id": "RACK1_S1__BEAM_T1",
+                  "station_ratio": 0.5,
+                  "mass_kg": 2242.609582059123,
+                  "source": "Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"
+                },
+                {
+                  "id": "PL_RACK1_S1__BEAM_T2",
+                  "member_id": "RACK1_S1__BEAM_T2",
+                  "station_ratio": 0.5,
+                  "mass_kg": 2242.609582059123,
+                  "source": "Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"
+                },
+                {
+                  "id": "PL_RACK1_S2__BEAM_T1",
+                  "member_id": "RACK1_S2__BEAM_T1",
+                  "station_ratio": 0.5,
+                  "mass_kg": 2242.609582059123,
+                  "source": "Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"
+                },
+                {
+                  "id": "PL_RACK1_S2__BEAM_T2",
+                  "member_id": "RACK1_S2__BEAM_T2",
+                  "station_ratio": 0.5,
+                  "mass_kg": 2242.609582059123,
+                  "source": "Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"
+                },
+                {
+                  "id": "PL_RACK1_S3__BEAM_T1",
+                  "member_id": "RACK1_S3__BEAM_T1",
+                  "station_ratio": 0.5,
+                  "mass_kg": 2242.609582059123,
+                  "source": "Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"
+                },
+                {
+                  "id": "PL_RACK1_S3__BEAM_T2",
+                  "member_id": "RACK1_S3__BEAM_T2",
+                  "station_ratio": 0.5,
+                  "mass_kg": 2242.609582059123,
+                  "source": "Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"
+                },
+                {
+                  "id": "PL_RACK1_S4__BEAM_T1",
+                  "member_id": "RACK1_S4__BEAM_T1",
+                  "station_ratio": 0.5,
+                  "mass_kg": 2242.609582059123,
+                  "source": "Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"
+                },
+                {
+                  "id": "PL_RACK1_S4__BEAM_T2",
+                  "member_id": "RACK1_S4__BEAM_T2",
+                  "station_ratio": 0.5,
+                  "mass_kg": 2242.609582059123,
+                  "source": "Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"
+                }
+              ],
+              "source": "Explicit source-frame review sensitivity; not actual mass schedule or project hazard",
+              "mode_count": 60,
+              "damping_ratio": 0.05,
+              "modal_combination": "CQC",
+              "directional_combination": "100/30",
+              "participation_target": 0.9,
+              "spectra": {
+                "X": [
+                  [
+                    0.0,
+                    1.0
+                  ],
+                  [
+                    100.0,
+                    1.0
+                  ]
+                ],
+                "Y": [
+                  [
+                    0.0,
+                    2.0
+                  ],
+                  [
+                    100.0,
+                    2.0
+                  ]
+                ],
+                "Z": [
+                  [
+                    0.0,
+                    3.0
+                  ],
+                  [
+                    100.0,
+                    3.0
+                  ]
+                ]
+              }
+            }
+          },
+          "expected": {
+            "mass_kg": 22209.26165647,
+            "first_frequency_hz": 0.98893569,
+            "participation_fraction": {
+              "X": 0.98649647136,
+              "Y": 0.9005419922,
+              "Z": 0.9850264922
+            },
+            "status": "REVIEW_ONLY",
+            "tolerance_relative": 0.0001
+          }
+        }
+      ]
+    },
+    {
+      "id": "IND-EQUIPMENT-T3",
+      "title": "Equipment support with oblique braces",
+      "source": "examples/T3_Equipment_Combined_Footing_Plate2D_EC3.json",
+      "source_sha256": "03ea28e52d5085a8d1b43774a6dfd0f54a6fbd2e51a1936abd1eb54ddc6b5240",
+      "model_path": "benchmarks/IND-EQUIPMENT-T3-frame-only.json",
+      "model_sha256": "726a92808ef5bf230a63f57940e964777e1c7cef1b9374879cd9b544e2e4477f",
+      "excluded_foundations": [
+        "F_SKID_S",
+        "F_SKID_N"
+      ],
+      "scope": "Repository example, structural frame-only; foundation design records and links explicitly excluded. No plant, mass schedule, hazard or code qualification.",
+      "validation": {
+        "native_fixed_wrench_max_mesh_mm": {
+          "U1": 3.90916054,
+          "U2": 8.79771236
+        },
+        "native_subdivisions": {
+          "U1": 8,
+          "U2": 2
+        },
+        "external_status": "NOT_EVALUATED_OBLIQUE_PIN",
+        "stability_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51774111884",
+        "modal_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51774817229",
+        "status": "HISTORICAL_REVIEW_ONLY_NOT_CURRENT_RESULT",
+        "staad": "DEFERRED_NOT_RUN"
+      },
+      "recipes": [
+        {
+          "id": "U1-rotating_material_arm",
+          "label": "U1 \u00b7 Rotating material arm initial stability",
+          "command": "workbench_spatial_stability_preflight",
+          "options": {
+            "method": "spatial_stability_preflight",
+            "combination": "U1",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "interface_offset_law": "rotating_material_arm"
+          },
+          "expected": {
+            "initial_load_factor": 0.4427474526,
+            "tolerance_relative": 0.0001,
+            "solved": false,
+            "engineering_qualified": false,
+            "status": "HOLD"
+          }
+        },
+        {
+          "id": "U1-fixed_global_wrench",
+          "label": "U1 \u00b7 Fixed global wrench initial stability",
+          "command": "workbench_spatial_stability_preflight",
+          "options": {
+            "method": "spatial_stability_preflight",
+            "combination": "U1",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "interface_offset_law": "fixed_global_wrench"
+          },
+          "expected": {
+            "initial_load_factor": 10.95837546,
+            "tolerance_relative": 0.0001,
+            "solved": false,
+            "engineering_qualified": false,
+            "status": "REVIEW"
+          }
+        },
+        {
+          "id": "U2-rotating_material_arm",
+          "label": "U2 \u00b7 Rotating material arm initial stability",
+          "command": "workbench_spatial_stability_preflight",
+          "options": {
+            "method": "spatial_stability_preflight",
+            "combination": "U2",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "interface_offset_law": "rotating_material_arm"
+          },
+          "expected": {
+            "initial_load_factor": 0.45916088193,
+            "tolerance_relative": 0.0001,
+            "solved": false,
+            "engineering_qualified": false,
+            "status": "HOLD"
+          }
+        },
+        {
+          "id": "U2-fixed_global_wrench",
+          "label": "U2 \u00b7 Fixed global wrench initial stability",
+          "command": "workbench_spatial_stability_preflight",
+          "options": {
+            "method": "spatial_stability_preflight",
+            "combination": "U2",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "interface_offset_law": "fixed_global_wrench"
+          },
+          "expected": {
+            "initial_load_factor": 53.65989849,
+            "tolerance_relative": 0.0001,
+            "solved": false,
+            "engineering_qualified": false,
+            "status": "REVIEW"
+          }
+        },
+        {
+          "id": "modal-steel-only",
+          "label": "60-mode EB CQC/100\u201330 \u00b7 steel-only",
+          "command": "workbench_shear_frame",
+          "options": {
+            "method": "modal_spectrum_3d",
+            "combination": "U1",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "modal": {
+              "formulation": "euler_bernoulli",
+              "include_steel_mass": true,
+              "additional_masses": {},
+              "member_station_masses": [],
+              "source": "Explicit source-frame review sensitivity; not actual mass schedule or project hazard",
+              "mode_count": 60,
+              "damping_ratio": 0.05,
+              "modal_combination": "CQC",
+              "directional_combination": "100/30",
+              "participation_target": 0.9,
+              "spectra": {
+                "X": [
+                  [
+                    0.0,
+                    1.0
+                  ],
+                  [
+                    100.0,
+                    1.0
+                  ]
+                ],
+                "Y": [
+                  [
+                    0.0,
+                    2.0
+                  ],
+                  [
+                    100.0,
+                    2.0
+                  ]
+                ],
+                "Z": [
+                  [
+                    0.0,
+                    3.0
+                  ],
+                  [
+                    100.0,
+                    3.0
+                  ]
+                ]
+              }
+            }
+          },
+          "expected": {
+            "mass_kg": 1313.48314821,
+            "first_frequency_hz": 5.04371392,
+            "participation_fraction": {
+              "X": 0.98418752808,
+              "Y": 0.9193988295,
+              "Z": 0.9999867834
+            },
+            "status": "REVIEW_ONLY",
+            "tolerance_relative": 0.0001
+          }
+        },
+        {
+          "id": "modal-D-gravity-equivalent",
+          "label": "60-mode EB CQC/100\u201330 \u00b7 D-gravity-equivalent",
+          "command": "workbench_shear_frame",
+          "options": {
+            "method": "modal_spectrum_3d",
+            "combination": "U1",
+            "subdivisions": 4,
+            "shear_areas": {},
+            "use_aisc_gross_web": false,
+            "modal": {
+              "formulation": "euler_bernoulli",
+              "include_steel_mass": true,
+              "additional_masses": {},
+              "member_station_masses": [
+                {
+                  "id": "EQ_S",
+                  "member_id": "BX_S",
+                  "station_ratio": 0.5,
+                  "mass_kg": 5096.83995922528,
+                  "source": "Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"
+                },
+                {
+                  "id": "EQ_N",
+                  "member_id": "BX_N",
+                  "station_ratio": 0.5,
+                  "mass_kg": 5096.83995922528,
+                  "source": "Explicit sensitivity: source D vertical force divided by model gravity, not a reviewed actual mass schedule"
+                }
+              ],
+              "source": "Explicit source-frame review sensitivity; not actual mass schedule or project hazard",
+              "mode_count": 60,
+              "damping_ratio": 0.05,
+              "modal_combination": "CQC",
+              "directional_combination": "100/30",
+              "participation_target": 0.9,
+              "spectra": {
+                "X": [
+                  [
+                    0.0,
+                    1.0
+                  ],
+                  [
+                    100.0,
+                    1.0
+                  ]
+                ],
+                "Y": [
+                  [
+                    0.0,
+                    2.0
+                  ],
+                  [
+                    100.0,
+                    2.0
+                  ]
+                ],
+                "Z": [
+                  [
+                    0.0,
+                    3.0
+                  ],
+                  [
+                    100.0,
+                    3.0
+                  ]
+                ]
+              }
+            }
+          },
+          "expected": {
+            "mass_kg": 11507.16306666,
+            "first_frequency_hz": 2.6482833,
+            "participation_fraction": {
+              "X": 0.9974734387,
+              "Y": 0.9897744999,
+              "Z": 0.9999985734
+            },
+            "status": "REVIEW_ONLY",
+            "tolerance_relative": 0.0001
+          }
+        }
+      ]
+    }
+  ]
+}
