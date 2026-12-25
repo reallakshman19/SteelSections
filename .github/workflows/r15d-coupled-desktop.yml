@@ -1,0 +1,39 @@
+name: R15D coupled sleeper desktop
+on:
+  pull_request:
+    paths:
+      - 'core/workbench_coupled_sleeper.py'
+      - 'core/workbench_solver.py'
+      - 'web/sleeper-reaction-transfer.mjs'
+      - 'web/workbench-panel.mjs'
+      - 'data/examples/R15D_coupled*.json'
+      - 'tests/replay_r15d_coupled_sleeper.py'
+      - '.github/workflows/r15d-coupled-desktop.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/replay_r15d_coupled_sleeper.py --site _site --evidence evidence/r15d-coupled
+      - if: always()
+        run: |
+          mkdir -p evidence/r15d-coupled
+          cp _site/build-manifest.json evidence/r15d-coupled/build-manifest.json || true
+          git rev-parse HEAD HEAD^{tree} > evidence/r15d-coupled/commit-tree.txt
+          (cd evidence/r15d-coupled && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r15d-coupled-desktop-exact
+          path: evidence/r15d-coupled/

@@ -733,6 +733,8 @@ def solve_workbench_v2(
     from core.workbench_joint_connections import assess_joint_connections
     joint_checks=assess_joint_connections(model,fe,ends,uls_combos,p_delta=use_p_delta,physical_equilibrium=equilibrium)
     components["joint_connections"] = joint_checks
+    from core.workbench_coupled_sleeper import assess as coupled_sleeper_assess
+    coupled_sleeper_studies = coupled_sleeper_assess(model, fe, all_combos, use_p_delta, unilateral)
     existing_component_rows = [row for family in ("foundations", "sleepers", "connections")
                                for row in components[family].values()]
     declared_joints = model.design_opts.get("joint_connection_checks", [])
@@ -764,6 +766,8 @@ def solve_workbench_v2(
 
     translation_ratio = max_defl_mm / (1000.0 * max(defl_ref_m, 1e-6))
     warnings = list(ready["gaps"]) + bracing_warnings
+    if coupled_sleeper_studies:
+        warnings.append("COUPLED_SLEEPER_REVIEW_ONLY: ordinary model responses, code checks, and handover remain rigid-support reference results. Coupled receipts separately report first-order vertical seat/soil response; no coupled strength or construction approval.")
     if model.code_basis == US_CODE:
         from core.us_code_basis import jurisdiction_applicability
         adoption=jurisdiction_applicability(model)
@@ -832,6 +836,7 @@ def solve_workbench_v2(
         scopes.append(steel_design)
     if any(x["status"]=="REVIEW" for x in physical_stubs.values()):
         scopes.append({"status":"NOT_EVALUATED"})
+    if coupled_sleeper_studies: scopes.append({"status":"NOT_EVALUATED"})
     overall_status = component_status(*scopes)
 
     return {
@@ -860,6 +865,7 @@ def solve_workbench_v2(
         "load_case_coverage":case_coverage,
         "material_stiffness_basis":stiffness_basis,
         "component_design": components,
+        **({"coupled_sleeper_studies":coupled_sleeper_studies} if coupled_sleeper_studies else {}),
         "steel_design": steel_design,
         "model_gaps": ready["gaps"],
         "analysis_method": method_label,

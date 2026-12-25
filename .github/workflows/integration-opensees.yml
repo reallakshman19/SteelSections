@@ -2,6 +2,9 @@ name: Exact integrated external OpenSees comparison
 on:
   pull_request:
     paths:
+      - 'core/workbench_coupled_sleeper.py'
+      - 'tests/r15d_coupled_external.py'
+      - 'data/examples/R15D_coupled*.json'
       - 'core/workbench_shear_3d.py'
       - 'core/workbench_corot_3d.py'
       - 'core/workbench_modal_3d.py'
@@ -48,6 +51,7 @@ jobs:
           python tests/roadmap_industrial_reference.py --out evidence/industrial
           python tests/roadmap_nonlinear_external.py --out evidence/nonlinear
           python tests/industrial_modal_mass_reference.py --out evidence/industrial-modal
+          python tests/r15d_coupled_external.py --out evidence/coupled-sleeper
       - name: Exact qualification evidence manifest
         if: always()
         run: |

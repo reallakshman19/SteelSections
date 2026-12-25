@@ -13,6 +13,8 @@ const copy=x=>structuredClone(x);
 export function buildCivilHandover(model,bound=null){
  const result=matchingWorkbenchResult(model,bound),body=result?.result;
  const supports=[],cases=[],holds=[];
+ const coupledHold=!!Object.keys(body?.coupled_sleeper_studies??{}).length;
+ if(coupledHold)holds.push({reason:"Rigid support reference only; separately exported coupled study has no code qualification."});
  for(const s of model.supports??[]){
   const p=(model.joint_ports??[]).filter(x=>x.id===s.port_id),pad=(model.foundations??[]).find(x=>x.id===s.foundation_id),bp=s.baseplate??{},host=baseplateHost(model,s);
   const at=Array.isArray(s.xyz_m)&&s.xyz_m.length===3&&s.xyz_m.every(finite)?s.xyz_m:null;
@@ -40,16 +42,16 @@ export function buildCivilHandover(model,bound=null){
       const vector=keys.map(k=>combos[id]?.[k]);
       if(!vector.every(finite)){holds.push({supportId:s.id,caseId:id,reason:'Complete concurrent six-component reaction unavailable'});continue;}
       const eq=body.equilibrium_by_combo?.[id]?.status??'NOT_EVALUATED',frame=body.frame_analysis_status??'NOT_EVALUATED',loadBasisStatus=body.load_case_coverage?.design_basis_status??'NOT_REPORTED',loadHold=!!loadCoverageNotice(body.load_case_coverage),frameHold=eq!=='PASS'||!positionOK||!['PASS','REVIEW'].includes(frame);
-      const reuseDisposition=frameHold?'DIAGNOSTIC_ONLY_FRAME_OR_EQUILIBRIUM_NOT_PASS':loadHold?'DIAGNOSTIC_ONLY_LOAD_BASIS_UNQUALIFIED':'REVIEW_ONLY_NOT_DESIGN_APPROVAL';
+      const reuseDisposition=frameHold?'DIAGNOSTIC_ONLY_FRAME_OR_EQUILIBRIUM_NOT_PASS':loadHold?'DIAGNOSTIC_ONLY_LOAD_BASIS_UNQUALIFIED':coupledHold?'DIAGNOSTIC_ONLY_RIGID_REFERENCE_COUPLED_STUDY':'REVIEW_ONLY_NOT_DESIGN_APPROVAL';
       cases.push({supportId:s.id,portId:s.port_id,group,comboId:id,factors:declared[id]??null,positionM:at,
         supportOnStructure:Object.fromEntries(keys.map((k,i)=>[k,clean(vector[i])])),
         structureOnSupport:Object.fromEntries(keys.map((k,i)=>[k,clean(-vector[i])])),
         basis:'Same named solved combination; global Y-up; datum at support port; action reversal only, no transport to footing underside',
-        equilibriumStatus:eq,status:frameHold||loadHold?'REVIEW_DIAGNOSTIC':'REPORTED_CONCURRENT',frameAnalysisStatus:frame,loadBasisStatus,reuseDisposition,method:body.analysis_method??'NOT_REPORTED',inputSha256:result.input_sha256});
+        equilibriumStatus:eq,status:frameHold||loadHold||coupledHold?'REVIEW_DIAGNOSTIC':'REPORTED_CONCURRENT',frameAnalysisStatus:frame,loadBasisStatus,reuseDisposition,method:body.analysis_method??'NOT_REPORTED',inputSha256:result.input_sha256});
     }
   }
  }
- return {schema:'steel-sections/civil-handover-v1',projectId:model.project_id,status:result?'SOURCE_BOUND_FRAME_ACTIONS_NOT_DESIGN_APPROVAL':'GEOMETRY_ONLY_NOT_RUN_OR_STALE',resultInputSha256:result?.input_sha256??null,axisBasis:'Workbench global +Y up; force kN, moment kN·m, support origins m. Plan storage +Z up mm.',supports,cases,holds,warning:'Current support-on-structure reactions and equal opposite structure-on-support actions are at the exact support datum. Do not treat envelope extremes as concurrent or transport to footing plane without explicit offset.'};
+ return {schema:'steel-sections/civil-handover-v1',projectId:model.project_id,status:result?'SOURCE_BOUND_FRAME_ACTIONS_NOT_DESIGN_APPROVAL':'GEOMETRY_ONLY_NOT_RUN_OR_STALE',resultInputSha256:result?.input_sha256??null,resultBasis:coupledHold?'RIGID_REFERENCE_ONLY_COUPLED_STUDY':'ORDINARY_FRAME_RESULT',axisBasis:'Workbench global +Y up; force kN, moment kN·m, support origins m. Plan storage +Z up mm.',supports,cases,holds,warning:'Current support-on-structure reactions and equal opposite structure-on-support actions are at the exact support datum. Do not treat envelope extremes as concurrent or transport to footing plane without explicit offset.'};
 }
 const csv=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s\u0000-\u001f]*[=+\-@]/u.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 export function civilHandoverCSV(report){

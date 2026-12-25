@@ -77,6 +77,7 @@ export async function buildWorkbenchRichUxml(model,sectionRows=[],bound=null,{in
    const localFrame=axis&&major&&up?{memberAxis:axis,majorAxis:major,webPlaneAxis:up,rollDeg:roll,insertionPoint:'CENTROID',axisParityChecked:roll!==null&&!m.rotated_90}:null;
    const extension={quantityBasis:{workpointLengthM:norm(sub(b,a))/1000,massPerM:r.massPerM??null,estimatedRolledMassKg:r.massPerM!=null?norm(sub(b,a))/1000*r.massPerM:null,cutLengthStatus:'NOT_PROVIDED'},physicalMemberKey:g.id,mark,sourceSegments:g.segments.map(s=>structuredClone(s)),workpointLengthMm:norm(sub(b,a)),cutLengthMm:null,localFrame,geometryAuthority:'ANALYTICAL_REFERENCE_AXIS',legacyPropertySwap:!!m.rotated_90,resultState:result?'CURRENT_SOURCE_BOUND':'NOT_RUN_OR_STALE'};
    if(result){
+     if(Object.keys(result.coupled_sleeper_studies??{}).length)extension.resultBasis='RIGID_REFERENCE_ONLY_COUPLED_STUDY';
      const details=g.segments.map(s=>({id:s.id,member:result.members?.[s.id]??null,steelCheck:result.steel_design?.members?.[s.id]??null,endActions:Object.fromEntries(Object.entries(result.member_local_end_actions??{}).filter(([,rows])=>Array.isArray(rows?.[s.id])).map(([id,rows])=>[id,rows[s.id]]))}));
      if(attach(details)){extension.memberResults=details;scope.includedMemberDetails+=details.length}else{scope.withheldMemberDetails+=details.length;extension.resultState='DETAIL_BUDGET_WITHHELD';}
    }
@@ -105,6 +106,7 @@ export async function buildWorkbenchRichUxml(model,sectionRows=[],bound=null,{in
  const inputs=structuredClone(omit(model,['members']));
  const run=result?{state:'CURRENT_SOURCE_BOUND',inputSha256:payload.input_sha256,hashes:payload.hashes??null,method:result.analysis_method??null,settings:result.analysis_settings??null,frameStatus:result.frame_analysis_status??null,designStatus:result.analysis_status??null,equilibrium:result.equilibrium_by_combo??null,caseCoverage:result.load_case_coverage??null,combinationFactors:result.combination_factors??null,endActionBasis:result.member_end_action_basis??null,materialStiffnessBasis:result.material_stiffness_basis??null,deflectionStatus:result.deflection_status??null}: {state:'NOT_RUN_OR_STALE'};
  if(result){
+   if(Object.keys(result.coupled_sleeper_studies??{}).length){run.resultBasis='RIGID_REFERENCE_ONLY_COUPLED_STUDY';run.coupledStudyStatus='REVIEW_ONLY_NOT_CODE_QUALIFICATION';if(attach(result.coupled_sleeper_studies)){run.coupledSleeperStudies=result.coupled_sleeper_studies;scope.coupledSleeperStudies='INCLUDED'}else scope.coupledSleeperStudies='DETAIL_BUDGET_WITHHELD';}
    if(payload.clause_registry&&attach(payload.clause_registry)){run.clauseRegistry=payload.clause_registry;scope.clauseRegistry='INCLUDED'}else scope.clauseRegistry='WITHHELD_OR_UNAVAILABLE';
    if(result.component_design&&attach(result.component_design))run.componentDesign=result.component_design;
    if(result.physical_span_serviceability&&attach(result.physical_span_serviceability))run.physicalSpanServiceability=result.physical_span_serviceability;
