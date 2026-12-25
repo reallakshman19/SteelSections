@@ -45,3 +45,15 @@ OpenSees source command semantics:
 https://opensees.berkeley.edu/OpenSees/manuals/usermanual/169.htm
 https://opensees.github.io/OpenSeesDocumentation/user/manual/model/elements/elasticBeamColumn.html
 https://opensees.github.io/OpenSeesDocumentation/user/manual/model/mp_constraint/equalDOF.html
+
+## Final qualification falsifiers
+The frozen STR05 bundle test requires numeric static-cache version syntax. The
+integrated draft used a descriptive suffix; restore v112-str112 and enforce
+that same existing contract in the cheap static build. No test relaxed.
+A global mesh norm can mask light-seat force reversal. For coarse (100,-0.5)
+and fine (100,+0.5) kN the global difference is 1%, yet the light seat changes
+from tension to compression. Added independent per-seat direction and relative
+change checks with explicit 0.001 kN reporting deadband (not capacity). Sign
+classification changes or >2% seat-local change outside deadband request
+refinement; both values remain visible and any coarse or fine tension is
+flagged. Actual native spatial rack and portal still converge.

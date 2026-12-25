@@ -119,6 +119,22 @@ def _multi_mech(inputs,kf,pf,refinement):
     return rows,u[indices],q
 
 
+def seat_mesh_direction(coarse, fine, seat_ids, *, deadband_kn=.001):
+    """Independent force direction at each seat, not masked by global norm.
+    Deadband is a reporting/numerical threshold (1 N), not anchor resistance.
+    """
+    def sign(v):
+        return "TENSION" if v < -deadband_kn else "COMPRESSION" if v > deadband_kn else "NEAR_ZERO"
+    rows=[]
+    for sid,a,b in zip(seat_ids,coarse,fine):
+        sa,sb=sign(a),sign(b)
+        relative=abs(a-b)/max(abs(a),abs(b),deadband_kn)
+        sensitive=sa!=sb or (abs(a-b)>deadband_kn and relative>.02)
+        rows.append({"seat_id":sid,"coarse_kn":float(a),"fine_kn":float(b),"coarse_direction":sa,"fine_direction":sb,
+                     "direction_deadband_kn":deadband_kn,"relative_difference":float(relative),
+                     "status":"MESH_SENSITIVE" if sensitive else "REVIEW_DIRECTION_ONLY"})
+    return rows
+
 def _finite_positive(v): return type(v) in (int,float) and math.isfinite(v) and v>0
 
 
@@ -202,14 +218,16 @@ def assess(model, fe, combos, use_p_delta, unilateral):
                         comparisons[k]=abs(f[k]-c[k])/max(abs(f[k]),abs(c[k]),1e-8)
                     for k in ("seat_settlement_m","seat_force_down_kn"):
                         a,b=np.array(f[k]),np.array(c[k]);comparisons[k]=float(np.max(abs(a-b))/max(np.max(abs(a)),np.max(abs(b)),1e-8))
-                    staged[sid]={"status":"REVIEW_MESH_CONVERGED" if max(comparisons.values())<=.02 else "REVIEW_REFINE_MESH",
+                    direction=seat_mesh_direction(c["seat_force_down_kn"],f["seat_force_down_kn"],[r["support_id"] for r in ss["supports"]])
+                    staged[sid]={"status":"REVIEW_MESH_CONVERGED" if max(comparisons.values())<=.02 and not any(v["status"]=="MESH_SENSITIVE" for v in direction) else "REVIEW_REFINE_MESH",
+                        "seat_mesh_direction":direction,
                         "rigid_frame_seat_force_down_kn":pf[j].tolist(),"seat_ids":[r["support_id"] for r in ss["supports"]],
                         "mesh_relative_differences":comparisons,"coarse":c,"fine":f,
                         "member_local_end_actions":coupled_ends,"member_end_action_basis":"Local nodal member-end forces [Fx,Fy,Fz,Mx,My,Mz] i then j; not cut actions.",
                         "frame_nodes_m_rad":{n.name:disp[6*n.ID:6*n.ID+6].tolist() for n in node_order},
                         "frame_support_reactions_kn_knm":{sp.id:rx[6*fe.nodes[sp.port_id].ID:6*fe.nodes[sp.port_id].ID+6].tolist() for sp in model.supports},
                         "frame_free_residual":residual,"frame_force_residual_xyz_kn":fbal.tolist(),"frame_moment_residual_xyz_knm":mbal.tolist(),
-                        "tension_seat_ids":[r["support_id"] for r,v in zip(ss["supports"],q[j]) if v<-1e-8]}
+                        "tension_seat_ids":[r["support_id"] for r,v,dr in zip(ss["supports"],q[j],direction) if v<-1e-8 or dr["coarse_direction"]=="TENSION"]}
                 if any(c["status"]!="REVIEW_MESH_CONVERGED" for c in staged.values()):
                     for c in staged.values():c["status"]="REVIEW_REFINE_MESH"
                 for sid,c in staged.items():cases[sid][name]=c

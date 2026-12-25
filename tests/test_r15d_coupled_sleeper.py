@@ -96,3 +96,11 @@ def test_simultaneous_spatial_rack():
     assert max(abs(np.array(o["SL"]["cases"]["S"]["frame_moment_residual_xyz_knm"])))<1e-6
     stale=copy.deepcopy(raw);stale["sleepers"][1]["soil_k_kn_m3"]*=2
     assert all(v["status"]=="HOLD" for v in run(stale)["coupled_sleeper_studies"].values())
+def test_light_seat_direction_cannot_be_hidden_by_global_norm():
+    from core.workbench_coupled_sleeper import seat_mesh_direction
+    coarse=[100.,-.5];fine=[100.,.5]
+    assert max(abs(np.array(coarse)-fine))/max(map(abs,fine))==.01
+    r=seat_mesh_direction(coarse,fine,["HEAVY","LIGHT"])
+    assert r[0]["status"]=="REVIEW_DIRECTION_ONLY"
+    assert r[1]["status"]=="MESH_SENSITIVE" and r[1]["coarse_direction"]=="TENSION" and r[1]["fine_direction"]=="COMPRESSION"
+    assert seat_mesh_direction([.0001],[-.0001],["NEAR"])[0]["status"]=="REVIEW_DIRECTION_ONLY"
