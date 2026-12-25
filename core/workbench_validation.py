@@ -4,7 +4,7 @@ import math
 
 DOFS=("DX","DY","DZ","RX","RY","RZ")
 ACTIONS=("FX","FY","FZ","MX","MY","MZ")
-CONNECTIONS={"welded_moment","bolted_endplate","pinned","rigid","major_pin","biaxial_pin","free","semi_rigid","pinned_gusset"}
+CONNECTIONS={"welded_moment","bolted_endplate","pinned","rigid","major_pin","biaxial_pin","free","semi_rigid","pinned_gusset","uxml_unresolved"}
 ROLE_SET={"column","post","hanger","beam","girder","brace","sleeper","tie"}
 
 

@@ -474,6 +474,8 @@ def validate_port_intent(model: ProjectModel, tol_m: float = 1e-6) -> None:
 def validate_draft(model: ProjectModel) -> list[str]:
     """Allow incomplete save/export while reporting explicit unresolved engineering gaps."""
     gaps: list[str] = []
+    if model.metadata.get("uxml_geometry_draft") or any(p.connection_kind == "uxml_unresolved" for p in model.joint_ports):
+        gaps.append("UNRESOLVED_UXML_STRUCTURAL_INTENT: geometry draft only; explicit connection/support and load basis required")
     if model.code_basis not in VALID_CODE_BASES:
         raise ValueError(f"Unsupported code_basis: {model.code_basis}")
     validate_port_intent(model)
@@ -500,6 +502,8 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
     """Fail-closed validation required before launching FEA solver."""
     if model.code_basis == "AISC360_ACI318_GULF":
         raise ValueError("Code basis AISC360_ACI318_GULF is NOT_YET_QUALIFIED; select BS5950_BS8110_LEGACY or EUROCODE_EN1993_EN1992.")
+    if model.metadata.get("uxml_geometry_draft") or any(p.connection_kind == "uxml_unresolved" for p in model.joint_ports):
+        raise ValueError("UXML geometry draft: structural connectivity, releases, supports, loads and material basis require explicit engineering review before analysis.")
     gaps = validate_draft(model)
     from core.us_code_basis import us_basis_gaps
     us_gaps=us_basis_gaps(model)

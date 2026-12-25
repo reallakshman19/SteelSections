@@ -300,6 +300,12 @@ jobs:
           cp _site/build-manifest.json evidence/uxml-d01/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/uxml-d01/commit-tree.txt
           (cd evidence/uxml-d01 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D02 source GA and explicit editable draft
+        run: |
+          python tests/replay_uxml_d02.py --site _site --evidence evidence/uxml-d02
+          cp _site/build-manifest.json evidence/uxml-d02/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d02/commit-tree.txt
+          (cd evidence/uxml-d02 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Audit A6 mixed rack tie custody and loaded foundation removal
         run: |
           python tests/replay_audit_a6_mixed_ties.py --site _site --evidence evidence/audit-a6-mixed-ties
@@ -554,3 +560,8 @@ jobs:
         with:
           name: structural-uxml-d01-exact
           path: evidence/uxml-d01
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: structural-uxml-d02-exact
+          path: evidence/uxml-d02
