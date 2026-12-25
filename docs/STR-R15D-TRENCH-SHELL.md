@@ -25,3 +25,30 @@ Synthetic analytical control inputs: 2 m long, width 1.2 m clear, 2 m wall heigh
 5. Existing independent analytical wall-strip tests are preserved. Native tests and actual desktop replay cover source refusal, coupled mesh, signs, uniform settlement, lift and unilateral contact, fixed slab hand, reinforcement source/basis, stale shared geometry, exact input-only save/undo, downloads and no frame mutation. Actual browser benchmark records use identical native solver entry and pinned runtime.
 
 No steel-frame/trench interaction, lateral soil, geotechnical bearing resistance, construction stages, automatic load combinations, crack/nonlinear concrete, RC shell design code qualification or project approval claimed. Those require distinct scope and independently qualified source models.
+
+## Edition-bound ACI section extension (integrated R15D)
+The owner-provided ACI 318M-19 metric source was verified by SHA-256
+`306b8fafbbe791c6906720115bf8592ca57daf551ffe5c38db8a84ea59a2ad2e`.
+Normative source PDF pp 393–395 and 400–401 (printed pp 391–393 and
+398–399) supports the exact numerical section basis. No source text is
+distributed. Optional **ACI_318M_19_TC_SECTION** applies only to explicit
+normal-weight concrete f'c 17–55 MPa and Grade 420 deformed bars with
+Es=200000 MPa; code-derived stress block, alpha=0.85, extreme compression
+strain 0.003 and phi=0.90 only if the actual tension strain reaches
+fy/Es+0.003. This uses the stricter actual material yield strain (rather
+than the permitted Grade 420 rounded option). User-declared factor override
+does not enter this mode. It is a pure-flexure one-metre section capacity
+comparison with compression steel conservatively omitted; not a wall/slab
+code design or simultaneous axial/twist/shear check. Retains REVIEW even
+when the numerical directional ratio is below one, with minimum steel,
+detailing, durability, anchorage and project loads held.
+Clause steps and source identity are shown in the UI and downloadable receipt.
+
+Root-cause correction found during source replay: the previous generic
+linear beta1 expression did not switch at exactly 55 MPa, returning 0.6571429
+instead of the explicit ACI metric table 0.65. Shared ACI foundation/sleeper
+helper now uses the actual 17–28, 28–55-open and >=55 branches; previous
+normal-range published controls remain unchanged. Boundary cases at 17,
+28, 35 and 55 MPa, transition-strain hold and forged factor refusal plus
+actual shell benchmark and independent hand force couple are in
+`tests/test_r15d_trench_shell.py`.

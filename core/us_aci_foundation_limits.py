@@ -18,6 +18,12 @@ def _row(clause,demand,capacity,unit,steps):
     return {"clause":clause,"demand":demand,"resistance":capacity,"unit":unit,"ur":demand/capacity,
             "status":"FAIL" if demand>capacity else "REVIEW","steps":steps,"engineering_qualified":False}
 
+def aci_beta1_metric(fc_mpa):
+    """ACI 318M-19 Table 22.2.2.4.3; exact metric branch at 55 MPa."""
+    fc=_pos(fc_mpa)
+    if fc<17:raise ValueError("ACI metric concrete strength below table scope")
+    return .85 if fc<=28 else .65 if fc>=55 else .85-.05*(fc-28)/7
+
 def rc_strip(*,width_mm,depth_mm,effective_depth_mm,steel_area_mm2,fc_mpa,fy_mpa,mu_knm,vu_kn,confirmed,member_kind="PAD"):
     if confirmed is not True:raise ValueError("Explicit actual tension reinforcement, anchorage, reinforced normal-weight concrete, no shear reinforcement or axial action required")
     b,h,d,As,fc,fy=map(_pos,(width_mm,depth_mm,effective_depth_mm,steel_area_mm2,fc_mpa,fy_mpa))
@@ -26,7 +32,7 @@ def rc_strip(*,width_mm,depth_mm,effective_depth_mm,steel_area_mm2,fc_mpa,fy_mpa
     if not 17<=fc<=55 or fy!=420 or not 0<d<h or As>=b*d or As<minimum:
         raise ValueError("Bounded Grade 420, normal-weight concrete 17–55 MPa, actual depth and minimum strip reinforcement required")
     mu,vu=map(_nonneg,(mu_knm,vu_kn))
-    beta=max(.65,.85-.05*max(0,fc-28)/7)
+    beta=aci_beta1_metric(fc)
     a=As*fy/(.85*fc*b);c=a/beta;strain=.003*(d/c-1)
     if strain<.005 or a>=d:raise ValueError("Section not in reviewed tension-controlled flexural scope")
     Mn=As*fy*(d-a/2)/1e6

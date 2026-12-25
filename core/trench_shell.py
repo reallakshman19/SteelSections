@@ -39,11 +39,26 @@ def rc_flexure_capacity(t_m,rc):
     User-declared rectangular block and phi, tension yield must be proven.
     No inferred code factors, axial interaction or twisting/shear qualification.
     """
-    fields=("fc_mpa","fy_mpa","Es_mpa","epsilon_cu","alpha","beta","phi","cover_mm","bar_dia_mm","spacing_mm")
+    basis=rc.get("design_basis") or "DECLARED_FACTORS"
+    if basis not in ("DECLARED_FACTORS","ACI_318M_19_TC_SECTION"):
+        raise ValueError("Select declared factors or explicit ACI 318M-19 tension-controlled section")
+    fields=("fc_mpa","fy_mpa","Es_mpa","cover_mm","bar_dia_mm","spacing_mm")
     vals={k:_number(rc.get(k),k,True) for k in fields}
     _ref(rc.get("reference"),"RC material/reinforcement/stress-block/factor basis")
-    if any(vals[k]>1 for k in ("alpha","beta","phi")) or vals["epsilon_cu"]>.02:
-        raise ValueError("Invalid declared stress-block or strain factors")
+    if basis=="ACI_318M_19_TC_SECTION":
+        if not 17<=vals["fc_mpa"]<=55 or vals["fy_mpa"]!=420 or vals["Es_mpa"]!=200000 or rc.get("material_basis")!="NORMAL_WEIGHT_GRADE420_DEFORMED":
+            raise ValueError("ACI section scope requires explicit normal-weight f'c 17–55 MPa, Grade 420 deformed steel, Es=200000 MPa")
+        fc=vals["fc_mpa"]
+        from core.us_aci_foundation_limits import aci_beta1_metric
+        code={"epsilon_cu":.003,"alpha":.85,"beta":aci_beta1_metric(fc),"phi":.9}
+        for k,v in code.items():
+            if rc.get(k) is not None and (type(rc[k]) not in (float,int) or not math.isclose(rc[k],v,rel_tol=1e-10,abs_tol=1e-10)):
+                raise ValueError("ACI factors are code-derived; incompatible manual override refused")
+        vals.update(code)
+    else:
+        vals.update({k:_number(rc.get(k),k,True) for k in ("epsilon_cu","alpha","beta","phi")})
+        if any(vals[k]>1 for k in ("alpha","beta","phi")) or vals["epsilon_cu"]>.02:
+            raise ValueError("Invalid declared stress-block or strain factors")
     dia,cover,spacing=(vals[k] for k in ("bar_dia_mm","cover_mm","spacing_mm"))
     t=t_m*1000
     if spacing<=dia or 2*(cover+2*dia)>=t:
@@ -57,11 +72,16 @@ def rc_flexure_capacity(t_m,rc):
     result={"As_mm2_per_m":As,"effective_depth_mm":d,"block_depth_mm":a,"neutral_axis_mm":c,
             "tension_strain":strain,"yield_strain":yield_strain,"phi":vals["phi"],
             "reference":rc["reference"],"M_nom_knm_per_m":None,"M_screen_knm_per_m":None}
+    result["design_basis"]=basis
+    result["stress_block"]={k:vals[k] for k in ("epsilon_cu","alpha","beta","phi")}
+    if basis=="ACI_318M_19_TC_SECTION":
+        result.update(code_edition="ACI 318M-19",clauses=["22.2.2.1–22.2.2.4.3","22.3.1.1","Table 21.2.2(f) / 21.2.2.1"],source_sha256="306b8fafbbe791c6906720115bf8592ca57daf551ffe5c38db8a84ea59a2ad2e",source_pdf_pages=[393,394,395,400,401],tension_controlled_limit=yield_strain+.003,scope="Independent one-metre singly reinforced pure flexure resistance; compression reinforcement ignored; no axial/twist/shear, minimum steel or detailing qualification.")
+        if strain<yield_strain+.003:return {**result,"status":"NOT_EVALUATED_NOT_TENSION_CONTROLLED"}
     if a>=d or c>=d or strain<yield_strain:
         return {**result,"status":"NOT_EVALUATED_TENSION_YIELD_NOT_ESTABLISHED"}
     mn=As*vals["fy_mpa"]*(d-a/2)/1e6
     return {**result,"M_nom_knm_per_m":mn,"M_screen_knm_per_m":vals["phi"]*mn,
-            "status":"DECLARED_FLEXURE_ONLY_CAPACITY"}
+            "status":"ACI_318M_19_TC_SECTION_REVIEW" if basis=="ACI_318M_19_TC_SECTION" else "DECLARED_FLEXURE_ONLY_CAPACITY"}
 
 def solve_trench_shell(geometry,shell):
     """Actual coupled shell/contact FE solve with explicit source-bound inputs."""
@@ -242,5 +262,5 @@ def solve_trench_shell(geometry,shell):
           "Shell effective E factor applies all stiffness terms; independent of analytical EI multiplier. Midsurface idealization omits joint haunch reinforcement and local stress concentration.",
           "No induced earth pressure, water, surcharge, self-weight or load factors. User must provide explicit source and named case. No project combination completeness.",
           "Horizontal reference anchor reactions are idealized; sliding, lateral soil/friction, bearing limit, ground failure and adjacent structure transfer not qualified.",
-          "RC screen is individual signed-direction flexure magnitude on symmetric declared bars only; concurrent membrane, twist, shear, cracking, serviceability, reinforcement minimums, detailing, durability, code-factor entitlement and all joint checks remain NOT_EVALUATED.",
+          "RC screen is individual signed-direction flexure magnitude on symmetric declared bars only; concurrent membrane, twist, shear, cracking, serviceability, reinforcement minimums, detailing, durability, code-factor entitlement beyond the explicit ACI tension-controlled section option and all joint checks remain NOT_EVALUATED.",
           "Gauss-point results only, no corner/peak singularity or full envelope claim; compare mesh refinement before design. No coupling to steel-frame solver."]}

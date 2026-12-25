@@ -16,7 +16,7 @@ try:
   q("file").set_input_files(a.site/"data/examples/T1_2Tier_Rack_BS5950.json");expect(q("status")).to_contain_text("Draft model loaded")
   before=model();page.locator('[data-ux-stage="connections"]').click();page.locator('[data-hud="foundation-rebar-box"]').click()
   shell=q("trench-shell");shell.locator("summary").first.click()
-  for case in ("fixed","uniform","uplift"):
+  for case in ("fixed","uniform","uplift","aci"):
    shell.get_by_label("Trench shell benchmark").select_option(case);shell.get_by_role("button",name="Load shell benchmark",exact=True).click()
    if case=="uniform":
     shell.get_by_label("Soil k (kN/m³)",exact=True).fill("")
@@ -41,6 +41,9 @@ try:
     assert r["supports"]["lifted_nodes"]>0
     assert r["response"]["regions"]["left"]["rc_status"]=="REVIEW_FLEXURE_ONLY"
     assert math.isclose(sum(c["reaction_kn"] for c in r["soil_contact"]),119,abs_tol=1e-6)
+    if case=="aci":
+     cap=r["response"]["regions"]["left"]["rc_capacity"];assert cap["code_edition"]=="ACI 318M-19" and cap["status"]=="ACI_318M_19_TC_SECTION_REVIEW"
+     As=math.pi*16**2/4*1000/150;T=As*420;assert math.isclose(cap["M_screen_knm_per_m"],.9*T*(186-T/(.85*35*1000)/2)/1e6,rel_tol=1e-10)
    page.wait_for_function('document.querySelector("[data-trench-shell] img").naturalWidth>0');shell.locator("img").scroll_into_view_if_needed();page.screenshot(path=a.evidence/(case+".png"))
    records.append({"case":case,"sha":r["input_sha256"],"mesh":r["mesh"],"equilibrium":r["equilibrium"],"supports":r["supports"],"response":r["response"]})
   # Shared analytical inputs invalidation as well as shell inputs.

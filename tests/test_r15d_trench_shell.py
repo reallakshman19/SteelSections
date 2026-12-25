@@ -112,3 +112,30 @@ def test_explicit_sources_and_rc_scope_holds():
     # Explicit weak reinforcement gives a failing diagnostic, not pass.
     rr=solve_trench_shell(G,{**S,"rc_design":{**RC,"bar_dia_mm":8,"spacing_mm":300}})
     assert rr["response"]["regions"]["left"]["rc_status"]=="FAIL_FLEXURE_SCREEN"
+def test_aci_318m_19_explicit_tension_controlled_section():
+    # Owner-held metric source pp 391-393, 398-399 (PDF 393-395,400-401).
+    # Independently compute block and force couple; no pad/beam minimum steel
+    # prescription is imported into the shell section.
+    aci={"design_basis":"ACI_318M_19_TC_SECTION","material_basis":"NORMAL_WEIGHT_GRADE420_DEFORMED",
+         "fc_mpa":35.,"fy_mpa":420.,"Es_mpa":200000.,"cover_mm":40.,"bar_dia_mm":16.,"spacing_mm":150.,
+         "reference":"Synthetic, documented Grade 420 normal-weight section"}
+    A=math.pi*16**2/4*1000/150;d=186.;T=A*420
+    for fc,beta in ((17.,.85),(28.,.85),(35.,.80),(55.,.65)):
+        r=rc_flexure_capacity(.25,{**aci,"fc_mpa":fc});a=T/(.85*fc*1000)
+        assert r["stress_block"]["beta"]==pytest.approx(beta)
+        assert r["tension_controlled_limit"]==pytest.approx(.0051)
+        assert r["M_screen_knm_per_m"]==pytest.approx(.9*T*(d-a/2)/1e6,rel=1e-12)
+        assert r["status"]=="ACI_318M_19_TC_SECTION_REVIEW" and r["source_sha256"].startswith("306b8faf")
+    # Choose spacing to put Grade420 net tensile strain inside the transition
+    # region even though it exceeds the optional rounded 0.005 threshold.
+    c=d*.003/(.003+.00505);As=.85*35*1000*.80*c/420
+    spacing=math.pi*16**2/4*1000/As
+    hold=rc_flexure_capacity(.25,{**aci,"spacing_mm":spacing})
+    assert hold["status"]=="NOT_EVALUATED_NOT_TENSION_CONTROLLED" and hold["M_screen_knm_per_m"] is None
+    with pytest.raises(ValueError,match="override"):rc_flexure_capacity(.25,{**aci,"phi":1.})
+    with pytest.raises(ValueError,match="Grade 420"):rc_flexure_capacity(.25,{**aci,"fy_mpa":500.})
+    g={**G,"right_bottom_kpa":0};r=solve_trench_shell(g,soil(base_down_kpa=35.,mesh_height=6,mesh_transverse=6,rc_design=aci));check_balance(r)
+    a=T/(.85*35*1000);M=.9*T*(d-a/2)/1e6
+    q=r["response"]["regions"]["left"];assert q["rc_capacity"]["M_screen_knm_per_m"]==pytest.approx(M)
+    assert q["max_individual_flexure_ur"]==pytest.approx(max(abs(x) for x in q["governing_moment_sample"]["moments_knm_per_m"][:2])/M)
+    assert q["rc_status"]=="REVIEW_FLEXURE_ONLY"
