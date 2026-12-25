@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter, OrderedDict
+from dataclasses import asdict
 import math
 import time
 from typing import Any
@@ -435,6 +436,7 @@ def solve_workbench_v2(
                     x_loc = member_station_m(ld, m_obj.L())
                     fe.add_member_pt_load(ld.target_id, comp, float(val), x_loc, case=lc)
 
+
     include_sw = bool(model.metadata.get("include_self_weight", True))
     has_hydro = "H" in active_cases
     sw_cases = ("D", "H") if has_hydro else ("D",)
@@ -589,11 +591,18 @@ def solve_workbench_v2(
                 scoped = model.design_opts.get("us_member_bindings", {})
                 scoped_member = scoped.get(m_name, {}) if isinstance(scoped, dict) else {}
                 scoped_case = scoped_member.get(cname, {}) if isinstance(scoped_member, dict) else {}
-                ltb = scoped_case.get("F2LTB") if isinstance(scoped_case, dict) else None
+                ltb = (scoped_case.get("F2LTB") or scoped_case.get("F2LTB16")) if isinstance(scoped_case, dict) else None
                 if model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(ltb, dict):
                     from core.us_ltb_segments import collect_ltb_segments
                     try:c_rec["ltb_unbraced_segments"] = collect_ltb_segments(m,cname,rot90,ltb.get("brace_stations_m"))
                     except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["ltb_unbraced_error"] = str(exc)
+                h1b=scoped_case.get("H1B16") if isinstance(scoped_case,dict) else None
+                if not use_p_delta and not unilateral and model.code_basis=="AISC360_ASCE7_ACI318" and isinstance(h1b,dict) and h1b.get("asd_case_id") in sls_combos:
+                    asd=h1b["asd_case_id"]
+                    try:
+                        ae,aq,ast=fast_member_combo_actions(m,asd,rot90)
+                        c_rec["h1b16_asd_actions"]={**ae,**aq,"signed_station_actions":ast,"case_id":asd}
+                    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["h1b16_asd_error"]=str(exc)
                 h3=scoped_case.get("H3C") if isinstance(scoped_case,dict) else None
                 if model.code_basis=="AISC360_ASCE7_ACI318" and isinstance(h3,dict):
                     from core.us_h1_bounds import recover_h3_enclosure
@@ -788,6 +797,13 @@ def solve_workbench_v2(
         warnings.append("P_DELTA_PHYSICAL_BALANCE: algebraic convergence is distinct from independent displaced-geometry force/moment balance; this is a small-rotation approximation.")
         warnings.append("P_DELTA_DISCRETIZATION_NOTE: Second-order geometric stiffness acts on element chords; subdivide slender beam-columns (>=4 elements) for member-interior P-little-delta fidelity.")
 
+    from core.engineering_status import engineering_status,combined_serviceability_receipt
+    receipt_status=engineering_status(deflection_peak,defl_limit_mm,equilibrium,all_combos)
+    deflection_check=combined_serviceability_receipt(receipt_status["deflection"],span_checks_sls,deflection_status)
+    receipt_status["deflection"]=deflection_check
+    equilibrium_check=receipt_status["equilibrium"]
+    if equilibrium_check["status"] in ("NOT_EVALUATED","REVIEW","ERROR") or not equilibrium_check["coverage_complete"]:
+        warnings.append("EQUILIBRIUM_COVERAGE_INCOMPLETE: at least one physical force or moment evaluation is incomplete; diagnostic residuals are not verified.")
     if absolute_status == "FAIL":
         warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared service limit is exceeded")
     elif deflection_status == "FAIL":
@@ -803,7 +819,7 @@ def solve_workbench_v2(
     # Preserve independent frame and component receipts. A known failure
     # dominates error or incomplete coverage in the overall screening rollup.
     frame_status = component_status(
-        {"status": "FAIL" if frame_fail else "NOT_EVALUATED" if any(r["status"] != "PASS" for r in equilibrium.values()) else "REVIEW"}, stability)
+        {"status": "FAIL" if frame_fail else "REVIEW"}, stability,equilibrium_check,deflection_check)
     scopes = [{"status": frame_status}]
     if case_coverage["omitted_from_all"]:
         scopes.append({"status":"NOT_EVALUATED"})
@@ -868,6 +884,7 @@ def solve_workbench_v2(
         "sls_combo": sls_primary,
         "action_contract_version": "WORKBENCH-V2",
         "combination_factors": {"ULS": uls_combos, "SLS": sls_combos},
+        **({"member_line_loads":[asdict(l) for l in model.member_line_loads],"member_line_load_basis":"Native signed line loads, canonical fractional intervals and actual kN/m"} if model.member_line_loads else {}),
         "analysis_settings": cfg.to_dict(),
         "uls_combos": list(uls_combos.keys()),
         "max_defl_mm": max_defl_mm,
@@ -880,4 +897,5 @@ def solve_workbench_v2(
         "absolute_translation_screen": {"status": absolute_status, "max_mm": max_defl_mm, "limit_mm": defl_limit_mm,
                                         "basis": "Legacy declared global resultant displacement screen; not a member-relative or drift check"},
         "physical_span_serviceability": span_checks_sls,
+        "engineering_status":receipt_status,
     }

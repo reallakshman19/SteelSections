@@ -1324,3 +1324,6 @@ tr.clause-linked {background:#eaf3ff;color:#143b72;}
 .wb-span-result-controls {display:flex;flex-wrap:wrap;gap:4px;align-items:center;}
 .wb-results-explorer .wb-span-result-controls input,.wb-results-explorer .wb-span-result-controls select {flex:1 1 120px;width:auto;min-width:0;}
 .wb-span-result-controls [data-span-page-count] {flex-basis:100%;font-size:11px;}
+
+.wb-benchmark-icon {display:inline-flex;align-items:center;gap:.28rem;white-space:nowrap;}
+.wb-benchmark-icon svg{flex:none}

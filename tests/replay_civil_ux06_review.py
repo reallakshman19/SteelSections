@@ -36,7 +36,7 @@ try:
       result=solve(path.stem+"-analysis.json")
       for domain,actual in [("overall",result["analysis_status"]),("frame",result["frame_analysis_status"]),("steel",result["steel_design"]["status"]),("components",result["component_design"]["status"]),("deflection","PASS" if result["defl_ok"] else "FAIL")]:
         expect(explorer.locator(f'[data-review-domain="{domain}"]')).to_have_attribute("data-review-status",actual)
-      expect(explorer).to_contain_text("Equilibrium: 4/4 named combinations PASS")
+      expect(explorer).to_contain_text("Equilibrium: PASS (4/4 PASS; 0 FAIL; 0 incomplete)")
       expect(explorer).to_contain_text("Current result · model revision")
       assert close(result["max_defl_mm"],reference["deflection"]["max_mm"])
       explorer.get_by_label("Review scope").select_option("Steel member")
@@ -110,7 +110,7 @@ try:
       # Actual graph and solved evidence separated.
       page.locator('[data-ux-stage="analyze"]').click();nav("health-box")
       health=q("health-register");expect(health).to_contain_text("Solved evidence — separate from graph health")
-      expect(health).to_contain_text("4/4 equilibrium combinations PASS")
+      expect(health).to_contain_text("Equilibrium: PASS (4/4 PASS; 0 FAIL; 0 incomplete)")
       health.get_by_role("button",name="Review actual governing results").click()
       expect(explorer).to_contain_text("Current result")
       receipt["industrial"].append({"model":path.stem,"overall":result["analysis_status"],"frame":result["frame_analysis_status"],"steel":result["steel_design"]["status"],"component":result["component_design"]["status"],"deflection":result["max_defl_mm"],"limit":result["defl_limit_mm"],"top":top,"mismatches":mismatches,"support":port,"origin":origin,"U1":vals,"signed_station":values,"equilibrium":len(result["equilibrium_by_combo"])})

@@ -18,6 +18,9 @@ ACI="https://www.concrete.org/store/productdetail.aspx?ItemID=318U19"
 AISC_EXAMPLES="https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/"
 CATALOGUE="https://www.aisc.org/aisc/publications/steel-construction-manual/aisc-shapes-database-v160/"
 _RECORDS=(
+    _record("AISC_360_16_H1B_SCOPE","ANSI/AISC 360-16 H1.B comparison","PUBLISHER_RECORD_VERIFIED","https://www.aisc.org/globalassets/aisc/publications/standards/a360-16-spec-and-commentary_march-2021.pdf",scope="Indexed H1-1a/b, F2/F3/F6 and B4.1 clauses reviewed; E3/E4 source comparison. Chapter C and project adoption not established."),
+    _record("AISC_360_16_F2_SCOPE","ANSI/AISC 360-16 F1/F2 compact W flexure","PUBLISHER_RECORD_VERIFIED","https://www.aisc.org/globalassets/aisc/publications/standards/a360-16-spec-and-commentary_march-2021.pdf",scope="Publisher indexed B4.1b/F1/F2 reviewed for isolated compact W major bending; source printing/errata and project adoption not independently qualified."),
+    _record("AISC_360_16_W_SCOPE","ANSI/AISC 360-16 W compression clauses","PUBLISHER_RECORD_VERIFIED","https://www.aisc.org/globalassets/aisc/publications/standards/a360-16-spec-and-commentary_march-2021.pdf",scope="Publisher indexed B4.1/E1/E3/E4 clauses independently reviewed for isolated nonslender W comparison; full source bytes and adopted printing/errata not retained."),
     _record("AISC_360_22","ANSI/AISC 360-22, Aug 2022 first printing","BYTES_VERIFIED",AISC,"c729ca85fe1d196177dd002631c009a12d80023e79ad3b3ba7c7fb353a6f744a",scope="Normative document; individual reviewed formula IDs and exact bounded receipts below are controlling. No full chapter qualification."),
     _record("AISC_360_22_ERR_2025","AISC 360-22 errata, 23 Jan 2025","BYTES_VERIFIED",AISC_ERRATA,"b2c8a9db622f583ebff013be1d1b4ffd3b992f7c7344d6cb815991ed400a1be6",scope="Separate correction; preserve first-printing identity."),
     _record("AISC_360_22_ERR_2026","AISC 360-22 errata, 23 Sep 2026","BYTES_VERIFIED",AISC_ERRATA,"d53ff5cc753cfcf6af70fd10355895b0120074527946f997084482fb626732e6",scope="Additional correction; H1-2 length unit, not a change to H1-1a/b ratios."),
@@ -87,12 +90,16 @@ GAPS={
 REVIEWED={
  "US.D2.YIELD":("D2-1","16.1-32"),
  "US.D2.RUPTURE":("D2-2 / D3-1","16.1-33"),
+ "US.H1B16":("H1-1a/b; B4.1; E3/E4; F2/F3/F6","16.1-17–19,33–36,46–56,77"),
  "US.H1":("H1-1a / H1-1b; H1.2","16.1-82–83"),
  "US.G2.MAJOR":("G2.1(a)/(b), Cv1=1 only","16.1-75–76"),
  "US.G6.MINOR":("G6-1, Cv2=1 without torsion","16.1-81"),
  "US.E3":("B4.1a / E3-1 to E3-4","16.1-19–21,40–41"),
  "US.F2Y":("B4.1b / F2-1 / F2-5, Lb<=Lp","16.1-23–26,53–55"),
  "US.F3":("B4.1b / F3-1, continuously braced noncompact flange","16.1-23–26,55–56"),
+ "US.F2LTB16":("B4.1b cases 10/15, F1-1, F2-1–F2-8a","16.1-19,46–48"),
+ "US.WCOMP16":("B4.1a cases 1/5; B4.1b cases 10/15; E1/E3/E4-2, nonslender W axial-only diagnostic","16.1-17–19,33–36"),
+ "US.WCOMP":("B4.1a cases 1/5; B4.1b cases 10/15; E3, E4-2, E7-1–5 and Table E7.1, pure axial W","16.1-19–23,39–41,48–49"),
  "US.E4":("B4.1a / E4-3 / E4-5–9; E3-1–3; nonslender WT","16.1-19–21,41–43"),
  "US.J2.WELD":("J2.2b / J2-1 / J2-4 / Table J2.4/5; two longitudinal welds","16.1-127–131; V16 J.1"),
  "US.J2.BASE":("J2-2 / Table J2.5; isolated base-metal shear rupture","16.1-130–131; V16 J.1"),
@@ -121,6 +128,6 @@ REVIEWED={
 def source_register(package):
     if package!="US_DEVELOPMENT": return {"sources":[],"obligation_requirements":{},"reviewed_formulae":{}}
     return {"sources":list(deepcopy(_RECORDS)),"obligation_requirements":deepcopy(GAPS),
-            "reviewed_formulae":{k:{"source_ids":list(_CONCRETE if k.startswith("US.ACI.") else _STEEL),"clause":clause,"locator":page,
+            "reviewed_formulae":{k:{"source_ids":list(_CONCRETE if k.startswith("US.ACI.") else ["AISC_360_16_H1B_SCOPE"] if k=="US.H1B16" else ["AISC_360_16_W_SCOPE"] if k=="US.WCOMP16" else ["AISC_360_16_F2_SCOPE"] if k=="US.F2LTB16" else _STEEL),"clause":clause,"locator":page,
                     "status":"FORMULA_REVIEWED_BOUNDED","validation":"NOT_FULLY_QUALIFIED"}
                     for k,(clause,page) in REVIEWED.items()}}

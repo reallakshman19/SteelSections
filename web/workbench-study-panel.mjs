@@ -1,3 +1,4 @@
+import {deflectionReceipt,equilibriumReceipt} from "./engineering-status.mjs";
 // Browser-only, explicitly bounded studies of intact repository-shaped support recipes.
 // The existing engineering worker runs every candidate; no capacity interpolation.
 import {listParametricRecipes,planParametricStudy,applyParametricCandidate,MAX_PARAMETRIC_CANDIDATES} from "./workbench-parametric-study.mjs";
@@ -24,7 +25,7 @@ export function enumerateStudyVariants(values,sectionRole="",names=[]){
 
 export function studySummary(raw,model,sectionRows){
   const r=raw?.result??raw??{};
-  const eq=Object.values(r.equilibrium_by_combo??{});
+  const eq=equilibriumReceipt(r),deflection=deflectionReceipt(r);
   const finite=x=>typeof x==="number"&&Number.isFinite(x);
   const quantities=buildWorkbenchSchedules(model,sectionRows).totals;
   const mass=quantities.completeMass?quantities.knownMass:null;
@@ -32,16 +33,15 @@ export function studySummary(raw,model,sectionRows){
     components:r.component_design?.status??"NOT_EVALUATED",steel:r.steel_design?.status??"NOT_EVALUATED",
     maxUr:finite(r.steel_design?.max_ur)?r.steel_design.max_ur:null,
     maxDefl:finite(r.max_defl_mm)?r.max_defl_mm:null,deflLimit:finite(r.defl_limit_mm)?r.defl_limit_mm:null,
-    equilibrium:eq.some(x=>x.status==="FAIL")?"FAIL":eq.length&&eq.every(x=>x.status==="PASS")?"PASS":"NOT_EVALUATED",
-    eqCount:eq.length,mass};
+    equilibrium:eq.status,eqCount:eq.combination_count,deflection:deflection.status,deflectionCoverageComplete:deflection.coverage_complete,mass};
 }
 
 export function studyCoverage(row){
   if(row.status!=="SOLVED")return {rank:3,label:"Not solved / held"};
-  const s=row.summary??{}, statuses=[s.frame,s.steel,s.components,s.equilibrium];
+  const s=row.summary??{}, statuses=[s.frame,s.steel,s.components,s.equilibrium,...(s.deflection?[s.deflection]:[])];
   const local=Object.values(row.localReceipt??{}).map(v=>v.status);
   if(statuses.includes("FAIL")||local.some(x=>["ABOVE_ENTERED_MAXIMUM","BELOW_ENTERED_MINIMUM","GEOMETRIC_CONFLICT","FAIL"].includes(x)))return {rank:2,label:"Failed screen / criterion"};
-  if(statuses.some(x=>!["PASS","REVIEW"].includes(x))||!local.length||local.some(x=>!["PASS","MEETS_ENTERED_LIMIT","MEETS_ENTERED_MINIMUM"].includes(x)))return {rank:1,label:"Incomplete / not evaluated"};
+  if(s.deflectionCoverageComplete===false||statuses.some(x=>!["PASS","REVIEW"].includes(x))||!local.length||local.some(x=>!["PASS","MEETS_ENTERED_LIMIT","MEETS_ENTERED_MINIMUM"].includes(x)))return {rank:1,label:"Incomplete / not evaluated"};
   return {rank:0,label:"Screen reviewed — not approval"};
 }
 const fmt=v=>v===null||v===undefined?"—":typeof v==="number"?String(Number(v.toPrecision(6))):String(v);
@@ -173,7 +173,7 @@ export function mountStudyPanel(host,options){
       const values=[row.id+" · "+Object.values(row.params??{}).map(fmt).join(" / "),
         studyCoverage(row).label,
         row.status==="SOLVED"?[s.frame,s.steel,s.components].join(" / "):row.status+(row.error?" · "+row.error:""),
-        row.localShort??"Not evaluated",fmt(s.maxUr),fmt(s.maxDefl)+" / "+fmt(s.deflLimit),
+        row.localShort??"Not evaluated",fmt(s.maxUr),fmt(s.maxDefl)+" / "+fmt(s.deflLimit)+" · "+(s.deflection??"NOT_EVALUATED"),
         s.equilibrium? s.equilibrium+" ("+s.eqCount+")":"—",fmt(row.steelMassKg)+" / "+fmt(s.mass),
         row.sectionAlternative||"Current sections"];
       const apply=btn("Apply",()=>{
@@ -195,7 +195,7 @@ export function mountStudyPanel(host,options){
     const wrap=el("div");wrap.className="wb-study-scroll";wrap.append(table);output.append(wrap);
     if(busy){const abort=btn("Cancel study",()=>requestCancel());abort.className="secondary";output.append(abort);}
     const save=btn("Export study summary CSV",()=>{
-      const csv=[["ID","Dimensions mm","Sections","Status","Screen coverage","Frame","Steel","Components","UR","Deflection mm","Limit mm","Equilibrium","Support member steel kg","Project member steel kg","Local criteria","Criteria inputs / source","Local calculation receipts","Error"],...rows.map(row=>[row.id,JSON.stringify(row.params),JSON.stringify(row.sections),row.status,studyCoverage(row).label,row.summary?.frame,row.summary?.steel,row.summary?.components,row.summary?.maxUr,row.summary?.maxDefl,row.summary?.deflLimit,row.summary?.equilibrium,row.steelMassKg,row.summary?.mass,row.local,JSON.stringify(row.criteriaSnapshot??{}),JSON.stringify(row.localReceipt??{}),row.error])].map(r=>r.map(x=>'"'+String(x??"").replaceAll('"','""')+'"').join(",")).join("\n");
+      const csv=[["ID","Dimensions mm","Sections","Status","Screen coverage","Frame","Steel","Components","UR","Deflection mm","Limit mm","Deflection check","Continuous coverage complete","Equilibrium","Support member steel kg","Project member steel kg","Local criteria","Criteria inputs / source","Local calculation receipts","Error"],...rows.map(row=>[row.id,JSON.stringify(row.params),JSON.stringify(row.sections),row.status,studyCoverage(row).label,row.summary?.frame,row.summary?.steel,row.summary?.components,row.summary?.maxUr,row.summary?.maxDefl,row.summary?.deflLimit,row.summary?.deflection,row.summary?.deflectionCoverageComplete,row.summary?.equilibrium,row.steelMassKg,row.summary?.mass,row.local,JSON.stringify(row.criteriaSnapshot??{}),JSON.stringify(row.localReceipt??{}),row.error])].map(r=>r.map(x=>'"'+String(x??"").replaceAll('"','""')+'"').join(",")).join("\n");
       const a=el("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=stale?"stale-parametric-study.csv":"parametric-study.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     });save.className="secondary";save.disabled=busy;output.append(save);
   }

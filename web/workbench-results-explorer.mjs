@@ -1,4 +1,5 @@
 import {FORCE_FIELDS,DISP_FIELDS,exactField,diagramGeometry,governingReceiptLinks} from "./member-diagram-fields.mjs";
+import {deflectionReceipt,equilibriumReceipt,equilibriumStatusText} from "./engineering-status.mjs";
 import {renderClauseExplorer} from "./workbench-clause-explorer.mjs";
 import {jointMemberAxes} from "./workbench-joint-editor.mjs";
 import {UR_BINS,UR_FILTERS,heatFilterMatches,heatScopes,scopedMemberHeatDatum} from "./workbench-utilization-overlay.mjs";
@@ -110,8 +111,8 @@ export function sourceSteelDetails(result,id){
 export function resultCoverage(result){
   const status=v=>typeof v==="string"?v:"NOT_REPORTED";
   return {overall:status(result?.analysis_status),frame:status(result?.frame_analysis_status),steel:status(result?.steel_design?.status),component:status(result?.component_design?.status),
-    deflection:result?.deflection_status??(typeof result?.defl_ok==="boolean"?(result.defl_ok?(result?.deflection_peak?.coverage?"REVIEW":"PASS"):"FAIL"):"NOT_REPORTED"),
-    equilibrium:Object.entries(result?.equilibrium_by_combo||{}).map(([combo,e])=>({combo,status:status(e.status),force:finite(e.force_norm_kn)?e.force_norm_kn:null,moment:finite(e.moment_norm_knm)?e.moment_norm_knm:null}))};
+    deflection:deflectionReceipt(result).status,
+    equilibrium:Object.entries(equilibriumReceipt(result).by_combo).map(([combo,e])=>({combo,status:e.status,force_status:e.force_status,moment_status:e.moment_status,force:finite(result?.equilibrium_by_combo?.[combo]?.force_norm_kn)?result.equilibrium_by_combo[combo].force_norm_kn:null,moment:finite(result?.equilibrium_by_combo?.[combo]?.moment_norm_knm)?result.equilibrium_by_combo[combo].moment_norm_knm:null}))};
 }
 export function solvedStationActions(result,id,combo) {
   const data=own(own(result?.members,id)?.combo_forces,combo)?.signed_station_actions;
@@ -269,8 +270,8 @@ export function renderResultsExplorer(host,{
   }
   summary.append(chips);
   const eq=coverage.equilibrium,passes=eq.filter(v=>v.status==="PASS").length;
-  const eqDetails=text("details","");eqDetails.append(text("summary",eq.length?"Equilibrium: "+passes+"/"+eq.length+" named combinations PASS":"Equilibrium: not reported"));
-  if(eq.length)eqDetails.append(dataTable(["Combination","Status","|ΔF| kN","|ΔM| kN·m"],eq.map(v=>[v.combo,v.status,format(v.force),format(v.moment)])));
+  const eqDetails=text("details","");eqDetails.append(text("summary","Equilibrium: "+equilibriumStatusText(result)));
+  if(eq.length)eqDetails.append(dataTable(["Combination","Status","Force check","|ΔF| kN","Moment check","|ΔM| kN·m"],eq.map(v=>[v.combo,v.status,v.force_status,format(v.force),v.moment_status,format(v.moment)+(v.moment_status==="NOT_EVALUATED"&&v.moment!=null?" (diagnostic)":"")])));
   summary.append(eqDetails,text("p","Each domain has its own coverage. Equilibrium PASS is not design approval."));
   const peak=result.deflection_peak;
   if(peak){

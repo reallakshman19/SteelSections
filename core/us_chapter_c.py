@@ -93,7 +93,7 @@ def review(model,result):
             actual=abs(sum(result["node_displacements_all"][case][p][k] for p in ports)/len(ports))*1000
             comparison={"source":raw["source"],"drift_port_ids":ports,"expected_drift_mm":refval,"actual_drift_mm":actual,"error_pct":100*abs(actual/refval-1),"status":"REFERENCE_COMPARISON_ONLY"}
         return {**hold,"source":raw["source"],"case":case,"direction":direction,"level_y_m":height,
-                "status":"FAIL" if not ok or not stiff_ok or eq["status"]!="PASS" or any(r["status"]=="FAIL" for r in rows) else "REVIEW" if conv.get("status")=="CONVERGED" else "NOT_EVALUATED",
+                "status":"FAIL" if not ok or not stiff_ok or eq["status"]=="FAIL" or any(r["status"]=="FAIL" for r in rows) else "REVIEW" if eq["status"]=="PASS" and conv.get("status")=="CONVERGED" else "NOT_EVALUATED",
                 "gravity_kn":gravity,"notional_expected_kn":expected,"notional_actual_kn":notional,"notional_check":"MATCH" if ok else "MISMATCH",
                 "nominal_e_mpa":nominal,"actual_e_mpa":model.analysis.elastic_modulus_mpa,"stiffness_factor":stiff,"stiffness_check":"MATCH" if stiff_ok else "MISMATCH",
                 "member_tau":rows,"equilibrium":eq,"p_delta_convergence":conv,"analysis_scope":"SECOND_ORDER_CONVERGED" if conv.get("status")=="CONVERGED" else "FIRST_ORDER_REFERENCE_ONLY","reference_comparison":comparison,

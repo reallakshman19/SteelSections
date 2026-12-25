@@ -1,4 +1,5 @@
 import {codeBasisDisplay} from "./design-fields.mjs";
+import {deflectionReceipt} from "./engineering-status.mjs";
 import { attachWorkbenchPanel } from "./workbench-panel.mjs";
 import { copyCaseSections, caseSectionRows, caseSectionPayload } from "./case-catalog.mjs";
 import { plateView } from "./plate-view.mjs";
@@ -626,7 +627,7 @@ function render(r) {
   $("notice").textContent = [...r.warnings, "Preliminary calculation — review all unqualified checks before design use."].join(" | ");
   const res = r.analysis.result;
   const review=$("single-review-summary");
-  const ds=typeof res.defl_ok==="boolean"?(res.defl_ok?"PASS":"FAIL"):"NOT_REPORTED";
+  const ds=deflectionReceipt(res).status;
   const fmt=v=>Number.isFinite(v)?v.toFixed(3):"Not reported";
   review.dataset.reviewStatus=ds;
   review.textContent="Current calculation · overall "+r.status+" · deflection "+ds+" — "+fmt(res.max_defl_mm)+" mm / "+fmt(res.defl_limit_mm)+" mm limit"+(res.deflection_peak?.combo?" · "+res.deflection_peak.combo:"")+". Review component coverage separately.";

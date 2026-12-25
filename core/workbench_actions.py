@@ -172,5 +172,7 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                 e["force_status"]="PASS" if eF<=e["force_tolerance_kn"] else "FAIL"
                 e["moment_status"]="NOT_EVALUATED"
                 e["diagnostic_moment_status"]="PASS" if eM<=e["moment_tolerance_knm"] else "FAIL"
+                e["diagnostic_moment_exceeds_tolerance"]=bool(eM>e["moment_tolerance_knm"])
+                e["reason"]="Displaced load field on released member is unverified; moment residual is diagnostic only."
                 e["status"]="FAIL" if e["force_status"]=="FAIL" else "NOT_EVALUATED"
     return receipt
