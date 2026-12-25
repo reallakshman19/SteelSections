@@ -45,6 +45,9 @@ def _member_translation(fe, member_id, ratio, combo):
     if ratio == 1.:
         return _node_translation(fe, member.j_node.name, combo)
     sub, = member.sub_members.values()
+    if getattr(fe, "solution", None) == "P-Delta" and not any(sub.Releases):
+        from core.member_deflection import pdelta_element_translation
+        return pdelta_element_translation(sub, combo, ratio)
     local = np.array([sub.deflection(axis, ratio*sub.L(), combo)
                       for axis in ("dx", "dy", "dz")], dtype=float)
     return sub.T()[:3, :3].T @ local
@@ -75,6 +78,7 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
     for cname,factors in combinations.items():
         F=np.zeros(3);M=np.zeros(3);M_shift=np.zeros(3)
         applied=0.;applied_moment=0.
+        withheld_field=set()
         for l in model.interface_loads:
             if l.target_type=="sleeper":
                 continue
@@ -87,6 +91,9 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                     u = (_node_translation(deformed_fe,l.target_id,cname)
                          if l.target_type=="port" else
                          _member_translation(deformed_fe,l.target_id,l.station_ratio,cname))
+                    if l.target_type=="member" and l.station_ratio not in (0.,1.) and any(
+                        sub.Releases and any(sub.Releases) for sub in deformed_fe.members[l.target_id].sub_members.values()):
+                        withheld_field.add(l.target_id)
                     M_shift+=np.cross(u,f)
         if model.metadata.get("include_self_weight",True):
             has_hydro=any("H" in l.actions_by_case for l in model.interface_loads)
@@ -99,6 +106,10 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                 M+=np.cross((a+b)/2,f);F+=f
                 applied+=np.linalg.norm(f);applied_moment+=np.linalg.norm(np.cross((a+b)/2,f))
                 if deformed_fe is not None and np.any(f):
+                    fe_member=deformed_fe.members[member.id]
+                    if gravity_uses_distributed(fe_member,member.pinned) and any(
+                        any(sub.Releases) for sub in fe_member.sub_members.values()):
+                        withheld_field.add(member.id)
                     M_shift+=np.cross(_gravity_translation(deformed_fe,member.id,member.pinned,cname),f)
         for s in model.supports:
             r=reactions[s.port_id]
@@ -122,5 +133,12 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                 "displacement_moment_shift_knm": M_shift.tolist(),
                 "force_tolerance_kn": 1e-7*max(1.,applied),
                 "moment_tolerance_knm": 1e-7*max(1.,applied_moment),
+                "displacement_field_basis":"authoritative solved endpoints; conforming discrete P-Delta interpolation for rigid member interior",
             })
+            if withheld_field:
+                # Keep numerical residuals, but do not turn a nonconforming
+                # released-member load-point estimate into a physical PASS.
+                receipt[cname]["unverified_released_member_fields"]=sorted(withheld_field)
+                if receipt[cname]["status"]=="PASS":
+                    receipt[cname]["status"]="NOT_EVALUATED"
     return receipt

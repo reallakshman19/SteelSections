@@ -26,6 +26,8 @@ on:
       - 'tests/replay_shear_frame_browser.py'
       - 'tests/replay_shear_3d_browser.py'
       - 'tests/replay_roadmap_browser.py'
+      - 'tests/replay_b5_01_ui.py'
+      - 'tests/b5_public_benchmark.py'
       - 'tests/fixtures/roadmap-industrial-reference.json'
       - 'tests/fixtures/roadmap-legacy-spring.json'
       - 'tests/fixtures/shear-3d-opensees-reference.json'
@@ -238,6 +240,12 @@ jobs:
           cp _site/build-manifest.json evidence/roadmap/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/roadmap/commit-tree.txt
           (cd evidence/roadmap && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Open synthetic public B5-01 benchmark, verify conforming P-Delta recovery and explicit EB comparison
+        run: |
+          python tests/replay_b5_01_ui.py --site _site --evidence evidence/b5-01
+          cp _site/build-manifest.json evidence/b5-01/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/b5-01/commit-tree.txt
+          (cd evidence/b5-01 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
         run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
       - name: Verify graphical draft load application and exact signed six actions
@@ -334,6 +342,7 @@ jobs:
             !evidence/clauses/**
             !evidence/clause-crosscode/**
             !evidence/roadmap/**
+            !evidence/b5-01/**
             !evidence/environmental-ws02/**
             !evidence/environmental-ws03/**
             !evidence/environmental-ws04/**
@@ -427,3 +436,8 @@ jobs:
         with:
           name: sequential-roadmap-spatial-review
           path: evidence/roadmap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b5-01-public-benchmark-ui-recovery
+          path: evidence/b5-01

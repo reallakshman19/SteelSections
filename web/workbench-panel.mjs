@@ -125,11 +125,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <summary>Shear-flexible frame · experimental comparison</summary>
     <p data-wb="shear-status" class="wb-health-summary" role="status" aria-live="polite">No comparison.</p>
     <p>3D linear and two-step reference support both principal shear areas and releases. Spatial corotational is bounded to rigid joints and explicit loads. Modal/spectrum uses explicit mass and reviewed curves. No code design qualification.</p>
-    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational equilibrium (rigid joint)</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
+    <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="corotational_eb">XY corotational Euler–Bernoulli (no shear deformation)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational equilibrium (rigid joint)</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
     <label>Named combination <select data-wb="shear-combination"><option value="">Select explicit combination</option></select></label>
     <label>Mesh subdivisions <select data-wb="shear-subdivisions"><option>1</option><option selected>2</option><option>4</option><option>8</option><option>16</option></select> (corotational / modal mesh)</label>
-    <p>Supply effective areas in mm² with a source. No missing area is guessed.</p>
-    <label><input data-wb="shear-aisc" type="checkbox"> Use reviewed Bentley W shear areas from source geometry: d×tw (major); 2/3 × 2bf×tf (minor, 3D only)</label>
+    <p data-wb="shear-area-note">Supply effective areas in mm² with a source. No missing area is guessed.</p>
+    <label data-wb="shear-aisc-label"><input data-wb="shear-aisc" type="checkbox"> Use reviewed Bentley W shear areas from source geometry: d×tw (major); 2/3 × 2bf×tf (minor, 3D only)</label>
     <details data-wb="shear-manual"><summary>Manual section area overrides (reviewed source)</summary><div data-wb="shear-area-rows"></div></details>
     <fieldset data-wb="modal-options" hidden><legend>Reviewed mass and response spectrum</legend>
       <label><input type="checkbox" data-wb="modal-steel"> Include section self mass (lumped)</label>
@@ -3285,13 +3285,24 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(major||minor||source)Object.defineProperty(rows,row.dataset.shearSection,{value:{
         major_mm2:major===""?null:Number(major),minor_mm2:minor===""?null:Number(minor),source},enumerable:true});
     }
-    const opts={method:q("shear-method").value,combination:q("shear-combination").value,
-      subdivisions:Number(q("shear-subdivisions").value),use_aisc_gross_web:q("shear-aisc").checked,shear_areas:rows};
+    const method=q("shear-method").value,eb=method==="corotational_eb";
+    const opts={method,combination:q("shear-combination").value,
+      subdivisions:Number(q("shear-subdivisions").value),use_aisc_gross_web:!eb&&q("shear-aisc").checked,shear_areas:eb?{}:rows};
     if(opts.method==="modal_spectrum_3d")opts.modal={include_steel_mass:q("modal-steel").checked,additional_masses:JSON.parse(q("modal-masses").value),source:q("modal-source").value,mode_count:Number(q("modal-count").value),participation_target:Number(q("modal-target").value),spectra:JSON.parse(q("modal-spectra").value),damping_ratio:q("modal-damping").value===""?null:Number(q("modal-damping").value),modal_combination:q("modal-combine").value,directional_combination:q("modal-direction").value};
     return opts;
   }
   q("shear-refresh").onclick=()=>refreshShearInputs();
-  q("shear-method").onchange=()=>{q("modal-options").hidden=q("shear-method").value!=="modal_spectrum_3d";invalidateShear("Options changed; run again.");};
+  q("shear-method").onchange=()=>{
+    const method=q("shear-method").value,eb=method==="corotational_eb";
+    q("modal-options").hidden=method!=="modal_spectrum_3d";
+    q("shear-aisc-label").hidden=q("shear-manual").hidden=eb;
+    q("shear-area-note").textContent=eb?"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM.":"Supply effective areas in mm² with a source. No missing area is guessed.";
+    const restrict=method==="corotational_3d"||method==="modal_spectrum_3d";
+    const mesh=q("shear-subdivisions");
+    for(const option of mesh.options)if(option.value==="16"){option.disabled=restrict;option.hidden=restrict;}
+    if(restrict&&mesh.value==="16")mesh.value="8";
+    invalidateShear("Options changed; run again.");
+  };
   for(const k of ["shear-combination","shear-subdivisions","shear-aisc","modal-steel","modal-combine","modal-direction"])q(k).onchange=()=>invalidateShear("Options changed; run again.");
   for(const k of ["modal-masses","modal-source","modal-spectra","modal-count","modal-target","modal-damping"])q(k).oninput=()=>invalidateShear("Modal input changed; run again.");
   q("shear-run").onclick=run(async()=>{

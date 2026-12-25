@@ -103,7 +103,7 @@ export function sourceSteelDetails(result,id){
 export function resultCoverage(result){
   const status=v=>typeof v==="string"?v:"NOT_REPORTED";
   return {overall:status(result?.analysis_status),frame:status(result?.frame_analysis_status),steel:status(result?.steel_design?.status),component:status(result?.component_design?.status),
-    deflection:typeof result?.defl_ok==="boolean"?(result.defl_ok?"PASS":"FAIL"):"NOT_REPORTED",
+    deflection:typeof result?.defl_ok==="boolean"?(result.defl_ok?(result?.deflection_peak?.coverage?"REVIEW":"PASS"):"FAIL"):"NOT_REPORTED",
     equilibrium:Object.entries(result?.equilibrium_by_combo||{}).map(([combo,e])=>({combo,status:status(e.status),force:finite(e.force_norm_kn)?e.force_norm_kn:null,moment:finite(e.moment_norm_knm)?e.moment_norm_knm:null}))};
 }
 export function solvedStationActions(result,id,combo) {
@@ -305,7 +305,8 @@ export function renderResultsExplorer(host,{
   search.oninput=()=>{s.reviewSearch=search.value;s.reviewLimit=50;renderRows();};filter.append(search);register.append(filter,registerBody);
   register.append(text("p","Member UR is the solver's steel-design governing value; component UR is scoped to its reported check, not comparable as a common capacity. Missing values stay missing."));
   renderRows();pieces.push(register);
-  pieces.push(text("p",`Frame displacement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm limit${typeof result.defl_ok==="boolean"?(result.defl_ok?" · within limit":" · exceeds limit"):""}${result.deflection_peak?.combo?" · "+result.deflection_peak.combo:""}. No design approval inferred.`));
+  pieces.push(text("p",`Frame displacement: ${format(result.max_defl_mm)} mm / ${format(result.defl_limit_mm)} mm limit${typeof result.defl_ok==="boolean"?(result.defl_ok?(result.deflection_peak?.coverage?" · reported mesh value within limit (REVIEW)":" · within limit"):" · exceeds limit"):""}${result.deflection_peak?.combo?" · "+result.deflection_peak.combo:""}. No design approval inferred.`));
+  if(result.deflection_peak?.coverage)pieces.push(text("p",result.deflection_peak.basis+(result.deflection_peak.withheld_member_ids?.length?" · continuous field withheld for released members: "+result.deflection_peak.withheld_member_ids.join(", "):"")));
   if(finite(result.weight_kg))pieces.push(text("p","Reported steel weight basis: "+format(result.weight_kg)+" kg."));
   const modes=resultOverlayModes(result).filter(([key])=>!previewOnly||key!=="utilization_heat");
   if(!modes.some(([key])=>key===s.mode))s.mode="off";
