@@ -40,6 +40,30 @@ try:
         page.screenshot(path=a.evidence/"adopted-explicit-E.png",full_page=True)
         new=solve("adopted");assert new["material_stiffness_basis"]["status"]=="REVIEW_REFERENCE_ACCEPTED"
         assert math.isclose(old["max_defl_mm"]/new["max_defl_mm"],210000/205000,rel_tol=1e-8)
+        # Actual interior two-member weld fixture with independent signed group witness.
+        q("file").set_input_files(Path(__file__).parent/"fixtures/joint-s04-controlled.json");expect(q("status")).to_contain_text("Draft model loaded")
+        source=json.loads(q("json").input_value())
+        base=solve("joint-before-grade")
+        checks=lambda r:r["component_design"]["joint_connections"]["checks"]
+        assert len(checks(base))==2 and all(c["cases"] for c in checks(base))
+        s=settings();s.get_by_label("Steel grade",exact=True).select_option("S355")
+        s.get_by_role("button",name="Apply project settings",exact=True).click();expect(q("status")).to_contain_text("Project settings applied")
+        changed=json.loads(q("json").input_value())
+        assert changed["grade"]=="S355" and all(c["reconfirm_required"] for c in changed["design_opts"]["joint_connection_checks"])
+        for original,current in zip(source["design_opts"]["joint_connection_checks"],changed["design_opts"]["joint_connection_checks"]):
+            assert original=={k:v for k,v in current.items() if k not in ("reconfirm_required","reconfirm_reason")}
+        q("entity-kind").select_option("joint_ports");q("entity-id").fill("B");q("find-entity").click()
+        page.locator('[data-hud="joint-context-box"]').click()
+        ctx=q("joint-context");ctx.get_by_role("button",name="Inspect M1 j-end",exact=True).click()
+        expect(ctx.locator('[data-capacity-status]')).to_have_attribute("data-capacity-freshness","RECONFIRM_REQUIRED")
+        ctx.locator('[data-capacity-status]').scroll_into_view_if_needed();page.screenshot(path=a.evidence/"joint-reconfirm-required.png")
+        stale=solve("joint-stale-grade")
+        assert all(c["status"]=="NOT_EVALUATED" and not c["cases"] for c in checks(stale))
+        assert all(x["status"]=="PASS" for x in stale["equilibrium_by_combo"].values())
+        q("undo").click();assert json.loads(q("json").input_value())==source
+        recovered=solve("joint-undo-restored")
+        assert checks(recovered)==checks(base)
+        joint={"before":checks(base),"stale":checks(stale),"restored":checks(recovered),"exact_undo":True}
         assert not errors,errors
-        (a.evidence/"receipt.json").write_text(json.dumps({"cases":receipts,"errors":errors},indent=2));print(json.dumps(receipts));b.close()
+        (a.evidence/"receipt.json").write_text(json.dumps({"cases":receipts,"joint":joint,"errors":errors},indent=2));print(json.dumps(receipts));b.close()
 finally:srv.shutdown()

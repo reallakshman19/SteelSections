@@ -10,7 +10,7 @@ function context(model,port){
     roll:m.rotation_deg??0,rotated90:!!m.rotated_90,
     chord:["x","y","z"].map(k=>m[k+"j_m"]-m[k+"i_m"])
   })).sort((a,b)=>a.id.localeCompare(b.id));
-  return {code:model.code_basis,grade:model.grade,port,kind:p.connection_kind,offset:p.eccentric_offset_xyz_m??[0,0,0],spec:p.spec??"",members};
+  return {code:model.code_basis,grade:model.grade,port,kind:p.connection_kind,offset:p.eccentric_offset_xyz_m??[0,0,0],spec:p.spec??"",support:(model.supports??[]).some(s=>s.port_id===port),members};
 }
 function equal(a,b){
   if(typeof a==="number"&&typeof b==="number")return Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8;
@@ -23,6 +23,7 @@ export function staleConnections(before,after){
  if(!Array.isArray(defs)||!defs.length)return [];
  return defs.filter(s=>s&&!(s.reconfirm_required===true)&&!equal(context(before,s.port_id),context(after,s.port_id))).map(s=>[s.member_id,s.end]);
 }
+export const RECONFIRM_REASON="Connected sections, geometry, joint datum, code or grade changed. Reconfirm actual physical resistance inputs.";
 export function markStaleConnections(before,after,reason){
  if(reason==="joint_connection")return 0; // editor requires explicit reconfirmation before writing a replacement.
  const keys=staleConnections(before,after);
@@ -33,7 +34,7 @@ export function markStaleConnections(before,after,reason){
  if(Array.isArray(after.design_opts?.joint_connection_checks))for(const s of after.design_opts.joint_connection_checks){
    if(s&&keys.some(([m,e])=>s.member_id===m&&s.end===e)){
      s.reconfirm_required=true;
-     s.reconfirm_reason="Connected sections, geometry, joint datum, code or grade changed. Reconfirm actual physical resistance inputs.";
+     s.reconfirm_reason=RECONFIRM_REASON;
      count++;
    }
  }

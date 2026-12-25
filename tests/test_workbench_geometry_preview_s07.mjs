@@ -70,5 +70,8 @@ test("existing configured member-end basis change cannot silently reuse physical
  assert.deepEqual(second.blocked,[]);
  assert.ok(second.warnings.some(w=>w.includes("Existing connection basis changed")&&w.includes(beam.id)));
  assert.ok(second.requiresReview);
- assert.deepEqual(second.model.design_opts.joint_connection_checks,first.design_opts.joint_connection_checks);
+ const check=second.model.design_opts.joint_connection_checks[0];
+ assert.equal(check.reconfirm_required,true);assert.match(check.reconfirm_reason,/Reconfirm/);
+ const {reconfirm_required,reconfirm_reason,...retained}=check;
+ assert.deepEqual(retained,first.design_opts.joint_connection_checks[0]);
 });

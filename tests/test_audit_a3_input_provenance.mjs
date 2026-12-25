@@ -24,3 +24,26 @@ test("grade or section change flags existing weld, not silent re-use; undo resto
  const next=structuredClone(m);next.grade="S355";assert.equal(markStaleConnections(m,next,"project_settings"),1);
  assert.equal(jointCapacityContext(next,port,next.members[0],"j").freshness,"RECONFIRM_REQUIRED");
 });
+test("direct delete refuses exact attached records and leaves original undo history unchanged",()=>{
+ const m=JSON.parse(fs.readFileSync(new URL("./fixtures/shear-frame-cantilever.json",import.meta.url))).model;
+ const member=m.members[0],port=member.nj_port;
+ m.design_opts.joint_connection_checks=[{member_id:member.id,end:"j",port_id:port,reference:"physical detail"}];
+ let store=createWorkbenchStore(m),original=store.getModel();
+ assert.throws(()=>store.deleteEntity(member.id),/physical connection records/);
+ assert.equal(store.getModel(),original);assert.equal(store.canUndo(),false);
+ delete m.design_opts.joint_connection_checks;
+ m.interface_loads=[{id:"EXACT",target_type:"member",target_id:member.id,station_ratio:.5,actions_by_case:{D:{FY:-2}}}];
+ store=createWorkbenchStore(m);original=store.getModel();
+ assert.throws(()=>store.deleteEntity(member.id),/explicit point loads first: EXACT/);
+ assert.equal(store.getModel(),original);assert.equal(store.canUndo(),false);
+});
+test("adding support at connected physical joint invalidates resistance, translation leaves it valid",()=>{
+ const m=JSON.parse(fs.readFileSync(new URL("./fixtures/shear-frame-cantilever.json",import.meta.url))).model;
+ const member=m.members[0],port=member.nj_port;
+ m.design_opts.joint_connection_checks=[{member_id:member.id,end:"j",port_id:port,reference:"physical detail"}];
+ const after=structuredClone(m);for(const p of after.joint_ports)p.xyz_m=p.xyz_m.map(x=>x+8);for(const me of after.members)for(const k of ["xi_m","yi_m","zi_m","xj_m","yj_m","zj_m"])me[k]+=8;
+ assert.equal(markStaleConnections(m,after,"translate"),0);
+ after.supports.push({id:"ADDED",port_id:port});
+ assert.equal(markStaleConnections(m,after,"add_support"),1);
+ assert.equal(after.design_opts.joint_connection_checks[0].reconfirm_required,true);
+});

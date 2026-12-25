@@ -142,7 +142,9 @@ test('split holds legacy pins and vertical nodal weight; exact cut/near-cut acti
  assert.equal(s.model.interface_loads[2].target_id,s.memberIds[1]);
  assert.deepEqual(s.model.interface_loads[2].xyz_m,m.interface_loads[2].xyz_m);
  const j=s.model.design_opts.joint_connection_checks.at(-1);
- assert.deepEqual(j,{...m.design_opts.joint_connection_checks.at(-1),member_id:s.memberIds[1]});
+ assert.equal(j.reconfirm_required,true);assert.match(j.reconfirm_reason,/Reconfirm/);
+ const {reconfirm_required,reconfirm_reason,...retained}=j;
+ assert.deepEqual(retained,{...m.design_opts.joint_connection_checks.at(-1),member_id:s.memberIds[1]});
  for(const id of s.memberIds){
   const seg=s.model.members.find(x=>x.id===id);
   assert.deepEqual([seg.Le_x_m,seg.Le_y_m,seg.L_ltb_m,seg.provenance.physical_span_m],[4,4,4,4]);

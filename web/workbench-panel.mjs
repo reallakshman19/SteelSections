@@ -2765,9 +2765,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };
     q("delete-selected").onclick = () => {
       if (jsonEdited) { state("Apply or discard pending canonical JSON edits first."); return; }
-      store.deleteEntity(m.id);
-      handleSelection(null);
-      state(`Deleted member ${m.id}; re-solve required.`);
+      try{store.deleteEntity(m.id);handleSelection(null);state(`Deleted member ${m.id}; re-solve required.`);}
+      catch(e){state(String(e.message||e));}
     };
   }
 

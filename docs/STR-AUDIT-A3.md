@@ -13,3 +13,8 @@ Actual native model: retained 205 GPa stiffness, explicit reference 210 GPa, dis
 
 ## Remaining
 A3b: inspect graph/array operations for semantic custody and ownership; actual hosted exact replay. A4: viewport and inspector layout. A5/A6: report/evidence and integrated acceptance. No release readiness claim.
+
+### A3b transaction follow-up
+Found a split-end identity hole: the physical j-end moves to a new member ID, so the original ID-based freshness scan could miss it. Preserve exact external port and end identity and original group geometry, explicitly flag both affected physical definitions as needing reconfirmation. Array preview now derives warnings from complete incident connected context (not only the checked member), including support presence. Direct member/port deletion with actual attached loads or joint definitions is held with exact IDs and no history mutation; the user can remove/reassign those records first. This does not block model exports. No automatic copying of resistances to new members.
+
+32 targeted Node tests pass, including actual rack preview/rebuild and controlled split. Added an actual hosted grade-change/undo replay on the independent existing two-member weld fixture; old group capacity is retained as input but NOT_EVALUATED until reconfirmed. Current exact hosted replay still pending.
