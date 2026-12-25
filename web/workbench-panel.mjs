@@ -144,7 +144,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <details data-wb="shear-manual"><summary>Manual section area overrides (reviewed source)</summary><div data-wb="shear-area-rows"></div></details>
     <fieldset data-wb="modal-options" hidden><legend>Reviewed mass and response spectrum</legend>
       <label><input type="checkbox" data-wb="modal-steel"> Include section self mass (lumped)</label>
+      <label>Modal formulation <select data-wb="modal-formulation"><option value="timoshenko">Timoshenko (reviewed shear areas required)</option><option value="euler_bernoulli">Euler-Bernoulli (explicitly omit shear deformation)</option></select></label>
       <label>Additional nodal mass kg, JSON by exact joint ID<textarea data-wb="modal-masses" rows="3" placeholder='{"joint-id": 1000}'>{}</textarea></label>
+      <label>Additional member-station mass records (kg, exact member ID and source)<textarea data-wb="modal-station-masses" rows="4" placeholder='[{"id":"seat-1","member_id":"M1","station_ratio":0.5,"mass_kg":500,"source":"reviewed equipment schedule"}]'>[]</textarea></label>
       <label>Reviewed mass / spectrum source<input type="text" data-wb="modal-source"></label>
       <label>Maximum modes <input data-wb="modal-count" type="number" min="1" max="60" step="1" value="12"></label>
       <label>Participation target (fraction) <input data-wb="modal-target" type="number" min="0.01" max="1" step=".01" value=".9"></label>
@@ -3379,7 +3381,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   function refreshShearInputs(){
     const m=store.getModel(), combo=q("shear-combination"), sameRevision=shearInputRev===rev, prior=sameRevision?combo.value:"";
-    if(!sameRevision){q("offset-law").value="";q("shear-aisc").checked=false;q("modal-steel").checked=false;q("modal-masses").value="{}";q("modal-source").value="";q("modal-spectra").value="{}";q("modal-damping").value="";}
+    if(!sameRevision){q("offset-law").value="";q("shear-aisc").checked=false;q("modal-steel").checked=false;q("modal-masses").value="{}";q("modal-station-masses").value="[]";q("modal-formulation").value="timoshenko";q("modal-source").value="";q("modal-spectra").value="{}";q("modal-damping").value="";}
     shearInputRev=rev;
     const lawParent=q("offset-law-rows"),priorLaws=new Map(Array.from(lawParent.querySelectorAll("select")).map(v=>[v.dataset.loadId,v.value]));
     lawParent.replaceChildren();
@@ -3407,6 +3409,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         inp.value=sameRevision?(old.get(name)?.[idx]||""):"";inp.addEventListener("input",()=>invalidateShear("Effective area changed; run again."));l.append(inp);row.append(l);
       } parent.append(row);
     }
+    if(!sameRevision&&q("shear-method").value==="modal_spectrum_3d")q("shear-method").onchange();
     invalidateShear(names.length?"Select a named combination and source area basis.":"Create explicit ULS/SLS combinations first.");
   }
   function shearOptions(){
@@ -3416,7 +3419,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(major||minor||source)Object.defineProperty(rows,row.dataset.shearSection,{value:{
         major_mm2:major===""?null:Number(major),minor_mm2:minor===""?null:Number(minor),source},enumerable:true});
     }
-    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method);
+    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method)||(method==="modal_spectrum_3d"&&q("modal-formulation").value==="euler_bernoulli");
     const opts={method,combination:q("shear-combination").value,
       subdivisions:Number(q("shear-subdivisions").value),use_aisc_gross_web:!eb&&q("shear-aisc").checked,shear_areas:eb?{}:rows};
     if(["corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method)){
@@ -3424,24 +3427,25 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const entries=Array.from(q("offset-law-rows").querySelectorAll("select")).filter(v=>v.value).map(v=>[v.dataset.loadId,v.value]);
       if(entries.length)opts.interface_offset_laws=Object.fromEntries(entries);
     }
-    if(opts.method==="modal_spectrum_3d")opts.modal={include_steel_mass:q("modal-steel").checked,additional_masses:JSON.parse(q("modal-masses").value),source:q("modal-source").value,mode_count:Number(q("modal-count").value),participation_target:Number(q("modal-target").value),spectra:JSON.parse(q("modal-spectra").value),damping_ratio:q("modal-damping").value===""?null:Number(q("modal-damping").value),modal_combination:q("modal-combine").value,directional_combination:q("modal-direction").value};
+    if(opts.method==="modal_spectrum_3d")opts.modal={formulation:q("modal-formulation").value,member_station_masses:JSON.parse(q("modal-station-masses").value),include_steel_mass:q("modal-steel").checked,additional_masses:JSON.parse(q("modal-masses").value),source:q("modal-source").value,mode_count:Number(q("modal-count").value),participation_target:Number(q("modal-target").value),spectra:JSON.parse(q("modal-spectra").value),damping_ratio:q("modal-damping").value===""?null:Number(q("modal-damping").value),modal_combination:q("modal-combine").value,directional_combination:q("modal-direction").value};
     return opts;
   }
   q("shear-refresh").onclick=()=>refreshShearInputs();
   q("shear-method").onchange=()=>{
-    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method);
+    const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method)||(method==="modal_spectrum_3d"&&q("modal-formulation").value==="euler_bernoulli");
     q("offset-law-overrides").hidden=q("offset-law-label").hidden=!["corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method);
     q("modal-options").hidden=method!=="modal_spectrum_3d";
     q("shear-aisc-label").hidden=q("shear-manual").hidden=eb;
-    q("shear-area-note").textContent=method==="spatial_stability_preflight"?"Review-only initial eigenvalue diagnostic. Compare rotating-arm tangent against axial-only sensitivity; neither a solved displacement nor a design resistance. Foundation/sleeper domains are unsupported.":eb?(method==="corotational_eb_pins_3d"?"Spatial EB pin review: local MY then MZ ordered finite rotations; spherical independent member directors; legacy pinned override spherical i / biaxial j (beam, not pure truss). Retain physical torsional restraint; unresolved mechanisms held.":method==="corotational_eb_joints_3d"?"Spatial EB hinge/spring review: one explicit rotational release per end, bilateral global rotation-vector spring energy (kNm/rad); no inferred shear, multi-axis/pinned or directional spring qualification.":method==="corotational_eb_3d"?"Spatial Euler–Bernoulli: shear deformation omitted; rigid joints, reviewed rotating interface offsets and bilateral translational springs. No release, rotational spring or design qualification.":"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM."):"Supply effective areas in mm² with a source. No missing area is guessed.";
+    q("shear-area-note").textContent=method==="modal_spectrum_3d"&&eb?"Explicit Euler-Bernoulli modal hypothesis: no inferred shear areas; no shear deformation.":method==="spatial_stability_preflight"?"Review-only initial eigenvalue diagnostic. Compare rotating-arm tangent against axial-only sensitivity; neither a solved displacement nor a design resistance. Foundation/sleeper domains are unsupported.":eb?(method==="corotational_eb_pins_3d"?"Spatial EB pin review: local MY then MZ ordered finite rotations; spherical independent member directors; legacy pinned override spherical i / biaxial j (beam, not pure truss). Retain physical torsional restraint; unresolved mechanisms held.":method==="corotational_eb_joints_3d"?"Spatial EB hinge/spring review: one explicit rotational release per end, bilateral global rotation-vector spring energy (kNm/rad); no inferred shear, multi-axis/pinned or directional spring qualification.":method==="corotational_eb_3d"?"Spatial Euler–Bernoulli: shear deformation omitted; rigid joints, reviewed rotating interface offsets and bilateral translational springs. No release, rotational spring or design qualification.":"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM."):"Supply effective areas in mm² with a source. No missing area is guessed.";
     const restrict=method==="corotational_3d"||method==="modal_spectrum_3d";
     const mesh=q("shear-subdivisions");
     for(const option of mesh.options)if(option.value==="16"){option.disabled=restrict;option.hidden=restrict;}
     if(restrict&&mesh.value==="16")mesh.value="8";
     invalidateShear("Options changed; run again.");
   };
+  q("modal-formulation").onchange=()=>q("shear-method").onchange();
   for(const k of ["offset-law","shear-combination","shear-subdivisions","shear-aisc","modal-steel","modal-combine","modal-direction"])q(k).onchange=()=>invalidateShear("Options changed; run again.");
-  for(const k of ["modal-masses","modal-source","modal-spectra","modal-count","modal-target","modal-damping"])q(k).oninput=()=>invalidateShear("Modal input changed; run again.");
+  for(const k of ["modal-masses","modal-station-masses","modal-source","modal-spectra","modal-count","modal-target","modal-damping"])q(k).oninput=()=>invalidateShear("Modal input changed; run again.");
   q("shear-run").onclick=run(async()=>{
     if(shearBusy||workbenchSolving||studyPanel?.isRunning()||staadBusy)throw Error("Finish the other analysis/export first.");
     if(jsonEdited)throw Error("Apply or discard pending JSON edits before comparison.");
@@ -3474,6 +3478,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         shearReceipt={reply,token,config};
         q("shear-status").textContent="REVIEW ONLY · "+reply.spectrum_qualification+" · "+reply.modes.length+" modes · legacy unchanged";
         q("shear-summary").textContent=[reply.scope,"Total mass: "+reply.mass.total_kg.toFixed(3)+" kg · mesh "+reply.mass.mesh_nodes,
+          ...(reply.mass.station_mass_records||[]).map(r=>r.id+" · "+r.member_id+" @ "+(100*r.station_ratio).toFixed(3)+"% = "+r.mass_kg.toFixed(3)+" kg · "+r.source),
           ...reply.modes.map(m=>"Mode "+m.number+" · "+m.frequency_hz.toFixed(5)+" Hz · T "+m.period_s.toFixed(5)+" s"),
           ...Object.entries(reply.participation).map(([axis,v])=>axis+" participation "+(v.cumulative_fraction===null?"N/A":(100*v.cumulative_fraction).toFixed(2)+"%")+" · "+v.status),
           ...Object.entries(reply.spectrum_directions).map(([axis,v])=>axis+" unsigned base shear "+v.base_shear_peak_kn.toFixed(5)+" kN · per-mode equilibrium |ΔF|max "+Number(v.modal_force_balance_max_kn).toExponential(2)+" kN, |ΔM|max "+Number(v.modal_moment_balance_max_knm).toExponential(2)+" kN·m"),

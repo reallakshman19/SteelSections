@@ -26,6 +26,7 @@ on:
       - 'tests/replay_shear_frame_browser.py'
       - 'tests/replay_shear_3d_browser.py'
       - 'tests/replay_roadmap_browser.py'
+      - 'tests/replay_industrial_modal_ui.py'
       - 'tests/replay_b5_01_ui.py'
       - 'tests/replay_audit_a1_ui.py'
       - 'tests/replay_audit_a2_case_ui.py'
@@ -249,6 +250,7 @@ jobs:
       - name: Verify optional spatial nonlinear, modal spectrum and corrected STAAD spring mapping offline
         run: |
           python tests/replay_roadmap_browser.py --site _site --evidence evidence/roadmap
+          python tests/replay_industrial_modal_ui.py --site _site --evidence evidence/roadmap-industrial-modal
           cp _site/build-manifest.json evidence/roadmap/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/roadmap/commit-tree.txt
           (cd evidence/roadmap && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
