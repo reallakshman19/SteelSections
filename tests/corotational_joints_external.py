@@ -45,7 +45,7 @@ def cases():
     m["project_id"]="SPATIAL-RACK-RELEASED-SPRING"
     yield m["project_id"],m,2,4,"small-motion spatial aligned global MPC; not exact finite hinge/spring law"
 
-def oracle(model,n,combo="C"):
+def oracle(model,n,combo="C",*,pin_scope=False,axial_legacy=False):
     import openseespy.opensees as ops
     ops.wipe();ops.model("basic","-ndm",3,"-ndf",6)
     ids={p["id"]:i+1 for i,p in enumerate(model["joint_ports"])}
@@ -56,10 +56,14 @@ def oracle(model,n,combo="C"):
     # These specific public reference cases have only MZ releases with
     # the unreleased member axis aligned with reference global Z.
     # Determine a free unloaded common spin from declared inputs.
+    def release(m,side):
+        if pin_scope and m.get("pinned"):
+            return [False]*3+[True]*3 if side=="i" else [False]*4+[True]*2
+        return list(m["releases_"+side])
     inc={k:[] for k in ids}
     for m in model["members"]:
         for node,side in ((m["ni_port"],"i"),(m["nj_port"],"j")):
-            rel=m["releases_"+side]
+            rel=release(m,side)
             inc[node].append(rel)
     gauge={k for k,rel in inc.items() if rel and all(x==[False,False,False,False,False,True] for x in rel)}
     for s in model["supports"]:
@@ -67,6 +71,11 @@ def oracle(model,n,combo="C"):
         spring=s.get("spring_stiffness_6dof") or {}
         if s["port_id"] in gauge and not spring.get("RZ") and not any(l["target_type"]=="port" and l["target_id"]==s["port_id"] and any(v.get("MZ",0) for v in l["actions_by_case"].values()) for l in model["interface_loads"]):
             fix[5]=True # unloaded arbitrary gauge, not a physical reaction
+        if pin_scope and inc[s["port_id"]] and all(x==[False]*3+[True]*3 for x in inc[s["port_id"]]) and not spring:
+            # Spherical-end joint has no rotational connection. The test
+            # case explicitly has no joint rotation load or offset.
+            assert not any(l["target_type"]=="port" and l["target_id"]==s["port_id"] and any(any(v.get(k,0) for k in ("MX","MY","MZ")) for v in l["actions_by_case"].values()) for l in model["interface_loads"])
+            fix[3:]=[True]*3
         ops.fix(i,*map(int,fix))
         if spring:
             ground=nn;nn+=1;ops.node(ground,*pts[s["port_id"]]);ops.fix(ground,1,1,1,1,1,1)
@@ -79,14 +88,32 @@ def oracle(model,n,combo="C"):
     active={c for ld in model["interface_loads"] for c in ld["actions_by_case"]}
     gravity_factor=(factor.get("D",0.)+(factor.get("H",0.) if "H" in active else 0.)) if model["metadata"].get("include_self_weight",True) else 0.
     E0=model["analysis"]["elastic_modulus_mpa"]*1000;G0=E0/(2*(1+model["analysis"]["poisson_ratio"]))
-    maps={};positions={};released={};stations_map={};beam_ends={}
+    maps={};positions={};released={};stations_map={};beam_ends={};truss_maps={}
     for tr,m in enumerate(model["members"],1):
         a,b=pts[m["ni_port"]],pts[m["nj_port"]];ia,ib=ids[m["ni_port"]],ids[m["nj_port"]];L=np.linalg.norm(b-a)
         axes=axes_independent(a,b,m["rotation_deg"])
-        for end,i,pos,rel in (("i",ia,a,m["releases_i"]),("j",ib,b,m["releases_j"])):
+        if axial_legacy and m.get("pinned"):
+            # Separate independent axial-only idealization only when no
+            # member loads or self-weight. Original candidate still uses
+            # the released elastic beam; compare centerline actions only.
+            assert gravity_factor==0 and not any(l["target_type"]=="member" and l["target_id"]==m["id"] for l in model["interface_loads"])
+            area,*_=properties(model,m)
+            ops.uniaxialMaterial("Elastic",mat,E0)
+            ops.element("corotTruss",ne,ia,ib,area,mat)
+            mat+=1;beam_ends[ne]=(ia,ib);maps[m["id"]]=[ne];ne+=1
+            truss_maps[m["id"]]=(ia,ib)
+            continue
+        for end,i,pos,rel in (("i",ia,a,release(m,"i")),("j",ib,b,release(m,"j"))):
             if not any(rel):continue
-            assert rel==[False,False,False,False,False,True] and np.allclose(abs(axes[2]),[0,0,1])
-            ops.node(nn,*pos);coordinates[nn]=pos;ops.equalDOF(i,nn,1,2,3,4,5)
+            if pin_scope and rel==[False]*3+[True]*3:
+                tied=[1,2,3]
+            elif pin_scope and rel==[False]*4+[True]*2:
+                assert np.allclose(abs(axes[0]),[1,0,0])
+                tied=[1,2,3,4]
+            else:
+                assert rel==[False,False,False,False,False,True] and np.allclose(abs(axes[2]),[0,0,1])
+                tied=[1,2,3,4,5]
+            ops.node(nn,*pos);coordinates[nn]=pos;ops.equalDOF(i,nn,*tied)
             released[m["id"]+":"+end]=(i,nn)
             if end=="i":ia=nn
             else:ib=nn
@@ -136,6 +163,12 @@ def oracle(model,n,combo="C"):
         "released_rotations":{k:(np.array(ops.nodeDisp(j)[3:])-ops.nodeDisp(i)[3:]).tolist() for k,(i,j) in released.items()},
         "mesh_member_stations":{mid:[{"station_ratio":float(t),"translation_m":ops.nodeDisp(i)[:3],"member_rotation_vector_rad":ops.nodeDisp(i)[3:]} for t,i in sorted(by.items())] for mid,by in stations_map.items()},
         "member_global_end_actions":{k:[*ops.eleForce(v[0])[:6],*ops.eleForce(v[-1])[6:]] for k,v in maps.items()},"raw_opensees_reaction_api_cluster_sum":reaction_api,"reaction_basis":"external solver global element-end resisting wrench sum minus applied load at coincident joint cluster; raw OpenSees API retained separately"}
+    for mid,(ia,ib) in truss_maps.items():
+        # An independent truss has no section rotations. Retain only
+        # physical centerline motion for interpolation/station checks.
+        ua,ub=np.asarray(ops.nodeDisp(ia)[:3]),np.asarray(ops.nodeDisp(ib)[:3])
+        res["mesh_member_stations"][mid]=[{"station_ratio":k/n,"translation_m":((1-k/n)*ua+(k/n)*ub).tolist(),"member_rotation_vector_rad":None} for k in range(n+1)]
+    res["axial_only_reference_members"]=list(truss_maps)
     origin=coordinates[1];terms=[]
     for i,f in loads.items():
         pos=coordinates[i]+np.array(ops.nodeDisp(i)[:3]);terms.append(np.r_[f[:3],f[3:]+np.cross(pos-origin,f[:3])])

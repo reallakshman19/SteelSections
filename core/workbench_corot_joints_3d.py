@@ -1,4 +1,4 @@
-"""Opt-in bounded spatial EB with objective one-axis hinges.
+"""Opt-in bounded spatial EB with objective hinges and explicit pin laws.
 
 Kinematics: Q_end = Q_joint Exp(a_ref * hinge_angle); the free hinge
 coordinate is an actual extra rotational DOF, not a deleted global
@@ -21,6 +21,34 @@ from core.workbench_shear_3d import prepare,compute_model_hashes,matrices,geomet
 from core.workbench_corot_3d import internal,tangent,external,assembly,left_jacobian,MAX_MESH
 from core.engineering_status import engineering_status
 METHOD="corotational_eb_joints_3d"
+PIN_METHOD="corotational_eb_pins_3d"
+
+def pin_kinematics(theta,axes,values):
+    """Explicit finite joint law and spatial virtual-rotation columns.
+
+    Biaxial pin: ordered local MY then MZ, Qe=Qj Ry(alpha) Rz(beta).
+    Spherical pin: independent absolute member-end director, no rotational
+    link to the joint, Qe=Exp(A.T q). It transmits no spatial couple.
+    Returns member rotation, derivative wrt joint chart and free chart,
+    plus the physical instantaneous rotation axes (not fixed global flags).
+    """
+    theta=np.asarray(theta);axes=np.asarray(axes);values=np.asarray(values)
+    if np.linalg.norm(theta)>.5 or np.linalg.norm(values)>.5:
+        raise ValueError("3D pin rotation outside bounded scope")
+    Q=Rotation.from_rotvec(theta)
+    if len(axes)==3:
+        end=axes.T@values
+        D=np.zeros((3,3));B=left_jacobian(end)@axes.T
+    elif len(axes)==2:
+        first=Rotation.from_rotvec(axes[0]*values[0])
+        end=(Q*first*Rotation.from_rotvec(axes[1]*values[1])).as_rotvec()
+        D=left_jacobian(theta)
+        B=np.column_stack((Q.apply(axes[0]),(Q*first).apply(axes[1])))
+    else:raise ValueError("3D pin requires two bending axes or three spherical axes")
+    if np.linalg.norm(end)>.5:raise ValueError("3D pin end rotation outside bounded scope")
+    Jinv=np.linalg.inv(left_jacobian(end))
+    return end,Jinv@D,Jinv@B,B
+
 
 
 def end_kinematics(e,v):
@@ -40,6 +68,10 @@ def end_kinematics(e,v):
         C[sl,sl]=Jinv@left_jacobian(theta)
         C[sl,12+k]=Jinv@Q.apply(axis)
         u[sl]=end
+    for sl,axes,start in e.get("pins",[]):
+        stop=start+len(axes)
+        end,D,B,_=pin_kinematics(v[sl],axes,v[start:stop])
+        u[sl]=end;C[sl,sl]=D;C[sl,start:stop]=B
     return u,C
 
 
@@ -51,7 +83,7 @@ def hinge_internal(e,v):
 
 
 def hinge_tangent(e,v):
-    if not e["hinges"]:return tangent(e,v)
+    if not e["hinges"] and not e.get("pins"):return tangent(e,v)
     size=len(v);K=np.empty((size,size))
     for i in range(size):
         h=2e-6*(max(e["L"],.05) if i<12 and i%6<3 else 1.)
@@ -107,6 +139,63 @@ def projection(points,segments,fixed,spring,F,node_offsets,nd):
     return P,inactive
 
 
+
+def pin_projection(points,segments,fixed,spring,F,node_offsets,nd):
+    """Eliminate only exact unloaded local orientation-chart redundancies.
+
+    All-spherical joints transmit no couple at all. For one attached
+    nonspherical pin and three free rotations, a retained-axis chart plus
+    the two relative revolutes is a locally complete Euler chart. Multiple
+    universal pins share only a provable common first-axis spin; other
+    null modes deliberately remain for the positive-stiffness gate.
+    """
+    n=len(points);incident=[[] for _ in points]
+    for e in segments:
+        by={0:None,1:None}
+        for sl,axis in e["hinges"]:by[0 if sl.start==3 else 1]=np.array([axis])
+        for sl,axes,start in e.get("pins",[]):by[0 if sl.start==3 else 1]=axes
+        incident[e["i"]].append(by[0]);incident[e["j"]].append(by[1])
+    rr=[];cc=[];vv=[];col=0;inactive=[]
+    for i,ends in enumerate(incident):
+        for k in range(3):
+            j=6*i+k
+            if j not in fixed:rr.append(j);cc.append(col);vv.append(1.);col+=1
+        free=[k for k in range(3) if 6*i+3+k not in fixed]
+        rot_spring=spring[6*i+3:6*i+6]
+        effective=[a for a in ends if a is None or len(a)!=3]
+        basis=np.eye(3)[free];reason=None
+        if free and not effective:
+            # Independent end orientations: free joint rotations with zero
+            # spring stiffness do not appear in any internal energy.
+            retained=[k for k in free if rot_spring[k]>0]
+            if len(retained)!=len(free):
+                basis=np.eye(3)[retained];reason="spherical ports: unused unloaded joint orientation coordinates"
+        elif free and all(a is not None for a in effective) and not np.any(rot_spring):
+            a=effective[0][0]
+            if len(effective)==1 and len(effective[0])==2 and len(free)==3:
+                b=effective[0][1]
+                basis=np.array([np.cross(a,b)])
+                reason="one universal pin: retained-axis Euler chart, two free relative rotations"
+            elif all(abs(abs(float(axes[0]@a))-1)<1e-10 for axes in effective):
+                # All relative first revolutes contain the exact common
+                # right-multiplication gauge Qj -> Qj Exp(a*gamma).
+                if len(free)==3:
+                    _,_,vt=np.linalg.svd(a.reshape(1,3),full_matrices=True)
+                    basis=vt[1:];reason="common unloaded first-axis revolute gauge"
+                elif len(free)==1 and abs(abs(a[free[0]])-1)<1e-10:
+                    basis=np.empty((0,3));reason="aligned unloaded first-axis revolute gauge"
+        if reason:
+            if np.any(F[6*i+3:6*i+6]) or i in node_offsets:
+                raise ValueError("3D pin joint orientation gauge is loaded by a direct couple or rotating interface arm; provide physical orientation restraint")
+            inactive.append({"node_index":i,"basis":reason,"removed_rotation_coordinates":len(free)-len(basis),"retained_chart_basis_xyz":basis.tolist()})
+        for b in basis:
+            for k,v in enumerate(b):
+                if v:rr.append(6*i+3+k);cc.append(col);vv.append(float(v))
+            col+=1
+    for j in range(6*n,nd):rr.append(j);cc.append(col);vv.append(1.);col+=1
+    return coo_matrix((vv,(rr,cc)),shape=(nd,col)).tocsr(),inactive
+
+
 def initial_screen(segments,F,P,spring,offset_tangent,nd):
     """Expanded hinge DOFs and springs in initial axial buckling witness."""
     n=P.shape[1]
@@ -145,11 +234,19 @@ def initial_screen(segments,F,P,spring,offset_tangent,nd):
 
 
 def solve_corotational_joints_3d(raw,options):
-    if options.get("method")!=METHOD:raise ValueError("Select spatial corotational hinge/spring reference")
+    method=options.get("method");multi=method==PIN_METHOD
+    if method not in (METHOD,PIN_METHOD):raise ValueError("Select spatial corotational hinge/spring or pin reference")
     model,ids,pointarray,elems,props,nodal,fixed,spring,supports,factors=prepare(raw,{**options,"method":"linear_shear_3d"},euler_bernoulli=True)
     # Strict mechanical scope, not approximate multi-axis hinge release.
     for m,e in zip(model.members,elems):
-        if m.pinned or any(e["rel"][:3]) or any(e["rel"][6:9]) or sum(e["rel"][3:6])>1 or sum(e["rel"][9:12])>1:
+        if multi:
+            if any(e["rel"][:3]) or any(e["rel"][6:9]):
+                raise ValueError(f"{m.id}: translational releases not qualified in pin reference")
+            for flags in (e["rel"][3:6],e["rel"][9:12]):
+                if sum(flags)==2 and flags[0]:
+                    raise ValueError(f"{m.id}: biaxial pin requires MY and MZ; mixed torsion/bending two-axis law not qualified")
+            props[m.id]["pin_release_basis"]="legacy override: spherical i / ordered MY-MZ j; distributed-load beam not axial-only truss" if m.pinned else "explicit rotational release flags"
+        elif m.pinned or any(e["rel"][:3]) or any(e["rel"][6:9]) or sum(e["rel"][3:6])>1 or sum(e["rel"][9:12])>1:
             raise ValueError(f"{m.id}: only one explicit rotational release per member end qualified; translational, multi-axis and legacy pinned presets held")
     subdivisions=options.get("subdivisions",2)
     if type(subdivisions) is not int or subdivisions not in (1,2,4,8,16):raise ValueError("3D hinge mesh: choose 1, 2, 4, 8, 16")
@@ -172,16 +269,21 @@ def solve_corotational_joints_3d(raw,options):
         for t,f in e["loads"]:loads.append((by[t],f))
         for t,v in zip(stations,stations[1:]):
             i,j=by[t],by[v];L=e["L"]*(v-t);hs=[]
-            if t==0.:
-                for k in np.flatnonzero(e["rel"][3:6]):hs.append((slice(3,6),e["axes"][k].copy()))
-            if v==1.:
-                for k in np.flatnonzero(e["rel"][9:12]):hs.append((slice(9,12),e["axes"][k].copy()))
-            segments.append({**e,"i":i,"j":j,"L":L,"J":props[e["id"]]["J_m4"],"hinges":hs,"first":t==0.,"last":v==1.})
+            pins=[]
+            for present,sl in ((t==0.,slice(3,6)),(v==1.,slice(9,12))):
+                if not present:continue
+                axes=e["axes"][e["rel"][sl]].copy()
+                if len(axes)==1:hs.append((sl,axes[0]))
+                elif len(axes)>1:pins.append((sl,axes))
+            cursor=12+len(hs);pin_rows=[]
+            for sl,axes in pins:
+                pin_rows.append((sl,axes,cursor));cursor+=len(axes)
+            segments.append({**e,"i":i,"j":j,"L":L,"J":props[e["id"]]["J_m4"],"hinges":hs,"pins":pin_rows,"first":t==0.,"last":v==1.})
             f=np.array([0.,-e["weight"]*L/2,0.,0.,0.,0.]);loads.extend([(i,f),(j,f)])
         if len(points)>MAX_MESH or len(segments)>MAX_MESH:raise ValueError("3D hinge 220 mesh-node/element cap; reduce subdivision")
     points=np.asarray(points);node_nd=6*len(points);nd=node_nd
     for e in segments:
-        h=len(e["hinges"]);e["idx"]=np.r_[6*e["i"]+np.arange(6),6*e["j"]+np.arange(6),np.arange(nd,nd+h)].astype(int);nd+=h
+        h=len(e["hinges"])+sum(len(axes) for _,axes,_ in e["pins"]);e["idx"]=np.r_[6*e["i"]+np.arange(6),6*e["j"]+np.arange(6),np.arange(nd,nd+h)].astype(int);nd+=h
     F=np.zeros(node_nd)
     for i,f in loads:F[6*i:6*i+6]+=f
     spring=np.pad(spring,(0,nd-len(spring)));S=diags(spring)
@@ -192,7 +294,7 @@ def solve_corotational_joints_3d(raw,options):
         arm=np.asarray(load.eccentricity_xyz_m,float)
         force=np.array([sum(factors.get(c,0.)*v.get(k,0.) for c,v in load.actions_by_case.items()) for k in ("FX","FY","FZ")])
         if np.any(force):offsets.append((i,arm,force));offset_sources.append((load.id,i,arm,force))
-    P,gauges=projection(points,segments,fixed,spring,F,{i for i,a,f in offsets},nd)
+    P,gauges=(pin_projection if multi else projection)(points,segments,fixed,spring,F,{i for i,a,f in offsets},nd)
     real_free=np.array(sorted(set(range(nd))-fixed),int)
     sf=max(1e-7,1e-9*np.max(abs(F.reshape(-1,6)[:,:3]),initial=0.))
     sm=max(1e-7,1e-9*np.max(abs(F.reshape(-1,6)[:,3:]),initial=0.),1e-9*sum(np.linalg.norm(a)*np.linalg.norm(f) for _,a,f in offsets))
@@ -220,6 +322,34 @@ def solve_corotational_joints_3d(raw,options):
                         "spatial_end_moment_knm":spatial[sl].tolist(),"released_axis_moment_knm":q,
                         "virtual_work_residual_knm":float(g[12+k]),"moment_tolerance_knm":tol,"kinematic_residual_rad":kin,
                         "status":"PASS" if abs(q)<=tol and abs(g[12+k])<=tol and kin<1e-10 else "FAIL"})
+                for sl,axes,start in e["pins"]:
+                    i=e["i"] if sl.start==3 else e["j"]
+                    joint=u[6*i+3:6*i+6];values=u[idx[start:start+len(axes)]]
+                    Q=Rotation.from_rotvec(joint)
+                    relative=Q.inv()*Rotation.from_rotvec(end[sl])
+                    mode="SPHERICAL_INDEPENDENT" if len(axes)==3 else "ORDERED_MY_THEN_MZ"
+                    if len(axes)==3:
+                        # Absolute member director is independent of joint.
+                        predicted=Rotation.from_rotvec(axes.T@values)
+                        current_axes=Q.apply(axes)
+                        kin=float((predicted.inv()*Rotation.from_rotvec(end[sl])).magnitude())
+                    else:
+                        first=Rotation.from_rotvec(axes[0]*values[0])
+                        expected=first*Rotation.from_rotvec(axes[1]*values[1])
+                        kin=float((expected.inv()*relative).magnitude())
+                        current_axes=np.array([Q.apply(axes[0]),(Q*first).apply(axes[1])])
+                    tol=max(1e-7,1e-8*float(np.linalg.norm(spatial[sl])))
+                    for k,axis in enumerate(axes):
+                        moment=float(current_axes[k]@spatial[sl]);vr=float(g[start+k])
+                        hinges.append({"member_id":e["id"],"end":"i" if sl.start==3 else "j","joint_node_index":i,
+                            "joint_law":mode,"coordinate_basis":"absolute member chart" if len(axes)==3 else "ordered relative revolute",
+                            "reference_axis_xyz":axis.tolist(),"current_axis_xyz":current_axes[k].tolist(),
+                            "relative_angle_rad":float(values[k]) if len(axes)==2 else None,"coordinate_rad":float(values[k]),
+                            "relative_rotation_vector_rad":relative.as_rotvec().tolist(),
+                            "joint_rotation_vector_rad":joint.tolist(),"member_end_rotation_vector_rad":end[sl].tolist(),
+                            "spatial_end_moment_knm":spatial[sl].tolist(),"released_axis_moment_knm":moment,
+                            "virtual_work_residual_knm":vr,"moment_tolerance_knm":tol,"kinematic_residual_rad":kin,
+                            "status":"PASS" if abs(moment)<=tol and abs(vr)<=tol and kin<1e-10 else "FAIL"})
             if with_k:terms.append((idx,hinge_tangent(e,u[idx])))
         appl,kt=external(F*frac,u[:node_nd],with_k,[(i,a,f*frac) for i,a,f in offsets])
         f[:node_nd]-=appl
@@ -304,12 +434,18 @@ def solve_corotational_joints_3d(raw,options):
     status=engineering_status({"max_mm":mesh_peak["max_mm"],
         "coverage":"NODAL_MESH_ONLY","basis":"optional bounded comparison; continuous displacement/service-limit design assessment not qualified"},None,
         {options["combination"]:{**eq,"force_norm_kn":float(np.linalg.norm(balance[:3])),"moment_norm_knm":float(np.linalg.norm(balance[3:]))}})
+    gauge_nodes={g["node_index"]:g for g in gauges}
+    rotation_status={n:{"status":"CHART_ONLY" if i in gauge_nodes else "SOLVED_CHART",
+        "gauge":gauge_nodes.get(i),"basis":"rotation-vector chart; CHART_ONLY joint orientation is not a physical result; see actual member-end director"}
+        for i,n in enumerate(ids)}
     model_hash=compute_model_hashes(model)["canonical_sha256"]
     ah=hashlib.sha256(json.dumps({"model_sha256":model_hash,"options":options},sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
-    return {"schema":"steel-sections/shear-frame-candidate/v2","status":"REVIEW_ONLY","method":METHOD,"input_sha256":model_hash,
+    return {"schema":"steel-sections/shear-frame-candidate/v2","status":"REVIEW_ONLY","method":method,"input_sha256":model_hash,
         "analysis_input_sha256":ah,"engineering_status":status,"defl_ok":None,"options":options,"combination_factors":factors,
-        "scope":"Bounded elastic spatial Euler–Bernoulli, explicit single-axis finite revolute member hinges and global bilateral quadratic rotation-vector/translation springs. No multi-axis/pinned presets, directional springs, follower loads, release of translations or design qualification.",
-        "node_displacements_m_rad":{n:u[6*i:6*i+6].tolist() for i,n in enumerate(ids)},"support_reactions_kn_knm":{s:R[6*i:6*i+6].tolist() for s,i in supports.items()},
+        "scope":("Bounded elastic spatial Euler–Bernoulli pin comparison: ordered local MY then MZ universal joint; spherical independent director; legacy pinned override spherical i / universal j, not an axial-only truss. Unrestrained member roll and unresolved mechanisms held. Bilateral global rotation-vector/translation springs. No directional springs, follower loads, translational releases or design qualification." if multi else
+            "Bounded elastic spatial Euler–Bernoulli, explicit single-axis finite revolute member hinges and global bilateral quadratic rotation-vector/translation springs. No multi-axis/pinned presets, directional springs, follower loads, release of translations or design qualification."),
+        "node_displacements_m_rad":{n:u[6*i:6*i+6].tolist() for i,n in enumerate(ids)},
+        **({"node_rotation_status":rotation_status} if multi else {}),"support_reactions_kn_knm":{s:R[6*i:6*i+6].tolist() for s,i in supports.items()},
         "section_properties":props,"member_actions":actions,"equilibrium":eq,
         "convergence":{"status":"CONVERGED_MESH_MODEL","mesh_nodes":len(points),"mesh_elements":len(segments),"hinge_dofs":nd-node_nd,"load_steps":history,
             "step_retries":retries,"linearized_buckling_screen":screen,"mesh_equilibrium_witness":witness,"inactive_unloaded_rotation_gauges":gauges,"hinge_witness":hinges,
