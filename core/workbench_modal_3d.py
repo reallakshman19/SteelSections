@@ -4,7 +4,7 @@ Lumped translational mass, massless DOFs statically condensed; no rotary or
 missing mass correction, no concurrent signed design vectors from peak spectra.
 """
 from __future__ import annotations
-import math
+import math, hashlib, json
 import numpy as np
 from scipy.linalg import eigh,cho_factor,cho_solve
 from core.workbench_shear_3d import prepare,matrices,condense,recover,assemble,gauges,compute_model_hashes
@@ -12,6 +12,21 @@ from core.frame_stability import require_positive_stiffness
 
 METHOD="modal_spectrum_3d"
 MAX_NODES=180
+# Numerical multiplicity test on squared angular frequency. This is not a
+# code-specific definition of closely spaced modes or a mode-combination rule.
+REPEATED_EIGENVALUE_REL_TOL=1e-10
+
+def repeated_mode_clusters(values,retained):
+    values=np.asarray(values,float)
+    groups=[];first=0
+    for i in range(1,len(values)+1):
+        # Compare to first member; adjacent chaining cannot create a false broad cluster.
+        if i<len(values) and abs(values[i]-values[first])<=REPEATED_EIGENVALUE_REL_TOL*max(abs(values[i]),abs(values[first])):continue
+        if i-first>1:
+            groups.append({"first_mode":first+1,"last_mode":i,"retained_count":max(0,min(retained,i)-first),"cutoff_splits_cluster":first<retained<i,"frequency_hz_range":[float(np.sqrt(values[first])/(2*np.pi)),float(np.sqrt(values[i-1])/(2*np.pi))]})
+        first=i
+    return groups
+
 
 def cqc(omega,zeta):
     w=np.asarray(omega,float)
@@ -32,11 +47,26 @@ def peak(values,rho):
 def solve_modal_3d(raw,options):
     if options.get("method")!=METHOD:raise ValueError("Select modal/spectrum candidate")
     cfg=options.get("modal")
-    if not isinstance(cfg,dict) or set(cfg)-{"include_steel_mass","additional_masses","source","mode_count","damping_ratio","modal_combination","directional_combination","spectra","participation_target"}:raise ValueError("Invalid explicit modal configuration")
+    if not isinstance(cfg,dict) or set(cfg)-{"include_steel_mass","additional_masses","source","mode_count","damping_ratio","modal_combination","directional_combination","spectra","participation_target","member_station_masses","formulation"}:raise ValueError("Invalid explicit modal configuration")
     steel=cfg.get("include_steel_mass")
     if type(steel) is not bool:raise ValueError("Explicitly choose steel mass inclusion")
     massrows=cfg.get("additional_masses")
     if not isinstance(massrows,dict):raise ValueError("Provide node additional mass register (kg)")
+    formulation=cfg.get("formulation","timoshenko")
+    if formulation not in ("timoshenko","euler_bernoulli"):raise ValueError("Select modal Timoshenko or explicit Euler-Bernoulli formulation")
+    station_masses=cfg.get("member_station_masses",[])
+    if not isinstance(station_masses,list):raise ValueError("Provide member-station mass records")
+    station_ids=set();by_member={}
+    for row in station_masses:
+        if not isinstance(row,dict) or set(row)!={"id","member_id","station_ratio","mass_kg","source"}:
+            raise ValueError("Member-station mass requires id, member_id, station_ratio, mass_kg, source")
+        i,m,t,w,src=[row[k] for k in ("id","member_id","station_ratio","mass_kg","source")]
+        if not isinstance(i,str) or not i.strip() or i in station_ids or not isinstance(m,str) or not m.strip():
+            raise ValueError("Unique station mass ID and exact physical member ID required")
+        if type(t) not in (float,int) or not math.isfinite(t) or not 0<=t<=1 or type(w) not in (float,int) or not math.isfinite(w) or w<=0:
+            raise ValueError("Station ratio in [0,1] and positive finite mass kg required")
+        if not isinstance(src,str) or not src.strip():raise ValueError("Station mass requires a source")
+        station_ids.add(i);by_member.setdefault(m,[]).append(row)
     source=cfg.get("source")
     if not isinstance(source,str) or not source.strip():raise ValueError("Provide reviewed mass/spectrum basis")
     count=cfg.get("mode_count",12);target=cfg.get("participation_target",.9)
@@ -56,7 +86,8 @@ def solve_modal_3d(raw,options):
         if np.any(np.diff(arr[:,0])<=0):raise ValueError("Spectrum periods must increase strictly")
         curves[direction]=arr
     opt={k:v for k,v in options.items() if k!="modal"};opt["method"]="linear_shear_3d"
-    model,ids,pointarray,elems,props,nodal,fixed,spring,supports,factors=prepare(raw,opt)
+    model,ids,pointarray,elems,props,nodal,fixed,spring,supports,factors=prepare(raw,opt,euler_bernoulli=formulation=="euler_bernoulli")
+    if set(by_member)-{e["id"] for e in elems}:raise ValueError("Station mass assigned to unknown physical member")
     sections=__import__("core.workbench_schema",fromlist=["validate_solve_ready"]).validate_solve_ready(model)["sections"]
     if set(massrows)-set(ids):raise ValueError("Mass assigned to unknown node")
     for n,value in massrows.items():
@@ -65,20 +96,33 @@ def solve_modal_3d(raw,options):
     subdivisions=options.get("subdivisions",2)
     if type(subdivisions) is not int or subdivisions not in (1,2,4,8):raise ValueError("Modal mesh choose 1, 2, 4 or 8")
     points=list(pointarray);mass=[float(massrows.get(n,0)) for n in ids];segments=[]
+    station_receipts=[];steel_mass_total=0.
     for e in elems:
-        i,j=e["i"],e["j"];nodes=[i]
-        for n in range(1,subdivisions):
-            nodes.append(len(points));points.append((1-n/subdivisions)*points[i]+n/subdivisions*points[j]);mass.append(0.)
-        nodes.append(j);p=props[e["id"]];L=e["L"]/subdivisions
-        w=sections[p["section"]].mass_kg_m*L/2 if steel else 0.
-        for n,(i,j) in enumerate(zip(nodes,nodes[1:])):
-            rel=np.r_[e["rel"][:6] if n==0 else [False]*6,e["rel"][6:] if n==subdivisions-1 else [False]*6]
+        a,b=e["i"],e["j"]
+        rows=by_member.get(e["id"],[])
+        # Include actual mass seats, not snapped stations or fictitious
+        # masses assigned to adjacent joints. Existing uniform mesh unchanged
+        # when no station records are provided.
+        ts=sorted(set([n/subdivisions for n in range(subdivisions+1)]+[float(r["station_ratio"]) for r in rows]))
+        by={0.:a,1.:b};p=props[e["id"]]
+        for t in ts[1:-1]:
+            by[t]=len(points);points.append((1-t)*points[a]+t*points[b]);mass.append(0.)
+        for row in rows:
+            idx=by[float(row["station_ratio"])];mass[idx]+=float(row["mass_kg"])
+            station_receipts.append({**row,"mesh_node_index":idx,"target_xyz_m":np.asarray(points[idx]).tolist(),
+                "original_joint_id":ids[idx] if idx<len(ids) else None})
+        for n,(t,v) in enumerate(zip(ts,ts[1:])):
+            i,j=by[t],by[v];L=e["L"]*(v-t)
+            w=sections[p["section"]].mass_kg_m*L/2 if steel else 0.
+            rel=np.r_[e["rel"][:6] if n==0 else [False]*6,e["rel"][6:] if n==len(ts)-2 else [False]*6]
             k=matrices(L,e["E"],e["G"],e["A"],p["J_m4"],e["Iy"],e["Iz"],e["Ay"],e["Az"])
             idx=np.r_[6*i+np.arange(6),6*j+np.arange(6)]
-            kc,_,a,r,data=condense(k,np.zeros(12),rel)
-            segments.append({**e,"i":i,"j":j,"idx":idx,"rel":rel,"k":k,"kc":kc,"rec":(a,r,data)})
-            mass[i]+=w;mass[j]+=w
+            kc,_,aa,rr,data=condense(k,np.zeros(12),rel)
+            segments.append({**e,"i":i,"j":j,"idx":idx,"rel":rel,"k":k,"kc":kc,"rec":(aa,rr,data)})
+            mass[i]+=w;mass[j]+=w;steel_mass_total+=2*w
         if len(points)>MAX_NODES:raise ValueError("Modal candidate 180 mesh node limit; reduce subdivisions")
+    expected_total=steel_mass_total+sum(massrows.values())+sum(r["mass_kg"] for r in station_masses)
+    if not math.isclose(sum(mass),expected_total,rel_tol=1e-12,abs_tol=1e-8):raise ValueError("Modal mass ledger does not close")
     n=6*len(points);spring=np.pad(spring,(0,n-len(spring)))
     P,inactive=gauges(len(points),fixed,spring,segments)
     K=assemble(n,[(e["idx"],e["T"].T@e["kc"]@e["T"]) for e in segments],spring)
@@ -94,9 +138,20 @@ def solve_modal_3d(raw,options):
         H=cho_solve(cho_factor(bb),ba)
         ka-=ba.T@H
     ka=(ka+ka.T)/2
-    vals,phi=eigh(ka,np.diag(md[a]))
+    # The new EB source-frame option uses the generalized symmetric QR
+    # path: on the seat-mass sensitivity fixture, the divide-and-conquer
+    # driver produced a 1.106e-7 kNm equilibrium residual versus 1e-7
+    # tolerance. QR reduced the residual without weakening the gate.
+    # Existing Timoshenko method keeps its previously verified driver.
+    vals,phi=eigh(ka,np.diag(md[a]),**({"driver":"gv"} if formulation=="euler_bernoulli" else {}))
     if not np.isfinite(vals).all() or np.any(vals<=0):raise ValueError("Modal stiffness has nonpositive eigenvalues")
-    m=min(count,len(vals));vals=vals[:m];phi=phi[:,:m];omega=np.sqrt(vals);period=2*np.pi/omega
+    m=min(count,len(vals));clusters=repeated_mode_clusters(vals,m)
+    cutoff_split=any(c["cutoff_splits_cluster"] for c in clusters)
+    repeated_retained=any(c["retained_count"]>1 for c in clusters)
+    modal_basis_dependent=bool(curves and modecombo=="SRSS" and repeated_retained)
+    mode_selection={"requested_count":count,"retained_count":m,"available_count":len(vals),"repeated_eigenvalue_relative_tolerance":REPEATED_EIGENVALUE_REL_TOL,"clusters":clusters,"cutoff_complete":not cutoff_split,
+       "basis":"Numerical repeated eigenvalues only; a split cluster makes participating mass basis-dependent. SRSS of retained repeated modes is diagnostic; choose reviewed correlation explicitly."}
+    vals=vals[:m];phi=phi[:,:m];omega=np.sqrt(vals);period=2*np.pi/omega
     U=np.zeros((kp.shape[0],m));U[a]=phi
     if len(b):U[b]=-H@phi
     U=np.asarray(P@U)
@@ -116,10 +171,12 @@ def solve_modal_3d(raw,options):
         g=U.T@(fullmass*r);total=float(np.sum(fullmass*r*r));gamma[axis]=g
         eff=g*g;fraction=float(np.sum(eff)/total) if total else None
         participation[axis]={"free_mass_kg":total*1000,"effective_mass_kg":(eff*1000).tolist(),
-                             "cumulative_fraction":fraction,"target":target,"status":"PASS" if fraction is not None and fraction>=target-1e-12 else "NO_FREE_MASS" if fraction is None else "HOLD_INSUFFICIENT_MASS"}
+                             "cumulative_fraction":fraction,"target":target,"status":"NO_FREE_MASS" if fraction is None else "HOLD_INCOMPLETE_REPEATED_MODE_CLUSTER" if cutoff_split else "PASS" if fraction>=target-1e-12 else "HOLD_INSUFFICIENT_MASS"}
     rho=cqc(omega,zeta) if spectra and modecombo=="CQC" else np.eye(m)
     bydir={};all_peak=[];base=[]
-    for axis,curve in curves.items():
+    # Keep modal shapes and diagnostic participation if cutoff splits a repeated cluster;
+    # do not produce spectral peaks from an incomplete modal subspace.
+    for axis,curve in (() if cutoff_split else curves.items()):
         if min(period)<curve[0,0] or max(period)>curve[-1,0]:raise ValueError(f"{axis} spectrum outside supplied period coverage; no extrapolation")
         sa=np.interp(period,curve[:,0],curve[:,1]);g=gamma[axis];q=g*sa/vals
         resp=U*q[None,:];peaks=peak(resp.T,rho)
@@ -142,14 +199,16 @@ def solve_modal_3d(raw,options):
         tolerances=np.maximum(1e-7,1e-8*(abs(inertial_terms)+abs(support_terms)).sum(axis=0))
         ferror=float(np.max(abs(balance[:3]),initial=0.))
         merror=float(np.max(abs(balance[3:]),initial=0.))
-        if np.any(abs(balance)>tolerances):raise ValueError("Modal response six-component equilibrium failed")
+        if np.any(abs(balance)>tolerances):
+            locations=np.argwhere(abs(balance)>tolerances)
+            raise ValueError("Modal response six-component equilibrium failed "+str([(int(i),int(j),float(balance[i,j]),float(tolerances[i,j])) for i,j in locations[:20]]))
         endpoints={}
         for e in segments:
             d=e["T"]@resp[e["idx"]]
             end=np.column_stack([e["k"]@recover(d[:,j],*e["rec"]) for j in range(m)])
             if e["id"] not in endpoints:endpoints[e["id"]]=[end[:6],end[6:]]
             else:endpoints[e["id"]][1]=end[6:]
-        bydir[axis]={"Sa_m_s2":sa.tolist(),"participation_factor":g.tolist(),"modal_base_shear_kn":base_modes.tolist(),"base_shear_peak_kn":bs,
+        bydir[axis]={"peak_qualification":"DIAGNOSTIC_ONLY_BASIS_DEPENDENT_SRSS" if modal_basis_dependent else "REVIEW_ONLY", "Sa_m_s2":sa.tolist(),"participation_factor":g.tolist(),"modal_base_shear_kn":base_modes.tolist(),"base_shear_peak_kn":bs,
             "modal_force_balance_max_kn":ferror,"modal_moment_balance_max_knm":merror,
             "modal_equilibrium_basis":"Each signed modal inertia/support action about mesh datum; no combined signed vector",
             "node_peak_m_rad":{name:peaks[6*i:6*i+6].tolist() for i,name in enumerate(ids)},
@@ -161,11 +220,15 @@ def solve_modal_3d(raw,options):
         arr=np.array(all_peak)
         out=np.sqrt(np.sum(arr*arr,axis=0)) if dircombo=="SRSS" else np.max(arr+.3*(arr.sum(axis=0)-arr),axis=0)
         combined={"method":dircombo,"node_peak_m_rad":{name:out[6*i:6*i+6].tolist() for i,name in enumerate(ids)},
-                  "basis":"unsigned response peaks; do not use as concurrent member/connection actions"}
-    return {"schema":"steel-sections/modal-spectrum-candidate/v1","status":"REVIEW_ONLY","method":METHOD,"input_sha256":compute_model_hashes(model)["canonical_sha256"],"options":options,
-      "scope":"Spatial linear shear-flexible centroid frame; translational lumped mass and static massless DOF condensation. No rotary inertia, prestress dynamics, missing-mass correction, hazard/code inference, signed design loads or licensed STAAD qualification.",
-      "mass":{"source":source,"steel_included":steel,"total_kg":sum(mass),"original_joint_mass_kg":dict(zip(ids,mass[:len(ids)])),"mesh_nodes":len(points)},
+                  "basis":("DIAGNOSTIC ONLY: repeated-mode SRSS depends on valid eigenspace basis; " if modal_basis_dependent else "")+"unsigned response peaks; do not use as concurrent member/connection actions"}
+    model_hash=compute_model_hashes(model)["canonical_sha256"]
+    analysis_hash=hashlib.sha256(json.dumps({"model_sha256":model_hash,"options":options},sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+    return {"schema":"steel-sections/modal-spectrum-candidate/v1","status":"REVIEW_ONLY","method":METHOD,"input_sha256":model_hash,"analysis_input_sha256":analysis_hash,"options":options,
+      "scope":("Spatial linear Euler-Bernoulli centroid frame (shear deformation omitted)" if formulation=="euler_bernoulli" else "Spatial linear shear-flexible centroid frame")+"; translational lumped mass and static massless DOF condensation. No rotary inertia, prestress dynamics, missing-mass correction, hazard/code inference, signed design loads or licensed STAAD qualification.",
+      "mass":{"source":source,"steel_included":steel,"total_kg":sum(mass),"original_joint_mass_kg":dict(zip(ids,mass[:len(ids)])),"mesh_nodes":len(points),
+              "formulation":formulation,"steel_mass_kg":steel_mass_total,"additional_joint_mass_kg":sum(massrows.values()),
+              "additional_member_station_mass_kg":sum(r["mass_kg"] for r in station_masses),"station_mass_records":station_receipts,"ledger_residual_kg":sum(mass)-expected_total},
       "modes":[{"number":i+1,"frequency_hz":float(omega[i]/(2*np.pi)),"period_s":float(period[i]),"node_shape_mass_normalized":{name:U[6*j:6*j+6,i].tolist() for j,name in enumerate(ids)}} for i in range(m)],
-      "participation":participation,"mass_orthogonality_max_error":float(err),"spectrum_directions":bydir,"directional_peak":combined,
-      "spectrum_qualification":"HOLD_INSUFFICIENT_PARTICIPATION" if any(participation[d]["status"]!="PASS" for d in curves) else "REVIEW_ONLY" if curves else "MODAL_ONLY",
+      "participation":participation,"mode_selection":mode_selection,"mass_orthogonality_max_error":float(err),"eigensolver_driver":"generalized symmetric QR (gv)" if formulation=="euler_bernoulli" else "existing SciPy generalized symmetric default","spectrum_directions":bydir,"directional_peak":combined,
+      "spectrum_qualification":"HOLD_INCOMPLETE_REPEATED_MODE_CLUSTER" if cutoff_split else "HOLD_BASIS_DEPENDENT_SRSS" if modal_basis_dependent else "HOLD_INSUFFICIENT_PARTICIPATION" if any(participation[d]["status"]!="PASS" for d in curves) else "REVIEW_ONLY" if curves else "MODAL_ONLY",
       "legacy_result_unchanged":True}

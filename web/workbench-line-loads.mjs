@@ -88,13 +88,15 @@ export function renderLineLoadEditor(host,{model,member,getModel,onCommit,onStat
     const field=(parent,label,value,type="text")=>{const w=el("label",label),inp=el("input");inp.type=type;if(type==="number")inp.step="any";inp.value=value;inp.setAttribute("aria-label",label);w.append(inp);parent.append(w);return inp};
     const id=field(form,"Line load ID",old?.id??"LL-"+i);id.disabled=!!old;
     const from=field(form,"Line start (mm)",String((old?.start_ratio??0)*L),"number"),to=field(form,"Line end (mm)",String((old?.end_ratio??1)*L),"number");
+    const unitBox=el("label","Station input units"),stationUnit=el("select");stationUnit.setAttribute("aria-label","Station input units");for(const u of ["mm","m"]){const o=el("option",u);o.value=u;stationUnit.append(o);}unitBox.append(stationUnit);form.append(unitBox);let scale=1;
     const axes=el("select");axes.setAttribute("aria-label","Line load axes");for(const v of ["global","local"]){const q=el("option",v);q.value=v;axes.append(q)}axes.value=old?.axes??"global";form.append(axes);
     const cases=el("div"),entries=[];
     const ns="http://www.w3.org/2000/svg",preview=doc.createElementNS(ns,"svg");preview.setAttribute("viewBox","0 0 310 56");preview.setAttribute("width","100%");preview.setAttribute("role","img");preview.setAttribute("aria-label","Draft loaded interval along selected member");
     const cue=doc.createElementNS(ns,"line");for(const [k,v] of Object.entries({x1:10,y1:28,x2:300,y2:28,stroke:"#334155","stroke-width":3}))cue.setAttribute(k,v);preview.append(cue);
     const band=doc.createElementNS(ns,"line");for(const [k,v] of Object.entries({y1:28,y2:28,stroke:"#0f766e","stroke-width":10,opacity:.65}))band.setAttribute(k,v);preview.append(band);
     const label=doc.createElementNS(ns,"text");label.setAttribute("x",10);label.setAttribute("y",14);label.setAttribute("font-size",10);preview.append(label);
-    const update=()=>{const a=Number(from.value),b=Number(to.value);const valid=from.value!==""&&to.value!==""&&Number.isFinite(a)&&Number.isFinite(b)&&a>=0&&b<=L&&a<b;band.setAttribute("visibility",valid?"visible":"hidden");if(valid){band.setAttribute("x1",10+290*a/L);band.setAttribute("x2",10+290*b/L)}label.textContent=valid?"Loaded interval "+(b-a).toFixed(2)+" mm (actual member length)":"Invalid interval";};from.addEventListener("input",update);to.addEventListener("input",update);update();form.append(preview);
+    const update=()=>{const a=Number(from.value)*scale,b=Number(to.value)*scale;const valid=from.value!==""&&to.value!==""&&Number.isFinite(a)&&Number.isFinite(b)&&a>=0&&b<=L&&a<b;band.setAttribute("visibility",valid?"visible":"hidden");if(valid){band.setAttribute("x1",10+290*a/L);band.setAttribute("x2",10+290*b/L)}label.textContent=valid?"Loaded interval "+(b-a).toFixed(2)+" mm (actual member length)":"Invalid interval";};from.addEventListener("input",update);to.addEventListener("input",update);update();form.append(preview);
+    stationUnit.onchange=()=>{const next=stationUnit.value==="m"?1000:1;for(const [f,t] of [[from,"Line start"],[to,"Line end"]]){if(f.value!==""&&Number.isFinite(Number(f.value)))f.value=String(Number(f.value)*scale/next);const text=t+" ("+stationUnit.value+")";f.setAttribute("aria-label",text);f.parentElement.firstChild.textContent=text;}scale=next;update();};
     const add=(name="",value={start_kn_m:[0,0,0],end_kn_m:[0,0,0]})=>{
       const row=el("fieldset");row.append(el("legend","Distributed force kN/m"));
       const c=field(row,"Line case",name);
@@ -107,7 +109,7 @@ export function renderLineLoadEditor(host,{model,member,getModel,onCommit,onStat
     if(old)for(const [c,v] of Object.entries(old.actions_by_case))add(c,v);else add("D");
     form.append(cases,button("Add line case",()=>add()),button("Apply line load",()=>{
       const list=currentRows(),actions={};for(const row of entries){if(Object.hasOwn(actions,row.c.value))fail("Duplicate line case.");Object.defineProperty(actions,row.c.value,{value:{start_kn_m:row.start.map(number),end_kn_m:row.end.map(number)},enumerable:true})}
-      const next={id:id.value,member_id:member.id,start_ratio:number(from)/L,end_ratio:number(to)/L,axes:axes.value,actions_by_case:actions};
+      const next={id:id.value,member_id:member.id,start_ratio:number(from)*scale/L,end_ratio:number(to)*scale/L,axes:axes.value,actions_by_case:actions};
       if(old)list.splice(list.findIndex(x=>x.id===old.id),1,next);else list.push(next);
       commit(list,"Saved line "+id.value);
     }),button("Cancel line edit",()=>form.replaceChildren()));

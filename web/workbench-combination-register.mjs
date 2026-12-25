@@ -51,3 +51,36 @@ export function stagePipeCaseFactors({model,ulsFactor,slsFactor,steelUlsFactor,s
   }
   return staged;
 }
+
+
+// Reviewed gravity-only example pairs. Source identity belongs to the staged
+// rows, not the whole project; never switch from the legacy or explicit basis automatically.
+export const GRAVITY_PAIR_BASIS=Object.freeze({
+  BS5950_BS8110_LEGACY:{id:"BS5950_GRAVITY_DL",dead:1.4,live:1.6,clause:"BS 5950 / BS 8110 gravity-only example",source:"SCI P287 section 1.5, design basis",url:"https://steelconstruction.info/upload/Wiki-Files/f/fc/SCI_P287.pdf#page=13"},
+  EUROCODE_EN1993_EN1992:{id:"EN1990_EQ610_GRAVITY_DL",dead:1.35,live:1.5,clause:"EN 1990 Eq. 6.10 adverse permanent + leading imposed action",source:"JRC Handbook 3, Chapter VII section 5, p.112",url:"https://eurocodes.jrc.ec.europa.eu/sites/default/files/2021-12/handbook3.pdf#page=112"}
+});
+export function stageReviewedGravityPair({model,codeBasis,includeSteelWeight,confirmed,existingRows=[]}){
+  const basis=GRAVITY_PAIR_BASIS[codeBasis];
+  if(!basis||confirmed!==true)fail("Explicitly confirm the gravity-only basis and applicable project code/edition first.");
+  const nonzero=new Set();
+  for(const load of model.interface_loads??[])for(const [c,v] of Object.entries(load.actions_by_case??{}))if(Object.values(v??{}).some(x=>x!==0))nonzero.add(c);
+  for(const load of model.member_line_loads??[])for(const [c,v] of Object.entries(load.actions_by_case??{}))if([...(v.start_kn_m??[]),...(v.end_kn_m??[])].some(x=>x!==0))nonzero.add(c);
+  if(includeSteelWeight&&(model.members??[]).length)nonzero.add("D");
+  if(!nonzero.has("D")||!nonzero.has("L"))fail("This source example requires actual D and L actions; no missing load is inferred.");
+  const desired=[{group:"ULS",name:basis.id+"_ULS",caseName:"D",factor:basis.dead},{group:"ULS",name:basis.id+"_ULS",caseName:"L",factor:basis.live},{group:"SLS",name:basis.id+"_SLS",caseName:"D",factor:1},{group:"SLS",name:basis.id+"_SLS",caseName:"L",factor:1}];
+  const rows=[];
+  for(const name of [...new Set(desired.map(r=>r.name))]){
+    const want=desired.filter(r=>r.name===name),old=existingRows.filter(r=>r.name===name);
+    if(!old.length){rows.push(...want);continue;}
+    if(old.length!==want.length||!want.every(w=>old.some(r=>r.group===w.group&&r.caseName===w.caseName&&Number(r.factor)===w.factor)))fail("Combination "+name+" already exists with conflicting factors; no rows changed.");
+  }
+  return {rows,receipt:{schema:"steel-sections/reviewed-gravity-pair/v1",code_basis:codeBasis,source:basis.source,source_url:basis.url,clause:basis.clause,scope:"Adverse D + one leading L; characteristic SLS. Not a complete code combination set; favourable effects, accompanying actions, wind, thermal, seismic, uplift and any national annex need separate review.",rows:desired,other_active_cases:[...nonzero].filter(c=>c!=="D"&&c!=="L").sort()}};
+}
+export function gravityPairMatches(receipt,code,combos){
+  const basis=GRAVITY_PAIR_BASIS[code];
+  if(!receipt||receipt.schema!=="steel-sections/reviewed-gravity-pair/v1"||receipt.code_basis!==code||!basis||receipt.source_url!==basis.url||!Array.isArray(receipt.rows)||receipt.rows.length!==4)return false;
+  const expected=[{group:"ULS",name:basis.id+"_ULS",factors:{D:basis.dead,L:basis.live}},{group:"SLS",name:basis.id+"_SLS",factors:{D:1,L:1}}];
+  return expected.every(r=>{
+    const actual=combos?.[r.group]?.[r.name];return actual&&Object.keys(actual).length===2&&Object.entries(r.factors).every(([c,v])=>actual[c]===v&&receipt.rows.filter(x=>x?.group===r.group&&x.name===r.name&&x.caseName===c&&x.factor===v).length===1);
+  });
+}

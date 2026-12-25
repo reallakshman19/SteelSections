@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import shutil
 import zipfile
 
 import pytest
@@ -23,6 +24,24 @@ def stack(tmp_path, monkeypatch):
         folder.mkdir(parents=True)
     (source / "core/solver.py").write_text("SENTINEL = 1\n")
     (source / "data/cases.json").write_text("[]\n")
+    # The production build requires its pinned benchmark manifests and exact source bytes.
+    # Reuse the published fixtures, not an invented/re-pinned digest or a bypass.
+    data = Path(__file__).resolve().parents[1] / "data"
+    for name in build_pages.CATALOGUE_PINNED_SOURCES:
+        shutil.copyfile(data / name, source / "data" / name)
+    assert build_pages.verify_catalogue_source_hashes(source) == 9
+    for name in ("bentley_benchmarks_r01.json", "industrial_benchmarks_r01.json"):
+        manifest = json.loads((data / name).read_bytes())
+        shutil.copyfile(data / name, source / "data" / name)
+        for case in manifest["cases"]:
+            for key in ("public_model", "source", "model_path"):
+                if key not in case:
+                    continue
+                rel = Path(case[key])
+                target = source / "data" / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(data / rel, target)
+    assert build_pages.verify_benchmark_source_hashes(source) == 9
     # Raw preview inventory is now a required build input; generate it from the same fixture bytes.
     (source / "web/analysis-worker.mjs").write_text("const sourcePaths = [];\n")
     build_pages.sync_worker_source_paths(source,write=True)

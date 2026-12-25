@@ -10,6 +10,12 @@ on:
       - 'web/bentley-benchmark-panel.mjs'
       - 'tests/test_bentley_benchmark_register.py'
       - 'tests/replay_bentley_register_desktop.py'
+      - 'tests/replay_industrial_register_desktop.py'
+      - 'tests/test_industrial_benchmark_register.py'
+      - 'web/industrial-benchmark-panel.mjs'
+      - 'core/industrial_benchmark_register.py'
+      - 'data/industrial_benchmarks_r01.json'
+      - 'data/benchmarks/IND-*-frame-only.json'
       - 'tests/test_us_h1b16.py'
       - 'tests/replay_us_h1b16_desktop.py'
       - 'tests/fixtures/us-member-h1b16-*.json'
@@ -50,6 +56,7 @@ jobs:
       - run: python tests/replay_us_f2_ltb_2016_desktop.py --site _site --evidence evidence/b504
       - run: python tests/replay_us_h1b16_desktop.py --site _site --evidence evidence/b505
       - run: python tests/replay_bentley_register_desktop.py --site _site --evidence evidence/b506
+      - run: python tests/replay_industrial_register_desktop.py --site _site --evidence evidence/industrial-register
       - uses: actions/upload-artifact@v4
         if: always()
         with:

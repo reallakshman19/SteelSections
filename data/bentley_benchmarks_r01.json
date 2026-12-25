@@ -58,9 +58,9 @@
         }
       ],
       "historical_evidence": {
-        "draft_pr": "https://github.com/reallakshman19/SteelSections/pull/70",
+        "draft_pr": "PR #70",
         "head_sha": "726b360f3cd3644ad12b89a9868ef80b3e9540cc",
-        "browser_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51705856097",
+        "browser_run": "Actions run 51705856097",
         "status": "HISTORICAL_ACTUAL_UI_NOT_CURRENT_RUN",
         "historical_input_sha256": "1fb4d4460bd1a538f165966fe227819affab560af71e5a2b6fd6b9adc2b97b92",
         "historical_result_file_sha256": "f22b04e066749e9c566104bd96ff2ef48726ca22d35a637be567e13442ec0b1b",
@@ -134,9 +134,9 @@
         }
       ],
       "historical_evidence": {
-        "draft_pr": "https://github.com/reallakshman19/SteelSections/pull/81",
+        "draft_pr": "PR #81",
         "head_sha": "57673b7d4af45d8082f1ced8e9c25893ef62199e",
-        "browser_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51735973791",
+        "browser_run": "Actions run 51735973791",
         "status": "HISTORICAL_ACTUAL_UI_NOT_CURRENT_RUN",
         "historical_input_sha256": "60d0ca11ad4d96b28417e07367446b256a74c444021d84e29c87c9a4d68a3553",
         "historical_result_file_sha256": "2a0df7ade50b10b46de1b85c31887db2a09278fd9b9c44921ea60fd84ca41316",
@@ -217,9 +217,9 @@
         }
       ],
       "historical_evidence": {
-        "draft_pr": "https://github.com/reallakshman19/SteelSections/pull/86",
+        "draft_pr": "PR #86",
         "head_sha": "8e05df581382d52bcc63142412339a9116bf1f6c",
-        "browser_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51740605543",
+        "browser_run": "Actions run 51740605543",
         "status": "HISTORICAL_ACTUAL_UI_NOT_CURRENT_RUN",
         "historical_input_sha256": "2bd4378df2dc247f93da54f46b27a4f93ab5f9cfd1ed1e6627106d8e73f50d9c",
         "historical_result_file_sha256": "082dab2d65104dcf795989c995f0e05e2fa7481dd4c64fd402ced5564169a845",
@@ -310,9 +310,9 @@
         }
       ],
       "historical_evidence": {
-        "draft_pr": "https://github.com/reallakshman19/SteelSections/pull/90",
+        "draft_pr": "PR #90",
         "head_sha": "959d936c3116804375ff17ea7455bb20560bf462",
-        "browser_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51745549242",
+        "browser_run": "Actions run 51745549242",
         "status": "HISTORICAL_ACTUAL_UI_NOT_CURRENT_RUN",
         "historical_input_sha256": "4c7cc43f0dde99582c3914d2fc9ea8888b76880d5b307c138f2c72e7f11135d9",
         "historical_result_file_sha256": "303375872e12a94994e8d4798caa4c4554ad2550a8e640d627e7872f3119727d",
@@ -425,9 +425,9 @@
         }
       ],
       "historical_evidence": {
-        "draft_pr": "https://github.com/reallakshman19/SteelSections/pull/92",
+        "draft_pr": "PR #92",
         "head_sha": "64bb9552c7191feddcac577efdd986dd0e2da24b",
-        "browser_run": "https://github.com/reallakshman19/SteelSections/actions/runs/51751829042",
+        "browser_run": "Actions run 51751829042",
         "status": "HISTORICAL_ACTUAL_UI_NOT_CURRENT_RUN",
         "historical_input_sha256": "c814f316e859615723b9e2fcda5cdb07acd56e04c62f5288e31b9ed7037c5946",
         "historical_result_file_sha256": "55a286861e9b3051c845dd79869441d67357545c60cb86e46104250dc237a82a",

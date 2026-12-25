@@ -40,6 +40,12 @@ def _resolve_sections(obj: dict) -> tuple[dict, list[str]]:
 def design_json(payload):
     obj=json.loads(payload)
     command=obj.get("command","design")
+    if command=="industrial_benchmark_catalogue":
+        from core.industrial_benchmark_register import catalogue
+        return json.dumps(catalogue(),allow_nan=False)
+    if command=="industrial_benchmark_model":
+        from core.industrial_benchmark_register import model_download
+        return json.dumps(model_download(obj.get("case_id")),allow_nan=False)
     if command=="bentley_benchmark_catalogue":
         from core.bentley_benchmark_register import catalogue
         return json.dumps(catalogue(),allow_nan=False)
@@ -205,6 +211,10 @@ def design_json(payload):
         sections=with_selected(sections,workbench_names(pm))
         result=assess_support_components(pm,{},ul,sl,sections)
         return json.dumps(_to_native_scalars({"schema":pm.schema,"hashes":compute_model_hashes(pm),"model_gaps":gaps,"component_design":result}),allow_nan=False)
+    if command == "workbench_spatial_stability_preflight":
+        from core.workbench_corot_joints_3d import PIN_METHOD,solve_corotational_joints_3d
+        opt={**(obj.get("options") or {}),"method":PIN_METHOD}
+        return json.dumps(_to_native_scalars(solve_corotational_joints_3d(obj["workbench"],opt,preflight_only=True)),allow_nan=False)
     if command == "workbench_shear_frame":
         from core.workbench_shear_frame import solve_shear_frame
         from core.workbench_shear_3d import METHODS,solve_spatial_shear

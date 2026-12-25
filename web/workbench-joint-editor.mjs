@@ -1,6 +1,6 @@
 // Member-end analysis releases and physical connection checks are separate.
 import {memberLocalAxes} from "./workbench-spatial.mjs";
-import {attachmentHostOwner} from "./workbench-attachment.mjs";
+import {memberPropertyOwner} from "./workbench-attachment.mjs";
 const FLEXIBLE_PORTS = new Set(["pinned", "major_pin", "biaxial_pin", "free"]);
 const PORT_INTENT = new Map([
   ["welded_moment", "Welded moment joint"], ["bolted_endplate", "Bolted end plate"],
@@ -108,7 +108,7 @@ export function jointMemberAxes(member){
 /** Preserve existing explicit array ownership; do not silently freeze a linked station. */
 export function jointEndOwnership(model,member){
   try{
-    const owner=attachmentHostOwner(model,member.id);
+    const owner=memberPropertyOwner(model,member.id);
     if(!owner||owner.detached)return {editable:true,note:owner?"Detached array station "+owner.instanceId:"Independent physical member"};
     const instance=(model.array_instances||[]).find(i=>i.id===owner.instanceId);
     if(instance?.override_ownership?.[member.id])return {editable:true,note:"Existing explicit instance override · "+owner.instanceId};

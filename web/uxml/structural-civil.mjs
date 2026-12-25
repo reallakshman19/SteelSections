@@ -1,3 +1,4 @@
+import {loadCoverageNotice} from "../workbench-result-metrics.mjs";
 import {matchingWorkbenchResult} from '../workbench-report-schedule.mjs';
 import {baseplateHost,baseplateAxes} from '../workbench-connection-detail.mjs';
 import {workbenchMToStoredMm} from './structural-contract.mjs';
@@ -38,12 +39,13 @@ export function buildCivilHandover(model,bound=null){
     for(const id of names){
       const vector=keys.map(k=>combos[id]?.[k]);
       if(!vector.every(finite)){holds.push({supportId:s.id,caseId:id,reason:'Complete concurrent six-component reaction unavailable'});continue;}
-      const eq=body.equilibrium_by_combo?.[id]?.status??'NOT_EVALUATED';
+      const eq=body.equilibrium_by_combo?.[id]?.status??'NOT_EVALUATED',frame=body.frame_analysis_status??'NOT_EVALUATED',loadBasisStatus=body.load_case_coverage?.design_basis_status??'NOT_REPORTED',loadHold=!!loadCoverageNotice(body.load_case_coverage),frameHold=eq!=='PASS'||!positionOK||!['PASS','REVIEW'].includes(frame);
+      const reuseDisposition=frameHold?'DIAGNOSTIC_ONLY_FRAME_OR_EQUILIBRIUM_NOT_PASS':loadHold?'DIAGNOSTIC_ONLY_LOAD_BASIS_UNQUALIFIED':'REVIEW_ONLY_NOT_DESIGN_APPROVAL';
       cases.push({supportId:s.id,portId:s.port_id,group,comboId:id,factors:declared[id]??null,positionM:at,
         supportOnStructure:Object.fromEntries(keys.map((k,i)=>[k,clean(vector[i])])),
         structureOnSupport:Object.fromEntries(keys.map((k,i)=>[k,clean(-vector[i])])),
         basis:'Same named solved combination; global Y-up; datum at support port; action reversal only, no transport to footing underside',
-        equilibriumStatus:eq,status:eq==='PASS'&&positionOK?'REPORTED_CONCURRENT':'REVIEW_DIAGNOSTIC',frameAnalysisStatus:body.frame_analysis_status??'NOT_EVALUATED',method:body.analysis_method??'NOT_REPORTED',inputSha256:result.input_sha256});
+        equilibriumStatus:eq,status:frameHold||loadHold?'REVIEW_DIAGNOSTIC':'REPORTED_CONCURRENT',frameAnalysisStatus:frame,loadBasisStatus,reuseDisposition,method:body.analysis_method??'NOT_REPORTED',inputSha256:result.input_sha256});
     }
   }
  }
@@ -51,9 +53,9 @@ export function buildCivilHandover(model,bound=null){
 }
 const csv=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s\u0000-\u001f]*[=+\-@]/u.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 export function civilHandoverCSV(report){
- const rows=[['support','port','group','named combination','datum X m','datum Y m','datum Z m','action direction','Fx kN','Fy kN','Fz kN','Mx kNm','My kNm','Mz kNm','equilibrium','record coverage','solver method','input sha256']];
- for(const c of report.cases)rows.push([c.supportId,c.portId,c.group,c.comboId,...(c.positionM??[null,null,null]),'structure_on_support',...keys.map(k=>c.structureOnSupport[k]),c.equilibriumStatus,c.status,c.method,c.inputSha256]);
- for(const s of report.supports.filter(s=>!report.cases.some(c=>c.supportId===s.supportId)))rows.push([s.supportId,s.portId,null,null,...(s.positionM??[null,null,null]),'NOT_EVALUATED',...Array(6).fill(null),null,s.loadState,null,null]);
+ const rows=[['support','port','group','named combination','datum X m','datum Y m','datum Z m','action direction','Fx kN','Fy kN','Fz kN','Mx kNm','My kNm','Mz kNm','equilibrium','record coverage','solver method','input sha256','frame analysis status','load basis status','reuse disposition']];
+ for(const c of report.cases)rows.push([c.supportId,c.portId,c.group,c.comboId,...(c.positionM??[null,null,null]),'structure_on_support',...keys.map(k=>c.structureOnSupport[k]),c.equilibriumStatus,c.status,c.method,c.inputSha256,c.frameAnalysisStatus,c.loadBasisStatus,c.reuseDisposition]);
+ for(const s of report.supports.filter(s=>!report.cases.some(c=>c.supportId===s.supportId)))rows.push([s.supportId,s.portId,null,null,...(s.positionM??[null,null,null]),'NOT_EVALUATED',...Array(6).fill(null),null,s.loadState,null,null,null,null,'DIAGNOSTIC_ONLY_NO_CURRENT_SOURCE']);
  return rows.map(r=>r.map(csv).join(',')).join('\r\n');
 }
 export function civilSupportPlanSVG(report){

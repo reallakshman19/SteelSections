@@ -229,14 +229,14 @@ def initial_screen(segments,F,P,spring,offset_tangent,nd):
         if err>1e-6:return {"status":"UNVERIFIED_EIGEN_RESIDUAL","relative_eigen_residual":float(err)}
         if value<=1e-12:return {"status":"NO_POSITIVE_AXIAL_BUCKLING_WITNESS"}
         return {"status":"ESTIMATE_ONLY","elastic_load_factor":1/value,"relative_eigen_residual":float(err),
-            "basis":"expanded hinge coordinates, rotation-vector spring tangent, initial elastic EB + mean-axial Hermite geometric stiffness; not design resistance"}
+            "basis":"expanded hinge coordinates, rotation-vector spring tangent, initial elastic EB + mean-axial Hermite geometric stiffness"+(" + symmetric rotating-arm applied tangent" if offset_tangent else "")+"; not design resistance"}
     except Exception as ex:return {"status":"UNVERIFIED_EIGENSOLVE","reason":str(ex)}
 
 
-def solve_corotational_joints_3d(raw,options):
+def solve_corotational_joints_3d(raw,options,*,preflight_only=False):
     method=options.get("method");multi=method==PIN_METHOD
     if method not in (METHOD,PIN_METHOD):raise ValueError("Select spatial corotational hinge/spring or pin reference")
-    model,ids,pointarray,elems,props,nodal,fixed,spring,supports,factors=prepare(raw,{**options,"method":"linear_shear_3d"},euler_bernoulli=True)
+    model,ids,pointarray,elems,props,nodal,fixed,spring,supports,factors=prepare(raw,{**{k:v for k,v in options.items() if k not in {"interface_offset_law","interface_offset_laws"}},"method":"linear_shear_3d"},euler_bernoulli=True)
     # Strict mechanical scope, not approximate multi-axis hinge release.
     for m,e in zip(model.members,elems):
         if multi:
@@ -287,13 +287,39 @@ def solve_corotational_joints_3d(raw,options):
     F=np.zeros(node_nd)
     for i,f in loads:F[6*i:6*i+6]+=f
     spring=np.pad(spring,(0,nd-len(spring)));S=diags(spring)
-    offsets=[];offset_sources=[];index={name:i for i,name in enumerate(ids)}
+    # action_reference describes transport at the undeformed configuration,
+    # not the kinematics of the actual pipe shoe, sliding seat or saddle.
+    # Preserve the existing rotating hypothesis when the reviewer has not
+    # explicitly selected a law; label it as an assumption, not source fact.
+    allowed_laws={"rotating_material_arm","fixed_global_wrench"}
+    requested=options.get("interface_offset_law")
+    if requested is not None and (not isinstance(requested,str) or requested not in allowed_laws):
+        raise ValueError("Unknown interface offset load law")
+    overrides=options.get("interface_offset_laws",{})
+    if not isinstance(overrides,dict) or any(not isinstance(v,str) or v not in allowed_laws for v in overrides.values()):
+        raise ValueError("Invalid per-interface offset load laws")
+    eligible={ld.id for ld in model.interface_loads if ld.action_reference=="interface" and any(ld.eccentricity_xyz_m)}
+    if set(overrides)-eligible:
+        raise ValueError("Offset load law names an unknown or non-offset interface")
+    offsets=[];offset_sources=[];fixed_offset_sources=[];law_rows=[];index={name:i for i,name in enumerate(ids)}
     for load in model.interface_loads:
         if load.action_reference!="interface" or not any(load.eccentricity_xyz_m):continue
         i=index[load.target_id] if load.target_type=="port" else stations_by_member[load.target_id][float(load.station_ratio)]
         arm=np.asarray(load.eccentricity_xyz_m,float)
         force=np.array([sum(factors.get(c,0.)*v.get(k,0.) for c,v in load.actions_by_case.items()) for k in ("FX","FY","FZ")])
-        if np.any(force):offsets.append((i,arm,force));offset_sources.append((load.id,i,arm,force))
+        law=overrides.get(load.id,requested or "rotating_material_arm")
+        explicit=load.id in overrides or requested is not None
+        law_rows.append({"load_id":load.id,"law":law,"selection":"explicit_reviewer_choice" if explicit else "legacy_hypothesis_not_source_verified",
+            "active":bool(np.any(force)),"reference_arm_xyz_m":arm.tolist(),"dead_force_kn":force.tolist(),
+            "reference_moment_knm":np.cross(arm,force).tolist()})
+        if not np.any(force):continue
+        if law=="fixed_global_wrench":
+            # Equivalent wrench defined at the target, fixed spatial moment.
+            # Initial wrench exactly matches the rotating-arm hypothesis.
+            F[6*i+3:6*i+6]+=np.cross(arm,force)
+            fixed_offset_sources.append((load.id,i,arm,force))
+        else:
+            offsets.append((i,arm,force));offset_sources.append((load.id,i,arm,force))
     P,gauges=(pin_projection if multi else projection)(points,segments,fixed,spring,F,{i for i,a,f in offsets},nd)
     real_free=np.array(sorted(set(range(nd))-fixed),int)
     sf=max(1e-7,1e-9*np.max(abs(F.reshape(-1,6)[:,:3]),initial=0.))
@@ -358,6 +384,23 @@ def solve_corotational_joints_3d(raw,options):
     def norm(r):return float(np.max(abs(P.T@r)/sr,initial=0.))
     initial,kt=external(F,np.zeros(node_nd),True,offsets)
     screen=initial_screen(segments,np.pad(initial,(0,nd-node_nd)),P,spring,kt if offsets else None,nd)
+    if preflight_only:
+        # Preserve the undeformed applied wrench in both screens. The
+        # diagnostic suppresses ONLY its changing moment-arm tangent;
+        # it is not an alternative nonlinear solution or a resistance.
+        axial=initial_screen(segments,np.pad(initial,(0,nd-node_nd)),P,spring,None,nd) if offsets else screen
+        model_hash=compute_model_hashes(model)["canonical_sha256"]
+        analysis_hash=hashlib.sha256(json.dumps({"model_sha256":model_hash,"options":options},sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+        status="HOLD" if screen.get("elastic_load_factor",math.inf)<=1 or screen["status"].startswith("UNVERIFIED") else "REVIEW"
+        return {"schema":"steel-sections/spatial-stability-preflight/v1",
+            "status":status,"method":method,"input_sha256":model_hash,"analysis_input_sha256":analysis_hash,
+            "interface_offset_load_laws":law_rows,
+            "options":options,"combination_factors":factors,
+            "mesh":{"nodes":len(points),"elements":len(segments),"projected_dofs":P.shape[1]},
+            "rotating_offset_load_ids":[entry[0] for entry in offset_sources],
+            "initial_screen":screen,"axial_only_diagnostic":axial,
+            "solved":False,"engineering_qualified":False,
+            "basis":"Initial linearized diagnostic only; selected offset laws shown separately. Axial-only diagnostic retains the same initial wrench and omits changing material-arm tangent; not a solved displacement or verified physical law."}
     if screen.get("elastic_load_factor",math.inf)<=1:raise ValueError("3D hinge requested load at/above linearized buckling estimate; no post-buckling credit")
     if screen["status"].startswith("UNVERIFIED"):raise ValueError("3D hinge initial stability diagnostic unverified")
     u=np.zeros(nd);frac=0.;step=.125;history=[];retries=[]
@@ -406,8 +449,12 @@ def solve_corotational_joints_3d(raw,options):
     for lid,i,a,force in offset_sources:
         current=Rotation.from_rotvec(u[6*i+3:6*i+6]).apply(a)
         physical_offsets[i]=physical_offsets.get(i,np.zeros(3))+np.cross(current,force)
-        eccentric_witness.append({"load_id":lid,"node_index":i,"reference_arm_xyz_m":a.tolist(),"current_arm_xyz_m":current.tolist(),
+        eccentric_witness.append({"load_id":lid,"node_index":i,"load_law":"rotating_material_arm","reference_arm_xyz_m":a.tolist(),"current_arm_xyz_m":current.tolist(),
             "current_interface_xyz_m":(points[i]+u[6*i:6*i+3]+current).tolist(),"dead_force_kn":force.tolist(),"moment_at_current_target_knm":np.cross(current,force).tolist()})
+    for lid,i,a,force in fixed_offset_sources:
+        eccentric_witness.append({"load_id":lid,"node_index":i,"load_law":"fixed_global_wrench","reference_arm_xyz_m":a.tolist(),
+            "current_arm_xyz_m":None,"current_interface_xyz_m":None,"dead_force_kn":force.tolist(),
+            "moment_at_current_target_knm":np.cross(a,force).tolist()})
     for i,p in enumerate(points):
         pos=p+u[6*i:6*i+3];f=F[6*i:6*i+6].copy();f[3:]+=physical_offsets.get(i,np.zeros(3));r=R[6*i:6*i+6]
         for x in (f,r):terms.append(np.r_[x[:3],x[3:]+np.cross(pos-origin,x[:3])])
@@ -442,6 +489,7 @@ def solve_corotational_joints_3d(raw,options):
     ah=hashlib.sha256(json.dumps({"model_sha256":model_hash,"options":options},sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
     return {"schema":"steel-sections/shear-frame-candidate/v2","status":"REVIEW_ONLY","method":method,"input_sha256":model_hash,
         "analysis_input_sha256":ah,"engineering_status":status,"defl_ok":None,"options":options,"combination_factors":factors,
+        "interface_offset_load_laws":law_rows,
         "scope":("Bounded elastic spatial Euler–Bernoulli pin comparison: ordered local MY then MZ universal joint; spherical independent director; legacy pinned override spherical i / universal j, not an axial-only truss. Unrestrained member roll and unresolved mechanisms held. Bilateral global rotation-vector/translation springs. No directional springs, follower loads, translational releases or design qualification." if multi else
             "Bounded elastic spatial Euler–Bernoulli, explicit single-axis finite revolute member hinges and global bilateral quadratic rotation-vector/translation springs. No multi-axis/pinned presets, directional springs, follower loads, release of translations or design qualification."),
         "node_displacements_m_rad":{n:u[6*i:6*i+6].tolist() for i,n in enumerate(ids)},

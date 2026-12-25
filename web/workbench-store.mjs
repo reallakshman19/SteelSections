@@ -419,6 +419,13 @@ export function createWorkbenchStore(initialModel = null) {
       redoStack = [];
       notify(reason);
     },
+    resetModel({confirmed=false}={}) {
+      if(confirmed!==true)throw Error("Explicit confirmation required before starting a blank model.");
+      const before=model,after=createEmptyWorkbench();after.revision=nextRevision();
+      // This is a new empty project, not an edit that drops loads from a retained structure.
+      // Keep the complete previous model as one atomic undo snapshot.
+      pushUndo({kind:"full",before,after});redoStack=[];model=after;notify("new_blank_model");
+    },
     applyCanonicalEdit(raw, reason = "json_edit") {
       if (!raw || raw.schema !== "steel-sections/workbench-v2") throw Error("Expected workbench-v2 model JSON");
       return commit(reason, (draft) => {

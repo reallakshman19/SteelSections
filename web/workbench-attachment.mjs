@@ -45,6 +45,31 @@ export function attachmentHostOwner(model,hostId){
   }
   return {instanceId, arrayDefId:inst.array_def_id, detached:inst.detached===true};
 }
+// Property editing is not geometric attachment. Independently authored
+// members may use generated array ports without acquiring station ownership.
+// Generated records with missing/contradictory provenance still fail closed.
+const independentPropertySources=new Set(["exact_canvas_authoring","canvas_authoring","canvas_bay_bracing","canvas_split","centreline_attachment"]);
+const ownerExact=(rows,id,what)=>{const hits=(rows??[]).filter(x=>x.id===id);if(hits.length!==1)throw Error("Missing or ambiguous "+what+": "+id);return hits[0];};
+export function memberPropertyOwner(model,memberId){
+  const m=ownerExact(model.members,memberId,"member");
+  const p=m.provenance??{};
+  if(!arrayOwned(m)&&independentPropertySources.has(p.source)){
+    ownerExact(model.joint_ports,m.ni_port,"member i-port");ownerExact(model.joint_ports,m.nj_port,"member j-port");
+    if((model.array_instances??[]).some(i=>Object.hasOwn(i.override_ownership??{},memberId)||memberId.startsWith(i.id+"__")))
+      throw Error("Member has conflicting explicit array override ownership.");
+    return null;
+  }
+  if(m.role!=="tie"||!p.array_def_id)return attachmentHostOwner(model,memberId);
+  const own=ownerExact(model.array_instances,p.array_instance_id,"owning array station");
+  const definition=ownerExact(model.array_defs,p.array_def_id,"array definition");
+  if(own.array_def_id!==definition.id)throw Error("Tie has inconsistent owning array station.");
+  const pa=ownerExact(model.joint_ports,m.ni_port,"tie i-port"),pb=ownerExact(model.joint_ports,m.nj_port,"tie j-port");
+  if(pa.provenance?.array_instance_id===pb.provenance?.array_instance_id)return attachmentHostOwner(model,memberId);
+  if(pa.provenance?.array_instance_id!==own.id||[pa,pb].some(p=>p.provenance?.array_def_id!==definition.id))throw Error("Tie source/endpoints have ambiguous array ownership.");
+  const other=ownerExact(model.array_instances,pb.provenance.array_instance_id,"tie j-station");
+  if(other.array_def_id!==definition.id)throw Error("Tie endpoints do not share an exact array definition.");
+  return {instanceId:own.id,arrayDefId:definition.id,detached:own.detached===true};
+}
 const ownershipFields=owner=>owner?{array_def_id:owner.arrayDefId,array_instance_id:owner.instanceId}:{};
 const rigidPort=p=>p?.connection_kind==="welded_moment"&&!p.releases_6dof?.some(Boolean)
   &&!Object.keys(p.stiffness_6dof??{}).length&&!p.eccentric_offset_xyz_m?.some(Boolean);
