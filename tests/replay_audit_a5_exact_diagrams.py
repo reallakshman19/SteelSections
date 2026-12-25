@@ -77,7 +77,12 @@ try:
         link=next((item for item in choices if item[1] and item[1]["entity_kind"]=="member_end"),None)
         assert link is not None,choices
         i,receipt=link;links.nth(i).click()
-        expect(box.locator('[data-clause-receipt="'+receipt["receipt_id"]+'"]')).to_have_attribute("data-clause-linked","true")
+        # Receipt IDs are JSON arrays with quotes and punctuation. Escape the
+        # exact identity as a CSS token rather than interpolating raw JSON.
+        escaped=page.evaluate("id=>CSS.escape(id)",receipt["receipt_id"])
+        target=box.locator("[data-clause-receipt="+escaped+"]")
+        expect(target).to_have_attribute("data-clause-receipt",receipt["receipt_id"])
+        expect(target).to_have_attribute("data-clause-linked","true")
         page.screenshot(path=a.evidence/"source-weld-clause.png")
         assert not errors,errors
         (a.evidence/"receipt.json").write_text(json.dumps({"cases":records,"weld_receipt":receipt,"actual_curve_scale":25,"weld_register_ratio":cr["cases"]["G2-ULS"]["ur"],"errors":errors},indent=2));print(json.dumps(records));b.close()
