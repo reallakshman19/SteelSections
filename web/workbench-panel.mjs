@@ -460,10 +460,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     node.tabIndex=0;node.setAttribute("aria-label",label+" (scroll for more)");
     wrap.append(left,node,right);return wrap;
   }
+  const projectBasisNode=q("project-basis"); // Capture before toolStrip detaches the toolbar.
   const projectStrip=toolStrip(projectBar,"project controls");projectStrip.classList.add("wb-project-strip");
   const projectContext=document.createElement("div");projectContext.className="wb-project-context";
   const projectStatus=document.createElement("span");projectStatus.dataset.wb="workspace-state";projectStatus.setAttribute("role","status");
-  projectContext.append(q("project-basis"),projectStatus);projectStrip.prepend(projectContext,analysisActions);host.append(projectStrip);
+  projectContext.append(projectBasisNode,projectStatus);projectStrip.prepend(projectContext,analysisActions);host.append(projectStrip);
   const overlayBar=document.createElement("div");overlayBar.className="wb-overlay-bar";overlayBar.id="wb-overlay-controls";overlayBar.hidden=true;
   q("overlay-toggle").onclick=()=>{const show=overlayBar.hidden;overlayBar.hidden=!show;q("overlay-toggle").setAttribute("aria-expanded",String(show));q("overlay-toggle").textContent=show?"Overlays ▴":"Overlays ▾";if(!show){q("overlay-settings").open=false;q("signed-case-details").open=false;}};
   overlayBar.innerHTML=`<div class="wb-overlay-strip"><button type="button" class="secondary wb-overlay-scroll" data-wb="overlay-scroll-left" aria-label="Scroll overlay controls left">◀</button><div class="wb-overlay-main">

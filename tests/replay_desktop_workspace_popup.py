@@ -18,6 +18,9 @@ try:
         page.get_by_role("button",name="3D Workbench",exact=True).click();q=lambda k:page.locator(f'[data-wb="{k}"]')
         header=page.locator("body>header");assert header.bounding_box()["height"]<=58
         receipt["header_height_px"]=header.bounding_box()["height"]
+        expect(page.locator(".wb-project-context [data-wb=project-basis]")).to_have_count(1)
+        assert "null" not in page.locator(".wb-project-context").inner_text()
+        assert page.locator(".wb-desktop-help").bounding_box()["height"]>=12
         page.get_by_label("Engineering scope and supported codes").click()
         expect(page.get_by_text("Structural FEA, loads",exact=False).first).to_be_visible()
         page.get_by_label("Engineering scope and supported codes").click()

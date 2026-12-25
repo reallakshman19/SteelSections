@@ -25,7 +25,7 @@ export function createFloatingPanel(host,{onReturn=()=>{},onPin=()=>{}}={}){
   if(content&&content!==node)close();
   content=node;title.textContent=label;body.append(node);node.classList.remove("wb-hud-panel-hidden");node.open=true;
   panel.hidden=false;setPinned(true);
-  position(bounds(last.left??win.innerWidth-last.width-36,last.top??72,last.width,last.height));
+  const stage=host.querySelector(".wb-stage")?.getBoundingClientRect(); const left=stage?stage.left+Math.max(12,(stage.width-last.width)/2):24; const top=stage?stage.top+64:72; position(bounds(last.left??left,last.top??top,last.width,last.height));
   head.focus({preventScroll:true});
  }
  head.addEventListener("pointerdown",e=>{

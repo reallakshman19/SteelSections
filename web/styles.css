@@ -1334,8 +1334,8 @@ body>header {padding:5px 12px;gap:5px 12px;flex-wrap:wrap;justify-content:flex-s
 .app-brand {display:flex;align-items:center;gap:7px;flex:0 0 auto;min-width:0}
 .app-brand h1 {font-size:17px;white-space:nowrap}
 .app-mark {color:#fff;flex:0 0 auto}
-.app-scope {position:relative;font-size:11px}
-.app-scope summary {cursor:pointer;list-style:none;color:#dbeafe;border:1px solid #abc2dd;border-radius:4px;padding:3px 6px}
+.app-scope {position:relative;font-size:11px;margin:0;padding:0;border:0;background:transparent}
+.app-scope summary {font-size:11px;cursor:pointer;list-style:none;color:#dbeafe;border:1px solid #abc2dd;border-radius:4px;padding:3px 6px}
 .app-scope summary::-webkit-details-marker {display:none}
 .app-scope[open] p {position:absolute;z-index:1500;top:100%;left:0;width:min(420px,80vw);padding:8px 10px;background:#123c64;color:white;border:1px solid #a9c4dd;border-radius:5px;white-space:normal;box-shadow:0 4px 16px #0004}
 body>header .workspace-modes {order:1;flex:1 1 auto;width:auto;gap:5px;flex-wrap:nowrap;min-width:0}
@@ -1380,3 +1380,5 @@ body:has(main.mode-workbench)>header {padding:5px 12px;gap:5px 12px}
 .wb-hud-size [data-wb=float-toggle] {display:inline-flex;align-items:center;justify-content:center;min-width:24px}
 .wb-hud-size [data-wb=float-toggle][aria-pressed=true] {background:#174e7d;color:white}
 #workbench-panel.wb-canvas-focus .wb-floating-panel[data-pinned=true]:not([hidden]) {display:flex!important}
+
+#workbench-panel .wb-desktop-help {flex:0 0 auto;min-height:13px}

@@ -39,3 +39,18 @@ NumPy in a browser-only harness; now derives its bounded source fixture
 using standard-library JSON only. Prior industrial replay imported core
 without repository root on sys.path; fixed the harness. No altered solver
 results, weakened acceptance, or licensed STAAD execution.
+
+## Actual Windows desktop replay (1440 × 900)
+
+The first desktop run exposed global details margin/padding stretching the
+header; reset the Scope disclosure's wrapper. Header measured 38 px after
+correction. Initial floating panel placement overlapped the inspector nav;
+default placement now centered in the drawing stage. The actual local
+browser then verified canvas width 892 → 998 → 1328 px with left then right
+collapse, pinned panel preserved edits across navigation, adjustable bounds,
+Escape/return, no duplicate form and unchanged model. All six Steel handover
+exports on actual solved T1 (36 members, 288 signed nodal end vectors, 360
+cut samples, 72 member-end connection interfaces), geometry-only and stale
+guard passed. No page errors. An additional DOM check found the existing
+project basis display was detached before capture and appended null; capture
+the actual badge before moving its toolbar. Keep help text from collapsing.
