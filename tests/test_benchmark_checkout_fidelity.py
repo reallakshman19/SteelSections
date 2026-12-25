@@ -2,7 +2,7 @@
 from pathlib import Path
 from shutil import copytree
 import pytest
-from scripts.build_pages import verify_benchmark_source_hashes
+from scripts.build_pages import verify_benchmark_source_hashes, verify_catalogue_source_hashes, CATALOGUE_PINNED_SOURCES
 
 ROOT=Path(__file__).resolve().parents[1]
 def test_exact_public_benchmarks():
@@ -16,3 +16,19 @@ def test_crlf_checkout_corruption_is_not_silently_accepted(tmp_path):
     p.write_bytes(original.replace(b"\n",b"\r\n"))
     with pytest.raises(ValueError,match="Pinned benchmark checksum mismatch"):
         verify_benchmark_source_hashes(tmp_path)
+
+
+def test_exact_pinned_catalogue_sources():
+    assert verify_catalogue_source_hashes(ROOT) == 9
+
+@pytest.mark.parametrize("name", ["published_us_reference_r01.json", "generic_support_shapes_r02.json", "aisc_benchmark_manifest.json"])
+def test_catalogue_crlf_corruption_refused(tmp_path, name):
+    (tmp_path / "data").mkdir()
+    for f in CATALOGUE_PINNED_SOURCES:
+        (tmp_path / "data" / f).write_bytes((ROOT / "data" / f).read_bytes())
+    p = tmp_path / "data" / name
+    b = p.read_bytes()
+    assert b"\r\n" not in b and b"\n" in b
+    p.write_bytes(b.replace(b"\n", b"\r\n"))
+    with pytest.raises(ValueError, match="Pinned catalogue checksum mismatch: " + name):
+        verify_catalogue_source_hashes(tmp_path)

@@ -99,7 +99,24 @@ def action_case_coverage(model, uls, sls):
     absent={group:sorted(case for case,names in mapping.items() if not names) for group,mapping in by_group.items()}
     explicit=bool(model.load_combinations) or bool(model.analysis.combinations_json.strip())
     status="NOT_EVALUATED" if omitted else "REVIEW" if any(absent.values()) or not explicit else "PASS"
+    gravity=model.metadata.get("reviewed_gravity_pair")
+    # Only a matching pair is source-labelled. The entire project basis remains review-only.
+    gravity_record=None
+    if isinstance(gravity,dict):
+        rows=gravity.get("rows",[]);groups={"ULS":uls,"SLS":sls}
+        try:
+            actual={}
+            for row in rows: actual.setdefault((row["group"],row["name"]),{})[row["caseName"]]=row["factor"]
+            pinned={"BS5950_BS8110_LEGACY":("BS5950_GRAVITY_DL",1.4,1.6,"https://steelconstruction.info/upload/Wiki-Files/f/fc/SCI_P287.pdf#page=13"),
+                    "EUROCODE_EN1993_EN1992":("EN1990_EQ610_GRAVITY_DL",1.35,1.5,"https://eurocodes.jrc.ec.europa.eu/sites/default/files/2021-12/handbook3.pdf#page=112")}
+            profile=pinned.get(model.code_basis)
+            expected={("ULS",profile[0]+"_ULS"):{"D":profile[1],"L":profile[2]},("SLS",profile[0]+"_SLS"):{"D":1,"L":1}} if profile else {}
+            match=bool(profile and gravity.get("schema")=="steel-sections/reviewed-gravity-pair/v1" and gravity.get("code_basis")==model.code_basis and gravity.get("source_url")==profile[3] and len(rows)==4 and actual==expected and all(groups[g].get(n)==f for (g,n),f in expected.items()) and {"D","L"}<=active)
+            gravity_record={"status":"MATCHED_DECLARED_GRAVITY_PAIR" if match else "STALE_OR_UNVERIFIED_GRAVITY_PAIR","receipt":gravity}
+        except (TypeError,KeyError,AttributeError):gravity_record={"status":"STALE_OR_UNVERIFIED_GRAVITY_PAIR"}
     return {"status":status,"actual_nonzero_cases":sorted(active),"combination_membership":by_group,
+            "design_basis_status":"HOLD_INCOMPLETE_ACTION_COVERAGE" if omitted else "HOLD_LEGACY_FACTORS_NOT_CODE_QUALIFIED" if not explicit else "REVIEW_EXPLICIT_PROJECT_FACTORS",
+            **({"gravity_pair":gravity_record} if gravity_record else {}),
             "omitted_from_all":omitted,"absent_by_group":absent,
             "policy":"EXPLICIT_PROJECT_REGISTER" if explicit else "LEGACY_GENERATED_POLICY",
             "code_basis":model.code_basis,

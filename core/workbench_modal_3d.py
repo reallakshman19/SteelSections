@@ -12,6 +12,21 @@ from core.frame_stability import require_positive_stiffness
 
 METHOD="modal_spectrum_3d"
 MAX_NODES=180
+# Numerical multiplicity test on squared angular frequency. This is not a
+# code-specific definition of closely spaced modes or a mode-combination rule.
+REPEATED_EIGENVALUE_REL_TOL=1e-10
+
+def repeated_mode_clusters(values,retained):
+    values=np.asarray(values,float)
+    groups=[];first=0
+    for i in range(1,len(values)+1):
+        # Compare to first member; adjacent chaining cannot create a false broad cluster.
+        if i<len(values) and abs(values[i]-values[first])<=REPEATED_EIGENVALUE_REL_TOL*max(abs(values[i]),abs(values[first])):continue
+        if i-first>1:
+            groups.append({"first_mode":first+1,"last_mode":i,"retained_count":max(0,min(retained,i)-first),"cutoff_splits_cluster":first<retained<i,"frequency_hz_range":[float(np.sqrt(values[first])/(2*np.pi)),float(np.sqrt(values[i-1])/(2*np.pi))]})
+        first=i
+    return groups
+
 
 def cqc(omega,zeta):
     w=np.asarray(omega,float)
@@ -130,7 +145,13 @@ def solve_modal_3d(raw,options):
     # Existing Timoshenko method keeps its previously verified driver.
     vals,phi=eigh(ka,np.diag(md[a]),**({"driver":"gv"} if formulation=="euler_bernoulli" else {}))
     if not np.isfinite(vals).all() or np.any(vals<=0):raise ValueError("Modal stiffness has nonpositive eigenvalues")
-    m=min(count,len(vals));vals=vals[:m];phi=phi[:,:m];omega=np.sqrt(vals);period=2*np.pi/omega
+    m=min(count,len(vals));clusters=repeated_mode_clusters(vals,m)
+    cutoff_split=any(c["cutoff_splits_cluster"] for c in clusters)
+    repeated_retained=any(c["retained_count"]>1 for c in clusters)
+    modal_basis_dependent=bool(curves and modecombo=="SRSS" and repeated_retained)
+    mode_selection={"requested_count":count,"retained_count":m,"available_count":len(vals),"repeated_eigenvalue_relative_tolerance":REPEATED_EIGENVALUE_REL_TOL,"clusters":clusters,"cutoff_complete":not cutoff_split,
+       "basis":"Numerical repeated eigenvalues only; a split cluster makes participating mass basis-dependent. SRSS of retained repeated modes is diagnostic; choose reviewed correlation explicitly."}
+    vals=vals[:m];phi=phi[:,:m];omega=np.sqrt(vals);period=2*np.pi/omega
     U=np.zeros((kp.shape[0],m));U[a]=phi
     if len(b):U[b]=-H@phi
     U=np.asarray(P@U)
@@ -150,10 +171,12 @@ def solve_modal_3d(raw,options):
         g=U.T@(fullmass*r);total=float(np.sum(fullmass*r*r));gamma[axis]=g
         eff=g*g;fraction=float(np.sum(eff)/total) if total else None
         participation[axis]={"free_mass_kg":total*1000,"effective_mass_kg":(eff*1000).tolist(),
-                             "cumulative_fraction":fraction,"target":target,"status":"PASS" if fraction is not None and fraction>=target-1e-12 else "NO_FREE_MASS" if fraction is None else "HOLD_INSUFFICIENT_MASS"}
+                             "cumulative_fraction":fraction,"target":target,"status":"NO_FREE_MASS" if fraction is None else "HOLD_INCOMPLETE_REPEATED_MODE_CLUSTER" if cutoff_split else "PASS" if fraction>=target-1e-12 else "HOLD_INSUFFICIENT_MASS"}
     rho=cqc(omega,zeta) if spectra and modecombo=="CQC" else np.eye(m)
     bydir={};all_peak=[];base=[]
-    for axis,curve in curves.items():
+    # Keep modal shapes and diagnostic participation if cutoff splits a repeated cluster;
+    # do not produce spectral peaks from an incomplete modal subspace.
+    for axis,curve in (() if cutoff_split else curves.items()):
         if min(period)<curve[0,0] or max(period)>curve[-1,0]:raise ValueError(f"{axis} spectrum outside supplied period coverage; no extrapolation")
         sa=np.interp(period,curve[:,0],curve[:,1]);g=gamma[axis];q=g*sa/vals
         resp=U*q[None,:];peaks=peak(resp.T,rho)
@@ -185,7 +208,7 @@ def solve_modal_3d(raw,options):
             end=np.column_stack([e["k"]@recover(d[:,j],*e["rec"]) for j in range(m)])
             if e["id"] not in endpoints:endpoints[e["id"]]=[end[:6],end[6:]]
             else:endpoints[e["id"]][1]=end[6:]
-        bydir[axis]={"Sa_m_s2":sa.tolist(),"participation_factor":g.tolist(),"modal_base_shear_kn":base_modes.tolist(),"base_shear_peak_kn":bs,
+        bydir[axis]={"peak_qualification":"DIAGNOSTIC_ONLY_BASIS_DEPENDENT_SRSS" if modal_basis_dependent else "REVIEW_ONLY", "Sa_m_s2":sa.tolist(),"participation_factor":g.tolist(),"modal_base_shear_kn":base_modes.tolist(),"base_shear_peak_kn":bs,
             "modal_force_balance_max_kn":ferror,"modal_moment_balance_max_knm":merror,
             "modal_equilibrium_basis":"Each signed modal inertia/support action about mesh datum; no combined signed vector",
             "node_peak_m_rad":{name:peaks[6*i:6*i+6].tolist() for i,name in enumerate(ids)},
@@ -197,7 +220,7 @@ def solve_modal_3d(raw,options):
         arr=np.array(all_peak)
         out=np.sqrt(np.sum(arr*arr,axis=0)) if dircombo=="SRSS" else np.max(arr+.3*(arr.sum(axis=0)-arr),axis=0)
         combined={"method":dircombo,"node_peak_m_rad":{name:out[6*i:6*i+6].tolist() for i,name in enumerate(ids)},
-                  "basis":"unsigned response peaks; do not use as concurrent member/connection actions"}
+                  "basis":("DIAGNOSTIC ONLY: repeated-mode SRSS depends on valid eigenspace basis; " if modal_basis_dependent else "")+"unsigned response peaks; do not use as concurrent member/connection actions"}
     model_hash=compute_model_hashes(model)["canonical_sha256"]
     analysis_hash=hashlib.sha256(json.dumps({"model_sha256":model_hash,"options":options},sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
     return {"schema":"steel-sections/modal-spectrum-candidate/v1","status":"REVIEW_ONLY","method":METHOD,"input_sha256":model_hash,"analysis_input_sha256":analysis_hash,"options":options,
@@ -206,6 +229,6 @@ def solve_modal_3d(raw,options):
               "formulation":formulation,"steel_mass_kg":steel_mass_total,"additional_joint_mass_kg":sum(massrows.values()),
               "additional_member_station_mass_kg":sum(r["mass_kg"] for r in station_masses),"station_mass_records":station_receipts,"ledger_residual_kg":sum(mass)-expected_total},
       "modes":[{"number":i+1,"frequency_hz":float(omega[i]/(2*np.pi)),"period_s":float(period[i]),"node_shape_mass_normalized":{name:U[6*j:6*j+6,i].tolist() for j,name in enumerate(ids)}} for i in range(m)],
-      "participation":participation,"mass_orthogonality_max_error":float(err),"eigensolver_driver":"generalized symmetric QR (gv)" if formulation=="euler_bernoulli" else "existing SciPy generalized symmetric default","spectrum_directions":bydir,"directional_peak":combined,
-      "spectrum_qualification":"HOLD_INSUFFICIENT_PARTICIPATION" if any(participation[d]["status"]!="PASS" for d in curves) else "REVIEW_ONLY" if curves else "MODAL_ONLY",
+      "participation":participation,"mode_selection":mode_selection,"mass_orthogonality_max_error":float(err),"eigensolver_driver":"generalized symmetric QR (gv)" if formulation=="euler_bernoulli" else "existing SciPy generalized symmetric default","spectrum_directions":bydir,"directional_peak":combined,
+      "spectrum_qualification":"HOLD_INCOMPLETE_REPEATED_MODE_CLUSTER" if cutoff_split else "HOLD_BASIS_DEPENDENT_SRSS" if modal_basis_dependent else "HOLD_INSUFFICIENT_PARTICIPATION" if any(participation[d]["status"]!="PASS" for d in curves) else "REVIEW_ONLY" if curves else "MODAL_ONLY",
       "legacy_result_unchanged":True}

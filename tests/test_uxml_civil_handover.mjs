@@ -13,3 +13,9 @@ test('stale solved model and missing vector yield no fabricated current values',
 test('explicit support and known pad geometry only, no assumed footprint',()=>{
  const m=model(),q=buildCivilHandover(m);assert.equal(q.supports.length,1);assert.equal(q.cases.length,0);assert.equal(q.supports[0].baseDesignStatus,'NOT_EVALUATED');assert.match(civilSupportPlanSVG(q),/DRAFT \/ NO FOUNDATION APPROVAL/);
 });
+
+test("identical reactions cannot hide unresolved load basis or failed frame in loose civil CSV",()=>{
+ const m=model(),a=bound(m),b=bound(m);b.payload.result.load_case_coverage={omitted_from_all:["L"],policy:"LEGACY_GENERATED_POLICY",design_basis_status:"HOLD_INCOMPLETE_ACTION_COVERAGE"};
+ const r=buildCivilHandover(m,b);assert.deepEqual(r.cases.map(x=>x.structureOnSupport),buildCivilHandover(m,a).cases.map(x=>x.structureOnSupport));assert(r.cases.every(x=>x.reuseDisposition==="DIAGNOSTIC_ONLY_LOAD_BASIS_UNQUALIFIED"));assert.match(civilHandoverCSV(r),/HOLD_INCOMPLETE_ACTION_COVERAGE/);
+ b.payload.result.frame_analysis_status="FAIL";assert(buildCivilHandover(m,b).cases.every(x=>x.reuseDisposition==="DIAGNOSTIC_ONLY_FRAME_OR_EQUILIBRIUM_NOT_PASS"));
+});

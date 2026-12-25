@@ -19,3 +19,8 @@ data/bentley_benchmarks_r01.json text eol=lf
 data/industrial_benchmarks_r01.json text eol=lf
 data/examples/T1_2Tier_Rack_BS5950.json text eol=lf
 data/examples/T3_Equipment_Combined_Footing_Plate2D_EC3.json text eol=lf
+
+# Qualified source catalogues: raw bytes must match cross-platform build checks.
+data/published_us_reference_r01.json text eol=lf
+data/generic_support_shapes_r02.json text eol=lf
+data/aisc_benchmark_manifest.json text eol=lf

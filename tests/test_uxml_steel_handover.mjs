@@ -86,3 +86,8 @@ test('equilibrium PASS is not a frame PASS: signed loose CSV retains separate ve
  assert.match(steelHandoverCSV(b,'actions'),/"FAIL","FAIL","DIAGNOSTIC_ONLY_FRAME_OR_EQUILIBRIUM_NOT_PASS"/);
  assert.notEqual(steelHandoverCSV(a,'actions'),steelHandoverCSV(b,'actions'));
 });
+
+test("omitted actual load case remains diagnostic in loose Steel CSV even with identical signed actions",()=>{
+ const m=model(),a=bound(m),b=bound(m);b.payload.result.load_case_coverage={omitted_from_all:["L"],policy:"LEGACY_GENERATED_POLICY",design_basis_status:"HOLD_INCOMPLETE_ACTION_COVERAGE"};
+ const r=buildSteelHandover(m,sections,b);assert.deepEqual(r.endActions.map(x=>x.nodalMemberEndActions),buildSteelHandover(m,sections,a).endActions.map(x=>x.nodalMemberEndActions));assert(r.endActions.every(x=>x.reuseDisposition==="DIAGNOSTIC_ONLY_LOAD_BASIS_UNQUALIFIED"));assert.match(steelHandoverCSV(r,"actions"),/HOLD_INCOMPLETE_ACTION_COVERAGE/);
+});

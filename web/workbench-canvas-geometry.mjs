@@ -3,7 +3,7 @@ import {splitLineLoads} from "./workbench-line-loads.mjs";
 import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 // Pure canvas plans: callers commit one complete model through applyCanonicalEdit.
 import {patchJointEndReleases,incidentJointEnds} from './workbench-joint-editor.mjs';
-import {attachmentHostOwner} from './workbench-attachment.mjs';
+import {attachmentHostOwner,memberPropertyOwner} from './workbench-attachment.mjs';
 import {memberLocalAxes} from './workbench-spatial.mjs';
 import {arrayStationPortIds,deriveWorkbenchGrid} from './workbench-store.mjs';
 import {publishedDigestForName,publishedBindings,reservedPublishedName,validateSavedBindings} from './published-supplement.mjs';
@@ -99,22 +99,7 @@ export function planPortMove(model,{portId,xyzM,loadDatum}={}){
   return {model:draft,portId,memberIds:[...moved.keys()],loadIds:following,warnings};
 }
 
-// Property editing is not geometric attachment. For a generated longitudinal
-// tie, both ports intentionally belong to distinct exact stations of one
-// array. Accept that identity only for explicit instance-property overrides.
-export function memberPropertyOwner(model,memberId){
-  const m=exact(model.members,memberId,"member");
-  if(m.role!=="tie"||!m.provenance?.array_def_id)return attachmentHostOwner(model,memberId);
-  const own=exact(model.array_instances,m.provenance.array_instance_id,"owning array station");
-  const definition=exact(model.array_defs,m.provenance.array_def_id,"array definition");
-  if(own.array_def_id!==definition.id)err("Tie has inconsistent owning array station.");
-  const pa=exact(model.joint_ports,m.ni_port,"tie i-port"),pb=exact(model.joint_ports,m.nj_port,"tie j-port");
-  if(pa.provenance?.array_instance_id===pb.provenance?.array_instance_id)return attachmentHostOwner(model,memberId);
-  if(pa.provenance?.array_instance_id!==own.id||[pa,pb].some(p=>p.provenance?.array_def_id!==definition.id))err("Tie source/endpoints have ambiguous array ownership.");
-  const other=exact(model.array_instances,pb.provenance.array_instance_id,"tie j-station");
-  if(other.array_def_id!==definition.id)err("Tie endpoints do not share an exact array definition.");
-  return {instanceId:own.id,arrayDefId:definition.id,detached:own.detached===true};
-}
+export {memberPropertyOwner};
 function editOwner(model,id,explicit){
   const o=explicit?memberPropertyOwner(model,id):attachmentHostOwner(model,id);
   if(o&&!o.detached&&!explicit)err("Linked array member "+id+": use its explicit override path or detach the station.");

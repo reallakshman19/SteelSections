@@ -1386,3 +1386,10 @@ body:has(main.mode-workbench)>header {padding:5px 12px;gap:5px 12px}
 /* Drawing labels are CAD objects, never selectable browser text. */
 #workbench-panel [data-wb=canvas] svg,#workbench-panel [data-wb=canvas2] svg {user-select:none;-webkit-user-select:none;}
 .wb-always-top {font-size:11px;color:#174e7d;align-self:center;font-weight:600;}
+
+/* Audit viewport correction: compact/collapsible legends leave the CAD stage usable. */
+.wb-heat-disclosure{flex:0 0 auto;margin:0;padding:0 3px;border:0;max-width:100%;min-width:0;}
+.wb-heat-disclosure[hidden]{display:none!important;}
+.wb-heat-disclosure>summary{font-size:11px;line-height:20px;cursor:pointer;color:#174e7d;background:#eef4fa;padding:0 5px;border-radius:3px;}
+.wb-heat-disclosure>.wb-heat-legend{max-height:min(22vh,150px);overflow:auto;}
+.wb-overlay-legend{max-height:min(18vh,110px);overflow:auto;}

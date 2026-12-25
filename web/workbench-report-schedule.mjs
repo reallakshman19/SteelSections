@@ -1,3 +1,5 @@
+import {areaLoadReceiptStatus} from "./workbench-area-loads.mjs";
+import {loadCoverageNotice} from "./workbench-result-metrics.mjs";
 import {deflectionReceipt,equilibriumReceipt,equilibriumStatusText} from "./engineering-status.mjs";
 import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 import {resultReviewRows,resolveFullResultEnvelope} from "./workbench-results-explorer.mjs";
@@ -262,10 +264,12 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
       ["Declared method",result.analysis_method],["Max deflection (mm)",result.max_defl_mm],["Legacy absolute movement limit (mm)",result.defl_limit_mm],["Deflection status (combined absolute and physical-span)",df.status],["Deflection coverage",df.coverage],["Deflection reason",df.reason],["Equilibrium status",equilibriumStatusText(result)],
       ["Solver",payload.solver?.name?payload.solver.name+" "+(payload.solver.version??""):undefined]]));
     parts.push("<h3>Named load combinations</h3><pre>"+safe(JSON.stringify(result.combination_factors??model.load_combinations??{},null,2))+"</pre>");
+    if(model.metadata?.tributary_area_receipts?.length)parts.push("<h3>Explicit tributary area load source receipts</h3><pre>"+safe(JSON.stringify(areaLoadReceiptStatus(model),null,2))+"</pre>");
     if(result.material_stiffness_basis){const b=result.material_stiffness_basis;parts.push("<h3>Steel elastic-modulus provenance</h3><pre>"+safe(JSON.stringify(b,null,2))+"</pre>");}
     if(result.load_case_coverage){
       const lc=result.load_case_coverage;
-      parts.push("<h3>Actual load case coverage</h3><p>"+safe(lc.status+" · "+lc.policy+" · "+lc.basis)+"</p>"+table(lc.actual_nonzero_cases.map(c=>({c,uls:lc.combination_membership.ULS[c].join(", ")||"Not covered",sls:lc.combination_membership.SLS[c].join(", ")||"Not covered"})),[["Actual case","c"],["ULS","uls"],["SLS","sls"]]));
+      if(lc.gravity_pair)parts.push("<h3>Reviewed gravity pair source and scope</h3><pre>"+safe(JSON.stringify(lc.gravity_pair,null,2))+"</pre>");
+      parts.push("<h3>Actual load case coverage</h3>"+(loadCoverageNotice(lc)?"<p><strong>"+safe(loadCoverageNotice(lc))+"</strong></p>":"")+"<p>"+safe(lc.status+" · "+lc.policy+" · "+lc.basis)+"</p>"+table(lc.actual_nonzero_cases.map(c=>({c,uls:lc.combination_membership.ULS[c].join(", ")||"Not covered",sls:lc.combination_membership.SLS[c].join(", ")||"Not covered"})),[["Actual case","c"],["ULS","uls"],["SLS","sls"]]));
     }
     if(result.physical_span_serviceability){
       const scope=result.physical_span_serviceability;

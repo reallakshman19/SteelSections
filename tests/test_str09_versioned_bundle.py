@@ -27,6 +27,9 @@ def stack(tmp_path, monkeypatch):
     # The production build requires its pinned benchmark manifests and exact source bytes.
     # Reuse the published fixtures, not an invented/re-pinned digest or a bypass.
     data = Path(__file__).resolve().parents[1] / "data"
+    for name in build_pages.CATALOGUE_PINNED_SOURCES:
+        shutil.copyfile(data / name, source / "data" / name)
+    assert build_pages.verify_catalogue_source_hashes(source) == 9
     for name in ("bentley_benchmarks_r01.json", "industrial_benchmarks_r01.json"):
         manifest = json.loads((data / name).read_bytes())
         shutil.copyfile(data / name, source / "data" / name)

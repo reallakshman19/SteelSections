@@ -67,9 +67,30 @@ def us_basis_gaps(model):
                 or any(k!="H1B16" for member in bindings.values() if isinstance(member,dict) for rec in member.values() if isinstance(rec,dict) for k in rec)):
                 gaps.append("US_ALTERNATIVE_ACTION_SETS: each explicit independent source case must be covered exactly by its own unity-factor group, with no self-weight, generated ASCE factors or mixed method.")
         else:
+            # Source-level receipt contracts can legitimately require one group only.
+            # Never exempt a case using its name or an unverified level on imported metadata.
+            # The native environmental contract separately enforces the exact required group,
+            # source reconciliation, unity strength factor, and forbidden opposite group.
+            required={case:{"ULS","SLS"} for case in active}
+            if any(model.metadata.get(k) for k in ("environmental_wind_receipts","environmental_seismic_receipts","environmental_external_receipts")):
+                from dataclasses import asdict
+                from core.environmental_wind_contract import environmental_wind_errors
+                from core.environmental_seismic_contract import environmental_seismic_errors
+                from core.environmental_external_contract import external_action_errors
+                from core.environmental_factor_review import actual_scenarios, levels
+                raw=asdict(model)
+                if not (environmental_wind_errors(raw,require_combinations=False) or environmental_seismic_errors(raw,require_combinations=False) or external_action_errors(raw,require_combinations=False)):
+                    try:
+                        for scenario in actual_scenarios(raw).values():
+                            for case in (scenario["direct_case"],scenario["external_case"]):
+                                if case in required:required[case]=set(levels(scenario["load_level"]))
+                    except (ValueError,TypeError,KeyError,AttributeError):
+                        required={case:{"ULS","SLS"} for case in active}
             for group,mapped in groups.items():
-                if not active<=mapped:
-                    gaps.append(f"US_LOAD_COVERAGE: {group} omits declared action cases {', '.join(sorted(active-mapped))}")
+                missing={case for case in active if group in required[case] and case not in mapped}
+                prohibited={case for case in mapped if case in required and group not in required[case]}
+                if missing:gaps.append(f"US_LOAD_COVERAGE: {group} omits declared action cases {', '.join(sorted(missing))}")
+                if prohibited:gaps.append(f"US_LOAD_LEVEL: {group} cannot use reviewed source level cases {', '.join(sorted(prohibited))}")
     if model.analysis.combinations_json.strip():
         gaps.append("US_LOAD_COMBINATIONS: remove conflicting legacy analysis.combinations_json; explicit workbench register is authoritative")
     return gaps
