@@ -413,7 +413,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   hudHeader.append(q("selection"), lookup);
   // At compact desktop viewports the leading solve action stays visible and
   // remaining controls are explicitly scrollable rather than silently clipped.
-  projectBar.prepend(q("solve"),q("cancel"));
+  // Solve, active method and cancel never depend on the project scroll position.
+  const analysisActions=document.createElement("div");analysisActions.className="wb-pinned-analysis";analysisActions.setAttribute("role","group");analysisActions.setAttribute("aria-label","Analysis and viewport");
+  const methodLabel=q("method").closest("label");
+  const canvasFocusButton=document.createElement("button");canvasFocusButton.type="button";canvasFocusButton.className="secondary";canvasFocusButton.dataset.wb="canvas-focus";canvasFocusButton.textContent="Focus canvas";canvasFocusButton.setAttribute("aria-pressed","false");
+  analysisActions.append(q("solve"),q("cancel"),methodLabel,canvasFocusButton);
+  let canvasFocused=false;
+  function setCanvasFocus(value){canvasFocused=Boolean(value);host.classList.toggle("wb-canvas-focus",canvasFocused);canvasFocusButton.setAttribute("aria-pressed",String(canvasFocused));canvasFocusButton.textContent=canvasFocused?"Restore workspace":"Focus canvas";}
+  canvasFocusButton.onclick=()=>setCanvasFocus(!canvasFocused);
   projectBar.tabIndex=0;projectBar.setAttribute("aria-label","Project and analysis actions (scroll for more)");
   function toolStrip(node,label){
     const wrap=document.createElement("div");wrap.className="wb-tool-strip";
@@ -429,7 +436,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const projectStrip=toolStrip(projectBar,"project controls");projectStrip.classList.add("wb-project-strip");
   const projectContext=document.createElement("div");projectContext.className="wb-project-context";
   const projectStatus=document.createElement("span");projectStatus.dataset.wb="workspace-state";projectStatus.setAttribute("role","status");
-  projectContext.append(q("project-basis"),projectStatus);projectStrip.prepend(projectContext);host.append(projectStrip);
+  projectContext.append(q("project-basis"),projectStatus);projectStrip.prepend(projectContext,analysisActions);host.append(projectStrip);
   const overlayBar=document.createElement("div");overlayBar.className="wb-overlay-bar";overlayBar.id="wb-overlay-controls";overlayBar.hidden=true;
   q("overlay-toggle").onclick=()=>{const show=overlayBar.hidden;overlayBar.hidden=!show;q("overlay-toggle").setAttribute("aria-expanded",String(show));q("overlay-toggle").textContent=show?"Overlays ▴":"Overlays ▾";if(!show){q("overlay-settings").open=false;q("signed-case-details").open=false;}};
   overlayBar.innerHTML=`<div class="wb-overlay-strip"><button type="button" class="secondary wb-overlay-scroll" data-wb="overlay-scroll-left" aria-label="Scroll overlay controls left">◀</button><div class="wb-overlay-main">
@@ -553,8 +560,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("hud-wide").onclick=()=>{hudWide=!hudWide;workspace.classList.toggle("wb-hud-wide",hudWide);q("hud-wide").setAttribute("aria-pressed",String(hudWide));q("hud-wide").textContent=hudWide?"Normal":"Wide";q("hud-wide").setAttribute("aria-label",hudWide?"Return inspector to normal width":"Widen inspector");};
 
   restore.onclick=()=>{collapseHud(false);q("hud-collapse").focus();};
-  function showHud(key,{focus=false}={}){
+  function showHud(key,{focus=false,keepCanvasFocus=false}={}){
     const box=q(key);if(!box)return;
+    if(canvasFocused&&!keepCanvasFocus)setCanvasFocus(false);
     if(hudCollapsed)collapseHud(false);
     const priorHudKey=activeHudKey;
     if(priorHudKey!==key&&dockedBox)setDock(false);
@@ -981,7 +989,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (actual) {
       q("entity-id").value = actual.id;
       q("entity-kind").value = actual.kind;
-      showHud(actual.kind==="foundations"?"foundation-rebar-box":actual.kind==="sleepers"?"sleeper-box":activeHudKey==="results-box"&&["members","supports","joint_ports"].includes(actual.kind)?"results-box":actual.kind==="joint_ports"?"joint-context-box":actual.kind==="members"&&["member-loads-box","attach-box","joint-context-box","physical-stub-box","assembly-library-box"].includes(activeHudKey)?activeHudKey:"inspector-box");
+      showHud(actual.kind==="foundations"?"foundation-rebar-box":actual.kind==="sleepers"?"sleeper-box":activeHudKey==="results-box"&&["members","supports","joint_ports"].includes(actual.kind)?"results-box":actual.kind==="joint_ports"?"joint-context-box":actual.kind==="members"&&["member-loads-box","attach-box","joint-context-box","physical-stub-box","assembly-library-box"].includes(activeHudKey)?activeHudKey:"inspector-box",{keepCanvasFocus:true});
     }
     updateSelectionText();
     renderInspector();
@@ -2109,7 +2117,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     host.append(show,apply);
   }
   function refreshContextEditors(){
-    const snapshot=store.getModel();q("project-basis").textContent=(snapshot.project_id||"Workbench")+" · "+codeBasisDisplay(snapshot.code_basis)+" · "+snapshot.grade;
+    const snapshot=store.getModel();q("project-basis").textContent=codeBasisDisplay(snapshot.code_basis)+" · "+(snapshot.grade||"Grade unspecified");
+    q("project-basis").title=q("project-basis").textContent+" · Project "+(snapshot.project_id&&snapshot.project_id!=="null"?snapshot.project_id:"Workbench");
     projectContext.title=q("project-basis").textContent+" · "+projectStatus.textContent;
     const model=snapshot, member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
     // Members own named station loads; for a selected load its existing

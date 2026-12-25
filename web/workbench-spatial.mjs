@@ -1461,6 +1461,18 @@ export function createSpatialView(host, optsOrOnSelect) {
     const heatComponentsDrawn=new Set();
     const useQuantized = interacting && !precise && n > 600;
     const overviewSimplify = n > 1200;
+    // Orthographic rack views can project hundreds of physical members onto
+    // exactly the same screen segment. Repainting coincident SVG subpaths
+    // with the same style adds no information but can stall Chromium paint.
+    // Never change packed entities, selection/picking buffers or source rows;
+    // deduplicate only visually identical primitives within a paint layer.
+    const painted=n>600?new Map():null;let duplicatePaint=0;
+    const paint=(bucket,segment)=>{
+      if(!painted){bucket.push(segment);return;}
+      let seen=painted.get(bucket);if(!seen){seen=new Set();painted.set(bucket,seen);}
+      if(seen.has(segment)){duplicatePaint++;return;}
+      seen.add(segment);bucket.push(segment);
+    };
 
     for (let i = 0; i < n; i++) {
       const k = kinds[i];
@@ -1487,27 +1499,27 @@ export function createSpatialView(host, optsOrOnSelect) {
       const seg = useQuantized
         ? `M${Math.round(sx1)},${Math.round(sy1)}L${Math.round(sx2)},${Math.round(sy2)}`
         : `M${sx1.toFixed(1)},${sy1.toFixed(1)}L${sx2.toFixed(1)},${sy2.toFixed(1)}`;
-      if (k === 0) d0.push(seg);
-      else if (k === 1) d1.push(seg);
-      else if (k === 2) d2.push(seg);
-      else d3.push(seg);
+      if (k === 0) paint(d0,seg);
+      else if (k === 1) paint(d1,seg);
+      else if (k === 2) paint(d2,seg);
+      else paint(d3,seg);
       if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"&&k<=1){
         const id=idList[ei],d=resultOverlay.utilization.get(id);
         if(d&&d.kind===packed.kindList[ei]&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){
-          rpaths[d.style].push(seg);heatComponentsDrawn.add(id);
+          paint(rpaths[d.style],seg);heatComponentsDrawn.add(id);
         }
       }
       if(resultOverlay&&k>=2&&packed.kindList[ei]==="members"){
         const id=idList[ei];
-        if(resultOverlay.mode==="utilization"){const category=resultOverlay.utilization.get(id)??"missing";if(!resultOverlay.statusFilter||category===resultOverlay.statusFilter)rpaths[category].push(seg);}
+        if(resultOverlay.mode==="utilization"){const category=resultOverlay.utilization.get(id)??"missing";if(!resultOverlay.statusFilter||category===resultOverlay.statusFilter)paint(rpaths[category],seg);}
         else if(resultOverlay.mode==="ur"){
           const row=resultOverlay.urRows.get(id),keys=row?urPaintLayers(row,resultOverlay.urRange):["missing"];
           const filter=resultOverlay.statusFilter;
-          if(!filter||keys.includes(filter)||row?.band===filter)for(const key of keys)rpaths[key].push(seg);
+          if(!filter||keys.includes(filter)||row?.band===filter)for(const key of keys)paint(rpaths[key],seg);
         }
         else if(resultOverlay.mode==="utilization_heat"&&resultOverlay.heatScope==="steel"){
           const d=resultOverlay.utilization.get(id);
-          if(d&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){rpaths[d.style].push(seg);
+          if(d&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){paint(rpaths[d.style],seg);
           if(primary[i])heatCandidates.push({datum:d,point:[(coords[b]+coords[b+3])/2,(coords[b+1]+coords[b+4])/2,(coords[b+2]+coords[b+5])/2]});}
         }
         else if(resultOverlay.mode==="deflection"){
@@ -1519,7 +1531,7 @@ export function createSpatialView(host, optsOrOnSelect) {
           }
         }
       }
-      if (selectedIdxSet.has(ei)) d4.push(seg);
+      if (selectedIdxSet.has(ei)) paint(d4,seg);
     }
 
     if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"){
@@ -1575,6 +1587,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       }
     }
     if(rpaths)for(const [k,path]of Object.entries(resultPaths))path.setAttribute("d",rpaths[k].join(""));
+    svg.dataset.coincidentPaintOmitted=String(duplicatePaint);
     paths[0].setAttribute("d", d0.join(""));
     paths[1].setAttribute("d", d1.join(""));
     paths[2].setAttribute("d", d2.join(""));
