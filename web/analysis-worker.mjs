@@ -60,6 +60,7 @@ const sourcePaths = [
   "core/strip_actions.py",
   "core/svg_schematic.py",
   "core/template_converter.py",
+  "core/trench_shell.py",
   "core/us_aci_base_binding.py",
   "core/us_aci_base_limits.py",
   "core/us_aci_breakout.py",

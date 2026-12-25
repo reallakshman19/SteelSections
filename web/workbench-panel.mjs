@@ -361,7 +361,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </details>
   <details data-wb="foundation-rebar-box"><summary>Foundation reinforcement and pedestal starter bars</summary>
     <p class="muted">Blank groups remain unspecified. All dimensions mm. Bottom mat values are used for punching; starter bars define a symmetric perimeter layout. Development, links, shear and torsion still require separate assessment.</p>
-    <div data-wb="trench-review"></div><div data-wb="foundation-create"></div><div data-wb="foundation-selector"></div><div data-wb="foundation-detail" class="wb-site-detail"></div><details><summary>Selected foundation · dimensions and soil</summary><div data-wb="foundation-site-inputs"></div></details><div data-wb="foundation-rebar"></div>
+    <div data-wb="trench-review"></div><div data-wb="trench-shell"></div><div data-wb="foundation-create"></div><div data-wb="foundation-selector"></div><div data-wb="foundation-detail" class="wb-site-detail"></div><details><summary>Selected foundation · dimensions and soil</summary><div data-wb="foundation-site-inputs"></div></details><div data-wb="foundation-rebar"></div>
   </details>
   <details data-wb="joint-box"><summary>Non-baseplate connection groups</summary>
     <p class="muted">Select a member end at an internal joint. Normal/u/v are successive right-handed axes in the end-local system (i: x/y/z; j: -x/y/-z). Coordinates and face offsets in mm. Enter only actual effective weld lines or bolt centres and documented capacities; no assumed geometry or stiffness.</p>
@@ -4254,7 +4254,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(()=>environmentalWind.refresh());
   const environmentalSeismic=mountEnvironmentalSeismic(q("environmental-seismic"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}});
   store.subscribe(()=>{environmentalSeismic.refresh();currentExchange.invalidatePreview();});
-  const trenchReview=mountTrenchReview(q("trench-review"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});
+  const trenchReview=mountTrenchReview(q("trench-review"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,shellHost:q("trench-shell"),
+    canRunShell:()=>!workbenchSolving&&!shearBusy&&!staadBusy&&!studyPanel?.isRunning(),
+    solveShell:async(geometry,shell,onProgress)=>{
+      if(workbenchSolving||shearBusy||staadBusy||studyPanel?.isRunning())throw Error("Finish the current analysis or study first.");
+      workbenchSolving=true;
+      try{await start();return await call("design",{payload:{command:"trench_shell_solve",geometry,shell}},onProgress);}finally{workbenchSolving=false;}
+    }});
   store.subscribe(()=>trenchReview.refresh());
   const environmentalExternal=mountEnvironmentalExternal(q("environmental-external"),{getModel:()=>store.getModel(),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}}});
   store.subscribe(()=>{if(!q("environmental-external").hidden)environmentalExternal.refresh();});

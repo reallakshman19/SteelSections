@@ -1,0 +1,1339 @@
+{
+  "schema": "steel-sections/trench-shell-native-evidence/v1",
+  "source": "Independent closed-form virtual-work wall + fixed-ended slab, q/k, force/moment balance and rectangular section block; synthetic inputs, no code qualification",
+  "hand": {
+    "wall_tip_m": 0.0005949440000000006,
+    "base_midspan_m": 1.4437653356481484e-05,
+    "uniform_settlement_m": 0.003,
+    "uniform_pressure_kpa": 60.0,
+    "asymmetric_vertical_reaction_kn": 119.0,
+    "asymmetric_soil_moment_knm": 49.0,
+    "rc_capacity_knm_per_m": 104.26590985933949
+  },
+  "rows": [
+    {
+      "case": "fixed-wall-4",
+      "input_sha256": "14d1961414b9e5af73138a298b774d0b6c56cfd3f47a5ee421db7e70139725e8",
+      "mesh": {
+        "nodes": 85,
+        "quads": 64,
+        "height_elements": 4,
+        "longitudinal_elements": 4,
+        "transverse_elements": 4,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 4.0,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          -1.5584616930297557e-12,
+          0.0,
+          0.0
+        ],
+        "moment_residual_knm": [
+          0.0,
+          -1.6585344209119057e-12,
+          2.624872541545642e-12
+        ],
+        "force_norm_kn": 1.5584616930297557e-12,
+        "moment_norm_knm": 3.1049464221963428e-12
+      },
+      "tip_left_m": 0.0006160106666667226,
+      "tip_right_m": 0.0004106737777777868,
+      "base_center_down_m": -0.0,
+      "max_settlement_m": -0.0,
+      "supports": {
+        "mode": "FIXED_JUNCTION_LINES",
+        "anchors": [
+          {
+            "node": "N3",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N2",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N35",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N52",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N69",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N11",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N10",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N39",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N56",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N73",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          }
+        ],
+        "soil_k_kn_m3": null,
+        "contact_status": "NOT_EVALUATED_FIXED_JUNCTION",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 0,
+        "contact_nodes": 0,
+        "lifted_nodes": 0,
+        "max_pressure_kpa": null
+      },
+      "soil_force_kn": 0,
+      "soil_moment_knm": 0,
+      "left_flexure_ur": null,
+      "rc_status": "NOT_EVALUATED"
+    },
+    {
+      "case": "fixed-wall-8",
+      "input_sha256": "8bb08fc034c742acbbf3d9e2b4bffef29582bcf8658fd785a93fc995d6623c29",
+      "mesh": {
+        "nodes": 125,
+        "quads": 96,
+        "height_elements": 8,
+        "longitudinal_elements": 4,
+        "transverse_elements": 4,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 4.0,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          -3.316940472286589e-12,
+          0.0,
+          0.0
+        ],
+        "moment_residual_knm": [
+          0.0,
+          -3.87697512982399e-12,
+          5.335364094971595e-12
+        ],
+        "force_norm_kn": 3.316940472286589e-12,
+        "moment_norm_knm": 6.595229047060141e-12
+      },
+      "tip_left_m": 0.000600260666666695,
+      "tip_right_m": 0.0004001737777777146,
+      "base_center_down_m": -0.0,
+      "max_settlement_m": -0.0,
+      "supports": {
+        "mode": "FIXED_JUNCTION_LINES",
+        "anchors": [
+          {
+            "node": "N3",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N2",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N51",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N76",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N101",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N11",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N10",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N55",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N80",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N105",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          }
+        ],
+        "soil_k_kn_m3": null,
+        "contact_status": "NOT_EVALUATED_FIXED_JUNCTION",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 0,
+        "contact_nodes": 0,
+        "lifted_nodes": 0,
+        "max_pressure_kpa": null
+      },
+      "soil_force_kn": 0,
+      "soil_moment_knm": 0,
+      "left_flexure_ur": null,
+      "rc_status": "NOT_EVALUATED"
+    },
+    {
+      "case": "fixed-wall-12",
+      "input_sha256": "cbbf7fd205a4d34d7b04625f9fc221f693cb5c89a5ea990faf5ec3b9bb10d03d",
+      "mesh": {
+        "nodes": 165,
+        "quads": 128,
+        "height_elements": 12,
+        "longitudinal_elements": 4,
+        "transverse_elements": 4,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 4.0,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          -4.607069933881824e-12,
+          0.0,
+          0.0
+        ],
+        "moment_residual_knm": [
+          0.0,
+          -6.567368177057276e-12,
+          9.354395730243326e-12
+        ],
+        "force_norm_kn": 4.607069933881824e-12,
+        "moment_norm_knm": 1.1429568856742549e-11
+      },
+      "tip_left_m": 0.0005973110781893746,
+      "tip_right_m": 0.0003982073854594303,
+      "base_center_down_m": -0.0,
+      "max_settlement_m": -0.0,
+      "supports": {
+        "mode": "FIXED_JUNCTION_LINES",
+        "anchors": [
+          {
+            "node": "N3",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N2",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N67",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N100",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N133",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N11",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N10",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N71",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N104",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N137",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          }
+        ],
+        "soil_k_kn_m3": null,
+        "contact_status": "NOT_EVALUATED_FIXED_JUNCTION",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 0,
+        "contact_nodes": 0,
+        "lifted_nodes": 0,
+        "max_pressure_kpa": null
+      },
+      "soil_force_kn": 0,
+      "soil_moment_knm": 0,
+      "left_flexure_ur": null,
+      "rc_status": "NOT_EVALUATED"
+    },
+    {
+      "case": "fixed-slab-4",
+      "input_sha256": "01f6e39e8272ad2a0ad83cbc8ea1c72838c793d1e64cd933c6132e0d19588035",
+      "mesh": {
+        "nodes": 65,
+        "quads": 48,
+        "height_elements": 2,
+        "longitudinal_elements": 4,
+        "transverse_elements": 4,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 8.0,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          0.0,
+          -4.085620730620576e-14,
+          0.0
+        ],
+        "moment_residual_knm": [
+          0.0,
+          0.0,
+          4.440892098500626e-15
+        ],
+        "force_norm_kn": 4.085620730620576e-14,
+        "moment_norm_knm": 4.440892098500626e-15
+      },
+      "tip_left_m": 0.0,
+      "tip_right_m": -0.0,
+      "base_center_down_m": 1.4437653356481487e-05,
+      "max_settlement_m": 1.4437653356481507e-05,
+      "supports": {
+        "mode": "FIXED_JUNCTION_LINES",
+        "anchors": [
+          {
+            "node": "N3",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N2",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N27",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N40",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N53",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N11",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N10",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N31",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N44",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N57",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          }
+        ],
+        "soil_k_kn_m3": null,
+        "contact_status": "NOT_EVALUATED_FIXED_JUNCTION",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 0,
+        "contact_nodes": 0,
+        "lifted_nodes": 0,
+        "max_pressure_kpa": null
+      },
+      "soil_force_kn": 0,
+      "soil_moment_knm": 0,
+      "left_flexure_ur": null,
+      "rc_status": "NOT_EVALUATED"
+    },
+    {
+      "case": "fixed-slab-8",
+      "input_sha256": "b01ec65a9a647b4d06c421b90515efdbb999275d6233988a06e6ba9f5969899f",
+      "mesh": {
+        "nodes": 85,
+        "quads": 64,
+        "height_elements": 2,
+        "longitudinal_elements": 4,
+        "transverse_elements": 8,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 8.0,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          0.0,
+          2.398081733190338e-13,
+          0.0
+        ],
+        "moment_residual_knm": [
+          -2.7355895326763857e-13,
+          0.0,
+          -6.572520305780927e-14
+        ],
+        "force_norm_kn": 2.398081733190338e-13,
+        "moment_norm_knm": 2.8134374567399987e-13
+      },
+      "tip_left_m": 0.0,
+      "tip_right_m": -0.0,
+      "base_center_down_m": 1.4437653356481526e-05,
+      "max_settlement_m": 1.4437653356481533e-05,
+      "supports": {
+        "mode": "FIXED_JUNCTION_LINES",
+        "anchors": [
+          {
+            "node": "N3",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N2",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N35",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N52",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N69",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N19",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N18",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N43",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N60",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N77",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          }
+        ],
+        "soil_k_kn_m3": null,
+        "contact_status": "NOT_EVALUATED_FIXED_JUNCTION",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 0,
+        "contact_nodes": 0,
+        "lifted_nodes": 0,
+        "max_pressure_kpa": null
+      },
+      "soil_force_kn": 0,
+      "soil_moment_knm": 0,
+      "left_flexure_ur": null,
+      "rc_status": "NOT_EVALUATED"
+    },
+    {
+      "case": "fixed-slab-12",
+      "input_sha256": "7456cc85326ff19e0a4792c58168b4a839725d0b3e6b3b61d87cb8742f5bec2d",
+      "mesh": {
+        "nodes": 105,
+        "quads": 80,
+        "height_elements": 2,
+        "longitudinal_elements": 4,
+        "transverse_elements": 12,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 8.275862068965523,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          0.0,
+          1.0516032489249483e-12,
+          0.0
+        ],
+        "moment_residual_knm": [
+          -8.100187187665142e-13,
+          0.0,
+          -3.730349362740526e-14
+        ],
+        "force_norm_kn": 1.0516032489249483e-12,
+        "moment_norm_knm": 8.10877225841838e-13
+      },
+      "tip_left_m": 0.0,
+      "tip_right_m": -0.0,
+      "base_center_down_m": 1.443765335648158e-05,
+      "max_settlement_m": 1.4437653356481689e-05,
+      "supports": {
+        "mode": "FIXED_JUNCTION_LINES",
+        "anchors": [
+          {
+            "node": "N3",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N2",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N43",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N64",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N85",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N27",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N26",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N55",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N76",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          },
+          {
+            "node": "N97",
+            "dofs": [
+              "DX",
+              "DY",
+              "DZ",
+              "RX",
+              "RY",
+              "RZ"
+            ],
+            "basis": "Explicit fully fixed wall/base junction line"
+          }
+        ],
+        "soil_k_kn_m3": null,
+        "contact_status": "NOT_EVALUATED_FIXED_JUNCTION",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 0,
+        "contact_nodes": 0,
+        "lifted_nodes": 0,
+        "max_pressure_kpa": null
+      },
+      "soil_force_kn": 0,
+      "soil_moment_knm": 0,
+      "left_flexure_ur": null,
+      "rc_status": "NOT_EVALUATED"
+    },
+    {
+      "case": "uniform",
+      "input_sha256": "ef60ba7f57a79391a4a23dfd5f8ea92c88899d961182c81a5a82a17291df33db",
+      "mesh": {
+        "nodes": 85,
+        "quads": 64,
+        "height_elements": 4,
+        "longitudinal_elements": 4,
+        "transverse_elements": 4,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 4.0,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          4.545588231961321e-13,
+          1.5213941217950833e-11,
+          -1.873362869762946e-11
+        ],
+        "moment_residual_knm": [
+          -2.5510593637534384e-11,
+          -4.2931841691115784e-13,
+          -4.793027086336112e-12
+        ],
+        "force_norm_kn": 2.4137511787416177e-11,
+        "moment_norm_knm": 2.5960504823536475e-11
+      },
+      "tip_left_m": -6.258766956124707e-16,
+      "tip_right_m": 5.501305498120875e-16,
+      "base_center_down_m": 0.003000000000000224,
+      "max_settlement_m": 0.003000000000000869,
+      "supports": {
+        "mode": "WINKLER_COMPRESSION_ONLY",
+        "anchors": [
+          {
+            "node": "N0",
+            "dofs": [
+              "DX",
+              "DZ"
+            ]
+          },
+          {
+            "node": "N68",
+            "dofs": [
+              "DX"
+            ]
+          }
+        ],
+        "soil_k_kn_m3": 20000.0,
+        "contact_status": "PASS_DISCRETE_COMPRESSION_ONLY",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 3.4,
+        "contact_nodes": 35,
+        "lifted_nodes": 0,
+        "max_pressure_kpa": 60.00000000001738
+      },
+      "soil_force_kn": 204.0000000000152,
+      "soil_moment_knm": -4.792388708096951e-12,
+      "left_flexure_ur": null,
+      "rc_status": "NOT_EVALUATED"
+    },
+    {
+      "case": "asymmetric-4",
+      "input_sha256": "8d607439d153eea91c7b4161a6fcb6e6b9d06fd622c771eea4547ed55a158a3d",
+      "mesh": {
+        "nodes": 85,
+        "quads": 64,
+        "height_elements": 4,
+        "longitudinal_elements": 4,
+        "transverse_elements": 4,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 4.0,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          -1.9227508474273236e-11,
+          1.1570522318038456e-11,
+          -8.707701226740028e-12
+        ],
+        "moment_residual_knm": [
+          -1.857758391565767e-11,
+          -5.8055782403698686e-12,
+          2.6849189538324936e-11
+        ],
+        "force_norm_kn": 2.4070690257959885e-11,
+        "moment_norm_knm": 3.316188085307068e-11
+      },
+      "tip_left_m": 0.007953141483636367,
+      "tip_right_m": -0.0067681939906198176,
+      "base_center_down_m": 0.0016183019507596634,
+      "max_settlement_m": 0.004302818209430928,
+      "supports": {
+        "mode": "WINKLER_COMPRESSION_ONLY",
+        "anchors": [
+          {
+            "node": "N0",
+            "dofs": [
+              "DX",
+              "DZ"
+            ]
+          },
+          {
+            "node": "N68",
+            "dofs": [
+              "DX"
+            ]
+          }
+        ],
+        "soil_k_kn_m3": 20000.0,
+        "contact_status": "PASS_DISCRETE_COMPRESSION_ONLY",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 2.7874999999999996,
+        "contact_nodes": 25,
+        "lifted_nodes": 10,
+        "max_pressure_kpa": 86.05636418861856
+      },
+      "soil_force_kn": 119.00000000001157,
+      "soil_moment_knm": 49.000000000026844,
+      "left_flexure_ur": 0.23177342505927864,
+      "rc_status": "REVIEW_FLEXURE_ONLY"
+    },
+    {
+      "case": "asymmetric-6",
+      "input_sha256": "1d712c47df8707367fba244d5f113a753fcb7ead7b0c961e7c14e84ea4db1d7f",
+      "mesh": {
+        "nodes": 115,
+        "quads": 88,
+        "height_elements": 6,
+        "longitudinal_elements": 4,
+        "transverse_elements": 6,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 4.0,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          6.813317965370658e-11,
+          -2.670907939261724e-11,
+          -2.390976305832737e-11
+        ],
+        "moment_residual_knm": [
+          -4.704236999941713e-12,
+          7.461967155286686e-11,
+          -9.386252886045554e-11
+        ],
+        "force_norm_kn": 7.698819299886667e-11,
+        "moment_norm_knm": 1.200016647904903e-10
+      },
+      "tip_left_m": 0.008092625010822984,
+      "tip_right_m": -0.006920956136703554,
+      "base_center_down_m": 0.0016400586759761086,
+      "max_settlement_m": 0.004384065402133992,
+      "supports": {
+        "mode": "WINKLER_COMPRESSION_ONLY",
+        "anchors": [
+          {
+            "node": "N0",
+            "dofs": [
+              "DX",
+              "DZ"
+            ]
+          },
+          {
+            "node": "N92",
+            "dofs": [
+              "DX"
+            ]
+          }
+        ],
+        "soil_k_kn_m3": 20000.0,
+        "contact_status": "PASS_DISCRETE_COMPRESSION_ONLY",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 2.908333333333333,
+        "contact_nodes": 35,
+        "lifted_nodes": 10,
+        "max_pressure_kpa": 87.68130804267985
+      },
+      "soil_force_kn": 118.99999999997328,
+      "soil_moment_knm": 48.99999999990612,
+      "left_flexure_ur": 0.2320995143273803,
+      "rc_status": "REVIEW_FLEXURE_ONLY"
+    },
+    {
+      "case": "asymmetric-8",
+      "input_sha256": "1e87aeeb9323cf7e52514ad07ceeaec7d1e1d6836b5740dd97c46e8cf88eaef8",
+      "mesh": {
+        "nodes": 145,
+        "quads": 112,
+        "height_elements": 8,
+        "longitudinal_elements": 4,
+        "transverse_elements": 8,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 4.0,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          -2.2415513889484373e-10,
+          -7.676992375138525e-11,
+          1.6058265828178264e-11
+        ],
+        "moment_residual_knm": [
+          1.4561241101773703e-11,
+          -2.6101831807068265e-10,
+          2.655302644427593e-10
+        ],
+        "force_norm_kn": 2.3748055791405037e-10,
+        "moment_norm_knm": 3.7262435970547297e-10
+      },
+      "tip_left_m": 0.008339261981152006,
+      "tip_right_m": -0.0071698802326418815,
+      "base_center_down_m": 0.0016109750225207253,
+      "max_settlement_m": 0.004453191837321379,
+      "supports": {
+        "mode": "WINKLER_COMPRESSION_ONLY",
+        "anchors": [
+          {
+            "node": "N0",
+            "dofs": [
+              "DX",
+              "DZ"
+            ]
+          },
+          {
+            "node": "N116",
+            "dofs": [
+              "DX"
+            ]
+          }
+        ],
+        "soil_k_kn_m3": 20000.0,
+        "contact_status": "PASS_DISCRETE_COMPRESSION_ONLY",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 2.6062499999999997,
+        "contact_nodes": 40,
+        "lifted_nodes": 15,
+        "max_pressure_kpa": 89.06383674642758
+      },
+      "soil_force_kn": 118.99999999992322,
+      "soil_moment_knm": 49.00000000026552,
+      "left_flexure_ur": 0.2322461891988128,
+      "rc_status": "REVIEW_FLEXURE_ONLY"
+    },
+    {
+      "case": "asymmetric-12",
+      "input_sha256": "3829f02e2eccac1ddcfb3555f71b3fef64fa8d64622ca632de81946a48878155",
+      "mesh": {
+        "nodes": 205,
+        "quads": 160,
+        "height_elements": 12,
+        "longitudinal_elements": 4,
+        "transverse_elements": 12,
+        "wall_joint_offset_m": 0.15,
+        "max_axis_step_ratio": 4.137931034482762,
+        "sampling": "2x2 natural Gauss points, not extrapolated corners"
+      },
+      "equilibrium": {
+        "status": "PASS",
+        "force_residual_kn": [
+          -7.279510327862226e-11,
+          -5.997957686076916e-10,
+          -6.701128540953505e-11
+        ],
+        "moment_residual_knm": [
+          4.914575413295097e-10,
+          -6.74162947689183e-11,
+          -6.090037987793728e-10
+        ],
+        "force_norm_kn": 6.079018041372101e-10,
+        "moment_norm_knm": 7.854687127172687e-10
+      },
+      "tip_left_m": 0.008395851072528132,
+      "tip_right_m": -0.007229606742906889,
+      "base_center_down_m": 0.0016137066951089846,
+      "max_settlement_m": 0.004479294490307967,
+      "supports": {
+        "mode": "WINKLER_COMPRESSION_ONLY",
+        "anchors": [
+          {
+            "node": "N0",
+            "dofs": [
+              "DX",
+              "DZ"
+            ]
+          },
+          {
+            "node": "N164",
+            "dofs": [
+              "DX"
+            ]
+          }
+        ],
+        "soil_k_kn_m3": 20000.0,
+        "contact_status": "PASS_DISCRETE_COMPRESSION_ONLY",
+        "base_area_m2": 3.4,
+        "contact_area_tributary_m2": 2.5458333333333334,
+        "contact_nodes": 55,
+        "lifted_nodes": 20,
+        "max_pressure_kpa": 89.58588980615934
+      },
+      "soil_force_kn": 118.99999999940019,
+      "soil_moment_knm": 48.99999999939099,
+      "left_flexure_ur": 0.232350510044495,
+      "rc_status": "REVIEW_FLEXURE_ONLY"
+    }
+  ]
+}
