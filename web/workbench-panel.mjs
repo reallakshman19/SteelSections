@@ -627,7 +627,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     b.onclick=()=>showHud(key,{focus:true});nav.append(b);
   }
   const moreNav=document.createElement("button");moreNav.type="button";moreNav.className="secondary wb-quick-nav-toggle";moreNav.textContent="All panels ▸";moreNav.onclick=()=>{hud.classList.remove("wb-quick-card");syncToolArrows();};nav.append(moreNav);
-  mountStructuralExchange(q("uxml-preview"));
+  mountStructuralExchange(q("uxml-preview"),{getModel:()=>store.getModel(),onApplyDraft:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before replacing the workbench.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_geometry_draft");state("UXML geometry draft imported — structural mechanics unresolved; analysis held.");}});
   showHud("inspector-box");
 
   let selectedId = null;
@@ -3080,7 +3080,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let jsonDirty = false;
   let jsonEdited = false;
   function refreshWorkspaceState(){
-    const model=store.getModel(),status=jsonEdited?"RAW DRAFT":inspectRawWorkbench(model).length?"INPUT HOLD":currentResult&&currentResultModel&&lastSolvedRevision===rev?"SOLVED":lastSolvedRevision!==null?"STALE":"UNSOLVED";
+    const model=store.getModel(),status=jsonEdited?"RAW DRAFT":(inspectRawWorkbench(model).length||model.metadata?.uxml_geometry_draft||model.joint_ports?.some(p=>p.connection_kind==="uxml_unresolved"))?"INPUT HOLD":currentResult&&currentResultModel&&lastSolvedRevision===rev?"SOLVED":lastSolvedRevision!==null?"STALE":"UNSOLVED";
     const outcome=status==="SOLVED"?(workbenchResultBody(currentResult)?.analysis_status??"REVIEW"):null;
     projectStatus.textContent=status+(outcome?" · "+outcome:"")+" · r"+(model.revision??"?");
     projectStatus.dataset.state=status;projectStatus.dataset.outcome=outcome??"";
@@ -3308,6 +3308,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     try{
     const m = canonicalSnapshot();
     assertRawWorkbench(m);
+    if(m.metadata?.uxml_geometry_draft||m.joint_ports?.some(p=>p.connection_kind==="uxml_unresolved"))throw Error("UXML geometry draft: structural intent unresolved; review connections, supports, loads and material basis before analysis.");
     const windIssues=environmentalWindIssues(m,{requireCombinations:true});if(windIssues.length)throw Error(windIssues[0].detail);
     const seismicIssues=environmentalSeismicIssues(m,{requireCombinations:true});if(seismicIssues.length)throw Error(seismicIssues[0].detail);
     const externalIssues=externalTransferIssues(m,{requireCombinations:true});if(externalIssues.length)throw Error(externalIssues[0].detail);
