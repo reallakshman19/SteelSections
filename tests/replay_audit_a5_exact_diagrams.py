@@ -30,14 +30,14 @@ try:
         expected={"POINT":-8*a0*a0*(3*L-a0)/(6*EI)*1000,"UDL":-4*L**4/(8*EI)*1000,"TRAP":(-2*L**4/8-22*L**5/120)/EI*1000}
         for case,degree in [("POINT",3),("UDL",4),("TRAP",5)]:
             box.get_by_label("Member action combination",exact=True).select_option("ULS_"+case)
-            box.get_by_label("Exact section diagram component",exact=True).select_option("1")
+            box.get_by_label("Exact section action",exact=True).select_option("1")
             expect(f).to_have_attribute("data-native-combo","ULS_"+case)
             if case=="POINT":
                 expect(f.locator('[data-native-jump="0.75"]')).to_have_count(1)
                 expect(f.locator('[data-exact-interval]')).to_have_count(2)
                 f.scroll_into_view_if_needed();page.screenshot(path=a.evidence/"point-shear-jump.png")
             else:expect(f.locator("[data-native-jump]")).to_have_count(0)
-            box.get_by_label("Exact section diagram component",exact=True).select_option("4")
+            box.get_by_label("Exact section action",exact=True).select_option("4")
             assert f.locator('[data-rendering="exact-bezier"]').count()==2
             f.scroll_into_view_if_needed();page.screenshot(path=a.evidence/(case.lower()+"-bending.png"))
             box.get_by_label("Exact displacement combination",exact=True).select_option("SLS_"+case)
