@@ -436,7 +436,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   benchmarkButton.title="Bentley benchmark library";benchmarkButton.setAttribute("aria-label","Open benchmark library");
   benchmarkButton.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 21V5h14v16H5Z M8 15l3-3 3 2 3-5 M8 18h9 M9 3h6v4H9Z"/></svg><span>Benchmarks</span>';
   analysisActions.append(q("solve"),q("cancel"),methodLabel,benchmarkButton,canvasFocusButton);
-  benchmarkButton.onclick=()=>{showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");if(panel){panel.openBenchmark();panel.scrollIntoView({block:"nearest"});panel.querySelector("summary")?.focus();}};
+  benchmarkButton.onclick=()=>{showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");if(panel){panel.openBenchmark();const heading=panel.querySelector("summary");heading?.scrollIntoView({block:"start",inline:"nearest"});heading?.focus({preventScroll:true});}};
   let canvasFocused=false;
   function setCanvasFocus(value){canvasFocused=Boolean(value);host.classList.toggle("wb-canvas-focus",canvasFocused);canvasFocusButton.setAttribute("aria-pressed",String(canvasFocused));canvasFocusButton.textContent=canvasFocused?"Restore workspace":"Focus canvas";}
   canvasFocusButton.onclick=()=>setCanvasFocus(!canvasFocused);
@@ -2056,7 +2056,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         if(/^bentley-b5-0[2-5]$/.test(group)&&store.getModel().code_basis==="AISC360_ASCE7_ACI318"){
           showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");
           if(!panel){state("Bentley public reference workspace unavailable.");return;}
-          panel.openBenchmark(group.slice("bentley-".length).toUpperCase());panel.scrollIntoView({block:"nearest"});return;
+          panel.openBenchmark(group.slice("bentley-".length).toUpperCase());panel.querySelector("summary")?.scrollIntoView({block:"start",inline:"nearest"});return;
         }
         // Existing isolated diagnostic panels own the actual source inputs and
         // calculations. No benchmark overwrites the project or applies settings.

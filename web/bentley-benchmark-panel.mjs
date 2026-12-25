@@ -31,7 +31,7 @@ export function mountBentleyBenchmarkPanel(host,{call,onLoad}){
    const blob=new Blob([reply.model_json],{type:"application/json"}),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download=reply.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
    status.textContent=c.id+" public reference model downloaded. Open as a separate model; your current project is unchanged.";
   }catch(e){status.textContent=e.message||String(e);}finally{download.disabled=false;}};
-  detail.append(download);
+  const actions=el("div");actions.className="wb-tools";actions.append(download);detail.insertBefore(actions,detail.children[2]??null);
   if(onLoad){
    const loadModel=el("button","Load "+c.id+" benchmark");loadModel.type="button";loadModel.dataset.bentleyLoad=c.id;
    loadModel.onclick=async()=>{loadModel.disabled=true;try{
@@ -42,7 +42,7 @@ export function mountBentleyBenchmarkPanel(host,{call,onLoad}){
     const raw=JSON.parse(reply.model_json);if(raw.schema!=="steel-sections/workbench-v2")throw Error("Unsupported benchmark model");
     status.textContent=onLoad(raw,c)?"Public benchmark loaded; solve separately.":"Load cancelled; project unchanged.";
    }catch(e){status.textContent=e.message||String(e);}finally{loadModel.disabled=false;}};
-   detail.append(loadModel);
+   actions.prepend(loadModel);
   }
  };
  const load=async()=>{

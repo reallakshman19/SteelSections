@@ -35,6 +35,7 @@ def main():
             expect(panel.locator("select")).to_be_visible(timeout=60000)
             expect(panel.get_by_label("Bentley benchmark",exact=True)).to_have_count(1)
             expect(panel.get_by_label("Bentley benchmark",exact=True).locator("option")).to_have_count(5,timeout=60000)
+            expect(panel.get_by_label("Bentley benchmark",exact=True)).to_be_in_viewport(ratio=0.5)
             return panel
         def download(locator,path):
             with page.expect_download(timeout=120000) as ev:locator.click()
