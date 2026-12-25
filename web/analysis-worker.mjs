@@ -39,6 +39,7 @@ const sourcePaths = [
   "core/ltb_solver.py",
   "core/material_stiffness_basis.py",
   "core/member_deflection.py",
+  "core/member_diagram_fields.py",
   "core/member_line_load.py",
   "core/member_orientation.py",
   "core/open_section_warping.py",

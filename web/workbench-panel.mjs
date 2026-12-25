@@ -94,6 +94,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <option value="T1_2Tier_Rack_BS5950">T1: 2-Tier Rack + Overrides/Detach (BS 5950)</option>
       <option value="T2_Mixed_Sleeper_Corridor_EC3">T2: Mixed Sleeper Corridor (EC3/EC2)</option>
       <option value="T3_Equipment_Combined_Footing_Plate2D_EC3">T3: Combined Footing + 2D Plate (EC3/EC2)</option>
+      <option value="AUDIT_A5_native_member_diagrams">A5: signed BMD/SFD and displacement benchmark (test)</option>
       <optgroup label="US source benchmarks (test models, not approved designs)">
       <option value="US_F3_W21x48_F3B">F3-1: W21x48 flange local buckling (F.3B)</option>
       <option value="US_F6_W12x58_F5">F6-1: W12x58 minor yielding (F.5)</option>
@@ -3227,7 +3228,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const resp = await fetch(`../data/examples/${name}.json`);
     if (!resp.ok) throw new Error(`Failed to fetch example ${name} (HTTP ${resp.status})`);
     const raw = await resp.json();
-    load(raw.model ?? raw, name.startsWith("US_")?`Loaded US source benchmark ${name}; test model, solve separately.`:`Loaded industrial prototype ${name}; solve separately.`);
+    load(raw.model ?? raw, name.startsWith("AUDIT_")?`Loaded engineering benchmark ${name}; test model, solve separately.`:name.startsWith("US_")?`Loaded US source benchmark ${name}; test model, solve separately.`:`Loaded industrial prototype ${name}; solve separately.`);
   });
   q("file").onchange = run(async () => {
     const input = q("file");
