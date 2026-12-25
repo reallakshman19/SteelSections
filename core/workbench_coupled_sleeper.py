@@ -187,6 +187,13 @@ def assess(model, fe, combos, use_p_delta, unilateral):
                 fbal=vectors[:,:3].sum(axis=0);mbal=(vectors[:,3:]+np.cross(xyz,vectors[:,:3])).sum(axis=0)
                 scale=max(1.,float(np.sum(abs(p))))
                 if max(abs(fbal))>1e-6*scale or max(abs(mbal))>1e-6*scale*max(1.,float(np.max(abs(xyz)))):raise ValueError("Recovered frame global equilibrium failure")
+                coupled_ends={}
+                for mid,mem in fe.members.items():
+                    if len(mem.sub_members)!=1:raise ValueError("Coupled end recovery requires the canonical one-edge member")
+                    sub=next(iter(mem.sub_members.values()))
+                    gd=np.r_[disp[6*sub.i_node.ID:6*sub.i_node.ID+6],disp[6*sub.j_node.ID:6*sub.j_node.ID+6]]
+                    ld=sub.T()@gd;end=(sub.ke()@ld+np.asarray(sub.fer(name)).ravel())
+                    coupled_ends[mid]=end.tolist()
                 staged={}
                 for d in inputs:
                     sid=d["s"].id;ss=d["ss"];j=d["seat_slice"];f=fine[sid];c=coarse[sid]
@@ -198,6 +205,7 @@ def assess(model, fe, combos, use_p_delta, unilateral):
                     staged[sid]={"status":"REVIEW_MESH_CONVERGED" if max(comparisons.values())<=.02 else "REVIEW_REFINE_MESH",
                         "rigid_frame_seat_force_down_kn":pf[j].tolist(),"seat_ids":[r["support_id"] for r in ss["supports"]],
                         "mesh_relative_differences":comparisons,"coarse":c,"fine":f,
+                        "member_local_end_actions":coupled_ends,"member_end_action_basis":"Local nodal member-end forces [Fx,Fy,Fz,Mx,My,Mz] i then j; not cut actions.",
                         "frame_nodes_m_rad":{n.name:disp[6*n.ID:6*n.ID+6].tolist() for n in node_order},
                         "frame_support_reactions_kn_knm":{sp.id:rx[6*fe.nodes[sp.port_id].ID:6*fe.nodes[sp.port_id].ID+6].tolist() for sp in model.supports},
                         "frame_free_residual":residual,"frame_force_residual_xyz_kn":fbal.tolist(),"frame_moment_residual_xyz_knm":mbal.tolist(),
@@ -210,6 +218,6 @@ def assess(model, fe, combos, use_p_delta, unilateral):
         return {d["s"].id:{"schema":SCHEMA,"scope":SCOPE,"status":"REVIEW_ONLY" if cases[d["s"].id] and all(c["status"]=="REVIEW_MESH_CONVERGED" for c in cases[d["s"].id].values()) else "HOLD_OR_REFINE",
                       "source":reviews[d["s"].id]["source"],"snapshot":d["ss"],"effective_ei_knm2":d["EI"],"frame_condensed_stiffness_kn_m":kf.tolist(),
                       "global_seat_order":[r["support_id"] for r in all_supports],"simultaneous_sleeper_ids":[x["s"].id for x in inputs],"cases":cases[d["s"].id],
-                      "code_check_status":"NOT_EVALUATED","warning":"Vertical displacement compatibility and mutual frame/soil response only. Remaining restraints are independent paths. Bilateral seat tension requires actual anchorage qualification. Original rigid frame results and one-way checks are SEPARATE; no coupled code resistance, member envelopes, lateral soil or construction approval."} for d in inputs}
+                      "code_check_status":"NOT_EVALUATED","warning":"Vertical displacement compatibility and mutual frame/soil response only. Remaining restraints are independent paths. Bilateral seat tension requires actual anchorage qualification. Original rigid frame results and one-way checks are SEPARATE; no coupled code resistance, continuous member envelopes, lateral soil or construction approval."} for d in inputs}
     except (ValueError,TypeError,KeyError,AttributeError,StopIteration,RuntimeError,np.linalg.LinAlgError) as exc:
         return {sid:_hold(str(exc),cases[sid]) for sid in reviews}

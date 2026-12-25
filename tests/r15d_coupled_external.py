@@ -78,7 +78,7 @@ def portal(raw,case,mesh_divisions=128):
             if m["ni_port"]==n:force+=ef[1]
             if m["nj_port"]==n:force+=ef[7]
         Q.append(force)
-    return xs,u,R,np.asarray(Q),{n:ops.nodeDisp(i) for n,i in ids.items()}
+    return xs,u,R,np.asarray(Q),{n:ops.nodeDisp(i) for n,i in ids.items()},{m["id"]:ops.eleResponse(i,"localForce") for i,m in enumerate(raw["members"],1)}
 
 def spatial_rack(raw,case):
     ops.wipe();ops.model("basic","-ndm",3,"-ndf",6)
@@ -121,7 +121,7 @@ def spatial_rack(raw,case):
                 if m["nj_port"]==n:force+=ef[7]
             Q.append(force)
         out[sid]=(xs,u,R,np.asarray(Q))
-    return out,{n:ops.nodeDisp(i) for n,i in ids.items()}
+    return out,{n:ops.nodeDisp(i) for n,i in ids.items()},{m["id"]:ops.eleResponse(i,"localForce") for i,m in enumerate(raw["members"],1)}
 
 
 def main():
@@ -133,18 +133,22 @@ def main():
     raw=json.loads((Path(__file__).resolve().parents[1]/"data/examples/R15D_coupled_portal.json").read_text())
     model=solve_json(json.dumps(raw));r=json.loads(model)["result"]["coupled_sleeper_studies"]["SL"]
     for case in ("S","U"):
-        f=r["cases"][case]["fine"];xs,u,R,Q,D=portal(raw,case)
+        f=r["cases"][case]["fine"];xs,u,R,Q,D,ends=portal(raw,case)
         assert np.allclose(xs,f["station_m"],atol=1e-9)
         diff={"settlement_m":float(np.max(abs(u-f["settlement_m"]))),"ground_kn":float(np.max(abs(R-f["ground_reaction_kn"]))),"seat_kn":float(np.max(abs(Q-f["seat_force_down_kn"]))),"frame_m_rad":max(float(np.max(abs(np.asarray(d)-r["cases"][case]["frame_nodes_m_rad"][n]))) for n,d in D.items())}
+        diff["member_local_end_kn_knm"]=max(float(np.max(abs(np.asarray(v)-r["cases"][case]["member_local_end_actions"][mid]))) for mid,v in ends.items())
+        assert diff["member_local_end_kn_knm"]<1e-4,diff
         assert diff["settlement_m"]<1e-6 and diff["ground_kn"]<1e-5 and diff["seat_kn"]<1e-4 and diff["frame_m_rad"]<1e-6,diff
         receipt["portal"].append({"case":case,"max_absolute_difference":diff,"seat_kn":Q.tolist(),"ground_total_kn":float(sum(R)),"mesh_nodes":len(xs)})
     raw=json.loads((Path(__file__).resolve().parents[1]/"data/examples/R15D_coupled_spatial_rack.json").read_text())
     r=json.loads(solve_json(json.dumps(raw)))["result"]["coupled_sleeper_studies"];receipt["spatial_rack"]=[]
     for case in ("S","U"):
-        ref,D=spatial_rack(raw,case)
+        ref,D,ends=spatial_rack(raw,case)
         for sid,(xs,u,R,Q) in ref.items():
             c=r[sid]["cases"][case];f=c["fine"];assert np.allclose(xs,f["station_m"],atol=1e-9)
             diff={"settlement_m":float(np.max(abs(u-f["settlement_m"]))),"ground_kn":float(np.max(abs(R-f["ground_reaction_kn"]))),"seat_kn":float(np.max(abs(Q-f["seat_force_down_kn"]))),"frame_m_rad":max(float(np.max(abs(np.asarray(d)-c["frame_nodes_m_rad"][n]))) for n,d in D.items())}
+            diff["member_local_end_kn_knm"]=max(float(np.max(abs(np.asarray(v)-c["member_local_end_actions"][mid]))) for mid,v in ends.items())
+            assert diff["member_local_end_kn_knm"]<1e-4,diff
             assert diff["settlement_m"]<1e-6 and diff["ground_kn"]<1e-5 and diff["seat_kn"]<1e-4 and diff["frame_m_rad"]<1e-6,diff
             receipt["spatial_rack"].append({"case":case,"sleeper":sid,"max_absolute_difference":diff,"seat_kn":Q.tolist(),"ground_total_kn":float(sum(R)),"mesh_nodes":len(xs)})
 

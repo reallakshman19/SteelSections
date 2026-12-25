@@ -13,7 +13,7 @@ unconverged contact returns HOLD. Refined meshes compare 6 quantities at a 2%
 threshold. Model and mesh budgets are transparent. Actual source E, effective
 EI, unit weight, modulus, direct loads and physical seat intent are required.
 The ordinary frame result and #104 one-way component path remain separate rigid
-references. No coupled member envelopes, soil bearing resistance, lateral or
+references. Coupled native local member end forces are recovered, but no coupled continuous member envelopes, soil bearing resistance, lateral or
 torsional soil response, anchored seat capacity or concrete code resistance
 claimed. Current UXML and signed handovers explicitly label the rigid-reference
 basis and keep the coupled receipt separately; no silent downstream reuse.
@@ -28,7 +28,7 @@ basis and keep the coupled receipt separately; no silent downstream reuse.
 - [x] Actual OpenSees 3.7.1 ENT and elasticBeamColumn: seven independent
   spring controls, 2 portal combinations, 4 spatial rack sleeper/case
   comparisons (2 linked sleepers, 4 seats, gravity + lateral action).
-  Max absolute seat force difference 1.852e-7 kN; max displacement difference
+  Max absolute seat force and local member end force differences 1.852e-7 kN / kNm; max displacement difference
   9.223e-10 m. These are model/test agreement, not project design accuracy.
 - [x] Benchmarks icon loads both authorable synthetic models; distinct
   source/seat review, native WASM solve, signed pressure/settlement SVG,
