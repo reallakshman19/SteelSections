@@ -104,6 +104,17 @@ export function resolveArrayTemplateId(templateId, { storedLegacy = false } = {}
   throw Error("Unknown array topology: " + templateId);
 }
 
+// Existing per-ID ties remain physical declarations, not regenerated defaults.
+export function existingTieBasis(ties){
+  const rows=ties??[], sections=[...new Set(rows.map(t=>t.section))];
+  const pinnedI=[false,false,false,true,true,true],pinnedJ=[false,false,false,false,true,true],rigid=Array(6).fill(false);
+  const same=(a,b)=>Array.isArray(a)&&a.length===6&&a.every((v,i)=>v===b[i]);
+  const modes=[...new Set(rows.map(t=>t.pinned===true&&same(t.releases_i,pinnedI)&&same(t.releases_j,pinnedJ)?"pinned":
+    t.pinned!==true&&same(t.releases_i,rigid)&&same(t.releases_j,rigid)?"rigid":"custom"))];
+  return {count:rows.length,sections,modes,section:sections.length===1?sections[0]:null,
+    pinned:modes.length===1&&modes[0]!=="custom"?modes[0]==="pinned":null};
+}
+
 export function isParametricSnapshot(model, definition) {
   if (definition?.parameters?._source_kind === "parametric_snapshot") return true;
   if (definition?.id !== "ADEF-01" || !arrayTemplateAliases.has(definition.template_id)) return false;
@@ -233,9 +244,12 @@ function sectionTopology(templateId, params) {
 
   // Goalpost / Pipe Rack portal
   const tiers = Math.max(1, Math.trunc(Number(params.tiers ?? 1)));
-  const rawHeights = Array.isArray(params.tier_heights_m) && params.tier_heights_m.length === tiers
-    ? params.tier_heights_m.map(Number)
-    : Array.from({ length: tiers }, (_, i) => (h * (i + 1)) / tiers);
+  const entered=params.tier_heights_m;
+  if(entered!=null&&(!Array.isArray(entered)||entered.length!==tiers||entered.some((v,i)=>typeof v!=="number"||!Number.isFinite(v)||v<=0||(i&&v<=entered[i-1]))||Math.abs(entered.at(-1)-h)>1e-8))
+    throw Error("Explicit tier elevations must be strictly increasing positive metres, match tier count and end at the stated overall height.");
+  const rawHeights=entered??Array.from({length:tiers},(_,i)=>h*(i+1)/tiers);
+  if(useBrace&&(!Number.isFinite(bOff)||bOff<=0||bOff>=.49*w||rawHeights.some((v,i)=>bOff>=(v-(i?rawHeights[i-1]:0))*.9)))
+    throw Error("Knee brace offset must fit the actual portal width and every tier height.");
 
   const ports = [["L0", 0, 0, true], ["R0", w, 0, true]];
   const mems = [];
@@ -709,8 +723,11 @@ export function createWorkbenchStore(initialModel = null) {
 
         const portMap = new Map(draft.joint_ports.map((p) => [p.id, p]));
         const activeInstances = [];
-        const tieSec = String(opts.tie_section || params.tie_section || params.beam_section);
-        const pinnedTies = opts.pinned_ties ?? true;
+        const priorTies=[...oldMembers.values()].filter(t=>t.role==="tie"&&t.provenance?.array_def_id===id);
+        const basis=existingTieBasis(priorTies);
+        const explicitSection=typeof opts.tie_section==="string"&&opts.tie_section.trim()?opts.tie_section.trim():null;
+        const tieSec=explicitSection??(basis.count?basis.section:String(params.tie_section||params.beam_section));
+        const pinnedTies=typeof opts.pinned_ties==="boolean"?opts.pinned_ties:basis.count?basis.pinned:true;
 
         stations.forEach((st) => {
           const prev = byStation.get(st);
@@ -814,9 +831,14 @@ export function createWorkbenchStore(initialModel = null) {
               if (!pa || !pb) continue;
               const tid = `${id}_TIE_${aInst.id}_TO_${bInst.id}_${slot}`;
               const oldT = oldMembers.get(tid);
-              if (oldT && aInst.override_ownership?.[tid]) {
-                draft.members.push(oldT);
+              if (oldT) {
+                if(oldT.role!=="tie"||oldT.provenance?.array_def_id!==id||oldT.ni_port!==pa.id||oldT.nj_port!==pb.id)
+                  throw Error("Existing tie ID has a different physical endpoint/source binding: "+tid);
+                // Never replace a surviving tie's section, roll, releases, effective
+                // lengths or source metadata simply because array geometry rebuilds.
+                if(!draft.members.some(m=>m.id===tid))draft.members.push(oldT);
               } else if (!draft.members.some((m) => m.id === tid)) {
+                if(!tieSec||pinnedTies===null)throw Error("New tie "+tid+" requires an explicit section and conventional end policy; existing mixed/custom ties will be preserved.");
                 draft.members.push({
                   id: tid,
                   ni_port: pa.id,

@@ -700,6 +700,46 @@ def _connection_screen(
         return {"status": "NOT_EVALUATED", "screen_tier": "not_evaluated", "reason": str(exc)}
 
 
+def foundation_footprint_conflicts(foundations, supports):
+    """Independent rectangular pad bodies cannot occupy the same volume.
+
+    Recompute from canonical dimensions/support datum on every solve, including
+    imported or reopened models. Edge contact is not positive overlap; unknown
+    vertical datum cannot authorize two independent bearing areas. This is a
+    geometry/coverage check, not a soil interaction or combined-footing solver.
+    """
+    tol = 1e-8
+    def bounds(f):
+        x, z = f.center_xz_m
+        return (x-f.B_m/2, x+f.B_m/2, z-f.L_m/2, z+f.L_m/2)
+    def vertical(f):
+        ss = [supports.get(k) for k in f.support_ids]
+        if not ss or any(a is None or a.orientation != "floor_post" for a in ss):
+            return None
+        ys = [a.xyz_m[1] for a in ss]
+        if max(ys)-min(ys)>1e-6:
+            return None
+        top=ys[0]-f.pedestal_h_m
+        return (top-f.h_m, top)
+    ordered=sorted(((f,bounds(f),vertical(f)) for f in foundations),key=lambda a:(a[1][0],a[0].id))
+    hits={}
+    for i,(f,a,va) in enumerate(ordered):
+        for j in range(i+1,len(ordered)):
+            g,b,vb=ordered[j]
+            dx=min(a[1],b[1])-max(a[0],b[0])
+            if b[0]>=a[1]-tol:break
+            dz=min(a[3],b[3])-max(a[2],b[2])
+            if dx<=tol or dz<=tol:continue
+            dy=None if va is None or vb is None else min(va[1],vb[1])-max(va[0],vb[0])
+            if dy is not None and dy<=tol:continue
+            kind="PAD_VOLUME_OVERLAP" if dy is not None else "PLAN_OVERLAP_DATUM_UNVERIFIED"
+            for main,other,vertical_main,vertical_other in ((f,g,va,vb),(g,f,vb,va)):
+                hits.setdefault(main.id,[]).append({"other_foundation_id":other.id,"kind":kind,
+                    "plan_overlap_m2":dx*dz,"vertical_overlap_m":dy,"pad_y_range_m":vertical_main,
+                    "other_pad_y_range_m":vertical_other})
+    return hits
+
+
 def assess_support_components(
     model: Any,
     reactions: dict[str, Any],
@@ -716,8 +756,15 @@ def assess_support_components(
     def hold_xz():
         return {"status":"NOT_EVALUATED","code_basis":model.code_basis,"screen_tier":"not_evaluated",
                 "reason":"Historical XZ array anchor/footing orientation is not qualified."}
+    conflicts=foundation_footprint_conflicts(model.foundations,supports)
+    def hold_overlap(f):
+        records=conflicts[f.id]
+        return {"status":"NOT_EVALUATED","code_basis":model.code_basis,
+                "geometry_status":"CONFLICT" if any(r["kind"]=="PAD_VOLUME_OVERLAP" for r in records) else "DATUM_UNVERIFIED",
+                "reason":"Independent foundation bearing and resistance withheld: overlapping pad footprint with "+", ".join(r["other_foundation_id"] for r in records)+". Verify separate elevations or model a combined footing. Frame reactions retained.",
+                "foundation_footprint_conflicts":records,"gov_ur":None,"cases":{}}
     foundations = {
-        f.id: hold_xz() if any(supports[x].port_id in xz_ports for x in f.support_ids)
+        f.id: hold_overlap(f) if f.id in conflicts else hold_xz() if any(supports[x].port_id in xz_ports for x in f.support_ids)
         else foundation_screen(f, [supports[x] for x in f.support_ids], reactions, uls, sls, model.code_basis)
         for f in model.foundations
     }
@@ -728,7 +775,7 @@ def assess_support_components(
     if model.code_basis==US_CODE:
         from core.us_aci_foundation_binding import evaluate as evaluate_aci_foundation
         for f in model.foundations:
-            if any(supports[x].port_id in xz_ports for x in f.support_ids):continue
+            if f.id in conflicts or any(supports[x].port_id in xz_ports for x in f.support_ids):continue
             value=evaluate_aci_foundation(model,f,reactions,physical_equilibrium)
             if value is not None:foundations[f.id]=value
     sleepers = {
