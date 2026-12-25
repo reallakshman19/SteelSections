@@ -120,15 +120,16 @@ export function parseStructuralXml(text,{maxBytes=UXML_LIMITS.maxBytes,maxRecord
   }
   return doc;
 }
-export function writeStructuralXml(doc){
+export function writeStructuralXml(doc,{compactAttributes=false}={}){
   if(!record(doc))fail('document object required');const order=orderFor(doc.schemaVersion);if(!profileOK(doc.schemaVersion,doc.profile))fail('unsupported profile');
   if(Object.keys(doc).some(k=>!['schemaVersion','profile',...order].includes(k)))fail('unknown root field; use versioned extension carrier');
   const stringify=v=>JSON.stringify(v,(_k,q)=>{if(typeof q==='number'&&!Number.isFinite(q))fail('nonfinite value');if(q===undefined)fail('undefined value');return q});
-  const data=v=>{if(!record(v))fail('JSON record must be an object');return escapeXml(stringify(v));};
+  const quote=compactAttributes?"'":'"';
+  const data=v=>{if(!record(v))fail('JSON record must be an object');const raw=stringify(v);return compactAttributes?raw.replace(/[&<>'\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,c=>{if(XML_CHARS.test(c))fail('illegal XML character');return ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&apos;'})[c]}):escapeXml(raw);};
   let lines=[`<UXML schemaVersion="${doc.schemaVersion}" profile="${doc.profile}">`];
   for(const k of order){
-    if(OBJECTS.has(k))lines.push(`  <${k} data="${data(doc[k])}"/>`);
-    else{if(!Array.isArray(doc[k]))fail('missing collection '+k);lines.push(`  <${k}>`);for(const v of doc[k])lines.push(`    <Item data="${data(v)}"/>`);lines.push(`  </${k}>`);}
+    if(OBJECTS.has(k))lines.push(`  <${k} data=${quote}${data(doc[k])}${quote}/>`);
+    else{if(!Array.isArray(doc[k]))fail('missing collection '+k);lines.push(`  <${k}>`);for(const v of doc[k])lines.push(`    <Item data=${quote}${data(v)}${quote}/>`);lines.push(`  </${k}>`);}
   }
   lines.push('</UXML>');return lines.join('\n');
 }
