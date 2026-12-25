@@ -778,8 +778,9 @@ def assess_support_components(
             if f.id in conflicts or any(supports[x].port_id in xz_ports for x in f.support_ids):continue
             value=evaluate_aci_foundation(model,f,reactions,physical_equilibrium)
             if value is not None:foundations[f.id]=value
+    from core.workbench_sleeper_transfer import assess_linked_sleeper
     sleepers = {
-        s.id: {"status":"NOT_EVALUATED","code_basis":US_CODE,"reason":"US-code sleeper design not qualified"} if model.code_basis==US_CODE else hold_elastic() if is_elastic_reference(s.section) else sleeper_screen(
+        s.id: {"status":"NOT_EVALUATED","code_basis":US_CODE,"reason":"US-code sleeper design not qualified"} if model.code_basis==US_CODE else hold_elastic() if is_elastic_reference(s.section) else assess_linked_sleeper(model,s,reactions,uls,sls,sections,physical_equilibrium) if any(sp.sleeper_id==s.id for sp in model.supports) and isinstance(model.metadata.get("sleeper_reaction_transfer_reviews"),dict) and model.metadata["sleeper_reaction_transfer_reviews"].get(s.id) is not None else sleeper_screen(
             s,
             [l for l in model.interface_loads if l.target_type == "sleeper" and l.target_id == s.id],
             uls,

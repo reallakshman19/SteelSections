@@ -1,3 +1,4 @@
+import {renderSleeperTransfer} from "./sleeper-reaction-transfer.mjs";
 import {mountWorkbenchExchange} from './uxml/workbench-exchange-panel.mjs';
 import {mountCivilHandover} from "./uxml/structural-civil-panel.mjs";
 import {mountSteelHandover} from "./uxml/structural-steel-panel.mjs";
@@ -355,7 +356,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </details>
   <details data-wb="sleeper-box"><summary>Sleeper endpoint restraints (local axes)</summary>
     <p class="muted">Left = P1; right = P2. Axial and torsion: rigid restraint at selected ends. Transverse: both simple pins or none. Legacy unspecified is not verified. Vertical support is unchanged; no hold-down or warping resistance implied.</p>
-    <div data-wb="sleeper-create"></div><div data-wb="sleeper-selector"></div><div data-wb="sleeper-detail" class="wb-site-detail"></div><details><summary>Selected sleeper · dimensions and soil</summary><div data-wb="sleeper-site-inputs"></div></details><div data-wb="sleeper-restraints"></div><div data-wb="sleeper-rebar"></div>
+    <div data-wb="sleeper-create"></div><div data-wb="sleeper-selector"></div><div data-wb="sleeper-detail" class="wb-site-detail"></div><details><summary>Selected sleeper · dimensions and soil</summary><div data-wb="sleeper-site-inputs"></div></details><div data-wb="sleeper-restraints"></div><div data-wb="sleeper-rebar"></div><div data-wb="sleeper-transfer"></div>
   </details>
   <details data-wb="foundation-rebar-box"><summary>Foundation reinforcement and pedestal starter bars</summary>
     <p class="muted">Blank groups remain unspecified. All dimensions mm. Bottom mat values are used for punching; starter bars define a symmetric perimeter layout. Development, links, shear and torsion still require separate assessment.</p>
@@ -2645,13 +2646,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     renderSiteCreation(kind,model);
     const picker=q(kind+"-selector");picker.replaceChildren();
     const field=inputField(picker,"Selected "+kind,{options:[["","Choose exact "+kind],...(model[k]||[]).map(x=>[x.id,x.id])],value:id||""});
-    field.onchange=()=>{siteDraft=null;siteChoice[kind]=field.value||null;if(field.value)handleSelection(field.value,k);else{renderSiteVisual(kind,null);q(kind+"-site-inputs").replaceChildren();if(kind==="foundation")q("foundation-rebar").replaceChildren();else{q("sleeper-restraints").replaceChildren();q("sleeper-rebar").replaceChildren();}}};
+    field.onchange=()=>{siteDraft=null;siteChoice[kind]=field.value||null;if(field.value)handleSelection(field.value,k);else{renderSiteVisual(kind,null);q(kind+"-site-inputs").replaceChildren();if(kind==="foundation")q("foundation-rebar").replaceChildren();else{q("sleeper-restraints").replaceChildren();q("sleeper-rebar").replaceChildren();q("sleeper-transfer").replaceChildren();}}};
     renderSiteVisual(kind,id);
     const inputs=q(kind+"-site-inputs");inputs.replaceChildren();
     if(id)renderWorkbenchEntityInspector(inputs,model,id,{collection:k,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,showRelated:false,
       onDraft:dirty=>siteDraftFor(kind,id,()=>{if(store.getModel()!==model)throw Error("Model changed; reopen selected inputs.");return patchWorkbenchEntity(model,k,id,dirty);})});
     if(kind==="foundation"){if(id)renderFoundationRebar(model,id);else q("foundation-rebar").textContent="Choose exact foundation before editing.";}
-    else {if(id)renderSleeperRestraints(model,id);else q("sleeper-restraints").textContent="Choose exact sleeper before editing.";renderSleeperRebar(model,id);}
+    else {if(id)renderSleeperRestraints(model,id);else q("sleeper-restraints").textContent="Choose exact sleeper before editing.";renderSleeperRebar(model,id);renderSleeperTransfer(q("sleeper-transfer"),{model,id,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,currentResult:!jsonEdited&&currentResultModel&&lastSolvedRevision===rev?workbenchResultBody(currentResult):null});}
   }
   function renderFoundationRebar(model,onlyId=null) {
     const box=q("foundation-rebar");box.replaceChildren();
