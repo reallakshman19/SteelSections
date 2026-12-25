@@ -13,6 +13,9 @@ try:
   page.on("pageerror",lambda e:errors.append(str(e)));page.goto(f"http://127.0.0.1:{srv.server_port}/web/index.html")
   page.get_by_role("button",name="3D Workbench",exact=True).click();page.wait_for_function("document.querySelector('#engine').textContent.includes('PyNite ready')",timeout=180000)
   page.locator('[data-ux-stage="review"]').click();page.locator('[data-hud="uxml-panel"]').click()
+  page.locator('[data-wb="file"]').set_input_files(Path(__file__).parent/"fixtures/shear-frame-cantilever.json")
+  expect(page.locator('[data-wb="status"]')).to_contain_text("Draft model loaded",timeout=60000)
+  page.wait_for_function("document.querySelector('[data-wb=json]').value.trim().startsWith('{')",timeout=30000)
   q=lambda k:page.locator('[data-uxml="'+k+'"]');wb=lambda k:page.locator('[data-wb="'+k+'"]');model=lambda:json.loads(wb("json").input_value());before=model()
   q("file").set_input_files(a.site/"data/examples/UXML_structural_draft_nodes_v21.uxml");expect(q("summary")).to_contain_text("2 steel members");expect(q("ga-preview")).to_be_visible();assert model()==before
   with page.expect_download() as ev:q("ga-download").click()
