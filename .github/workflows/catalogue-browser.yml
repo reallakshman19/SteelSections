@@ -294,6 +294,12 @@ jobs:
           cp _site/build-manifest.json evidence/audit-a5-diagrams/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/audit-a5-diagrams/commit-tree.txt
           (cd evidence/audit-a5-diagrams && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D01 source preview and dual transport
+        run: |
+          python tests/replay_uxml_d01.py --site _site --evidence evidence/uxml-d01
+          cp _site/build-manifest.json evidence/uxml-d01/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d01/commit-tree.txt
+          (cd evidence/uxml-d01 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Audit A6 mixed rack tie custody and loaded foundation removal
         run: |
           python tests/replay_audit_a6_mixed_ties.py --site _site --evidence evidence/audit-a6-mixed-ties
@@ -543,3 +549,8 @@ jobs:
         with:
           name: audit-a6-mixed-ties-exact
           path: evidence/audit-a6-mixed-ties
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: structural-uxml-d01-exact
+          path: evidence/uxml-d01

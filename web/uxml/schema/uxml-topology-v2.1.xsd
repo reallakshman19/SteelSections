@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+  <xs:complexType name="JsonDataElement">
+    <xs:attribute name="data" type="xs:string" use="required"/>
+  </xs:complexType>
+
+  <xs:complexType name="JsonItemCollection">
+    <xs:sequence>
+      <xs:element name="Item" type="JsonDataElement" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:element name="UXML">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Header" type="JsonDataElement"/>
+        <xs:element name="Units" type="JsonDataElement"/>
+        <xs:element name="Adapter" type="JsonDataElement"/>
+        <xs:element name="GridSystem" type="JsonDataElement"/>
+        <xs:element name="SectionCatalog" type="JsonItemCollection"/>
+        <xs:element name="Pipelines" type="JsonItemCollection"/>
+        <xs:element name="Components" type="JsonItemCollection"/>
+        <xs:element name="Anchors" type="JsonItemCollection"/>
+        <xs:element name="Ports" type="JsonItemCollection"/>
+        <xs:element name="Segments" type="JsonItemCollection"/>
+        <xs:element name="Nodes" type="JsonItemCollection"/>
+        <xs:element name="ConnectionTemplates" type="JsonItemCollection"/>
+        <xs:element name="Connections" type="JsonItemCollection"/>
+        <xs:element name="Supports" type="JsonItemCollection"/>
+        <xs:element name="DrawingContract" type="JsonDataElement"/>
+        <xs:element name="HoldLedger" type="JsonItemCollection"/>
+      </xs:sequence>
+      <xs:attribute name="schemaVersion" use="required">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="uxml-topology-v2.1"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="profile" use="required">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="UXML-STRUCTURAL-CAD-FULL"/>
+            <xs:enumeration value="UXML-TOPOLOGY-FULL"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

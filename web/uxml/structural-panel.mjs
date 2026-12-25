@@ -1,0 +1,57 @@
+import {parseStructuralXml,writeStructuralXml,V1,V21} from './structural-xml.mjs';
+import {inspectStructuralDocument} from './structural-contract.mjs';
+import {loadV21Schema,validatePinnedV21} from './structural-schema.mjs';
+import {v21ToV1Rich,restoreUneditedV21,inspectRichFreshness} from './structural-compat.mjs';
+const create=(doc,tag,text,cls)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el};
+const key=(el,id)=>{el.dataset.uxml=id;return el};
+const button=(doc,label,id)=>{const b=key(create(doc,'button',label,'secondary'),id);b.type='button';return b};
+const download=(doc,name,text,type='application/xml')=>{const u=URL.createObjectURL(new Blob([text],{type}));const a=doc.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);};
+const fmt=x=>Number.isFinite(x)?String(Number(x.toFixed(6))):'Not supplied';
+// Source exchange preview is intentionally independent of the live analysis
+// model. A native v2.1 geometry file does not specify a solve-ready workbench.
+export function mountStructuralExchange(host){
+ const doc=host.ownerDocument;
+ const info=create(doc,'p','Read v1 geometry and native v2.1 drawing metadata. This source preview does not modify the current analysis model, assume supports, or approve connection design.','muted');
+ const label=create(doc,'label','Select structural UXML');const file=key(doc.createElement('input'),'file');file.type='file';file.accept='.uxml,.xml,application/xml,text/xml';label.append(file);const loadSample=button(doc,'Load geometry benchmark','sample');
+ const status=key(create(doc,'p','No UXML source loaded.','wb-health-summary'),'status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ const summary=key(create(doc,'p',''),'summary');
+ const actions=create(doc,'div',undefined,'wb-tools');
+ const native=button(doc,'Download native v2.1','native'),legacy=button(doc,'Download compatible v1','legacy'),receiptButton=button(doc,'Download validation JSON','receipt');
+ actions.append(native,legacy,receiptButton);
+ const issues=key(create(doc,'div',undefined,'wb-inspector'),'issues'),members=key(create(doc,'div',undefined,'wb-inspector'),'members');
+ host.replaceChildren(info,label,loadSample,status,summary,actions,issues,members);
+ let epoch=0,current=null;
+ const reset=()=>{current=null;summary.textContent='';issues.replaceChildren();members.replaceChildren();native.disabled=legacy.disabled=receiptButton.disabled=true};
+ reset();
+ const table=(headers,rows)=>{const t=doc.createElement('table');t.style.width='100%';const h=t.createTHead().insertRow();for(const s of headers){const e=create(doc,'th',s);e.scope='col';h.append(e)}const body=t.createTBody();for(const row of rows){const tr=body.insertRow();for(const v of row)tr.insertCell().textContent=String(v??'Not supplied')}return t};
+ async function previewText(text,filename='source.uxml'){
+   let token=++epoch;reset();status.textContent='Parsing and validating source…';
+   try{
+     const source=parseStructuralXml(text),v=inspectStructuralDocument(source);
+     if(source.schemaVersion===V21){const schemaCheck=validatePinnedV21(await loadV21Schema(),source);v.issues.unshift(...schemaCheck.issues);v.geometryValid=v.geometryValid&&schemaCheck.valid;v.schemaValidation=schemaCheck.scope;}
+     let v1=null,v21=null,freshness={state:'EXTERNAL_UNVERIFIED'};
+     if(v.geometryValid){
+       if(source.schemaVersion===V21){v21=source;v1=await v21ToV1Rich(source);}
+       else{v1=source;freshness=await inspectRichFreshness(source);if(freshness.state==='MATCHED_GEOMETRY'){const restored=await restoreUneditedV21(source);v21=restored.document;freshness=restored.freshness;if(v21){const check=validatePinnedV21(await loadV21Schema(),v21);if(!check.valid){v.issues.unshift(...check.issues);v21=null;}}}}
+     }
+     if(token!==epoch)return false;
+     current={source,v,v1,v21,freshness,filename};
+     const stationCount=new Set(v.candidates.map(c=>JSON.stringify([c.hostMemberId,c.pointMm]))).size;
+     summary.textContent=`${source.schemaVersion} · ${v.members.length} steel members · ${v.referenceIds.length} reference components · ${fmt(v.totalLengthMm/1000)} m workpoint length · ${stationCount} proposed interior host stations · ${source.Connections?.length??0} source connection records`;
+     status.textContent=v.geometryValid?`Source geometry reviewed — ANALYSIS NOT RUN. ${freshness.state==='STALE_GEOMETRY'?'Drawing metadata is historical; reconcile edits before native restoration.':'All engineering holds retained.'}`:'Invalid source references or geometry. Export validation report; no model changes.';
+     native.disabled=!v21;legacy.disabled=!v1;receiptButton.disabled=false;
+     const errs=v.issues.filter(x=>x.severity==='ERROR').length,holds=v.issues.filter(x=>x.severity==='HOLD').length;
+     issues.append(create(doc,'h4',`Validation: ${errs} errors / ${holds} holds`),table(['Status','Source entity','Reason'],v.issues.slice(0,50).map(x=>[x.severity,x.entityId??'Model',x.message])));
+     if(v.issues.length>50)issues.append(create(doc,'p','First 50 records; download complete validation receipt.','muted'));
+     members.append(create(doc,'h4','Physical member source'),table(['Mark / ID','Section','Length m'],v.members.slice(0,50).map(m=>[m.mark??m.id,m.section,fmt(m.lengthMm/1000)])));
+     if(v.members.length>50)members.append(create(doc,'p','First 50 members; download includes full source mapping.','muted'));
+     return v.geometryValid;
+   }catch(e){if(token!==epoch)return false;reset();status.textContent='UXML rejected: '+e.message;return false;}
+ }
+ file.onchange=async()=>{const f=file.files?.[0];if(!f)return;const token=++epoch;reset();status.textContent='Reading source…';try{if(f.size>64*1024*1024)throw Error('Transport budget exceeded; use bounded package');const text=await f.text();if(token!==epoch)return;await previewText(text,f.name);}catch(e){if(token===epoch){reset();status.textContent='UXML rejected: '+e.message;}}finally{file.value='';}};
+ loadSample.onclick=async()=>{const token=++epoch;reset();status.textContent='Loading synthetic geometry benchmark…';try{const r=await fetch(new URL('../../data/examples/UXML_structural_small_v21.uxml',import.meta.url));if(!r.ok)throw Error('Benchmark file unavailable');const t=await r.text();if(token===epoch)await previewText(t,'UXML_structural_small_v21.uxml');}catch(e){if(token===epoch){reset();status.textContent='Benchmark unavailable: '+e.message;}}};
+ native.onclick=()=>{if(current?.v21)download(doc,'structural-native-v2.1-DRAFT.uxml',writeStructuralXml(current.v21))};
+ legacy.onclick=()=>{if(current?.v1)download(doc,'structural-compatible-v1-DRAFT.uxml',writeStructuralXml(current.v1))};
+ receiptButton.onclick=()=>{if(current)download(doc,'structural-uxml-validation.json',JSON.stringify({file:current.filename,...current.v,freshness:current.freshness,analysisStatus:'NOT_RUN'},null,2),'application/json')};
+ return {previewText};
+}
