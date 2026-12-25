@@ -70,4 +70,38 @@ def validate_and_remove_audit_receipts(result, model):
         ref=mb["reference"]
         if ref is not None:assert mb["matches_reference"]==same(mb["actual_E_mpa"],ref["E_mpa"])
         receipt["stiffness_basis_status"]=mb["status"]
+    fields=result.pop("member_diagram_fields",None)
+    if fields is not None:
+        assert fields["schema"]=="steel-sections/member-fields-v1"
+        assert set(fields["members"])==set(result["members"])
+        assert fields["components"]==["N_compression_kn","Vy_kn","Vz_kn","T_knm","M_major_knm","M_minor_knm"]
+        assert fields["displacements"]==["dx_mm","dy_mm","dz_mm"]
+        combinations=set(result["combination_factors"]["ULS"])|set(result["combination_factors"]["SLS"])
+        count=0
+        def value(c,t):
+            return sum(a*t**i for i,a in enumerate(c))
+        def all_values(c,t,expected):
+            return all(same(value(p,t),q) for p,q in zip(c,expected))
+        for mid,rows in fields["members"].items():
+            assert set(rows)==combinations
+            m=next(m for m in model["members"] if m["id"]==mid)
+            for case,field in rows.items():
+                assert field["status"]=="CONTINUOUS_LINEAR", (mid,case,field)
+                segs=field["segments"]
+                assert segs and same(segs[0]["x0_m"],0) and same(segs[-1]["x1_m"],member_length(m))
+                assert all(same(a["x1_m"],b["x0_m"]) for a,b in zip(segs,segs[1:]))
+                for seg in segs:
+                    assert seg["x1_m"]>seg["x0_m"] and len(seg["f"])==6 and len(seg["d"])==3
+                    assert all(1<=len(c)<=n and all(math.isfinite(v) for v in c) for c,n in zip(seg["f"]+seg["d"],[3,3,3,1,4,4,4,6,6]))
+                if case in result["combination_factors"]["ULS"]:
+                    samples=result["members"][mid]["combo_forces"][case]["signed_station_actions"]
+                    for cut in samples:
+                        x=cut["x_m"];expected=[cut["section"][k] for k in fields["components"]]
+                        candidates=[seg for seg in segs if seg["x0_m"]-1e-8<=x<=seg["x1_m"]+1e-8]
+                        assert any(all_values(seg["f"],(x-seg["x0_m"])/(seg["x1_m"]-seg["x0_m"]),expected) for seg in candidates),(mid,case,cut)
+                for end,seg,t in (("i",segs[0],0),("j",segs[-1],1)):
+                    node=m["n"+end+"_port"];global_d=result["node_displacements_all"][case][node][:3]
+                    assert same(math.hypot(*(value(c,t) for c in seg["d"])),1000*math.hypot(*global_d)),(mid,case,end)
+                count+=len(segs)
+        receipt["native_polynomial_intervals"]=count
     return receipt

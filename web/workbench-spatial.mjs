@@ -1,3 +1,4 @@
+import {exactField,polyValue,bernstein} from "./member-diagram-fields.mjs";
 import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 import {COMPONENT_MODES,componentLink} from "./workbench-component-overlay.mjs";
 import {SIGNED_MODES,SIGNED_STYLES,signedColorBin,signedSourceLink} from "./workbench-signed-heatmap.mjs";
@@ -129,6 +130,39 @@ export function memberLocalAxes(a, b, rotationDeg = 0) {
     y: add(scaleVec(y0, c), scaleVec(z0, s)),
     z: add(scaleVec(y0, -s), scaleVec(z0, c)),
   };
+}
+
+// The exact native local displacement field is transformed with the same
+// verified member axes as the solver. An endpoint/interval mismatch holds the
+// continuous shape and leaves only the separately labelled nodal chord.
+export function recoveredWorldShape(result,member,combo,scale=1){
+  const a=[member.xi_m,member.yi_m,member.zi_m],b=[member.xj_m,member.yj_m,member.zj_m],axis=memberLocalAxes(a,b,member.rotation_deg??0);
+  if(!axis)return null;
+  const fields=[0,1,2].map(i=>exactField(result,member.id,combo,"d",i));
+  if(fields.some(f=>f.status!=="CONTINUOUS_LINEAR"))return null;
+  const L=fields[0].L,base=sub(b,a),nodes=[nodeTranslation(result,member.ni_port,combo),nodeTranslation(result,member.nj_port,combo)];
+  if(nodes.some(n=>!finite3(n)))return null;
+  const rotate=v=>add(add(scaleVec(axis.x,v[0]/1000),scaleVec(axis.y,v[1]/1000)),scaleVec(axis.z,v[2]/1000));
+  const world=(station,d)=>add(add(a,scaleVec(base,station/L)),scaleVec(rotate(d),scale));
+  const disp=(cs,t)=>rotate(cs.map(c=>polyValue(c,t)));
+  const near=(x,y)=>Math.hypot(...sub(x,y))<=1e-7+1e-8*Math.max(Math.hypot(...x),Math.hypot(...y));
+  let prior=null;const paths=[];
+  for(let i=0;i<fields[0].segments.length;i++){
+    const segs=fields.map(f=>f.segments[i]);
+    if(segs.some(s=>!s||s.x0!==segs[0].x0||s.x1!==segs[0].x1))return null;
+    const {x0,x1}=segs[0],cs=segs.map(s=>s.c);
+    if(!near(prior??nodes[0],disp(cs,0)))return null;
+    prior=disp(cs,1);
+    const degree=Math.max(...cs.map(c=>c.length-1));
+    if(degree<=3){
+      const bc=cs.map(c=>bernstein(c,3));
+      paths.push({kind:"cubic",points:Array.from({length:4},(_,j)=>world(x0+(x1-x0)*j/3,bc.map(c=>c[j])))});
+    }else{
+      paths.push({kind:"samples",points:Array.from({length:25},(_,j)=>world(x0+(x1-x0)*j/24,cs.map(c=>polyValue(c,j/24))))});
+    }
+  }
+  if(!prior||!near(prior,nodes[1])||paths.some(p=>!p.points.every(finite3)))return null;
+  return paths;
 }
 
 export function workplaneGridSegments(plane = "XZ", offsetM = 0, bounds3d = null, stepM = 1) {
@@ -509,10 +543,10 @@ export function createSpatialView(host, optsOrOnSelect) {
     paths[4].setAttribute("stroke-width",["utilization","ur","utilization_heat"].includes(mode)?"7":"4");
     if(mode==="off"){resultLayer.remove();return;}
     resultLayer.setAttribute("data-overlay-mode",mode);
-    resultLayer.setAttribute("aria-label",mode==="utilization_heat"?"Fixed-scale governing member utilization heat map; scope not design approval": mode==="deflection"?"Exaggerated displaced nodal chords; not interior bending shape":
+    resultLayer.setAttribute("aria-label",mode==="utilization_heat"?"Fixed-scale governing member utilization heat map; scope not design approval": mode==="deflection"?"Native recovered linear member curves where available; dashed nodal fallback for withheld fields":
       mode==="reactions"?"Signed global support force arrows":mode==="ur"?"Reported numerical steel UR with independent status patterns":SIGNED_MODES.includes(mode)?"Exact signed sample markers, no interpolated shape":COMPONENT_MODES.includes(mode)?"Exact component-specific result markers; joint face markers at canonical port":"Member utilization and review status");
     const styles=mode==="utilization_heat"?CLAUSE_UR_STYLES:mode==="utilization"?UTILIZATION_KEYS:mode==="ur"?UR_STYLES:SIGNED_MODES.includes(mode)||mode==="joint-face"?SIGNED_STYLES:COMPONENT_MODES.includes(mode)?{...UR_STYLES,...UTILIZATION_KEYS}:mode==="deflection"?
-      {deflection:{stroke:"#6e41a5",dash:"5 4"}}:{reactions:{stroke:"#2058a5",dash:"none"}};
+      {deflection:{stroke:"#6e41a5",dash:"5 4"},deflection_curve:{stroke:"#6e41a5",dash:"none"}}:{reactions:{stroke:"#2058a5",dash:"none"}};
     for(const [k,v]of (mode==="ur"?Object.entries(styles).sort(([a],[b])=>Number(["fail","review","lower"].includes(a))-Number(["fail","review","lower"].includes(b))):Object.entries(styles))){
       const path=el("path",{fill:"none",stroke:v.stroke,"stroke-dasharray":v.dash??"none","stroke-width":mode==="utilization_heat"?"3.2":mode==="ur"&&["review","lower"].includes(k)?"1.6":mode==="ur"&&k==="fail"?"3.6":"2.8","data-result-kind":k,...(mode==="utilization_heat"?{"vector-effect":"non-scaling-stroke"}:{})});
       resultPaths[k]=path;resultLayer.append(path);
@@ -1522,9 +1556,15 @@ export function createSpatialView(host, optsOrOnSelect) {
           if(d&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){paint(rpaths[d.style],seg);
           if(primary[i])heatCandidates.push({datum:d,point:[(coords[b]+coords[b+3])/2,(coords[b+1]+coords[b+4])/2,(coords[b+2]+coords[b+5])/2]});}
         }
-        else if(resultOverlay.mode==="deflection"){
-          const move=resultOverlay.deflected.get(id);
-          if(move){
+        else if(resultOverlay.mode==="deflection"&&primary[i]&&!heatComponentsDrawn.has(id)){
+          heatComponentsDrawn.add(id);
+          const curve=resultOverlay.curves.get(id),move=resultOverlay.deflected.get(id);
+          if(curve){
+            for(const part of curve){const p=part.points.map(q=>projectWorldPoint(q,lastCamState));if(!p.every(v=>v.every(Number.isFinite)))continue;
+              const fmt=v=>v.map(z=>z.toFixed(1)).join(",");
+              rpaths.deflection_curve.push(part.kind==="cubic"?"M"+fmt(p[0])+"C"+p.slice(1).map(fmt).join(" "):p.map((v,j)=>(j?"L":"M")+fmt(v)).join(""));
+            }
+          }else if(move){
             const a=projectWorldPoint(add(Array.from(coords.subarray(b,b+3)),move[0]),lastCamState);
             const z=projectWorldPoint(add(Array.from(coords.subarray(b+3,b+6)),move[1]),lastCamState);
             if(a.every(Number.isFinite)&&z.every(Number.isFinite))rpaths.deflection.push(`M${a[0].toFixed(1)},${a[1].toFixed(1)}L${z[0].toFixed(1)},${z[1].toFixed(1)}`);
@@ -2100,11 +2140,11 @@ export function createSpatialView(host, optsOrOnSelect) {
         out.signedEntities=new Map();
         for(const kind of ["members","joint_ports"])for(const row of currentModel[kind]??[])out.signedEntities.set(kind+"\u0000"+row.id,row);
       }else if(COMPONENT_MODES.includes(mode)&&componentState){out.componentState=componentState;
-      }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
-        out.deflected=new Map();
+      }else if(mode==="deflection"&&group==="SLS"&&[1,10,25,50,100].includes(scale)){
+        out.deflected=new Map();out.curves=new Map();
         for(const m of currentModel.members||[]){
           const a=nodeTranslation(result,m.ni_port,combo),b=nodeTranslation(result,m.nj_port,combo);
-          if(a&&b)out.deflected.set(m.id,[scaleVec(a,scale),scaleVec(b,scale)]);
+          if(a&&b){out.deflected.set(m.id,[scaleVec(a,scale),scaleVec(b,scale)]);const shape=recoveredWorldShape(result,m,combo,scale);if(shape)out.curves.set(m.id,shape);}
         }
       }else if(mode==="reactions"&&(group==="ULS"||group==="SLS")){
         out.max=0;out.reactions=[];
@@ -2120,6 +2160,8 @@ export function createSpatialView(host, optsOrOnSelect) {
         return false;
       }
       resultOverlay=out;initResultLayer(mode);
+      if(mode==="deflection"){resultLayer.dataset.recoveredCount=String(out.curves?.size??0);resultLayer.dataset.nodalFallbackCount=String((out.deflected?.size??0)-(out.curves?.size??0));}
+      else{delete resultLayer.dataset.recoveredCount;delete resultLayer.dataset.nodalFallbackCount;}
       if(sourceIdentity)resultLayer.setAttribute("data-result-identity",sourceIdentity);else resultLayer.removeAttribute("data-result-identity");
       baseCam=null;queue(false);
       return true;

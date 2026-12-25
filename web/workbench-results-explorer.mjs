@@ -1,3 +1,4 @@
+import {FORCE_FIELDS,DISP_FIELDS,exactField,diagramGeometry,governingReceiptLinks} from "./member-diagram-fields.mjs";
 import {renderClauseExplorer} from "./workbench-clause-explorer.mjs";
 import {jointMemberAxes} from "./workbench-joint-editor.mjs";
 import {UR_BINS,UR_FILTERS,heatFilterMatches,heatScopes,scopedMemberHeatDatum} from "./workbench-utilization-overlay.mjs";
@@ -76,8 +77,14 @@ export function resultReviewRows(model,result){
   for(const r of result.component_design?.joint_connections?.checks||[]){
     if(typeof r.member_id!=="string"||!["i","j"].includes(r.end))continue;
     const status=r.status||"NOT_REPORTED";
-    rows.push({kind:"members",id:r.member_id+" / "+r.end,selectId:r.member_id,selectEnd:r.end,scope:"Internal joint",status,category:categoryFor(status),ur:null,combo:null,
-      warning:r.reason||r.bearing_basis_reason||r.basis||"Named component cases are available in the connection assessment.",section:r.section||null,lowerBound:false});
+    // Only actual scoped, balanced, named isolated resistance cases count.
+    // NOT_EVALUATED and diagnostic ratios never become a governing check.
+    const cases=Object.entries(r.cases??{}).filter(([name,c])=>finite(c?.ur)&&c.ur>=0&&["PASS","REVIEW","FAIL"].includes(c.status)&&c.joint_balance?.status==="PASS"&&result.equilibrium_by_combo?.[name]?.status==="PASS");
+    const peak=cases.reduce((a,b)=>!a||b[1].ur>a[1].ur?b:a,null);
+    const ties=peak?cases.filter(([,c])=>Math.abs(c.ur-peak[1].ur)<=1e-10*Math.max(1,peak[1].ur)).map(([name])=>name):[];
+    rows.push({kind:"members",id:r.member_id+" / "+r.end,selectId:r.member_id,selectEnd:r.end,scope:"Internal joint",status,category:categoryFor(status),ur:peak?.[1].ur??null,combo:ties.join(" / ")||null,
+      warning:r.reason||r.bearing_basis_reason||r.basis||"Named component cases are available in the connection assessment.",section:r.section||null,lowerBound:!!peak&&cases.length<Object.keys(r.cases??{}).length,
+      ...(peak?{scopeNote:"Isolated "+(r.type??"connection")+" resistance screen; whole joint not qualified."}:{})});
   }
   const declared=model?.design_opts?.joint_connection_checks??[];
   if(Array.isArray(declared))for(const check of declared){
@@ -157,6 +164,20 @@ function plotSamples(rows,component) {
   const cap=svg("text",{x:38,y:124,fill:"currentColor","font-size":11});cap.textContent="Local x station (m)  ·  "+label+" ("+unit+")";f.append(cap);
   return f;
 }
+function renderExactField(field){
+  const region=text("section","");region.className="wb-native-diagram";
+  if(field.status!=="CONTINUOUS_LINEAR"){region.append(text("p",field.status+" · "+field.reason));return region;}
+  const g=diagramGeometry(field),f=svg("svg",{viewBox:"0 0 420 144",width:"100%",height:144,role:"img","aria-label":"Native exact "+field.label+" diagram in "+field.unit,"data-native-field":field.family,"data-native-combo":field.combo});
+  f.append(svg("path",{d:"M38 65H398",stroke:"#72869a","stroke-dasharray":"4 4"}));
+  for(const p of g.paths)f.append(svg("path",{d:p.d,fill:"none",stroke:"#14668e","stroke-width":"2","data-exact-interval":p.x0+":"+p.x1,"data-polynomial-degree":p.degree,"data-rendering":p.exactCubic?"exact-bezier":"coefficient-samples"}));
+  for(const j of g.jumps){const line=svg("line",{x1:j.x,x2:j.x,y1:j.y0,y2:j.y1,stroke:"#a5232a","stroke-width":1.5,"stroke-dasharray":"3 2","data-native-jump":j.station});const title=svg("title",{});title.textContent=format(j.station)+" m · left "+format(j.left)+" / right "+format(j.right)+" "+field.unit;line.append(title);f.append(line);}
+  for(const e of g.edges){const dot=svg("circle",{cx:e.x,cy:e.y,r:2.8,fill:"#14668e"});const t=svg("title",{});t.textContent=format(e.station)+" m · "+e.side+" limit "+format(e.value)+" "+field.unit;dot.append(t);f.append(dot);}
+  const cap=svg("text",{x:38,y:138,fill:"currentColor","font-size":11});cap.textContent=field.label+" · "+field.unit+" · local x 0–"+format(field.L)+" m";f.append(cap);
+  region.append(f,text("p","Native linear FEA polynomial intervals. Dashed red marks a one-sided action jump. Cubic or lower displayed as exact Bézier; higher degree displayed by 48 samples of its exact coefficients per interval. No fitted spline."));
+  const jrows=g.jumps.map(j=>[format(j.station),format(j.left),format(j.right)]);
+  if(jrows.length)region.append(dataTable(["Jump x (m)","Left ("+field.unit+")","Right ("+field.unit+")"],jrows));
+  return region;
+}
 function comboOptions(result){return ["ULS","SLS"].flatMap(group=>Object.keys(result?.combination_factors?.[group]||{}).map(combo=>({group,combo})));}
 // The heat click is a one-shot focus token. Persist its exact typed member-end
 // scope across subsequent HUD redraws, not the token itself.
@@ -175,7 +196,7 @@ export function resultOverlayModes(result){
  if(result?.steel_design?.members||result?.component_design)modes.push(["utilization_heat","Utilization heat map"]);
  if(result?.steel_design?.members&&Object.keys(result.steel_design.members).length)modes.push(["utilization","Member utilization / review status"],["ur","Numeric reported steel UR"]);
  if(result?.reactions&&comboOptions(result).length)modes.push(["reactions","Signed global reaction force arrows"]);
- if(result?.node_displacements_all&&comboOptions(result).some(x=>x.group==="SLS"))modes.push(["deflection","SLS deflected nodal chords"],["displacement","SLS signed nodal values"]);
+ if(result?.node_displacements_all&&comboOptions(result).some(x=>x.group==="SLS"))modes.push(["deflection","SLS displaced member shape"],["displacement","SLS signed nodal values"]);
  if(result?.members&&comboOptions(result).some(x=>x.group==="ULS"))modes.push(["station","ULS signed cut samples"],["station-envelope","ULS sampled scalar envelope"]);
  if(result?.reactions&&comboOptions(result).length)modes.push(["reaction-values","Signed support port values"]);
  const cd=result?.component_design;
@@ -195,7 +216,7 @@ export function setResultExplorerOverlay(host,{mode,group,combo,scale}={}){
  if(requested&&index<0)return false;
  if(s.mode!==mode){s.mode=mode;s.overlayIndex=0;}
  if(requested)s.overlayIndex=index;
- if([1,10,50,100].includes(scale))s.scale=scale;
+ if([1,10,25,50,100].includes(scale))s.scale=scale;
  return true;
 }
 export function renderResultsExplorer(host,{
@@ -211,7 +232,7 @@ export function renderResultsExplorer(host,{
     onOverlay({mode:"off"});return false;
   }
   let s=states.get(host);
-  if(!s||s.result!==result||s.model!==model)s={result,model,mode:"off",labelMode:"priority",heatScope:"steel",heatCombo:"",heatMetric:"governing",heatFilter:"all",heatThreshold:.9,comboByMember:new Map(),force:0,overlayIndex:0,reactionIndex:0,reactionDirection:"structure",scale:1,reviewSeverity:"all",reviewScope:"all",reviewSearch:"",reviewLimit:50,reviewSort:"severity"};
+  if(!s||s.result!==result||s.model!==model)s={result,model,mode:"off",labelMode:"priority",heatScope:"steel",heatCombo:"",heatMetric:"governing",heatFilter:"all",heatThreshold:.9,comboByMember:new Map(),force:0,exactForce:4,dispComboByMember:new Map(),exactDisp:1,overlayIndex:0,reactionIndex:0,reactionDirection:"structure",scale:1,reviewSeverity:"all",reviewScope:"all",reviewSearch:"",reviewLimit:50,reviewSort:"severity"};
   states.set(host,s);
   const cenv=full??raw;const clauseRegistry=cenv?.clause_registry?.input_sha256===cenv?.input_sha256?cenv?.clause_registry:null;
   const comboList=comboOptions(result);
@@ -265,6 +286,8 @@ export function renderResultsExplorer(host,{
   }
   pieces.push(summary);
   const previewOnly=!!raw?.resultExport&&!full;
+  const fieldCoverage=result.member_diagram_fields?.coverage;
+  if(fieldCoverage&&fieldCoverage.policy==="SELECTED_ONLY_LARGE_MODEL")pieces.push(text("p","Native diagram scope: large model ("+fieldCoverage.model_members+" members × "+fieldCoverage.named_cases+" named cases). Select the primary member before solving to recover its exact fields. Other engineering results and download remain available."));
   const rows=previewOnly?[]:(s.reviewRows??=resultReviewRows(model,result)),register=text("section","");register.className="wb-review-register";
   register.append(text("h4","Governing results register"));
   const counts=["fail","review","missing","pass"].map(c=>rows.filter(r=>r.category===c).length);
@@ -294,7 +317,7 @@ export function renderResultsExplorer(host,{
         const b=text("button",row.id);b.type="button";b.className="secondary wb-review-select";b.setAttribute("aria-label","Inspect "+row.scope+" "+row.id);
         b.onclick=()=>{if(row.scope==="Internal joint"){onSelectJoint(targetId,row.selectEnd);return;}if(row.scope==="Steel member"){s.comboByMember.delete(targetId);s.mode="utilization";}onSelect(targetId,row.kind);requestAnimationFrame(()=>host.querySelector("[data-review-selected]")?.scrollIntoView({block:"start"}));};td.append(b);
       }else td.append(text("span",row.id));
-      td.append(text("small",row.scope+(row.section?" · "+row.section:"")));
+      td.append(text("small",row.scope+(row.section?" · "+row.section:"")));if(row.scopeNote)td.append(text("small",row.scopeNote));
       for(const v of [row.status,row.hardFailure?"No residual capacity":(row.lowerBound?"≥ ":"")+format(row.ur),row.combo||"Not reported"])tr.insertCell().textContent=v;
       if(row.hardFailure||row.warning)tr.title=row.hardFailure??row.warning;
     }
@@ -396,8 +419,8 @@ export function renderResultsExplorer(host,{
   if(["reactions","deflection","station","displacement","reaction-values"].includes(s.mode)){
     pieces.push(selectOf("Overlay combination",overlayCombos.map((v,i)=>[String(i),v.group+" · "+v.combo]),String(overlayCombos.indexOf(chosenOverlay)),v=>{s.overlayIndex=Number(v);repeat();}));
     if(s.mode==="deflection"){
-      pieces.push(selectOf("Displacement display scale",[[1,"1× actual"],[10,"10×"],[50,"50×"],[100,"100×"]],String(s.scale),v=>{s.scale=Number(v);repeat();}));
-      pieces.push(text("p","Dashed displaced end-to-end chords; this is not the recovered interior bending shape. Selected node translations are available below in mm."));
+      pieces.push(selectOf("Displacement display scale",[[1,"1× actual"],[10,"10×"],[25,"25×"],[50,"50×"],[100,"100×"]],String(s.scale),v=>{s.scale=Number(v);repeat();}));
+      pieces.push(text("p","Solid lines: actual recovered native linear displacement shape where qualified. Dashed lines: displaced nodal chords only; interior field not verified. Scale is display-only, selected node translations remain actual mm."));
     }else if(s.mode==="reactions")pieces.push(text("p","Arrow directions follow forces on the structure (kN); lengths scaled to the largest returned support force in this combination. Moments are listed, not drawn."));
     else pieces.push(text("p","Use the canvas Overlays controls for exact metric, signed/absolute display scale and source labels. Cut samples and node/port values are discrete returned quantities."));
   }
@@ -422,6 +445,22 @@ export function renderResultsExplorer(host,{
       details.append(dataTable(["Reported term","Value"],source.map(([k,v])=>[k,typeof v==="number"?format(v):v])));
       pieces.push(details);
     }
+    const links=governingReceiptLinks(result,clauseRegistry,selectedId);
+    const linkBox=text("section","");linkBox.className="wb-native-diagram";linkBox.append(text("h4","Governing source checks"));
+    const openReceipt=r=>{
+      s.clause??={};s.clause.identity=cenv.input_sha256;s.clause.selectedEntity=r.entity_id;s.clause.selectedKind=r.entity_kind;
+      s.clause.selection={kind:"receipt",id:r.receipt_id};s.clause.pendingFocus=["clauseReceiptSelect",r.receipt_id];s.clause.relatedOnly=false;
+      if(r.entity_kind==="member_end")s.clause.jointClauseScope={memberId:selectedId,entityId:r.entity_id};else delete s.clause.jointClauseScope;
+      repeat();
+    };
+    function receiptButton(r){const b=text("button",(r.clause||r.check_id)+" · "+r.combo_id+" · UR "+format(r.utilization));b.type="button";b.className="secondary";b.dataset.governingReceipt=r.receipt_id;b.onclick=()=>openReceipt(r);return b;}
+    if(links.member.length){linkBox.append(text("p","Steel · exact reported governing ratio and combination:"));for(const r of links.member)linkBox.append(receiptButton(r));}
+    else linkBox.append(text("p","Steel · no current clause receipt matches the reported governing ratio and case. Inspect the reported source terms; no governing clause inferred."));
+    for(const j of links.joints){const row=text("div","");row.append(text("p","Physical end "+j.end+" · "+j.status+(finite(j.ur)?" · governing isolated UR "+format(j.ur):" · no assessed ratio")));
+      if(j.matches.length)for(const r of j.matches)row.append(receiptButton(r));
+      else row.append(text("p","No exact mapped governing clause for this isolated joint record."));
+      const b=text("button","Inspect physical "+j.end+"-end");b.type="button";b.className="secondary";b.onclick=()=>onSelectJoint(selectedId,j.end);row.append(b);linkBox.append(row);}
+    pieces.push(linkBox);
     const axis=jointMemberAxes(member);
     const a=[member.xi_m,member.yi_m,member.zi_m],b=[member.xj_m,member.yj_m,member.zj_m];
     if(axis){pieces.push(text("p","Local station x starts at i "+a.map(format).join(", ")+" m and increases towards j "+b.map(format).join(", ")+" m."),dataTable(["Member local axis","Global X","Global Y","Global Z"],["x","y","z"].map(k=>["+"+k,...axis[k].map(format)])));}
@@ -432,6 +471,17 @@ export function renderResultsExplorer(host,{
       const active=combos.includes(selected)?selected:combos.includes(selectedHeat?.combo)?selectedHeat.combo:(combos.includes(u.combo)?u.combo:combos[0]);
       pieces.push(selectOf("Member action combination",combos.map(n=>[n,n]),active,v=>{s.comboByMember.set(selectedId,v);repeat();}));
       pieces.push(text("p",active===u.combo?"Governing design combination selected.":"Selected action combination is not the reported governing design combination."));
+      if(result.member_diagram_fields){
+        pieces.push(text("h4","Continuous section-action diagram"),selectOf("Exact section action",FORCE_FIELDS.map((a,i)=>[String(i),a[1]+" ("+a[2]+")"]),String(s.exactForce),v=>{s.exactForce=Number(v);repeat();}));
+        pieces.push(renderExactField(exactField(result,selectedId,active,"f",s.exactForce)));
+        const sls=Object.keys(result.combination_factors?.SLS??{});
+        if(sls.length){const requested=s.dispComboByMember.get(selectedId),dcase=sls.includes(requested)?requested:sls[0];
+          pieces.push(text("h4","Continuous member displacement (not physical-span relative deflection)"),selectOf("Exact displacement combination",sls.map(n=>[n,n]),dcase,v=>{s.dispComboByMember.set(selectedId,v);repeat();}));
+          pieces.push(selectOf("Exact displacement component",DISP_FIELDS.map((a,i)=>[String(i),a[1]+" ("+a[2]+")"]),String(s.exactDisp),v=>{s.exactDisp=Number(v);repeat();}));
+          pieces.push(renderExactField(exactField(result,selectedId,dcase,"d",s.exactDisp)));
+        }
+        pieces.push(text("h4","Legacy local cut samples · comparison"));
+      }
       const rows=solvedStationActions(result,selectedId,active);
       if(rows.length){
         pieces.push(selectOf("Diagram component",ACTION_STATIONS.map((a,i)=>[i,a[1]+" ("+a[2]+")"]),String(s.force),v=>{s.force=Number(v);repeat();}));
@@ -440,7 +490,15 @@ export function renderResultsExplorer(host,{
         const t=dataTable(["x (m)",...ACTION_STATIONS.map(a=>a[1]+" ("+a[2]+")")],rows.map(r=>[format(r.x),...r.values.map(format)]));
         pieces.push(t);
       }else pieces.push(text("p","No signed cut stations were returned for this combination."));
-    } else pieces.push(text("p","Member details were not returned in this browser result. If available, use Download full analysis JSON."));
+    } else {
+      const native=result.member_diagram_fields,fields=native?.members?.[selectedId],uls=native?.case_groups?.ULS??[],sls=native?.case_groups?.SLS??[];
+      if(fields&&uls.length&&native?.coverage?.preview_selected_only){
+        pieces.push(text("h4","Bounded selected-member native fields"),text("p","Only the primary member selected before this solve is included here. Full signed actions and design checks stay in the verified download; no full-result review claimed."));
+        const chosen=s.comboByMember.get(selectedId),active=uls.includes(chosen)?chosen:uls[0];
+        pieces.push(selectOf("Member action combination",uls.map(n=>[n,n]),active,v=>{s.comboByMember.set(selectedId,v);repeat();}),selectOf("Exact section action",FORCE_FIELDS.map((a,i)=>[String(i),a[1]+" ("+a[2]+")"]),String(s.exactForce),v=>{s.exactForce=Number(v);repeat();}),renderExactField(exactField(result,selectedId,active,"f",s.exactForce)));
+        if(sls.length){const chosen=s.dispComboByMember.get(selectedId),active=sls.includes(chosen)?chosen:sls[0];pieces.push(selectOf("Exact displacement combination",sls.map(n=>[n,n]),active,v=>{s.dispComboByMember.set(selectedId,v);repeat();}),selectOf("Exact displacement component",DISP_FIELDS.map((a,i)=>[String(i),a[1]+" ("+a[2]+")"]),String(s.exactDisp),v=>{s.exactDisp=Number(v);repeat();}),renderExactField(exactField(result,selectedId,active,"d",s.exactDisp)));}
+      }else pieces.push(text("p","Member details were not returned in this browser result. Download full analysis JSON; for bounded native fields, select this exact member and solve again."));
+    }
   }else pieces.push(text("p","Pick a member in the model to see its signed cut samples and governing utilization."));
   const support=selectedKind==="supports"&&(model?.supports||[]).find(v=>v.id===selectedId);
   const selectedPort=support?.port_id||(selectedKind==="joint_ports"?selectedId:null);

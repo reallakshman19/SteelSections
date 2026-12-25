@@ -15,6 +15,7 @@ from core.analysis_settings import load_combinations, action_case_coverage
 from core.frame_stability import elastic_stability, require_positive_stiffness
 from core.ltb_solver import span_checks
 from core.member_deflection import frame_peak_translation
+from core.member_diagram_fields import COMPONENTS, DISPLACEMENTS, recover_member_diagram_fields, plan_diagram_recovery, MAX_NATIVE_INTERVALS
 from core.signed_actions import (
     fast_member_combo_actions,
     fast_member_diagrams,
@@ -287,6 +288,7 @@ def solve_workbench_v2(
     *,
     analysis_method: str | None = None,
     clause_trace_sink: dict | None = None,
+    diagram_member_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Compile a canonical workbench-v2 ProjectModel directly into global XYZ FEModel3D and solve."""
     t0 = time.perf_counter()
@@ -540,6 +542,9 @@ def solve_workbench_v2(
     t3 = time.perf_counter()
     member_results: dict[str, dict[str, Any]] = {}
     diagrams: dict[str, dict[str, Any]] = {}
+    diagram_fields: dict[str, dict[str, Any]] = {}
+    diagram_ids,diagram_coverage=plan_diagram_recovery(member_meta, len(all_combos), diagram_member_ids)
+    interval_count=0
     stability_axial: dict[str, dict[str, Any]] = {}
     for m_name, meta in member_meta.items():
         m = fe.members[m_name]
@@ -567,8 +572,10 @@ def solve_workbench_v2(
             if sec.section_type=="WT":env["section_axis_basis"]="SOURCE_CENTROIDAL_X_X_Y_Y_NOT_MAJOR_MINOR_ORDER";env["section_scope"]="WT native centroidal frame mechanics; warping resistance only by scoped E4 formula, no installed restraint qualification"
             twist_den = 8.0 * G * sec.J
             stability_axial[m_name] = {}
+            named_fields = {}
             for cname in uls_combos:
                 f_env, q_moms, stations = fast_member_combo_actions(m, cname, rot90)
+                if m_name in diagram_ids and interval_count<MAX_NATIVE_INTERVALS:named_fields[cname] = recover_member_diagram_fields(m, cname, rot90)
                 stability_axial[m_name][cname] = physical_axial_segments(m, cname)
                 c_rec: dict[str, Any] = {**f_env, **q_moms, "signed_station_actions": stations}
                 # Only explicit G2-bound US cases need the signed extrema pair.
@@ -630,6 +637,13 @@ def solve_workbench_v2(
                 "selection_basis": "legacy_display_metric_not_governing_utilization",
                 **fast_member_diagrams(m, gc, rot90),
             }
+            if m_name in diagram_ids and interval_count<MAX_NATIVE_INTERVALS:
+                for cname in sls_combos:
+                    if cname not in named_fields:named_fields[cname]=recover_member_diagram_fields(m,cname,rot90)
+                n=sum(len(v["segments"]) for v in named_fields.values())
+                if interval_count+n<=MAX_NATIVE_INTERVALS:
+                    diagram_fields[m_name]=named_fields;interval_count+=n
+                else:diagram_coverage["interval_budget_reached"]=True;interval_count=MAX_NATIVE_INTERVALS
 
     ends = recover_member_local_end_forces(fe, member_meta, all_combos, allow_batch=not use_p_delta and not unilateral)
     displacements = {c: {name: [float(getattr(n, d)[c]) for d in dof_names] for name, n in fe.nodes.items()} for c in all_combos}
@@ -848,6 +862,7 @@ def solve_workbench_v2(
         "member_end_action_basis": "Local nodal member-end forces [Fx,Fy,Fz,Mx,My,Mz] i then j; member-on-node sign opposite; not cut actions.",
         "members": member_results,
         "diagrams": diagrams,
+        "member_diagram_fields": {"schema":"steel-sections/member-fields-v1","coverage":{**diagram_coverage,"included_member_count":len(diagram_fields),"included_interval_count":sum(len(v["segments"]) for c in diagram_fields.values() for v in c.values())},"member_lengths":{k:member_results[k]["L_m"] for k in diagram_fields},"case_groups":{"ULS":list(uls_combos),"SLS":list(sls_combos)},"basis":"Actual native linear FEA load-segment polynomials; normalized t from x0 to x1, independent one-sided cuts. Force axes are section axes, displacement axes are native member local.","components":list(COMPONENTS),"displacements":list(DISPLACEMENTS),"members":diagram_fields},
         "geom_members": geom_members,
         "reactions": reactions,
         "sls_combo": sls_primary,

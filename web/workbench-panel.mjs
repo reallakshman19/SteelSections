@@ -94,6 +94,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <option value="T1_2Tier_Rack_BS5950">T1: 2-Tier Rack + Overrides/Detach (BS 5950)</option>
       <option value="T2_Mixed_Sleeper_Corridor_EC3">T2: Mixed Sleeper Corridor (EC3/EC2)</option>
       <option value="T3_Equipment_Combined_Footing_Plate2D_EC3">T3: Combined Footing + 2D Plate (EC3/EC2)</option>
+      <option value="AUDIT_A5_native_member_diagrams">A5: signed BMD/SFD and displacement benchmark (test)</option>
       <optgroup label="US source benchmarks (test models, not approved designs)">
       <option value="US_F3_W21x48_F3B">F3-1: W21x48 flange local buckling (F.3B)</option>
       <option value="US_F6_W12x58_F5">F6-1: W12x58 minor yielding (F.5)</option>
@@ -446,7 +447,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="signed-envelope-options" class="wb-signed-envelope-controls" hidden><label>Envelope <select data-wb="signed-envelope" aria-label="Sampled envelope type"><option value="minmax">Sampled min/max</option><option value="absolute">Sampled max absolute</option></select></label><details data-wb="signed-case-details" class="wb-overlay-settings"><summary>ULS cases</summary><div class="wb-overlay-settings-panel wb-signed-cases-popover"><fieldset data-wb="signed-case-list"><legend>Named ULS combinations in envelope</legend></fieldset></div></details></div>
     <label data-wb="ur-metric-wrap" hidden>UR metric <select data-wb="ur-metric" aria-label="Reported UR metric"></select></label><div data-wb="ur-nav" class="wb-ur-nav" hidden><button type="button" data-wb="ur-prev" class="secondary" aria-label="Previous critical member">◀</button><button type="button" data-wb="ur-next" class="secondary" aria-label="Next critical member">Critical ▶</button><span data-wb="ur-count"></span></div>
     <label data-wb="overlay-combo-wrap" hidden>Combo <select data-wb="overlay-combo" aria-label="Canvas overlay combination"></select></label>
-    <label data-wb="overlay-scale-wrap" hidden>Scale <select data-wb="overlay-scale" aria-label="Canvas displacement scale"><option value="1">1×</option><option value="10">10×</option><option value="50">50×</option><option value="100">100×</option></select></label>
+    <label data-wb="overlay-scale-wrap" hidden>Scale <select data-wb="overlay-scale" aria-label="Canvas displacement scale"><option value="1">1×</option><option value="10">10×</option><option value="25">25×</option><option value="50">50×</option><option value="100">100×</option></select></label>
     <details data-wb="overlay-settings" class="wb-overlay-settings"><summary>Labels &amp; filters</summary><div class="wb-overlay-settings-panel">
       <label>Scope <select data-wb="overlay-scope" aria-label="Label scope"><option value="selected">Selected</option><option value="visible">Visible overview</option><option value="critical">Reported critical</option></select></label>
       <label>Font <select data-wb="overlay-font" aria-label="Label font size"><option value="9">Small</option><option value="11" selected>Normal</option><option value="13">Large</option></select></label>
@@ -1558,7 +1559,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     else if(SIGNED_MODES.includes(config.mode))paintSignedLegend(legend);
     else if(COMPONENT_MODES.includes(config.mode))paintComponentLegend(legend);
     else if(config.mode==="reactions")legend.textContent="Signed support-on-structure force arrows · kN · "+(fixedArrowMax()!=null?"fixed 0–"+fixedArrowMax()+" kN (above max clipped)":q("overlay-range").value==="fixed"?"auto until positive fixed max supplied":"auto range")+" · moments not drawn";
-    else if(config.mode==="deflection")legend.textContent="Displaced nodal chords · "+(config.scale??1)+"× · not recovered interior bending";
+    else if(config.mode==="deflection")legend.textContent="Solid: recovered native linear displacement · dashed: nodal fallback · "+(config.scale??1)+"× display only";
     legend.hidden=config.mode==="off";
   }
   function applyOverlayLayer(config){
@@ -3227,7 +3228,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const resp = await fetch(`../data/examples/${name}.json`);
     if (!resp.ok) throw new Error(`Failed to fetch example ${name} (HTTP ${resp.status})`);
     const raw = await resp.json();
-    load(raw.model ?? raw, name.startsWith("US_")?`Loaded US source benchmark ${name}; test model, solve separately.`:`Loaded industrial prototype ${name}; solve separately.`);
+    load(raw.model ?? raw, name.startsWith("AUDIT_")?`Loaded engineering benchmark ${name}; test model, solve separately.`:name.startsWith("US_")?`Loaded US source benchmark ${name}; test model, solve separately.`:`Loaded industrial prototype ${name}; solve separately.`);
   });
   q("file").onchange = run(async () => {
     const input = q("file");
@@ -3258,7 +3259,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     await start();
     const result = await call(
       "design",
-      { payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", workbench: m } },
+      { payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", workbench: m, diagram_member_ids:selectedKind==="members"&&selectedId?[selectedId]:[] } },
       (phase) => { if (token === rev) state(phase); }
     );
     if (token !== rev) return;

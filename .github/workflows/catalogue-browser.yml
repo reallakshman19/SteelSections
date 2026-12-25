@@ -288,6 +288,12 @@ jobs:
           cp _site/build-manifest.json evidence/audit-a4-viewport/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/audit-a4-viewport/commit-tree.txt
           (cd evidence/audit-a4-viewport && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Audit A5 exact native member diagram field and governing links
+        run: |
+          python tests/replay_audit_a5_exact_diagrams.py --site _site --evidence evidence/audit-a5-diagrams
+          cp _site/build-manifest.json evidence/audit-a5-diagrams/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a5-diagrams/commit-tree.txt
+          (cd evidence/audit-a5-diagrams && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
         run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
       - name: Verify graphical draft load application and exact signed six actions
@@ -391,6 +397,7 @@ jobs:
             !evidence/audit-a2b-line/**
             !evidence/audit-a3-material/**
             !evidence/audit-a4-viewport/**
+            !evidence/audit-a5-diagrams/**
             !evidence/environmental-ws02/**
             !evidence/environmental-ws03/**
             !evidence/environmental-ws04/**
@@ -519,3 +526,8 @@ jobs:
         with:
           name: audit-a4-viewport-exact
           path: evidence/audit-a4-viewport
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a5-diagrams-exact
+          path: evidence/audit-a5-diagrams
