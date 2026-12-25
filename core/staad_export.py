@@ -265,7 +265,7 @@ def export_staad(raw, options=None):
                         line_rows[case].append((ident,"TRAP",axis,[float(wa[k]),float(wb[k]),x0,x1]))
                 line_source.append({"load_id":ld.id,"source_member":ld.member_id,"staad_member":ident,"case":case,"staad_case":pmap[case],
                     "axes":ld.axes,"start_ratio":ld.start_ratio,"end_ratio":ld.end_ratio,"station_m":[x0,x1],
-                    "original":ld.actions_by_case[case],"global_start_kn_m":wa.tolist(),"global_end_kn_m":wb.tolist(),
+                    "original":{k:list(v) for k,v in ld.actions_by_case[case].items()},"global_start_kn_m":wa.tolist(),"global_end_kn_m":wb.tolist(),
                     "force_kN":F.tolist(),"moment_kNm":M.tolist(),"source_basis":"Bentley TR.32.2 UNI/TRAP, actual global direction; STAAD TRAP internal approximation not independently run"})
         if line_source:warnings.append("Member line-load records use native STAAD UNI/TRAP command syntax, not repeated source point loads; Bentley TRAP internal approximation and licensed STAAD results remain unverified.")
     if not geometry and model.metadata.get("include_self_weight",True):

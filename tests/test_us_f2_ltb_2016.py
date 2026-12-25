@@ -75,6 +75,7 @@ def test_alternative_routes_refuse_and_export_exact():
  with pytest.raises(ValueError,match="line loads"):prepare(r,{"method":"linear_shear_3d","combination":"B504-LRFD"})
  o=export_staad(r,{"precision":"engineering"})
  assert o["std_text"].count(" UNI GY ")==2
+ assert o["mapping"]==json.loads(json.dumps(o["mapping"])) # exact API/JSON/UI custody, no tuple drift
  assert len(o["mapping"]["member_line_loads"])==2
  assert {v["load_id"] for v in o["mapping"]["member_line_loads"]}=={"UDL-D","UDL-L"}
  geo=export_staad(r,{"scope":"geometry","precision":"engineering"})
