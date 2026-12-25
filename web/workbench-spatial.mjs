@@ -510,6 +510,8 @@ export function createSpatialView(host, optsOrOnSelect) {
     "touch-action": "none",
   });
   svg.style.touchAction = "none";
+  svg.style.userSelect = "none";
+  svg.style.webkitUserSelect = "none";
   if (onContext) svg.setAttribute("tabindex", "0");
 
   const colors = { foundation: "#a59b8b", sleeper: "#b77932", steel: "#193e62", brace: "#15938b", selected: "#dc2626" };
@@ -1435,10 +1437,12 @@ export function createSpatialView(host, optsOrOnSelect) {
     const cy = (lo1 + hi1) * 0.5;
     lastCamState = { axes, s, cx, cy, pan: [pan[0], pan[1]] };
 
-    // Fast O(1) GPU/SVG transform path for pure pan/zoom when orientation/slice unchanged and stroke width scale stays close!
+    // A transform is valid only when the cached paths contain every segment.
+    // A clipped or simplified cache cannot reveal newly entering geometry.
+    // Result layers also contain viewport-specific samples and must rebuild.
     if (
       !precise &&
-      baseCam &&
+      baseCam && baseCam.completeGeometry && !resultOverlay &&
       baseCam.yaw === yaw &&
       baseCam.pitch === pitch &&
       baseCam.sliceRev === sliceRev &&
@@ -1508,10 +1512,12 @@ export function createSpatialView(host, optsOrOnSelect) {
       seen.add(segment);bucket.push(segment);
     };
 
+    let completeGeometry = true;
     for (let i = 0; i < n; i++) {
       const k = kinds[i];
       const ei = entityIdx[i];
       if (overviewSimplify && k <= 1 && !primary[i] && ei !== selectedIdx && boxRadius[i] * s < 5.0) {
+        completeGeometry = false;
         screenBuf[i * 4] = -99999;
         continue;
       }
@@ -1528,6 +1534,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       screenBuf[sb + 3] = sy2;
 
       if (Math.max(sx1, sx2) < -2 || Math.min(sx1, sx2) > W + 2 || Math.max(sy1, sy2) < -2 || Math.min(sy1, sy2) > H + 2) {
+        completeGeometry = false;
         continue;
       }
       const seg = useQuantized
@@ -1633,7 +1640,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     paths[2].setAttribute("d", d2.join(""));
     paths[3].setAttribute("d", d3.join(""));
     paths[4].setAttribute("d", d4.join(""));
-    baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], sliceRev, selectedId, selectedKind, selectedMultiKey: [...selectedIds].join(",") };
+    baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], completeGeometry, sliceRev, selectedId, selectedKind, selectedMultiKey: [...selectedIds].join(",") };
     updateOverlay();
     lastFrameMs = performance.now() - tDraw0;svg.setAttribute("data-last-frame-ms",String(lastFrameMs));svg.dataset.renderMs=String(lastFrameMs);
   }
@@ -1815,10 +1822,10 @@ export function createSpatialView(host, optsOrOnSelect) {
     hideHoverTooltip();
     const buttonMask = e.button === PRIMARY_BUTTON ? 1 : e.button === MIDDLE_BUTTON ? 4 : 0;
     if (e.isPrimary === false || !buttonMask || e.buttons !== buttonMask || drag) return;
-    // Preserve browser right-click context behavior; only middle is consumed
-    // to prevent the browser's own autoscroll over the drawing.
+    // Preserve browser right-click context behavior. Consume middle-button
+    // autoscroll and native primary-button text selection; keep CAD focus.
     if (e.button === MIDDLE_BUTTON) e.preventDefault();
-    else if(e.button===PRIMARY_BUTTON)svg.focus({preventScroll:true});
+    else if(e.button===PRIMARY_BUTTON){e.preventDefault();svg.focus({preventScroll:true});}
     let port=null;
     if(toolMode==="move-port"&&e.button===PRIMARY_BUTTON&&!e.shiftKey){if(frame||!baseCam)draw(true);const c=svgCoords(e),snap=c?findSnapPoint(...c):null;if(snap?.kind==="port")port=snap;}
     const marquee = Boolean(onMultiSelect && toolMode === "select" && e.altKey && e.button === PRIMARY_BUTTON && !e.shiftKey);

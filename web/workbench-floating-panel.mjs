@@ -1,14 +1,14 @@
 // A non-modal, same-document workbench window. The original live controls
 // move into/out of it; no cloned IDs, second form state or OS window claims.
-export function createFloatingPanel(host,{onReturn=()=>{},onPin=()=>{}}={}){
+export function createFloatingPanel(host,{key="tool",offset=0,onReturn=()=>{},onRaise=()=>{}}={}){
  const d=host.ownerDocument,win=d.defaultView;
  const panel=d.createElement("section");panel.className="wb-hud wb-floating-panel";panel.hidden=true;panel.dataset.pinned="true";
- panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","false");panel.setAttribute("aria-labelledby","wb-floating-title");
- panel.innerHTML='<div class="wb-floating-head" tabindex="0" aria-label="Move floating window with arrow keys; Shift plus arrow keys resizes"><strong id="wb-floating-title">Engineering tool</strong><div class="wb-floating-actions"><button type="button" data-wb="float-pin" class="secondary" aria-pressed="true" title="Keep above the workbench">Pinned</button><button type="button" data-wb="float-return" class="secondary" title="Return to inspector" aria-label="Return floating tool to inspector">↘ Dock</button></div></div><div class="wb-hud-body wb-floating-body"></div><div class="wb-floating-foot">Drag title · resize lower-right corner · Esc returns to inspector</div>';
- const head=panel.querySelector(".wb-floating-head"),body=panel.querySelector(".wb-floating-body"),title=panel.querySelector("strong"),pin=panel.querySelector('[data-wb="float-pin"]'),back=panel.querySelector('[data-wb="float-return"]');
+ panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","false");panel.setAttribute("aria-labelledby","wb-floating-title-"+key);
+ panel.innerHTML='<div class="wb-floating-head" tabindex="0" aria-label="Move floating window with arrow keys; Shift plus arrow keys resizes"><strong></strong><div class="wb-floating-actions"><span class="wb-always-top" title="Always above the workbench">Pinned</span><button type="button" data-wb="dock-close" class="secondary" title="Return to inspector" aria-label="Return to inspector">↙ Return</button></div></div><div class="wb-hud-body wb-floating-body"></div><div class="wb-floating-foot">Drag title · resize lower-right corner · Esc returns to inspector</div>';
+ const head=panel.querySelector(".wb-floating-head"),body=panel.querySelector(".wb-floating-body"),title=panel.querySelector("strong"),back=panel.querySelector('[data-wb="dock-close"]');
+ title.id="wb-floating-title-"+key;
  host.append(panel);
- let content=null,drag=null,last={width:460,height:520,left:null,top:null},pinned=true;
- const setPinned=v=>{pinned=Boolean(v);panel.dataset.pinned=String(pinned);pin.setAttribute("aria-pressed",String(pinned));pin.textContent=pinned?"Pinned":"Pin on top";onPin(pinned);};
+ let content=null,drag=null,last={width:460,height:520,left:null,top:null};
  function bounds(left,top,width,height){
   const W=win.innerWidth,H=win.innerHeight;
   const w=Math.min(Math.max(280,width),Math.max(0,W-12)),h=Math.min(Math.max(200,height),Math.max(0,H-12));
@@ -20,12 +20,12 @@ export function createFloatingPanel(host,{onReturn=()=>{},onPin=()=>{}}={}){
   // Native resize already changed width/height; adjust only on overflow.
   if(Math.abs(next.width-r.width)>1||Math.abs(next.height-r.height)>1||Math.abs(next.left-r.left)>1||Math.abs(next.top-r.top)>1)position(next);
  }
- function close(){if(!content)return;last=rect();const returned=content;content=null;panel.hidden=true;onReturn(returned);}
+ function close(){if(!content)return;last=rect();const returned=content;content=null;panel.hidden=true;observer.disconnect();win.removeEventListener("resize",clamp);onReturn(returned);panel.remove();}
  function open(node,label){
   if(content&&content!==node)close();
-  content=node;title.textContent=label;body.append(node);node.classList.remove("wb-hud-panel-hidden");node.open=true;
-  panel.hidden=false;setPinned(true);
-  const stage=host.querySelector(".wb-stage")?.getBoundingClientRect(); const left=stage?stage.left+Math.max(12,(stage.width-last.width)/2):24; const top=stage?stage.top+64:72; position(bounds(last.left??left,last.top??top,last.width,last.height));
+  content=node;title.textContent=label;for(const item of node){body.append(item);item.classList.remove("wb-hud-panel-hidden");item.open=true;}
+  panel.hidden=false;onRaise(panel);
+  const stage=host.querySelector(".wb-stage")?.getBoundingClientRect(); const left=stage?stage.left+Math.max(12,(stage.width-last.width)/2):24; const top=stage?stage.top+64:72; position(bounds(last.left??left+offset,last.top??top+offset,last.width,last.height));
   head.focus({preventScroll:true});
  }
  head.addEventListener("pointerdown",e=>{
@@ -39,7 +39,7 @@ export function createFloatingPanel(host,{onReturn=()=>{},onPin=()=>{}}={}){
   position(bounds(r.left+(e.shiftKey?0:dx),r.top+(e.shiftKey?0:dy),r.width+(e.shiftKey?dx:0),r.height+(e.shiftKey?dy:0)));
  });
  panel.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close();}});
- pin.onclick=()=>setPinned(!pinned);back.onclick=close;
+ panel.addEventListener("pointerdown",()=>onRaise(panel));panel.addEventListener("focusin",()=>onRaise(panel));back.onclick=close;
  const observer=new ResizeObserver(clamp);observer.observe(panel);win.addEventListener("resize",clamp);
- return {open,close,get content(){return content},get pinned(){return pinned},focus:()=>head.focus({preventScroll:true}),panel};
+ return {open,close,get content(){return content},get pinned(){return true},focus:()=>{onRaise(panel);head.focus({preventScroll:true})},panel};
 }

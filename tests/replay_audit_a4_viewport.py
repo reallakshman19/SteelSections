@@ -20,7 +20,7 @@ try:
         getmodel=lambda:json.loads(q("json").input_value())
         original=getmodel()
         def dims():
-            return page.evaluate("""()=>{const r=k=>document.querySelector(k).getBoundingClientRect().toJSON();return {screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],canvas:r('[data-wb=canvas]'),solve:r('[data-wb=solve]'),method:r('[data-wb=method]'),finder:r('.wb-lookup'),project:r('.wb-project-toolbar'),dock:r('.wb-data-dock')};}""")
+            return page.evaluate("""()=>{const r=k=>document.querySelector(k).getBoundingClientRect().toJSON();return {screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],canvas:r('[data-wb=canvas]'),solve:r('[data-wb=solve]'),method:r('[data-wb=method]'),finder:r('.wb-lookup'),project:r('.wb-project-toolbar'),dock:document.querySelector('.wb-floating-panel')?.getBoundingClientRect().toJSON()??null};}""")
         for w,h in [(1440,900),(1280,800),(960,650)]:
             page.set_viewport_size({"width":w,"height":h});page.wait_for_timeout(150)
             before=dims()
@@ -47,9 +47,9 @@ try:
             assert getmodel()==original and restored["document"][0]<=w+1 and restored["document"][1]<=h+1
             receipts.append({"normal":before,"focused":focused,"restored":restored,"scroll_pinned":True,"span_table":table,"exact_model":True})
         page.set_viewport_size({"width":1440,"height":900})
-        q("dock-toggle").click();expect(page.locator(".wb-data-dock")).to_be_visible()
-        q("canvas-focus").click();expect(page.locator(".wb-data-dock")).to_be_hidden()
-        q("canvas-focus").click();expect(page.locator(".wb-data-dock")).to_be_visible()
+        q("dock-toggle").click();expect(page.locator(".wb-floating-panel")).to_be_visible()
+        q("canvas-focus").click();expect(page.locator(".wb-floating-panel")).to_be_visible()
+        q("canvas-focus").click();expect(page.locator(".wb-floating-panel")).to_be_visible()
         expect(q("dock-toggle")).to_have_attribute("aria-pressed","true")
         assert getmodel()==original
         page.screenshot(path=a.evidence/"restored-data-dock.png")

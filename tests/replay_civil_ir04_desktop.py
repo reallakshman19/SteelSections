@@ -17,13 +17,13 @@ try:
     normal=canvas.bounding_box();assert normal["width"]>=850 and normal["height"]>=520,normal
     page.screenshot(path=str(a.evidence/"01-normal-modeling.png"))
     page.locator('[data-hud="member-loads-box"]').click();q("dock-toggle").click()
-    dock=page.get_by_role("region",name="Engineering data dock");expect(dock).to_be_visible();expect(dock.locator('[data-wb="member-loads-box"]')).to_be_visible()
-    before=dock.bounding_box()["height"];handle=page.get_by_role("separator",name="Resize data dock");handle.focus();page.keyboard.press("ArrowUp")
+    dock=page.locator(".wb-floating-panel");expect(dock).to_be_visible();expect(dock.locator('[data-wb="member-loads-box"]')).to_be_visible()
+    before=dock.bounding_box()["height"];handle=dock.locator(".wb-floating-head");handle.focus();page.keyboard.press("Shift+ArrowDown")
     assert dock.bounding_box()["height"]>before
     assert page.locator('[data-wb="member-loads-box"]').count()==1 and json.loads(q("json").input_value())==snapshot
     page.screenshot(path=str(a.evidence/"02-data-dock.png"))
     q("dock-close").click();expect(dock).not_to_be_visible();expect(q("member-loads-box")).to_be_visible()
-    resize=page.get_by_role("separator",name="Resize context inspector");resize.focus();before=page.locator(".wb-hud").bounding_box()["width"];page.keyboard.press("ArrowLeft");assert page.locator(".wb-hud").bounding_box()["width"]>=before+15;page.keyboard.press("ArrowRight")
+    resize=page.get_by_role("separator",name="Resize context inspector");resize.focus();before=page.locator(".wb-desktop-workspace>.wb-hud").bounding_box()["width"];page.keyboard.press("ArrowLeft");assert page.locator(".wb-desktop-workspace>.wb-hud").bounding_box()["width"]>=before+15;page.keyboard.press("ArrowRight")
     # CAD keyboard shortcuts are gated off while entering numeric values.
     canvas.focus();page.keyboard.press("f");expect(q("entity-id")).to_be_focused()
     canvas.focus();page.keyboard.press("d");expect(dock).to_be_visible();canvas.focus();page.keyboard.press("d");expect(dock).not_to_be_visible()

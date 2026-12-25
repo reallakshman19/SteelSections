@@ -28,6 +28,7 @@ on:
       - 'tests/replay_roadmap_browser.py'
       - 'tests/replay_industrial_modal_ui.py'
       - 'tests/replay_desktop_workspace_popup.py'
+      - 'tests/replay_svg_zoom_visibility.py'
       - 'tests/replay_steel_handover_desktop.py'
       - 'tests/replay_b5_01_ui.py'
       - 'tests/replay_audit_a1_ui.py'
@@ -254,6 +255,7 @@ jobs:
           python tests/replay_roadmap_browser.py --site _site --evidence evidence/roadmap
           python tests/replay_industrial_modal_ui.py --site _site --evidence evidence/roadmap-industrial-modal
           python tests/replay_desktop_workspace_popup.py --site _site --evidence evidence/desktop-popup
+          python tests/replay_svg_zoom_visibility.py --site _site --evidence evidence/svg-zoom-visibility
           python tests/replay_steel_handover_desktop.py --site _site --evidence evidence/steel-handover
           cp _site/build-manifest.json evidence/roadmap/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/roadmap/commit-tree.txt

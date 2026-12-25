@@ -1382,3 +1382,7 @@ body:has(main.mode-workbench)>header {padding:5px 12px;gap:5px 12px}
 #workbench-panel.wb-canvas-focus .wb-floating-panel[data-pinned=true]:not([hidden]) {display:flex!important}
 
 #workbench-panel .wb-desktop-help {flex:0 0 auto;min-height:13px}
+
+/* Drawing labels are CAD objects, never selectable browser text. */
+#workbench-panel [data-wb=canvas] svg,#workbench-panel [data-wb=canvas2] svg {user-select:none;-webkit-user-select:none;}
+.wb-always-top {font-size:11px;color:#174e7d;align-self:center;font-weight:600;}

@@ -496,64 +496,47 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   restore.setAttribute("aria-label","Expand context inspector from right");restore.title="Expand inspector from right";restore.dataset.wb="hud-restore";
   restore.hidden=true;workspace.append(restore);
   hud.append(hudHeader,hudBody);workspace.append(palette,stage,hud);host.append(workspace);
-  // Dock moves the original pane, never a second editable copy.
-  const dock=document.createElement("section");dock.className="wb-data-dock";dock.hidden=true;dock.setAttribute("aria-label","Engineering data dock");
-  dock.innerHTML='<div class="wb-dock-resize" role="separator" aria-label="Resize data dock" aria-orientation="horizontal" tabindex="0"></div><div class="wb-dock-head"><strong data-wb="dock-caption">Data dock</strong><button type="button" class="secondary" data-wb="dock-close">Return to inspector</button></div><div class="wb-dock-body"></div>';
-  host.append(dock);const dockBody=dock.querySelector(".wb-dock-body"),dockButton=document.createElement("button");
-  dockButton.type="button";dockButton.className="secondary";dockButton.dataset.wb="dock-toggle";dockButton.textContent="Dock";dockButton.setAttribute("aria-label","Dock active data tool");dockButton.setAttribute("aria-pressed","false");
+  // All inspector tools use the same non-modal window manager. Original
+  // controls move with stable return anchors; multiple tools may stay open.
+  const dockButton=document.createElement("button");
+  dockButton.type="button";dockButton.className="secondary";dockButton.dataset.wb="dock-toggle";
+  dockButton.setAttribute("aria-label","Float active inspector panel");dockButton.title="Open active tool as always-on-top popup (D)";
   hudHeader.querySelector(".wb-hud-size").prepend(dockButton);
   const resize=document.createElement("div");resize.className="wb-hud-resize";resize.tabIndex=0;resize.setAttribute("role","separator");resize.setAttribute("aria-label","Resize context inspector");resize.setAttribute("aria-orientation","vertical");workspace.append(resize);
-  const dockResize=dock.querySelector(".wb-dock-resize");
-  const floatButton=document.createElement("button");floatButton.type="button";floatButton.className="secondary";floatButton.dataset.wb="float-toggle";
-  floatButton.innerHTML='<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M7 3H3v10h10V9M9 2h5v5M14 2L7 9"/></svg>';
-  floatButton.title="Float active inspector panel";floatButton.setAttribute("aria-label","Float active inspector panel");floatButton.setAttribute("aria-pressed","false");
-  hudHeader.querySelector(".wb-hud-size").prepend(floatButton);
-  let floatedBox=null,floatedOriginalIndex=-1;
-  const floating=createFloatingPanel(host,{onReturn:box=>{
-    const key=box.dataset.wb,idx=floatedOriginalIndex;
-    hudBody.insertBefore(box,hudBody.children[idx]??null);floatedBox=null;floatedOriginalIndex=-1;
-    box.classList.toggle("wb-hud-panel-hidden",activeHudKey!==key);
-    floatButton.setAttribute("aria-pressed","false");if(activeHudKey===key){collapseHud(false);floatButton.focus({preventScroll:true});}
-  }});
-  function setFloat(open){
-    if(!open){floating.close();return;}
-    const box=q(activeHudKey);if(!box)return;
-    if(floatedBox===box){floating.focus();return;}
-    if(floatedBox)floating.close();
-    if(dockedBox===box)setDock(false);
-    floatedOriginalIndex=Array.from(hudBody.children).indexOf(box);if(floatedOriginalIndex<0)return;
-    floatedBox=box;floating.open(box,box.querySelector("summary")?.textContent||"Engineering tool");
-    floatButton.setAttribute("aria-pressed","true");
+  const popups=new Map();let clauseDockMode=false,windowZ=1400;
+  function syncDockButton(){
+    const open=popups.has(activeHudKey);dockButton.setAttribute("aria-pressed",String(open));dockButton.textContent=open?"↙ Return":"↗ Popup";
   }
-  floatButton.onclick=()=>setFloat(floatedBox!==q(activeHudKey));
-  let dockedBox=null,dockedOriginalIndex=-1,clauseDockMode=false;
-  const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","environmental-loads-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box","staad-panel","shear-panel","uxml-panel","uxml-steel-panel","uxml-civil-panel","uxml-current-panel"]);
-  function setDock(open){
-    if(open&&floatedBox===q(activeHudKey))floating.close();
-    if(dockedBox){
-      const wasClause=clauseDockMode&&dockedBox===q("results-box"),index=dockedOriginalIndex;
-      hudBody.insertBefore(dockedBox,hudBody.children[index]??null);dockedBox=null;dockedOriginalIndex=-1;
-      if(wasClause){q("inspector-box").classList.toggle("wb-hud-panel-hidden",activeHudKey!=="inspector-box");if(!open)clauseDockMode=false;}
+  function syncInspectorVisibility(){
+    for(const child of Array.from(hudBody.children)){
+      const key=child.dataset.wb;
+      const visible=key===activeHudKey||activeHudKey==="local-box"&&key==="json-box"||
+        clauseDockMode&&activeHudKey==="results-box"&&popups.has("results-box")&&key==="inspector-box";
+      child.classList.toggle("wb-hud-panel-hidden",!visible);
+      if(visible)child.open=true;
     }
-    if(open&&dockable.has(activeHudKey)){const box=q(activeHudKey);dockedOriginalIndex=Array.from(hudBody.children).indexOf(box);dockedBox=box;dockBody.append(box);dock.querySelector('[data-wb="dock-caption"]').textContent=box.querySelector("summary")?.textContent||"Engineering data";}
-    if(clauseDockMode&&dockedBox===q("results-box")){
-      // Keep the *existing* editable member inspector visible, not a second
-      // copy. Source-linked result/trace lives in the full-width data dock.
-      const inspector=q("inspector-box");inspector.classList.remove("wb-hud-panel-hidden");inspector.open=true;
-      if(!host.style.getPropertyValue("--ir-dock-height"))host.style.setProperty("--ir-dock-height","305px");
-      syncInspectorClauseHighlights();
-    }
-    dock.hidden=!dockedBox;dockButton.setAttribute("aria-pressed",String(!!dockedBox));dockButton.textContent=dockedBox?"Docked":"Dock";
   }
-  dockButton.onclick=()=>setDock(!dockedBox);q("dock-close").onclick=()=>setDock(false);
+  function setDock(open,key=activeHudKey){
+    const existing=popups.get(key);
+    if(!open){existing?.close();return;}
+    if(existing){existing.focus();return;}
+    const box=q(key);if(!box||box.parentElement!==hudBody)return;
+    const nodes=[box];if(key==="local-box"&&q("json-box")?.parentElement===hudBody)nodes.push(q("json-box"));
+    const anchors=nodes.map(node=>{const anchor=document.createComment("popup return "+node.dataset.wb);node.before(anchor);return anchor;});
+    const popup=createFloatingPanel(host,{key,offset:popups.size*24,onRaise:panel=>panel.style.zIndex=String(++windowZ),onReturn:()=>{
+      nodes.forEach((node,i)=>anchors[i].replaceWith(node));popups.delete(key);
+      if(key==="results-box")clauseDockMode=false;
+      syncInspectorVisibility();syncDockButton();if(activeHudKey===key&&!canvasFocused){collapseHud(false);dockButton.focus({preventScroll:true});}
+    }});
+    popups.set(key,popup);popup.open(nodes,box.querySelector("summary")?.textContent||"Engineering tool");
+    syncInspectorVisibility();syncDockButton();
+    if(clauseDockMode&&key==="results-box")syncInspectorClauseHighlights();
+  }
+  dockButton.onclick=()=>setDock(!popups.has(activeHudKey));
   const sizeHud=px=>workspace.style.setProperty("--ir-hud-manual",Math.max(280,Math.min(Math.floor(workspace.clientWidth*.48),Math.round(px)))+"px");
   resize.addEventListener("pointerdown",e=>{resize.setPointerCapture(e.pointerId);e.preventDefault();});
   resize.addEventListener("pointermove",e=>{if(resize.hasPointerCapture(e.pointerId))sizeHud(workspace.getBoundingClientRect().right-e.clientX);});
   resize.addEventListener("keydown",e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();sizeHud(hud.getBoundingClientRect().width+(e.key==="ArrowLeft"?20:-20));}});
-  const sizeDock=px=>host.style.setProperty("--ir-dock-height",Math.max(120,Math.min(Math.floor(host.clientHeight*.5),Math.round(px)))+"px");
-  dockResize.addEventListener("pointerdown",e=>{dockResize.setPointerCapture(e.pointerId);e.preventDefault();});
-  dockResize.addEventListener("pointermove",e=>{if(dockResize.hasPointerCapture(e.pointerId))sizeDock(host.getBoundingClientRect().bottom-e.clientY);});
-  dockResize.addEventListener("keydown",e=>{if(["ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();sizeDock(dock.getBoundingClientRect().height+(e.key==="ArrowUp"?20:-20));}});
   const palettePicker=q("palette-picker");palettePicker.append(q("draw-filter"),q("draw-section"),q("draw-source"));
   const family=document.createElement("select");family.setAttribute("aria-label","Section family");family.dataset.wb="draw-family";palettePicker.prepend(family);
   const openPalette=document.createElement("button");openPalette.type="button";openPalette.className="secondary wb-palette-reopen wb-side-reopen";openPalette.textContent="Section library ▶";openPalette.setAttribute("aria-label","Expand section library from left");openPalette.title="Expand library from left";openPalette.dataset.wb="palette-restore";openPalette.hidden=true;workspace.prepend(openPalette);
@@ -618,11 +601,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(canvasFocused&&!keepCanvasFocus)setCanvasFocus(false);
     if(hudCollapsed)collapseHud(false);
     const priorHudKey=activeHudKey;
-    if(priorHudKey!==key&&dockedBox)setDock(false);
-    if(priorHudKey!==key&&floatedBox&&!floating.pinned)floating.close();
-    activeHudKey=key;dockButton.disabled=!dockable.has(key);
-    floatButton.setAttribute("aria-pressed",String(floatedBox===box));
-    if(floatedBox===box)floating.focus();
+    activeHudKey=key;syncDockButton();
+    if(popups.has(key))popups.get(key).focus();
     if(key==="shear-panel"&&priorHudKey!==key)refreshShearInputs();
     if(priorHudKey!==key&&["foundation-rebar-box","sleeper-box"].includes(priorHudKey))siteDraft=null;
     if(priorHudKey!==key&&(geometryPreviews.has(priorHudKey)||geometryPreviews.has(key))){
@@ -636,11 +616,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     lookup.hidden=key==="support-templates-box"||key==="generic-shape-box"||key==="study-box"||key==="environmental-loads-box"||key==="shear-panel";
     hud.classList.toggle("wb-quick-card",key==="generic-shape-box"||key==="study-box");
     workspace.classList.toggle("wb-study-hud",key==="study-box");
-    for(const child of Array.from(hudBody.children)){
-      const visible=child===box || key==="local-box"&&child===q("json-box") || clauseDockMode&&dockedBox===box&&key==="results-box"&&child===q("inspector-box");
-      child.classList.toggle("wb-hud-panel-hidden",!visible);
-      if(child===box)child.open=true;
-    }
+    syncInspectorVisibility();
     for(const b of nav.querySelectorAll("[data-hud]"))b.setAttribute("aria-pressed",String(b.dataset.hud===key));
     const group=groupByPanel.get(key);
     if(group){
@@ -1280,7 +1256,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(d.receiptId){
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev)return;
       clauseFocus={memberId:d.entityId??d.id,entityKind:d.kind==="joint_end"?"member_end":null,selectId:d.selectId??d.id,receiptId:d.receiptId,token:++clauseFocusCounter};
-      handleSelection(d.selectId??d.id,d.kind==="joint_end"?"members":d.kind??"members");showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
+      handleSelection(d.selectId??d.id,d.kind==="joint_end"?"members":d.kind??"members");showHud("results-box");clauseDockMode=true;if(!popups.has("results-box"))setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
       return;
     }
@@ -2713,7 +2689,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     b.onclick=()=>{
       if(!currentResultModel||jsonEdited||lastSolvedRevision!==rev){state("No current clause result; solve before tracing this input.");return;}
       clauseFocus={memberId:selectedId,owner,field,caseId,token:++clauseFocusCounter};
-      showHud("results-box");clauseDockMode=true;if(!dockedBox)setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
+      showHud("results-box");clauseDockMode=true;if(!popups.has("results-box"))setDock(true);else{q("inspector-box").classList.remove("wb-hud-panel-hidden");q("inspector-box").open=true;}refreshResultExplorer();
       requestAnimationFrame(()=>q("results-explorer").querySelector("[data-clause-register]")?.scrollIntoView({block:"nearest"}));
     };
     return b;
@@ -3809,7 +3785,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&q("tool").value==="select"){
       if(e.key.toLowerCase()==="f"){e.preventDefault();lookup.open=true;q("entity-id").focus();return;}
       if(e.key.toLowerCase()==="l"&&selectedKind==="members"){e.preventDefault();changeTool("add-load");state("Pick the exact selected member station to place a point load.");return;}
-      if(e.key.toLowerCase()==="d"&&dockable.has(activeHudKey)){e.preventDefault();setDock(!dockedBox);return;}
+      if(e.key.toLowerCase()==="d"){e.preventDefault();setDock(!popups.has(activeHudKey));return;}
     }
     if(e.key==="Escape"){
       if(pendingExactPick){pendingExactPick=null;state("Cancelled canvas coordinate pick.");e.preventDefault();return;}

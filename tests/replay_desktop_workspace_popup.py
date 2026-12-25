@@ -14,7 +14,6 @@ try:
         b=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"),args=["--no-sandbox","--disable-dev-shm-usage"])
         ctx=b.new_context(viewport={"width":1440,"height":900},accept_downloads=True);page=ctx.new_page();page.on("pageerror",lambda e:errs.append(str(e)))
         page.goto(f"http://127.0.0.1:{s.server_port}/web/index.html")
-        page.wait_for_function("document.querySelector('#engine').textContent.includes('PyNite ready')",timeout=180000)
         page.get_by_role("button",name="3D Workbench",exact=True).click();q=lambda k:page.locator(f'[data-wb="{k}"]')
         header=page.locator("body>header");assert header.bounding_box()["height"]<=58
         receipt["header_height_px"]=header.bounding_box()["height"]
@@ -42,7 +41,7 @@ try:
         page.locator('[data-ux-stage="project"]').click()
         box=q("settings-box");expect(box).to_be_visible()
         field=box.get_by_label("Elastic modulus (MPa)",exact=True);prior=field.input_value()
-        field.fill(str(float(prior)+1000));q("float-toggle").click()
+        field.fill(str(float(prior)+1000));q("dock-toggle").click()
         panel=page.get_by_role("dialog",name="Project settings and load combinations")
         expect(panel).to_be_visible();expect(panel.locator('[data-wb="settings-box"]')).to_have_count(1)
         assert q("settings-box").count()==1 and field.input_value()!=prior
@@ -57,14 +56,34 @@ try:
         assert q("settings-box").count()==1 and q("json").input_value()==before
         assert page.evaluate("()=>{let p=document.querySelector('.wb-floating-panel'),r=p.getBoundingClientRect(),t=document.elementFromPoint(r.left+12,r.top+12);return p.contains(t)}")
         page.screenshot(path=a.evidence/"pinned-nonmodal-panel.png")
-        q("float-return").click();expect(panel).to_be_hidden();expect(q("settings-box")).to_be_hidden()
+        panel.locator("[data-wb=dock-close]").click();expect(panel).to_be_hidden();expect(q("settings-box")).to_be_hidden()
         page.locator('[data-ux-stage="project"]').click();expect(q("settings-box")).to_be_visible()
         assert field.input_value()!=prior
-        q("float-toggle").click();q("float-pin").click();assert panel.get_attribute("data-pinned")=="false"
-        page.locator('[data-ux-stage="model"]').click();expect(panel).to_be_hidden()
-        page.locator('[data-ux-stage="project"]').click();q("float-toggle").click();head.focus();page.keyboard.press("Escape");expect(panel).to_be_hidden()
+        # Every submenu (including the composite Files/JSON tool) floats and returns.
+        keys=page.locator("[data-hud]").evaluate_all("es=>es.map(e=>e.dataset.hud)")
+        for key in keys:
+            print("Popup:",key,flush=True)
+            nav=page.locator(f'[data-hud="{key}"]')
+            if not nav.is_visible():page.locator(f'[data-ux-stage="{nav.get_attribute("data-workflow-group")}"]').click()
+            nav.click()
+            q("dock-toggle").click()
+            popup=page.locator(".wb-floating-panel").filter(has=q(key))
+            expect(popup).to_be_visible();assert popup.get_attribute("data-pinned")=="true"
+            assert q(key).count()==1
+            if key=="local-box":expect(popup.locator('[data-wb="json-box"]')).to_be_visible()
+            popup.locator("[data-wb=dock-close]").click();expect(popup).to_have_count(0);expect(q(key)).to_be_visible()
+        page.locator('[data-ux-stage="project"]').click();q("dock-toggle").click()
+        page.locator('[data-ux-stage="model"]').click();q("dock-toggle").click()
+        expect(page.locator(".wb-floating-panel")).to_have_count(2)
+        second=page.locator(".wb-floating-panel").filter(has=q("inspector-box"))
+        expect(second).to_be_visible();expect(panel).to_be_visible()
+        page.screenshot(path=a.evidence/"multiple-windows.png")
+        q("canvas-focus").click();expect(second).to_be_visible();expect(panel).to_be_visible()
+        q("canvas-focus").click()
+        second.locator(".wb-floating-head").focus();page.keyboard.press("Escape");expect(second).to_have_count(0)
+        panel.locator(".wb-floating-head").focus();page.keyboard.press("Escape");expect(panel).to_have_count(0)
         assert q("json").input_value()==before and q("settings-box").count()==1
-        receipt.update(float_original_control_preserved=True,pin_keeps_panel_on_tool_switch=True,unpinned_returns_on_switch=True,keyboard_resize=True,escape_return=True,model_unchanged=True)
+        receipt.update(float_original_control_preserved=True,pin_keeps_panel_on_tool_switch=True,all_submenus=keys,simultaneous_windows=True,canvas_focus_stays_pinned=True,keyboard_resize=True,escape_return=True,model_unchanged=True)
         assert not errs,errs
         receipt["page_errors"]=errs
         (a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2));b.close()
