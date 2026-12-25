@@ -137,6 +137,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <label>Candidate method <select data-wb="shear-method"><option value="linear_shear">XY linear Timoshenko</option><option value="two_step_reference">XY two-step reference</option><option value="corotational">XY corotational equilibrium (meshed)</option><option value="corotational_eb">XY corotational Euler–Bernoulli (no shear deformation)</option><option value="linear_shear_3d">3D linear Timoshenko + releases</option><option value="two_step_reference_3d">3D two-step reference + releases</option><option value="corotational_3d">3D corotational shear-flexible (rigid joint)</option><option value="corotational_eb_3d">3D corotational Euler–Bernoulli (rigid joints)</option><option value="corotational_eb_joints_3d">3D corotational EB + one-axis hinges / rotational springs</option><option value="corotational_eb_pins_3d">3D EB · biaxial / spherical pins</option><option value="spatial_stability_preflight">3D EB · initial stability preflight (pins / eccentric dead force)</option><option value="modal_spectrum_3d">3D modal / project response spectrum</option></select></label>
     <label>Named combination <select data-wb="shear-combination"><option value="">Select explicit combination</option></select></label>
     <label>Mesh subdivisions <select data-wb="shear-subdivisions"><option>1</option><option selected>2</option><option>4</option><option>8</option><option>16</option></select> (corotational / modal mesh)</label>
+    <label data-wb="offset-law-label" hidden>Interface load-transfer hypothesis <select data-wb="offset-law"><option value="">Legacy rotating hypothesis (not source-verified)</option><option value="rotating_material_arm">Material arm rotates with member</option><option value="fixed_global_wrench">Fixed global equivalent wrench at target</option></select></label>
+    <details data-wb="offset-law-overrides" hidden><summary>Per-interface load-transfer overrides</summary><div data-wb="offset-law-rows"></div></details>
     <p data-wb="shear-area-note">Supply effective areas in mm² with a source. No missing area is guessed.</p>
     <label data-wb="shear-aisc-label"><input data-wb="shear-aisc" type="checkbox"> Use reviewed Bentley W shear areas from source geometry: d×tw (major); 2/3 × 2bf×tf (minor, 3D only)</label>
     <details data-wb="shear-manual"><summary>Manual section area overrides (reviewed source)</summary><div data-wb="shear-area-rows"></div></details>
@@ -3377,8 +3379,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   function refreshShearInputs(){
     const m=store.getModel(), combo=q("shear-combination"), sameRevision=shearInputRev===rev, prior=sameRevision?combo.value:"";
-    if(!sameRevision){q("shear-aisc").checked=false;q("modal-steel").checked=false;q("modal-masses").value="{}";q("modal-source").value="";q("modal-spectra").value="{}";q("modal-damping").value="";}
+    if(!sameRevision){q("offset-law").value="";q("shear-aisc").checked=false;q("modal-steel").checked=false;q("modal-masses").value="{}";q("modal-source").value="";q("modal-spectra").value="{}";q("modal-damping").value="";}
     shearInputRev=rev;
+    const lawParent=q("offset-law-rows"),priorLaws=new Map(Array.from(lawParent.querySelectorAll("select")).map(v=>[v.dataset.loadId,v.value]));
+    lawParent.replaceChildren();
+    for(const ld of (m.interface_loads||[]).filter(ld=>ld.action_reference==="interface"&&(ld.eccentricity_xyz_m||[]).some(Boolean))){
+      const l=document.createElement("label"),sel=document.createElement("select");l.textContent=(ld.label||ld.id)+" · "+ld.id+" ";
+      sel.dataset.loadId=ld.id;sel.replaceChildren(new Option("Use global hypothesis",""),new Option("Material arm rotates","rotating_material_arm"),new Option("Fixed global wrench","fixed_global_wrench"));
+      sel.value=sameRevision?(priorLaws.get(ld.id)||""):"";sel.addEventListener("change",()=>invalidateShear("Interface load law changed; run again."));
+      l.append(sel);lawParent.append(l);
+    }
     const names=Object.keys({...m.load_combinations?.ULS,...m.load_combinations?.SLS});
     combo.replaceChildren(new Option("Select explicit combination",""),...names.map(n=>new Option(n,n)));
     if(names.includes(prior))combo.value=prior;
@@ -3409,12 +3419,18 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method);
     const opts={method,combination:q("shear-combination").value,
       subdivisions:Number(q("shear-subdivisions").value),use_aisc_gross_web:!eb&&q("shear-aisc").checked,shear_areas:eb?{}:rows};
+    if(["corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method)){
+      if(q("offset-law").value)opts.interface_offset_law=q("offset-law").value;
+      const entries=Array.from(q("offset-law-rows").querySelectorAll("select")).filter(v=>v.value).map(v=>[v.dataset.loadId,v.value]);
+      if(entries.length)opts.interface_offset_laws=Object.fromEntries(entries);
+    }
     if(opts.method==="modal_spectrum_3d")opts.modal={include_steel_mass:q("modal-steel").checked,additional_masses:JSON.parse(q("modal-masses").value),source:q("modal-source").value,mode_count:Number(q("modal-count").value),participation_target:Number(q("modal-target").value),spectra:JSON.parse(q("modal-spectra").value),damping_ratio:q("modal-damping").value===""?null:Number(q("modal-damping").value),modal_combination:q("modal-combine").value,directional_combination:q("modal-direction").value};
     return opts;
   }
   q("shear-refresh").onclick=()=>refreshShearInputs();
   q("shear-method").onchange=()=>{
     const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method);
+    q("offset-law-overrides").hidden=q("offset-law-label").hidden=!["corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method);
     q("modal-options").hidden=method!=="modal_spectrum_3d";
     q("shear-aisc-label").hidden=q("shear-manual").hidden=eb;
     q("shear-area-note").textContent=method==="spatial_stability_preflight"?"Review-only initial eigenvalue diagnostic. Compare rotating-arm tangent against axial-only sensitivity; neither a solved displacement nor a design resistance. Foundation/sleeper domains are unsupported.":eb?(method==="corotational_eb_pins_3d"?"Spatial EB pin review: local MY then MZ ordered finite rotations; spherical independent member directors; legacy pinned override spherical i / biaxial j (beam, not pure truss). Retain physical torsional restraint; unresolved mechanisms held.":method==="corotational_eb_joints_3d"?"Spatial EB hinge/spring review: one explicit rotational release per end, bilateral global rotation-vector spring energy (kNm/rad); no inferred shear, multi-axis/pinned or directional spring qualification.":method==="corotational_eb_3d"?"Spatial Euler–Bernoulli: shear deformation omitted; rigid joints, reviewed rotating interface offsets and bilateral translational springs. No release, rotational spring or design qualification.":"Euler–Bernoulli hypothesis: shear deformation omitted. Elastic plane-frame comparison only, not AISC DAM."):"Supply effective areas in mm² with a source. No missing area is guessed.";
@@ -3424,7 +3440,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(restrict&&mesh.value==="16")mesh.value="8";
     invalidateShear("Options changed; run again.");
   };
-  for(const k of ["shear-combination","shear-subdivisions","shear-aisc","modal-steel","modal-combine","modal-direction"])q(k).onchange=()=>invalidateShear("Options changed; run again.");
+  for(const k of ["offset-law","shear-combination","shear-subdivisions","shear-aisc","modal-steel","modal-combine","modal-direction"])q(k).onchange=()=>invalidateShear("Options changed; run again.");
   for(const k of ["modal-masses","modal-source","modal-spectra","modal-count","modal-target","modal-damping"])q(k).oninput=()=>invalidateShear("Modal input changed; run again.");
   q("shear-run").onclick=run(async()=>{
     if(shearBusy||workbenchSolving||studyPanel?.isRunning()||staadBusy)throw Error("Finish the other analysis/export first.");
@@ -3445,11 +3461,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         q("shear-status").textContent=reply.status+" · INITIAL STABILITY PREFLIGHT · not solved · legacy unchanged";
         const fmt=v=>v.elastic_load_factor?.toFixed(6)??v.status;
         q("shear-summary").textContent=[reply.basis,
-          "Rotating-arm inclusive load factor: "+fmt(reply.initial_screen),
+          "Selected load-law factor: "+fmt(reply.initial_screen),
           "Axial-only tangent sensitivity: "+fmt(reply.axial_only_diagnostic),
           "Rotating interface loads: "+(reply.rotating_offset_load_ids.join(", ")||"none"),
+          ...(reply.interface_offset_load_laws||[]).map(v=>v.load_id+": "+v.law+" ("+v.selection+")"),
           "Mesh: "+reply.mesh.nodes+" nodes · "+reply.mesh.elements+" elements",
-          "Input SHA-256: "+reply.input_sha256].join("\n");
+          "Input SHA-256: "+reply.input_sha256,"Analysis options SHA-256: "+reply.analysis_input_sha256].join("\n");
         q("shear-download").disabled=false;
         state("Initial stability diagnostic returned. No displacement or design result.");return;
       }
@@ -3475,6 +3492,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const meshPeak=reply.convergence.mesh_displacement_peak;
       q("shear-status").textContent="REVIEW ONLY · physical equilibrium "+reply.equilibrium.status+" · "+(meshPeak?"max mesh translation "+meshPeak.max_mm.toFixed(3):"max translation "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(3))+" mm · legacy analysis unchanged";
       q("shear-summary").textContent=[reply.scope,reply.method+" · "+reply.convergence.status,
+        ...(reply.interface_offset_load_laws||[]).map(v=>v.load_id+": "+v.law+" ("+v.selection+")"),
         "Largest "+(meshPeak?"original joint ":"")+"translation: "+(Math.hypot(...vmax[1].slice(0,n))*1000).toFixed(5)+" mm · joint "+vmax[0],
         ...(meshPeak?["Largest mesh-node translation: "+meshPeak.max_mm.toFixed(5)+" mm · "+meshPeak.member_stations.map(v=>v.member_id+" @ "+(100*v.station_ratio).toFixed(3)+"%").join("; ")+" · nodal mesh only, not a continuous recovered peak"]:[]),
         "Signed equilibrium residual "+(spatial?"FX, FY, FZ, MX, MY, MZ: ":"FX, FY, MZ: ")+(spatial?reply.equilibrium.residual_fx_fy_fz_mx_my_mz:reply.equilibrium.residual_fx_fy_mz).map(v=>v.toExponential(4)).join(", "),

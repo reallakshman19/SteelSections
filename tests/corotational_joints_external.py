@@ -108,8 +108,9 @@ def oracle(model,n,combo="C",*,pin_scope=False,axial_legacy=False):
             if pin_scope and rel==[False]*3+[True]*3:
                 tied=[1,2,3]
             elif pin_scope and rel==[False]*4+[True]*2:
-                assert np.allclose(abs(axes[0]),[1,0,0])
-                tied=[1,2,3,4]
+                k=int(np.argmax(abs(axes[0])))
+                assert np.allclose(abs(axes[0]),np.eye(3)[k])
+                tied=[1,2,3,4+k]
             else:
                 assert rel==[False,False,False,False,False,True] and np.allclose(abs(axes[2]),[0,0,1])
                 tied=[1,2,3,4,5]
