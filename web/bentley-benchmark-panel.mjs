@@ -5,7 +5,7 @@ export function mountBentleyBenchmarkPanel(host,{call}){
  const link=(url,label)=>{const a=el("a",label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a;};
  const panel=el("details");panel.dataset.bentleyRegister="true";panel.append(el("summary","Bentley · five source benchmark comparisons"));
  panel.append(el("p","Historical actual UI comparisons; not current project validation. Public fixtures are detached files; no solver, model or code setting is changed. Licensed STAAD.Pro execution: NOT RUN."));
- const select=el("select");select.setAttribute("aria-label","Bentley benchmark");const status=el("p");status.setAttribute("role","status");const detail=el("div");detail.dataset.bentleyDetail="true";
+ const select=el("select");select.setAttribute("aria-label","Bentley benchmark");select.style.maxWidth="100%";const status=el("p");status.setAttribute("role","status");const detail=el("div");detail.dataset.bentleyDetail="true";detail.style.overflowWrap="anywhere";
  panel.append(select,status,detail);host.append(panel);
  let cached=null,pending=null,focus=null;
  const fmt=v=>v===null||v===undefined?"—":typeof v==="number"?String(Number(v.toPrecision(8))):String(v);
