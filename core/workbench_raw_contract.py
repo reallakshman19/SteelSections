@@ -155,6 +155,19 @@ def raw_contract_errors(raw):
     meta=obj(raw.get("metadata",{}),"$/metadata")
     booleans(meta,"$/metadata",("include_self_weight","skip_steel_design","bypass_stiffness_cache"))
     fields(meta,"$/metadata",optional=("large_translation_warning_ratio","defl_ref_m","p_delta_max_iter"))
+    if "uniform_member_loads" in meta:
+        rr=meta["uniform_member_loads"]
+        if not isinstance(rr,list):error("$/metadata/uniform_member_loads","must be an array")
+        else:
+            for i,row in enumerate(rr):
+                p=f"$/metadata/uniform_member_loads/{i}";row=obj(row,p)
+                for k in ("id","member_id","case_id","source"):
+                    if not isinstance(row.get(k),str) or not row[k].strip():error(p+"/"+k,"explicit text required")
+                fields(row,p,required=("w_y_kn_m",))
+                ends=row.get("endpoints_xyz_m")
+                if not isinstance(ends,list) or len(ends)!=2:error(p+"/endpoints_xyz_m","two explicit endpoints required")
+                else:
+                    for j,end in enumerate(ends):vector(end,f"{p}/endpoints_xyz_m/{j}",3)
     if not errors:
         from core.environmental_wind_contract import environmental_wind_errors
         errors.extend(("$/metadata/environmental_wind_receipts",msg) for msg in environmental_wind_errors(raw,require_combinations=False))

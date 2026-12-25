@@ -212,6 +212,12 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
     detail.append(g,node("p","Red: reviewed free edge; orange: actual support resultant point. Click a geometry term to link its calculation."));trace.append(detail);
    }
   }
+  if(chosen.check_id==="US.F2LTB16"&&chosen.source?.unbraced_intervals?.length){
+   const d=chosen.source.declared_cb_comparison,section=node("section");section.dataset.f2Comparison="true";
+   section.append(node("h5","AISC 360-16 · isolated F2 comparison"),node("p","Actual signed moment-derived Cb governs. Brace positions are declared design stations, not physical supports. ASD resistance in isolation: "+fmt(chosen.source.actual_cb_asd_available_knm)+" kN·m."));
+   if(d)section.append(node("p","Declared vendor Cb "+fmt(d.cb)+" · LRFD "+fmt(d.lrfd.available_knm)+" kN·m · isolated ASD "+fmt(d.asd_available_knm)+" kN·m · comparison only, not governing."));
+   trace.append(section);
+  }
   if(chosen.source?.unbraced_intervals?.length){
    const detail=node("details");detail.open=true;detail.dataset.ltbIntervals="true";detail.append(node("summary","Actual unbraced intervals · "+chosen.source.unbraced_intervals.length));
    const t=node("table");t.className="wb-data-table";const h=t.createTHead().insertRow();for(const label of ["Start–end (m)","Peak x (m)","Cb","Demand (kN·m)","Available (kN·m)","UR","Status","Native signed min/max (kN·m)","Compression flange / brace scope"]){const th=node("th",label);th.scope="col";h.append(th);}

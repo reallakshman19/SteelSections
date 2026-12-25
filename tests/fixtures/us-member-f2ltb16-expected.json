@@ -1,0 +1,64 @@
+{
+  "source": "https://docs.bentley.com/LiveContent/web/STAAD.Pro%20Help-v16/en/GUID-5889D07F-5567-D4E9-9147-09173F13E4C5.html",
+  "strength_relative_tolerance": 0.005,
+  "ur_absolute_tolerance": 0.005,
+  "segments": [
+    {
+      "start_ft": 0,
+      "end_ft": 11.666666666666666,
+      "peak_x_ft": 11.666666666666666,
+      "peak_kip_ft": 236.83333333333331,
+      "quarters_kip_ft": [
+        81.41145833333333,
+        148.02083333333331,
+        199.828125
+      ],
+      "cb": 1.4598540145985401,
+      "lrfd_kip_ft": 378.75,
+      "asd_kip_ft": 251.99600798403193,
+      "ur": 0.6253025302530253
+    },
+    {
+      "start_ft": 11.666666666666666,
+      "end_ft": 23.333333333333332,
+      "peak_x_ft": 17.5,
+      "peak_kip_ft": 266.4375,
+      "quarters_kip_ft": [
+        259.0364583333333,
+        266.4375,
+        259.03645833333337
+      ],
+      "cb": 1.0135135135135136,
+      "lrfd_kip_ft": 306.4712871748568,
+      "asd_kip_ft": 203.9063786925195,
+      "ur": 0.8693718176867395
+    },
+    {
+      "start_ft": 23.333333333333332,
+      "end_ft": 35,
+      "peak_x_ft": 23.333333333333332,
+      "peak_kip_ft": 236.83333333333331,
+      "quarters_kip_ft": [
+        199.828125,
+        148.02083333333337,
+        81.41145833333344
+      ],
+      "cb": 1.45985401459854,
+      "lrfd_kip_ft": 378.75,
+      "asd_kip_ft": 251.99600798403193,
+      "ur": 0.6253025302530253
+    }
+  ],
+  "lp_in": 69.93758131362566,
+  "lr_in": 203.3500016846709,
+  "declared_cb": 1.01,
+  "declared_lrfd_kip_ft": 305.4088533793173,
+  "declared_asd_kip_ft": 203.19950324638543,
+  "declared_ur": 0.872396124250809,
+  "vendor_lrfd_kip_ft": 305.5,
+  "vendor_asd_kip_ft": 203.3,
+  "vendor_ur": 0.872,
+  "uls_reaction_kip": 30.45,
+  "sls_reaction_kip": 21.0,
+  "sls_deflection_mm": 44.358992456896544
+}

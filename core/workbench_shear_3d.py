@@ -116,6 +116,8 @@ def prepare(raw,options,*,euler_bernoulli=False):
     if not isinstance(options,dict) or set(options)-{"method","combination","shear_areas","use_aisc_gross_web","subdivisions"}:raise ValueError("Invalid shear 3D options")
     if options.get("method") not in METHODS:raise ValueError("Select a spatial shear method")
     model=ProjectModel.from_dict(raw)
+    if model.metadata.get("uniform_member_loads"):
+        raise ValueError("Explicit uniform loads not qualified in spatial comparison solvers; select native linear")
     if model.foundations or model.sleepers or any(model.metadata.get(k) for k in ("environmental_wind_receipts","environmental_seismic_receipts","environmental_external_receipts","pipe_reaction_imports","physical_stubs")):
         raise ValueError("3D SHEAR: coupled/imported source domains not qualified; use explicit standalone frame")
     sections=validate_solve_ready(model)["sections"]

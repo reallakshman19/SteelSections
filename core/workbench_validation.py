@@ -160,6 +160,37 @@ def validate_contract(model):
         for c,values in l.actions_by_case.items():
             active.add(c)
             check(bool(c.strip()) and all(k in ACTIONS and finite(v) for k,v in values.items()),f"Load {l.id}: invalid action component or case")
+    # Explicit full-span vertical uniform force, separate from point actions.
+    # Only the native linear beam route is qualified. Keep the original
+    # endpoints in the receipt to detect stale geometry after editing.
+    uniform=model.metadata.get("uniform_member_loads",[])
+    if not isinstance(uniform,list):
+        errors.append("Uniform member loads must be a list")
+    else:
+        seen={l.id for l in model.interface_loads}
+        for row in uniform:
+            if not isinstance(row,dict) or set(row)!={"id","member_id","case_id","w_y_kn_m","source","endpoints_xyz_m"}:
+                errors.append("Uniform member load: incomplete or unsupported fields");continue
+            ident=row["id"];member_id=row["member_id"];case=row["case_id"];w=row["w_y_kn_m"]
+            check(isinstance(ident,str) and bool(ident.strip()) and ident not in seen,"Uniform member load: duplicate or empty ID")
+            if isinstance(ident,str):seen.add(ident)
+            mem=members.get(member_id) if isinstance(member_id,str) else None
+            check(mem is not None,"Uniform member load: missing member")
+            if mem is not None:
+                actual=[(mem.xi_m,mem.yi_m,mem.zi_m),(mem.xj_m,mem.yj_m,mem.zj_m)]
+                ends=row["endpoints_xyz_m"]
+                check(isinstance(ends,list) and len(ends)==2 and all(vector(a,3) and math.dist(a,b)<=1e-9 for a,b in zip(ends,actual)),
+                      "Uniform member load: member endpoints changed; re-enter and review")
+                check(abs(mem.yi_m-mem.yj_m)<=1e-9 and not mem.pinned and mem.length_m>0,
+                      "Uniform member load: horizontal flexural member only")
+            check(isinstance(case,str) and bool(case.strip()) and not case.startswith(("PCD_","ENVW_","ENVS_","ENVR_")),"Uniform member load: ordinary named case required")
+            if isinstance(case,str):active.add(case)
+            check(finite(w) and w!=0,"Uniform member load: finite nonzero signed kN/m required")
+            check(isinstance(row["source"],str) and bool(row["source"].strip()),"Uniform member load: source required")
+        if uniform:
+            check(method=="linear","Uniform member load: native linear analysis only")
+            check(not any(v is not None for sp in model.supports for v in sp.spring_directions.values()),"Uniform member load: directional springs not qualified")
+            check(bool(model.load_combinations),"Uniform member load: explicit ULS/SLS combinations required")
     combos=model.load_combinations
     if combos:
         check(set(combos)=={"ULS","SLS"} and all(bool(g) for g in combos.values()),"Explicit combinations need nonempty ULS and SLS")

@@ -95,6 +95,13 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                         sub.Releases and any(sub.Releases) for sub in deformed_fe.members[l.target_id].sub_members.values()):
                         withheld_field.add(l.target_id)
                     M_shift+=np.cross(u,f)
+        by_member={m.id:m for m in model.members}
+        for row in model.metadata.get("uniform_member_loads",[]):
+            member=by_member[row["member_id"]]
+            f=np.array([0.,factors.get(row["case_id"],0.)*row["w_y_kn_m"]*member.length_m,0.])
+            xyz=np.mean(row["endpoints_xyz_m"],axis=0)
+            m=np.cross(xyz,f)
+            F+=f;M+=m;applied+=np.linalg.norm(f);applied_moment+=np.linalg.norm(m)
         if model.metadata.get("include_self_weight",True):
             has_hydro=any("H" in l.actions_by_case for l in model.interface_loads)
             factor=factors.get("D",0.)+(factors.get("H",0.) if has_hydro else 0.)
