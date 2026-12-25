@@ -763,8 +763,10 @@ def solve_workbench_v2(
         warnings.append("P_DELTA_PHYSICAL_BALANCE: algebraic convergence is distinct from independent displaced-geometry force/moment balance; this is a small-rotation approximation.")
         warnings.append("P_DELTA_DISCRETIZATION_NOTE: Second-order geometric stiffness acts on element chords; subdivide slender beam-columns (>=4 elements) for member-interior P-little-delta fidelity.")
 
-    if deflection_status == "FAIL":
-        warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared absolute or relative physical-span service limit is exceeded")
+    if absolute_status == "FAIL":
+        warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared service limit is exceeded")
+    elif deflection_status == "FAIL":
+        warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared relative physical-span service limit is exceeded")
     elif deflection_status == "REVIEW":
         warnings.append("DEFLECTION_COVERAGE_REVIEW: incomplete continuous displacement or physical-span coverage; do not report a pass")
     frame_fail = (
