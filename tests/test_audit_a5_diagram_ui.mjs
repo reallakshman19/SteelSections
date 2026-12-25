@@ -19,3 +19,22 @@ test("governing links require actual matching source identity, named case and re
  const registry={receipts:[s("correct","members","M","U",1.3,"H1"),s("wrong-case","members","M","X",1.3,"H1"),s("wrong-member","members","X","U",1.3,"H1"),s("joint","member_end",'["M","j"]',"U",1.4,"J2"),s("wrong-end","member_end",'["M","i"]',"U",1.4,"J2"),s("wrong-clause","member_end",'["M","j"]',"U",1.4,"J3")]};
  const out=governingReceiptLinks(r,registry,"M");assert.deepEqual(out.member.map(r=>r.receipt_id),["correct"]);assert.deepEqual(out.joints[0].matches.map(r=>r.receipt_id),["joint"]);
 });
+test("actual native displaced shape transforms local field and preserves scale without mutating model",async()=>{
+ const {recoveredWorldShape}=await import("../web/workbench-spatial.mjs");
+ const model=JSON.parse(fs.readFileSync("data/examples/AUDIT_A5_native_member_diagrams.json","utf8"));
+ const envelope=JSON.parse(execFileSync("python",["-c","from core.solve_api import solve_json;print(solve_json(open('data/examples/AUDIT_A5_native_member_diagrams.json').read()))"],{encoding:"utf8",maxBuffer:8*1024*1024}));
+ const orig=JSON.stringify(model),r=envelope.result,m=model.members[0],curve=recoveredWorldShape(r,m,"SLS_POINT",25);
+ assert.ok(curve&&curve.every(p=>p.kind==="cubic"));
+ assert.ok(Math.abs(curve.at(-1).points.at(-1)[1]-25*r.node_displacements_all.SLS_POINT.B[1])<1e-9);
+ const trap=recoveredWorldShape(r,m,"SLS_TRAP",25);assert.ok(trap&&trap.every(p=>p.kind==="samples"));
+ const wrong=structuredClone(r);wrong.member_diagram_fields.members.M.SLS_POINT.segments[0].d[1][0]+=.1;
+ assert.equal(recoveredWorldShape(wrong,m,"SLS_POINT",25),null);
+ assert.equal(JSON.stringify(model),orig);
+});
+test("actual source weld has numerical isolated governing UR and exact combo in main register",async()=>{
+ const {resultReviewRows}=await import("../web/workbench-results-explorer.mjs");
+ const model=JSON.parse(fs.readFileSync("data/examples/US_J2_longitudinal_fillet.json","utf8"));
+ const r=JSON.parse(execFileSync("python",["-c","from core.solve_api import solve_json;print(solve_json(open('data/examples/US_J2_longitudinal_fillet.json').read()))"],{encoding:"utf8",maxBuffer:8*1024*1024})).result;
+ const row=resultReviewRows(model,r).find(x=>x.id==="M2 / i");assert.ok(Math.abs(row.ur-.9723991476448982)<1e-9);assert.equal(row.combo,"G2-ULS");assert.equal(row.status,"REVIEW");
+ r.equilibrium_by_combo["G2-ULS"].status="FAIL";const withheld=resultReviewRows(model,r).find(x=>x.id==="M2 / i");assert.equal(withheld.ur,null);assert.equal(withheld.combo,null);
+});

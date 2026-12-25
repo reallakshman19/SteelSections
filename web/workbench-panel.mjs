@@ -447,7 +447,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="signed-envelope-options" class="wb-signed-envelope-controls" hidden><label>Envelope <select data-wb="signed-envelope" aria-label="Sampled envelope type"><option value="minmax">Sampled min/max</option><option value="absolute">Sampled max absolute</option></select></label><details data-wb="signed-case-details" class="wb-overlay-settings"><summary>ULS cases</summary><div class="wb-overlay-settings-panel wb-signed-cases-popover"><fieldset data-wb="signed-case-list"><legend>Named ULS combinations in envelope</legend></fieldset></div></details></div>
     <label data-wb="ur-metric-wrap" hidden>UR metric <select data-wb="ur-metric" aria-label="Reported UR metric"></select></label><div data-wb="ur-nav" class="wb-ur-nav" hidden><button type="button" data-wb="ur-prev" class="secondary" aria-label="Previous critical member">◀</button><button type="button" data-wb="ur-next" class="secondary" aria-label="Next critical member">Critical ▶</button><span data-wb="ur-count"></span></div>
     <label data-wb="overlay-combo-wrap" hidden>Combo <select data-wb="overlay-combo" aria-label="Canvas overlay combination"></select></label>
-    <label data-wb="overlay-scale-wrap" hidden>Scale <select data-wb="overlay-scale" aria-label="Canvas displacement scale"><option value="1">1×</option><option value="10">10×</option><option value="50">50×</option><option value="100">100×</option></select></label>
+    <label data-wb="overlay-scale-wrap" hidden>Scale <select data-wb="overlay-scale" aria-label="Canvas displacement scale"><option value="1">1×</option><option value="10">10×</option><option value="25">25×</option><option value="50">50×</option><option value="100">100×</option></select></label>
     <details data-wb="overlay-settings" class="wb-overlay-settings"><summary>Labels &amp; filters</summary><div class="wb-overlay-settings-panel">
       <label>Scope <select data-wb="overlay-scope" aria-label="Label scope"><option value="selected">Selected</option><option value="visible">Visible overview</option><option value="critical">Reported critical</option></select></label>
       <label>Font <select data-wb="overlay-font" aria-label="Label font size"><option value="9">Small</option><option value="11" selected>Normal</option><option value="13">Large</option></select></label>
@@ -1559,7 +1559,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     else if(SIGNED_MODES.includes(config.mode))paintSignedLegend(legend);
     else if(COMPONENT_MODES.includes(config.mode))paintComponentLegend(legend);
     else if(config.mode==="reactions")legend.textContent="Signed support-on-structure force arrows · kN · "+(fixedArrowMax()!=null?"fixed 0–"+fixedArrowMax()+" kN (above max clipped)":q("overlay-range").value==="fixed"?"auto until positive fixed max supplied":"auto range")+" · moments not drawn";
-    else if(config.mode==="deflection")legend.textContent="Displaced nodal chords · "+(config.scale??1)+"× · not recovered interior bending";
+    else if(config.mode==="deflection")legend.textContent="Solid: recovered native linear displacement · dashed: nodal fallback · "+(config.scale??1)+"× display only";
     legend.hidden=config.mode==="off";
   }
   function applyOverlayLayer(config){

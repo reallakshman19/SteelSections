@@ -48,12 +48,30 @@ try:
             assert math.isclose(actual,expected[case],rel_tol=1e-8,abs_tol=1e-9)
             d.scroll_into_view_if_needed();page.screenshot(path=a.evidence/(case.lower()+"-displacement.png"))
             records.append({"case":case,"degree":degree,"expected_tip_mm":expected[case],"actual_tip_mm":actual})
+        # Actual global canvas recovery and explicit display amplification.
+        q("overlay-toggle").click();q("overlay-mode").select_option("deflection")
+        q("overlay-combo").select_option(json.dumps(["SLS","SLS_POINT"],separators=(",",":")))
+        q("overlay-scale").select_option("25")
+        layer=q("canvas").locator('[data-layer="result-overlay"]')
+        expect(layer).to_have_attribute("data-recovered-count","1")
+        expect(layer).to_have_attribute("data-nodal-fallback-count","0")
+        curve=layer.locator('[data-result-kind="deflection_curve"]')
+        page.wait_for_function("document.querySelector('[data-wb=canvas] [data-result-kind=deflection_curve]').getAttribute('d').includes('C')")
+        page.screenshot(path=a.evidence/"point-actual-canvas-25x.png")
+        q("overlay-combo").select_option(json.dumps(["SLS","SLS_TRAP"],separators=(",",":")))
+        expect(layer).to_have_attribute("data-recovered-count","1")
+        page.wait_for_function("document.querySelector('[data-wb=canvas] [data-result-kind=deflection_curve]').getAttribute('d').includes('L')")
+        page.screenshot(path=a.evidence/"trapezoid-actual-canvas-25x.png")
         assert json.loads(q("json").input_value())==original
         # Existing US source-bound weld model. Exact link must open the same
         # clause receipt identity, never a matching text label alone.
         q("example").select_option("US_J2_longitudinal_fillet");expect(q("status")).to_contain_text("Loaded US source benchmark")
         weld=solve("us-weld-source");cr=weld["result"]["component_design"]["joint_connections"]["checks"][0]
-        select(cr["member_id"]);links=box.locator("[data-governing-receipt]")
+        select(cr["member_id"])
+        box.get_by_label("Review scope",exact=True).select_option("Internal joint")
+        row=box.locator('[data-review-row="'+cr["member_id"]+' / '+cr["end"]+'"]')
+        expect(row).to_contain_text("G2-ULS");expect(row).to_contain_text("0.97239915")
+        links=box.locator("[data-governing-receipt]")
         ids={r["receipt_id"]:r for r in weld["clause_registry"]["receipts"]}
         choices=[(i,ids.get(links.nth(i).get_attribute("data-governing-receipt"))) for i in range(links.count())]
         link=next((item for item in choices if item[1] and item[1]["entity_kind"]=="member_end"),None)
@@ -62,5 +80,5 @@ try:
         expect(box.locator('[data-clause-receipt="'+receipt["receipt_id"]+'"]')).to_have_attribute("data-clause-linked","true")
         page.screenshot(path=a.evidence/"source-weld-clause.png")
         assert not errors,errors
-        (a.evidence/"receipt.json").write_text(json.dumps({"cases":records,"weld_receipt":receipt,"errors":errors},indent=2));print(json.dumps(records));b.close()
+        (a.evidence/"receipt.json").write_text(json.dumps({"cases":records,"weld_receipt":receipt,"actual_curve_scale":25,"weld_register_ratio":cr["cases"]["G2-ULS"]["ur"],"errors":errors},indent=2));print(json.dumps(records));b.close()
 finally:srv.shutdown()
