@@ -41,6 +41,8 @@ def review(model,result):
             raise ValueError("This diagnostic uses explicitly represented gravity, not unallocated self-weight, foundations or springs")
         case=raw["case"];factors=model.load_combinations["ULS"][case];actual_factors=result["combination_factors"]["ULS"][case]
         if actual_factors!=factors:raise ValueError("Native factors disagree with declared exact LRFD row")
+        if any(factors.get(c,0)!=0 and (any(v["start_kn_m"]) or any(v["end_kn_m"])) for l in model.member_line_loads for c,v in l.actions_by_case.items()):
+            raise ValueError("Chapter C gravity/notional allocation is not qualified for active member line loads")
         nominal=raw["nominal_e_mpa"];fy=raw["fy_mpa"];height=raw["level_y_m"];direction=raw["direction"]
         if not positive(nominal,fy) or nominal<=fy or not math.isfinite(height) or direction not in ("+X","-X","+Z","-Z"):
             raise ValueError("Invalid nominal material or explicit level/direction")
@@ -91,7 +93,7 @@ def review(model,result):
             actual=abs(sum(result["node_displacements_all"][case][p][k] for p in ports)/len(ports))*1000
             comparison={"source":raw["source"],"drift_port_ids":ports,"expected_drift_mm":refval,"actual_drift_mm":actual,"error_pct":100*abs(actual/refval-1),"status":"REFERENCE_COMPARISON_ONLY"}
         return {**hold,"source":raw["source"],"case":case,"direction":direction,"level_y_m":height,
-                "status":"FAIL" if not ok or not stiff_ok or eq["status"]!="PASS" or any(r["status"]=="FAIL" for r in rows) else "REVIEW" if conv.get("status")=="CONVERGED" else "NOT_EVALUATED",
+                "status":"FAIL" if not ok or not stiff_ok or eq["status"]=="FAIL" or any(r["status"]=="FAIL" for r in rows) else "REVIEW" if eq["status"]=="PASS" and conv.get("status")=="CONVERGED" else "NOT_EVALUATED",
                 "gravity_kn":gravity,"notional_expected_kn":expected,"notional_actual_kn":notional,"notional_check":"MATCH" if ok else "MISMATCH",
                 "nominal_e_mpa":nominal,"actual_e_mpa":model.analysis.elastic_modulus_mpa,"stiffness_factor":stiff,"stiffness_check":"MATCH" if stiff_ok else "MISMATCH",
                 "member_tau":rows,"equilibrium":eq,"p_delta_convergence":conv,"analysis_scope":"SECOND_ORDER_CONVERGED" if conv.get("status")=="CONVERGED" else "FIRST_ORDER_REFERENCE_ONLY","reference_comparison":comparison,

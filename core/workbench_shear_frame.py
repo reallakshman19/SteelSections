@@ -13,7 +13,7 @@ from scipy.sparse.linalg import splu
 from core.frame_stability import require_positive_stiffness
 
 DOF=(0,1,5)
-METHODS=("linear_shear","two_step_reference","corotational")
+METHODS=("linear_shear","two_step_reference","corotational","corotational_eb")
 MAX_NODES=800
 GAUSS=np.polynomial.legendre.leggauss(4)
 
@@ -170,6 +170,8 @@ def prepare(model,options):
     if not isinstance(rows,dict) or set(rows)-{m.section for m in model.members}:raise ValueError("Invalid section effective area map")
     use_w=options.get("use_aisc_gross_web",False)
     if type(use_w) is not bool:raise ValueError("AISC shear-area source selection must be Boolean")
+    if method=="corotational_eb" and (rows or use_w):
+        raise ValueError("Euler–Bernoulli comparison omits shear deformation; remove shear area inputs")
     E=model.analysis.elastic_modulus_mpa*1000;G=E/(2*(1+model.analysis.poisson_ratio))
     elems={};properties={}
     for m in model.members:
@@ -179,7 +181,9 @@ def prepare(model,options):
         minor=bool(m.rotated_90)^math.isclose(m.rotation_deg%180,90,abs_tol=1e-9)
         sec=sections[m.section];I=sec.Iyy if minor else sec.Ixx;A=sec.A
         row=rows.get(m.section);axis="minor" if minor else "major"
-        if row is not None:
+        if method=="corotational_eb":
+            Av=None;source="Explicit Euler–Bernoulli hypothesis: shear deformation omitted, no equivalent area inferred"
+        elif row is not None:
             if not isinstance(row,dict) or set(row)!={"major_mm2","minor_mm2","source"} or not isinstance(row["source"],str) or not row["source"].strip():
                 raise ValueError(f"{m.section}: provide effective areas and source")
             for area in (row["major_mm2"],row["minor_mm2"]):
@@ -340,9 +344,10 @@ def nonlinear(points,elems,nodal,fixed,spring,subdivisions):
 def solve_shear_frame(raw,options):
     from core.workbench_schema import ProjectModel
     model=ProjectModel.from_dict(raw)
+    if model.member_line_loads:raise ValueError("Member line loads are not qualified for this optional comparison; use production frame solver")
     ids,points,elems,props,nodal,fixed,spring,support_map,sha,factors=prepare(model,options)
     method=options["method"]
-    if method=="corotational":
+    if method in ("corotational","corotational_eb"):
         subdivisions=options.get("subdivisions",2)
         if type(subdivisions) is not int or subdivisions not in (1,2,4,8,16):raise ValueError("Choose 1, 2, 4, 8 or 16 subdivisions per member")
         result=nonlinear(points,elems,nodal,fixed,spring,subdivisions)
@@ -350,7 +355,8 @@ def solve_shear_frame(raw,options):
     u,R,actions,eq,conv=result
     return {"schema":"steel-sections/shear-frame-candidate/v1","status":"REVIEW_ONLY","method":method,
             "input_sha256":sha,"options":options,"combination_factors":factors,
-            "scope":"XY plane frame only; no 3D stability, design, resistance, foundation, connection or STAAD qualification",
+            "scope":("Explicit Euler–Bernoulli corotational XY elastic comparison; shear deformation omitted; no AISC DAM, 3D stability, code, or STAAD qualification"
+                     if method=="corotational_eb" else "XY plane frame only; no 3D stability, design, resistance, foundation, connection or STAAD qualification"),
             "node_displacements_m_rad":{i:u[3*n:3*n+3].tolist() for n,i in enumerate(ids)},
             "support_reactions_kn_knm":{s:R[3*i:3*i+3].tolist() for s,i in support_map.items()},
             "section_properties":props,"member_actions":actions,"equilibrium":eq,"convergence":conv,

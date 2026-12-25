@@ -1,0 +1,314 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "PUBLIC-BENTLEY-W14X90-360-16",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "ASTM A992",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 199947.96150188247,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0
+    ],
+    "y_elevations_m": [
+      0,
+      9.144
+    ],
+    "z_stations_m": [
+      0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        0,
+        9.144,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 0,
+      "yj_m": 9.144,
+      "zj_m": 0,
+      "section": "PUBLIC TEST W14X90 AISC 360-16",
+      "role": "column",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M",
+      "Le_x_m": 9.144,
+      "Le_y_m": 4.572,
+      "L_ltb_m": 9.144,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S",
+      "port_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "GUIDE",
+      "port_id": "B",
+      "xyz_m": [
+        0,
+        9.144,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        false,
+        true,
+        false,
+        true,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "TOP",
+      "label": "Bentley dead/live joint load",
+      "target_type": "port",
+      "target_id": "B",
+      "xyz_m": [
+        0,
+        9.144,
+        0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "D": {
+          "FY": -622.7510261364699
+        },
+        "L": {
+          "FY": -1868.25307840941
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "B503-LRFD": {
+        "D": 1.2,
+        "L": 1.6
+      }
+    },
+    "SLS": {
+      "B503-SERVICE": {
+        "D": 1,
+        "L": 1
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "section_type": "UC",
+      "name": "PUBLIC TEST W14X90 AISC 360-16",
+      "mass_kg_m": 133.93475492125984,
+      "D": 0.35559999999999997,
+      "B": 0.36829999999999996,
+      "t": 0.011176,
+      "T": 0.018033999999999998,
+      "A": 0.01709674,
+      "Ixx": 0.0004158151941743999,
+      "Iyy": 0.00015067577606719997,
+      "Zxx": 0.0023384340327999996,
+      "Zyy": 0.00081820610552,
+      "Sxx": 0.0025727690479999997,
+      "Syy": 0.0012388620383999998,
+      "rxx": 0.1559529246823577,
+      "ryy": 0.09387826722199219,
+      "J": 1.6898995879359996e-06,
+      "u": 0.85,
+      "x": 15,
+      "source_line": "Public Bentley W14x90 AISC 360-16 report section properties; dimensions corroborated by Nucor W14x90 manufacturer geometry; no product certification."
+    }
+  ],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "PUBLIC BENTLEY 360-16 COMPARISON; US DEVELOPMENT PROFILE IS ELASTIC TRANSPORT ONLY",
+      "combination_reference": "Bentley AISC 360-16 verification: explicit 1.2D+1.6L and unfactored SLS. No inferred ASCE load origin."
+    },
+    "us_member_bindings": {
+      "M": {
+        "B503-LRFD": {
+          "WCOMP16": {
+            "schema": "steel-sections/us-member-binding/1",
+            "model_basis_sha256": "a169ef84146461773bc75939b5a0546be1cbd90e5e8897f60f5004fd2932cdb5",
+            "member_id": "M",
+            "case_id": "B503-LRFD",
+            "section": "PUBLIC TEST W14X90 AISC 360-16",
+            "grade": "ASTM A992",
+            "method": "LRFD",
+            "kind": "WCOMP16",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "geometry": {
+              "bf_mm": 368.29999999999995,
+              "tf_mm": 18.034,
+              "d_mm": 355.59999999999997,
+              "tw_mm": 11.176,
+              "ag_mm2": 17096.739999999998,
+              "rx_mm": 155.9529246823577,
+              "ry_mm": 93.87826722199219,
+              "ix_mm4": 415815194.1743999,
+              "iy_mm4": 150675776.06719998,
+              "j_mm4": 1689899.5879359995
+            },
+            "section_reference": "Bentley W14x90 output; dimensions per Nucor W14x90",
+            "material_reference": "ASTM A992 source Fy=50 ksi, E=29000 ksi and G=E/2.6; no grade certification",
+            "clear_web_ratio": 25.86363636363636,
+            "clear_web_reference": "Nucor h=d-2*kdes, matches Bentley output 25.86",
+            "lx_eff_mm": 9144.0,
+            "ly_eff_mm": 4572.0,
+            "lb_mm": null,
+            "restraint_reference": "Bentley LX30, LY15, LZ30 ft: declared code design lengths, not actual physical bracing",
+            "confirmed": true,
+            "source_class": "PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED",
+            "g_mpa": 76903.06211610865,
+            "cw_mm6": 4277776353983.728,
+            "lz_eff_mm": 9144.0,
+            "w_property_reference": "Bentley public output Cw=15930 in6, not Nucor rounded 16000",
+            "w_scope_reference": "Doubly symmetric rolled W; centered supports; source physical model has no interior brace",
+            "analysis_g_mpa": 76903.06211610865,
+            "resistance_edition": "360-16",
+            "physical_length_mm": 9144.0
+          }
+        }
+      }
+    }
+  },
+  "metadata": {
+    "include_self_weight": false
+  },
+  "revision": 1
+}

@@ -1,3 +1,4 @@
+import {validateLineLoads} from "./workbench-line-loads.mjs";
 import {externalTransferIssues} from "./environmental-external-actions.mjs";
 import {environmentalSeismicIssues} from "./environmental-seismic.mjs";
 import {environmentalWindIssues} from "./environmental-wind.mjs";
@@ -48,6 +49,8 @@ export function inspectRawWorkbench(model){
   rows('sleepers',(r,p)=>{vector(r.p1_xyz_m,p+'/p1_xyz_m',3);vector(r.p2_xyz_m,p+'/p2_xyz_m',3);if(has(r,'pedestal_stations_m'))vector(r.pedestal_stations_m,p+'/pedestal_stations_m');fields(r,p,[],['width_m','depth_m','fcu_mpa','fy_mpa','cover_mm'],['soil_k_kn_m3','q_allow_kpa','mu_soil','concrete_E_mpa','unit_weight_kn_m3']);});
   const meta=object(has(m,'metadata')?m.metadata:{},'$/metadata');
   booleans(meta,'$/metadata',['include_self_weight','skip_steel_design','bypass_stiffness_cache']);fields(meta,'$/metadata',[],['large_translation_warning_ratio','defl_ref_m','p_delta_max_iter']);
+  if(has(meta,"uniform_member_loads"))err("$/metadata/uniform_member_loads","Obsolete draft UDL record: explicitly convert to canonical member_line_loads; dual representations are not allowed");
+  try{validateLineLoads(m)}catch(e){err("$/member_line_loads",e.message)}
   if(!issues.length)issues.push(...environmentalWindIssues(m),...environmentalSeismicIssues(m),...externalTransferIssues(m));
   return issues;
 }

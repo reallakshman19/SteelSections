@@ -58,9 +58,15 @@ def parse_std(text):
         elif state=="joint":
             assert len(t)==3 and t[1] in C;result["primary"][case]["joint"].append((int(t[0]),t[1],float(t[2])))
         elif state=="member":
-            assert t[1] in ("CON","CMOM","UNI") and t[2] in ("GX","GY","GZ")
-            assert len(t)==(4 if t[1]=="UNI" else 5)
-            result["primary"][case]["member"].append((int(t[0]),t[1],t[2],float(t[3]),None if len(t)==4 else float(t[4])))
+            assert t[1] in ("CON","CMOM","UNI","TRAP") and t[2] in ("GX","GY","GZ")
+            if t[1]=="TRAP" or t[1]=="UNI" and len(t)==6:
+                assert len(t)==(7 if t[1]=="TRAP" else 6)
+                wa=float(t[3]);wb=float(t[4]) if t[1]=="TRAP" else wa
+                x0,x1=map(float,t[-2:])
+                result["primary"][case].setdefault("line",[]).append((int(t[0]),t[2],wa,wb,x0,x1))
+            else:
+                assert len(t)==(4 if t[1]=="UNI" else 5)
+                result["primary"][case]["member"].append((int(t[0]),t[1],t[2],float(t[3]),None if len(t)==4 else float(t[4])))
         elif state=="combo":
             assert len(t)%2==0
             for i in range(0,len(t),2):
@@ -84,6 +90,12 @@ def totals(parsed):
         for n,k,c,v,loc in rows["member"]:
             i,j=parsed["members"][n];a,b=map(np.array,(parsed["nodes"][i],parsed["nodes"][j]));L=np.linalg.norm(b-a)
             push(("M" if k=="CMOM" else "F")+c[1],v*L if k=="UNI" else v,(a+b)/2 if k=="UNI" else a+(b-a)*loc/L)
+        for n,c,wa,wb,x0,x1 in rows.get("line",[]):
+            i,j=parsed["members"][n];a,b=map(np.array,(parsed["nodes"][i],parsed["nodes"][j]));L=np.linalg.norm(b-a)
+            assert 0<=x0<x1<=L+1e-7
+            # Independent Simpson integration of signed linear force and x*force.
+            for x,v,w in ((x0,wa,1),((x0+x1)/2,(wa+wb)/2,4),(x1,wb,1)):
+                push("F"+c[1],(x1-x0)*v*w/6,a+(b-a)*x/L)
         result[case]=np.r_[F,M]
     return result
 
@@ -119,6 +131,7 @@ def solve_parsed(parsed):
             direction=("M" if k=="CMOM" else "F")+c[1]
             if k=="UNI":fe.add_member_dist_load(str(n),direction,v,v,case=str(case))
             else:fe.add_member_pt_load(str(n),direction,v,loc,case=str(case))
+        for n,c,wa,wb,x0,x1 in rows.get("line",[]):fe.add_member_dist_load(str(n),"F"+c[1],wa,wb,x0,x1,case=str(case))
     for case,f in parsed["combinations"].items():fe.add_load_combo(str(case),{str(k):v for k,v in f.items()})
     fe.analyze_linear(log=False,check_stability=True,check_statics=False,sparse=True)
     return fe

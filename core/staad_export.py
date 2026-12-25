@@ -6,7 +6,7 @@ import hashlib, json, math, re
 from collections import defaultdict
 from types import SimpleNamespace
 from core.workbench_schema import ProjectModel, validate_draft, validate_solve_ready, compute_model_hashes
-from core.analysis_settings import load_combinations
+from core.analysis_settings import load_combinations, action_case_coverage
 from core.workbench_actions import actions_at_target, member_station_m, gravity_uses_distributed
 from core.workbench_physical_stub import check_physical_stubs
 from core.spatial_axes import member_axes
@@ -215,15 +215,20 @@ def export_staad(raw, options=None):
                          "emitted_springs":emitted,"spring_units":spring_units,"source_directions":sp.spring_directions,"omitted_directional_springs":omitted_springs})
     if any(d.startswith("R") for sp in supports for d in sp["emitted_springs"]):warnings.append("Rotational support springs converted from canonical kNm/rad to STAAD kNm/degree (× π/180; Bentley TR.27.1).")
     active={c for l in model.interface_loads for c in l.actions_by_case}
+    active.update(c for l in model.member_line_loads for c in l.actions_by_case)
     has_hydro="H" in active
     sw_cases=("D","H") if has_hydro else ("D",)
     ul,sl=({}, {}) if geometry else ((model.load_combinations["ULS"],model.load_combinations["SLS"]) if model.load_combinations and "ULS" in model.load_combinations and "SLS" in model.load_combinations else load_combinations(model.analysis,has_hydro,"E" in active))
+    coverage=action_case_coverage(model,ul,sl) if not geometry else None
+    if coverage and coverage['omitted_from_all']:
+        warnings.append('Nonzero action cases absent from every exported named combination: '+', '.join(coverage['omitted_from_all'])+'. Primary loads remain exported; incomplete envelope is not an accepted comparison.')
     primary=list(dict.fromkeys([*sorted(active),*(sw_cases if model.metadata.get("include_self_weight",True) else ()),*(c for group in (ul,sl) for v in group.values() for c in v)]))
     pmap={c:i for i,c in enumerate(primary,1)}
     combos=[{"group":g,"source_name":c,"staad_id":len(primary)+i,"factors":f} for i,(g,c,f) in enumerate([(g,c,f) for g,group in (("ULS",ul),("SLS",sl)) for c,f in group.items()],1)]
     if len(primary)+len(combos)>=100000:raise ValueError("STAAD case number limit exceeded")
     joint=defaultdict(lambda:defaultdict(list));point=defaultdict(lambda:defaultdict(list));uniform=defaultdict(lambda:defaultdict(list))
     source_actions=[];excluded_loads=[];gravity=[]
+    line_rows=defaultdict(list);line_source=[]
     for ld in (() if geometry else model.interface_loads):
         if ld.target_type=="sleeper":
             excluded_loads.append({"id":ld.id,"target":ld.target_id,"cases":list(ld.actions_by_case),"reason":"separate sleeper domain, not assembled in frame solver"});continue
@@ -240,6 +245,29 @@ def export_staad(raw, options=None):
             source_actions.append({"load_id":ld.id,"target_type":ld.target_type,"source_target":ld.target_id,"staad_target":target,
                 "case":case,"staad_case":pmap[case],"station_m":loc,"xyz_m":list(xyz),"source_reference":ld.action_reference,
                 "offset_m":list(ld.eccentricity_xyz_m),"original":ld.actions_by_case[case],"transported_global":a})
+    if not geometry:
+        for ld in model.member_line_loads:
+            member=members[ld.member_id]
+            a,b=ports[member.ni_port].xyz_m,ports[member.nj_port].xyz_m
+            L=math.dist(a,b);R=member_axes(a,b,member.rotation_deg).T
+            for case in ld.actions_by_case:
+                intensity=ld.intensity_for(case)
+                wa,wb=intensity.global_ends(R)
+                F,M=intensity.resultants(a,b,R)
+                ident=member_map[ld.member_id]
+                x0,x1=L*ld.start_ratio,L*ld.end_ratio
+                for k,axis in enumerate(("GX","GY","GZ")):
+                    if wa[k]==0 and wb[k]==0:continue
+                    if wa[k]==wb[k]:
+                        args=[float(wa[k])] if ld.start_ratio==0 and ld.end_ratio==1 else [float(wa[k]),x0,x1]
+                        line_rows[case].append((ident,"UNI",axis,args))
+                    else:
+                        line_rows[case].append((ident,"TRAP",axis,[float(wa[k]),float(wb[k]),x0,x1]))
+                line_source.append({"load_id":ld.id,"source_member":ld.member_id,"staad_member":ident,"case":case,"staad_case":pmap[case],
+                    "axes":ld.axes,"start_ratio":ld.start_ratio,"end_ratio":ld.end_ratio,"station_m":[x0,x1],
+                    "original":{k:list(v) for k,v in ld.actions_by_case[case].items()},"global_start_kn_m":wa.tolist(),"global_end_kn_m":wb.tolist(),
+                    "force_kN":F.tolist(),"moment_kNm":M.tolist(),"source_basis":"Bentley TR.32.2 UNI/TRAP, actual global direction; STAAD TRAP internal approximation not independently run"})
+        if line_source:warnings.append("Member line-load records use native STAAD UNI/TRAP command syntax, not repeated source point loads; Bentley TRAP internal approximation and licensed STAAD results remain unverified.")
     if not geometry and model.metadata.get("include_self_weight",True):
         for m,r in zip(model.members,member_rows):
             a,b=ports[m.ni_port].xyz_m,ports[m.nj_port].xyz_m
@@ -274,14 +302,15 @@ def export_staad(raw, options=None):
                 if v==0:continue
                 r=mem[n];xyz=_point(node_xyz[r["i"]],node_xyz[r["j"]],.5)
                 mrows.append((n,"UNI",c,v,None));terms.append(("F"+c[1],v*r["length_m"],xyz))
-            zero=not jrows and not mrows
+            zero=not jrows and not mrows and not line_rows[case]
             if zero:jrows=[(nodes[0]["staad_id"],"FX",0.)]
             if jrows:
                 emit("JOINT LOAD")
                 for n,c,v in jrows:number_line(f"{n} {c}",[v])
-            if mrows:
+            if mrows or line_rows[case]:
                 emit("MEMBER LOAD")
                 for n,k,c,v,loc in mrows:number_line(f"{n} {k} {c}",[v] if loc is None else [v,loc])
+                for n,k,c,args in line_rows[case]:number_line(f"{n} {k} {c}",args)
             forces=[[],[],[]];moments=[[],[],[]]
             for c,v,x in terms:
                 i=COMP.index(c)
@@ -289,8 +318,11 @@ def export_staad(raw, options=None):
                     f=[0.,0.,0.];f[i]=v;moment=_cross(x,f)
                     for k in range(3):forces[k].append(f[k]);moments[k].append(moment[k])
                 else:moments[i-3].append(v)
+            for ld in line_source:
+                if ld["case"]==case:
+                    for i in range(3):forces[i].append(ld["force_kN"][i]);moments[i].append(ld["moment_kNm"][i])
             totals[case]={"force_kN":[math.fsum(v) for v in forces],"moment_kNm":[math.fsum(v) for v in moments]}
-            emitted.append({"source_name":case,"staad_id":pmap[case],"zero_case":zero,"joint_rows":len(jrows),"member_rows":len(mrows),**totals[case]})
+            emitted.append({"source_name":case,"staad_id":pmap[case],"zero_case":zero,"joint_rows":len(jrows),"member_rows":len(mrows)+len(line_rows[case]),**totals[case]})
         for r in combos:
             emit(f"LOAD COMB {r['staad_id']} TITLE SS {r['group']} {r['staad_id']}")
             factors=r["factors"];list_line("",[f"{pmap[c]} {mapped_num(v,'combination_factor')}" for c,v in factors.items()])
@@ -310,10 +342,11 @@ def export_staad(raw, options=None):
     elif geometry:scope="GEOMETRY_ONLY_NOT_ANALYSIS_INPUT"
     else:scope="CONFIGURED_LINEAR_SNAPSHOT_NOT_EQUIVALENCE"
     mapping={"schema":SCHEMA,"status":scope,"external_validation":"STAAD_PRO_NOT_RUN","source_project_id":model.project_id,"source_input_sha256":hashes["canonical_sha256"],"source_hashes":hashes,"std_sha256":_sha(std.encode("ascii")),"options":opts,
-      "source_method":method,"material":{"E_kN_m2":E,"G_kN_m2":G,"poisson_ratio":nu,"density_kN_m3":77,"shear_deformation":"not modelled; SET SHEAR"},
+      "source_method":method,"load_case_coverage":coverage,"material":{"E_kN_m2":E,"G_kN_m2":G,"poisson_ratio":nu,"density_kN_m3":77,"shear_deformation":"not modelled; SET SHEAR"},
       "nodes":nodes,"members":member_rows,"supports":supports,"primary_cases":emitted,"combinations":combos if not geometry else [],"source_actions":source_actions if not geometry else [],"self_weight":gravity if not geometry else [],
       "omitted":{"inactive_ports":omitted,"foundations":[f.id for f in model.foundations],"sleepers":[s.id for s in model.sleepers],"sleeper_loads":excluded_loads,"all_loads_and_combinations":geometry},
       "warnings":warnings,"configuration_differences":changes,"numeric_rounding":rounding,
       "reconciliation":{"reference":"Use exact unchanged SteelSections source analysis JSON input_sha256 and mapped STAAD node/member/case IDs. Actual STAAD run not performed.",
-      "comparison_eligible":scope=="LINEAR_FRAME_INPUT_CANDIDATE" and not rounding,"force_moment_origin_m":[0,0,0],"result_units":"kN, kNm; global reactions; STAAD printed metric joint translations in cm, rotations rad; normalize signed local member end convention via axes_rows before comparison."}}
+      "comparison_eligible":scope=="LINEAR_FRAME_INPUT_CANDIDATE" and not rounding and not (coverage and coverage["omitted_from_all"]),"force_moment_origin_m":[0,0,0],"result_units":"kN, kNm; global reactions; STAAD printed metric joint translations in cm, rotations rad; normalize signed local member end convention via axes_rows before comparison."}}
+    if model.member_line_loads:mapping["member_line_loads"]=line_source
     return {"schema":SCHEMA,"std_text":std,"mapping":mapping}

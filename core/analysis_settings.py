@@ -83,3 +83,24 @@ def physical_span_metadata(inp,nodes,members):
             meta["Le_x_m"],meta["Le_y_m"],meta["L_ltb_m"]=overrides[role]
             meta["restraint_basis"]="project_input_section_axes_unverified"
 
+
+
+def action_case_coverage(model, uls, sls):
+    """Transport coverage, not proof of code-required combination completeness."""
+    active={case for ld in model.interface_loads for case,values in ld.actions_by_case.items()
+            if any(v!=0.0 for v in values.values())}
+    active.update(c for l in model.member_line_loads for c,v in l.actions_by_case.items() if any(v["start_kn_m"]) or any(v["end_kn_m"]))
+    if model.metadata.get("include_self_weight",True) and model.members:
+        active.add("D")
+    by_group={}
+    for group,combinations in (("ULS",uls),("SLS",sls)):
+        by_group[group]={case:sorted(name for name,f in combinations.items() if f.get(case,0.)!=0.) for case in sorted(active)}
+    omitted=sorted(case for case in active if not any(by_group[g][case] for g in by_group))
+    absent={group:sorted(case for case,names in mapping.items() if not names) for group,mapping in by_group.items()}
+    explicit=bool(model.load_combinations) or bool(model.analysis.combinations_json.strip())
+    status="NOT_EVALUATED" if omitted else "REVIEW" if any(absent.values()) or not explicit else "PASS"
+    return {"status":status,"actual_nonzero_cases":sorted(active),"combination_membership":by_group,
+            "omitted_from_all":omitted,"absent_by_group":absent,
+            "policy":"EXPLICIT_PROJECT_REGISTER" if explicit else "LEGACY_GENERATED_POLICY",
+            "code_basis":model.code_basis,
+            "basis":"Nonzero actual case transport only. Does not establish normative combination completeness, leading/accompanying actions, simultaneity or jurisdiction."}

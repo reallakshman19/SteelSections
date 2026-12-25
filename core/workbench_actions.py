@@ -45,6 +45,9 @@ def _member_translation(fe, member_id, ratio, combo):
     if ratio == 1.:
         return _node_translation(fe, member.j_node.name, combo)
     sub, = member.sub_members.values()
+    if getattr(fe, "solution", None) == "P-Delta" and not any(sub.Releases):
+        from core.member_deflection import pdelta_element_translation
+        return pdelta_element_translation(sub, combo, ratio)
     local = np.array([sub.deflection(axis, ratio*sub.L(), combo)
                       for axis in ("dx", "dy", "dz")], dtype=float)
     return sub.T()[:3, :3].T @ local
@@ -71,10 +74,13 @@ def _gravity_translation(fe, member_id, pinned, combo):
 
 def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe=None):
     """Compute independent totals about global origin for each frame combination."""
+    from core.spatial_axes import member_axes
+    members={m.id:m for m in model.members}
     receipt={}
     for cname,factors in combinations.items():
         F=np.zeros(3);M=np.zeros(3);M_shift=np.zeros(3)
         applied=0.;applied_moment=0.
+        withheld_field=set()
         for l in model.interface_loads:
             if l.target_type=="sleeper":
                 continue
@@ -87,9 +93,38 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                     u = (_node_translation(deformed_fe,l.target_id,cname)
                          if l.target_type=="port" else
                          _member_translation(deformed_fe,l.target_id,l.station_ratio,cname))
+                    if l.target_type=="member" and l.station_ratio not in (0.,1.) and any(
+                        sub.Releases and any(sub.Releases) for sub in deformed_fe.members[l.target_id].sub_members.values()):
+                        withheld_field.add(l.target_id)
                     M_shift+=np.cross(u,f)
+        for ld in model.member_line_loads:
+            m=members[ld.member_id]
+            a=(m.xi_m,m.yi_m,m.zi_m);b=(m.xj_m,m.yj_m,m.zj_m)
+            R=member_axes(a,b,m.rotation_deg).T
+            for case,factor in factors.items():
+                if case not in ld.actions_by_case or factor==0:continue
+                line=ld.intensity_for(case)
+                f,moment=line.resultants(a,b,R)
+                F+=factor*f;M+=factor*moment
+                wa,wb=line.global_ends(R)
+                total_abs_force=abs(factor)*m.length_m*(line.end_ratio-line.start_ratio)*(np.linalg.norm(wa)+np.linalg.norm(wb))/2
+                applied+=total_abs_force
+                applied_moment+=total_abs_force*max(np.linalg.norm(a),np.linalg.norm(b))
+                if deformed_fe is not None and (np.any(wa) or np.any(wb)):
+                    member=deformed_fe.members[ld.member_id]
+                    if any(any(sub.Releases) for sub in member.sub_members.values()):
+                        withheld_field.add(ld.member_id)
+                    # Degree at most four for conforming Hermite displacement
+                    # times linear load. Released interpolation is diagnostic only.
+                    pts,weights=np.polynomial.legendre.leggauss(4)
+                    for t,w in zip(pts,weights):
+                        r=(1+t)/2
+                        ratio=line.start_ratio+r*(line.end_ratio-line.start_ratio)
+                        u=_member_translation(deformed_fe,ld.member_id,ratio,cname)
+                        intensity=(1-r)*wa+r*wb
+                        M_shift+=factor*0.5*w*m.length_m*(line.end_ratio-line.start_ratio)*np.cross(u,intensity)
         if model.metadata.get("include_self_weight",True):
-            has_hydro=any("H" in l.actions_by_case for l in model.interface_loads)
+            has_hydro=any("H" in l.actions_by_case for l in (*model.interface_loads,*model.member_line_loads))
             factor=factors.get("D",0.)+(factors.get("H",0.) if has_hydro else 0.)
             for member in model.members:
                 sec=sections[member.section]
@@ -99,6 +134,10 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                 M+=np.cross((a+b)/2,f);F+=f
                 applied+=np.linalg.norm(f);applied_moment+=np.linalg.norm(np.cross((a+b)/2,f))
                 if deformed_fe is not None and np.any(f):
+                    fe_member=deformed_fe.members[member.id]
+                    if gravity_uses_distributed(fe_member,member.pinned) and any(
+                        any(sub.Releases) for sub in fe_member.sub_members.values()):
+                        withheld_field.add(member.id)
                     M_shift+=np.cross(_gravity_translation(deformed_fe,member.id,member.pinned,cname),f)
         for s in model.supports:
             r=reactions[s.port_id]
@@ -122,5 +161,18 @@ def equilibrium_receipt(model, reactions, combinations, sections, *, deformed_fe
                 "displacement_moment_shift_knm": M_shift.tolist(),
                 "force_tolerance_kn": 1e-7*max(1.,applied),
                 "moment_tolerance_knm": 1e-7*max(1.,applied_moment),
+                "displacement_field_basis":"authoritative solved endpoints; conforming discrete P-Delta interpolation for rigid member interior",
             })
+            if withheld_field:
+                # Force closure is independent of displacement recovery. The
+                # approximate displaced moment residual remains available,
+                # but cannot prove either physical balance or imbalance.
+                e=receipt[cname]
+                e["unverified_released_member_fields"]=sorted(withheld_field)
+                e["force_status"]="PASS" if eF<=e["force_tolerance_kn"] else "FAIL"
+                e["moment_status"]="NOT_EVALUATED"
+                e["diagnostic_moment_status"]="PASS" if eM<=e["moment_tolerance_knm"] else "FAIL"
+                e["diagnostic_moment_exceeds_tolerance"]=bool(eM>e["moment_tolerance_knm"])
+                e["reason"]="Displaced load field on released member is unverified; moment residual is diagnostic only."
+                e["status"]="FAIL" if e["force_status"]=="FAIL" else "NOT_EVALUATED"
     return receipt

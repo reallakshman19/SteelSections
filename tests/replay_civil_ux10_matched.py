@@ -7,6 +7,7 @@ External baseline source preparation is explicitly recorded as automated stages.
 import argparse, csv, functools, gzip, hashlib, http.server, io, json, math, os, re, threading, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+from matched_audit_receipts import validate_and_remove_audit_receipts
 
 p=argparse.ArgumentParser()
 p.add_argument("--baseline",type=Path,required=True);p.add_argument("--site",type=Path,required=True)
@@ -41,14 +42,36 @@ def physical(m):
  # exclude engineering geometry, grade, loads, design options or factors.
  m=json.loads(json.dumps(m));m.pop("revision",None)
  m.get("metadata",{}).pop("pipe_reaction_imports",None)
+ # Explicit provenance-only E selection is independently bound to the result.
+ m.get("metadata",{}).pop("elastic_modulus_basis",None)
  return m
-def result_body(payload, additive_receipts=None):
+def result_body(payload, additive_receipts=None, model=None, audit_receipt=None):
  r=json.loads(json.dumps(payload["result"]))
  r.pop("phase_timings_ms",None)
  # The exact historical baseline predates the additive UR03 view receipt.
  # Validate every new field against the actual case roster and governing
  # source BEFORE removing this one named additive field from comparison.
  if additive_receipts is not None:
+  receipt=r.pop("engineering_status",None)
+  assert receipt and receipt["schema"]=="steel-sections/engineering-status/v1"
+  # The old absolute boolean is not a proof of physical-span coverage.
+  # Independently validate every source span and preserve an observed FAIL
+  # even when a different span remains held. No numerical tolerance changes.
+  d=receipt["deflection"];span=r["physical_span_serviceability"]
+  expected_absolute="FAIL" if r["max_defl_mm"]>r["defl_limit_mm"] else "PASS"
+  expected_deflection="FAIL" if expected_absolute=="FAIL" or span["status"]=="FAIL" else "REVIEW" if span["status"]=="REVIEW" else "PASS"
+  spans_complete=bool(span["spans"]) and all(s["status"] in ("PASS","FAIL") and bool(s["cases"]) and all(c["coverage"]=="CONTINUOUS" and c["status"] in ("PASS","FAIL") for c in s["cases"].values()) for s in span["spans"])
+  expected_coverage=not bool(r["deflection_peak"].get("coverage")) and spans_complete
+  assert d["status"]==expected_deflection and d["coverage_complete"]==expected_coverage and r["defl_ok"]=={"PASS":True,"FAIL":False}.get(expected_deflection),(d,expected_deflection,expected_coverage)
+  assert d["max_mm"]==r["max_defl_mm"] and d["limit_mm"]==r["defl_limit_mm"]
+  # Physical-span limits, statuses and relative values are checked against
+  # the original model and SLS roster by validate_and_remove_audit_receipts.
+  # Only then compare every existing baseline field without modification.
+  eq=r["equilibrium_by_combo"];summary=receipt["equilibrium"]
+  assert set(summary["by_combo"])==set(eq)
+  assert summary["coverage_complete"] and summary["combination_count"]==len(eq)
+  assert all(summary["by_combo"][k]["status"]==v["status"] for k,v in eq.items())
+  assert summary["status"]==("FAIL" if any(v["status"]=="FAIL" for v in eq.values()) else "PASS")
   expected=set(r.get("combination_factors",{}).get("ULS",{}))
   for mid,member in r.get("steel_design",{}).get("members",{}).items():
    added=member.pop("case_checks",None)
@@ -62,6 +85,7 @@ def result_body(payload, additive_receipts=None):
    assert g["Gov. UR"]==member["Gov. UR"],(mid,g,member["Gov. UR"])
    assert (g["Status"]=="FAIL")== (member["Status"]=="FAIL"),(mid,g["Status"],member["Status"])
    additive_receipts[mid]=len(added)
+  audit_receipt.update(validate_and_remove_audit_receipts(r,model))
  return r
 def source_preparation(member):
  """Independent source parser, no calling candidate adapter to synthesize baseline input."""
@@ -426,16 +450,16 @@ try:
  paired=[]
  for name,(bm,br) in outputs[0].items():
   cm,cr=outputs[1][name]
+  extra_checks={};audit_receipt={}
+  result_diffs=compare(result_body(br),result_body(cr,extra_checks,cm,audit_receipt),name+".result")
   model_diffs=compare(physical(bm),physical(cm),name+".physical")
-  extra_checks={}
-  result_diffs=compare(result_body(br),result_body(cr,extra_checks),name+".result")
   for key in ("geometry_sha256","stiffness_sha256","load_sha256"):assert br["hashes"][key]==cr["hashes"][key],(name,key,br["hashes"],cr["hashes"])
   for payload in (br,cr):assert payload["hashes"]["canonical_sha256"]==payload["input_sha256"]
   bz,cz=[r.receipts[name] for r in runs]
   paired.append({"journey":name,"baseline_actions":bz["actions"],"candidate_actions":cz["actions"],"baseline_source_preparation_stages":len(bz["external_preparation_stages"]),"candidate_source_preparation_stages":len(cz["external_preparation_stages"]),
-    "baseline_harness_actions":bz["harness_only_actions"],"candidate_harness_actions":cz["harness_only_actions"],"baseline_eq":bz["observed"]["equilibrium"],"candidate_eq":cz["observed"]["equilibrium"],"baseline_status":bz["observed"]["overall"],"candidate_status":cz["observed"]["overall"],"physical_match":True,"engineering_result_match":True,"new_case_receipt_members":len(extra_checks),"new_case_receipt_rows":sum(extra_checks.values()),"exact_solver_input_hash_match":br["input_sha256"]==cr["input_sha256"],"geometry_stiffness_load_hashes_match":True,"physical_float_variations":len(model_diffs),"result_float_variations":len(result_diffs),"max_result_absolute_drift":max([x[3] for x in result_diffs],default=0)})
+    "baseline_harness_actions":bz["harness_only_actions"],"candidate_harness_actions":cz["harness_only_actions"],"baseline_eq":bz["observed"]["equilibrium"],"candidate_eq":cz["observed"]["equilibrium"],"baseline_status":bz["observed"]["overall"],"candidate_status":cz["observed"]["overall"],"physical_match":True,"engineering_result_match":True,"validated_audit_receipts":audit_receipt,"new_case_receipt_members":len(extra_checks),"new_case_receipt_rows":sum(extra_checks.values()),"exact_solver_input_hash_match":br["input_sha256"]==cr["input_sha256"],"geometry_stiffness_load_hashes_match":True,"physical_float_variations":len(model_diffs),"result_float_variations":len(result_diffs),"max_result_absolute_drift":max([x[3] for x in result_diffs],default=0)})
   print("PAIRED",paired[-1],flush=True)
- receipt={"method":"Scripted semantic UI operations, one per explicit click/select/fill/check/file chooser; evidence-only exports and automated source prep separately; no human time or pointer click count, no manufactured savings. 1440×900 desktop. Compare complete physical model apart from revision and new source custody; compare complete pre-existing engineering result minus runtime timings with 1e-8 tolerance; validate only additive UR03 case_checks separately against current cases and governing source.",
+ receipt={"method":"Scripted semantic UI operations, one per explicit click/select/fill/check/file chooser; evidence-only exports and automated source prep separately; no human time or pointer click count, no manufactured savings. 1440×900 desktop. Compare complete physical model apart from revision and new source custody; compare complete pre-existing engineering result minus runtime timings with 1e-8 tolerance; validate additive UR03 case_checks and A1/A2 audit receipts against actual physical spans, limits, signed vector norms and named case factors before comparing all original engineering fields.",
  "baseline_manifest_sha256":hashlib.sha256((a.baseline/"build-manifest.json").read_bytes()).hexdigest(),"candidate_manifest_sha256":hashlib.sha256((a.site/"build-manifest.json").read_bytes()).hexdigest(),"paired":paired,"startup_single_cold_sample_ms":{"baseline":runs[0].cold_ready_ms,"candidate":runs[1].cold_ready_ms,"note":"One automated initial engine-ready sample per fresh browser context; not a speed benchmark."},
  "totals":{"baseline_actions":sum(x["baseline_actions"] for x in paired),"candidate_actions":sum(x["candidate_actions"] for x in paired),"baseline_prep_stages":sum(x["baseline_source_preparation_stages"] for x in paired),"candidate_prep_stages":sum(x["candidate_source_preparation_stages"] for x in paired),"equilibrium_each":sum(x["baseline_eq"] for x in paired)},"human_trial":False,"engineering_qualification":False}
  (a.evidence/"matched-receipt.json").write_text(json.dumps(receipt,indent=2));print(json.dumps(receipt,indent=2),flush=True)

@@ -1,8 +1,9 @@
+import {exactField,polyValue,bernstein} from "./member-diagram-fields.mjs";
 import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 import {COMPONENT_MODES,componentLink} from "./workbench-component-overlay.mjs";
 import {SIGNED_MODES,SIGNED_STYLES,signedColorBin,signedSourceLink} from "./workbench-signed-heatmap.mjs";
 import {reportedURMetric,criticalURRows,urPaintLayers,urResultLink,UR_STYLES,UR_DEFAULT_BANDS,UR_METRICS,validateURBands,validateURRange} from "./workbench-ur-heatmap.mjs";
-import {normalizeLabelConfig,filterLabelLinks,placeOverlayLabels} from "./workbench-overlay-config.mjs";
+import {normalizeLabelConfig,filterLabelLinks,placeOverlayLabels,layoutLoadCues} from "./workbench-overlay-config.mjs";
 import {modelOverlayLabels,overviewOverlayLabels,labelIdentity,labelCaption,compactLabelCaption} from "./workbench-overlay-links.mjs";
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
@@ -129,6 +130,39 @@ export function memberLocalAxes(a, b, rotationDeg = 0) {
     y: add(scaleVec(y0, c), scaleVec(z0, s)),
     z: add(scaleVec(y0, -s), scaleVec(z0, c)),
   };
+}
+
+// The exact native local displacement field is transformed with the same
+// verified member axes as the solver. An endpoint/interval mismatch holds the
+// continuous shape and leaves only the separately labelled nodal chord.
+export function recoveredWorldShape(result,member,combo,scale=1){
+  const a=[member.xi_m,member.yi_m,member.zi_m],b=[member.xj_m,member.yj_m,member.zj_m],axis=memberLocalAxes(a,b,member.rotation_deg??0);
+  if(!axis)return null;
+  const fields=[0,1,2].map(i=>exactField(result,member.id,combo,"d",i));
+  if(fields.some(f=>f.status!=="CONTINUOUS_LINEAR"))return null;
+  const L=fields[0].L,base=sub(b,a),nodes=[nodeTranslation(result,member.ni_port,combo),nodeTranslation(result,member.nj_port,combo)];
+  if(nodes.some(n=>!finite3(n)))return null;
+  const rotate=v=>add(add(scaleVec(axis.x,v[0]/1000),scaleVec(axis.y,v[1]/1000)),scaleVec(axis.z,v[2]/1000));
+  const world=(station,d)=>add(add(a,scaleVec(base,station/L)),scaleVec(rotate(d),scale));
+  const disp=(cs,t)=>rotate(cs.map(c=>polyValue(c,t)));
+  const near=(x,y)=>Math.hypot(...sub(x,y))<=1e-7+1e-8*Math.max(Math.hypot(...x),Math.hypot(...y));
+  let prior=null;const paths=[];
+  for(let i=0;i<fields[0].segments.length;i++){
+    const segs=fields.map(f=>f.segments[i]);
+    if(segs.some(s=>!s||s.x0!==segs[0].x0||s.x1!==segs[0].x1))return null;
+    const {x0,x1}=segs[0],cs=segs.map(s=>s.c);
+    if(!near(prior??nodes[0],disp(cs,0)))return null;
+    prior=disp(cs,1);
+    const degree=Math.max(...cs.map(c=>c.length-1));
+    if(degree<=3){
+      const bc=cs.map(c=>bernstein(c,3));
+      paths.push({kind:"cubic",points:Array.from({length:4},(_,j)=>world(x0+(x1-x0)*j/3,bc.map(c=>c[j])))});
+    }else{
+      paths.push({kind:"samples",points:Array.from({length:25},(_,j)=>world(x0+(x1-x0)*j/24,cs.map(c=>polyValue(c,j/24))))});
+    }
+  }
+  if(!prior||!near(prior,nodes[1])||paths.some(p=>!p.points.every(finite3)))return null;
+  return paths;
 }
 
 export function workplaneGridSegments(plane = "XZ", offsetM = 0, bounds3d = null, stepM = 1) {
@@ -509,10 +543,10 @@ export function createSpatialView(host, optsOrOnSelect) {
     paths[4].setAttribute("stroke-width",["utilization","ur","utilization_heat"].includes(mode)?"7":"4");
     if(mode==="off"){resultLayer.remove();return;}
     resultLayer.setAttribute("data-overlay-mode",mode);
-    resultLayer.setAttribute("aria-label",mode==="utilization_heat"?"Fixed-scale governing member utilization heat map; scope not design approval": mode==="deflection"?"Exaggerated displaced nodal chords; not interior bending shape":
+    resultLayer.setAttribute("aria-label",mode==="utilization_heat"?"Fixed-scale governing member utilization heat map; scope not design approval": mode==="deflection"?"Native recovered linear member curves where available; dashed nodal fallback for withheld fields":
       mode==="reactions"?"Signed global support force arrows":mode==="ur"?"Reported numerical steel UR with independent status patterns":SIGNED_MODES.includes(mode)?"Exact signed sample markers, no interpolated shape":COMPONENT_MODES.includes(mode)?"Exact component-specific result markers; joint face markers at canonical port":"Member utilization and review status");
     const styles=mode==="utilization_heat"?CLAUSE_UR_STYLES:mode==="utilization"?UTILIZATION_KEYS:mode==="ur"?UR_STYLES:SIGNED_MODES.includes(mode)||mode==="joint-face"?SIGNED_STYLES:COMPONENT_MODES.includes(mode)?{...UR_STYLES,...UTILIZATION_KEYS}:mode==="deflection"?
-      {deflection:{stroke:"#6e41a5",dash:"5 4"}}:{reactions:{stroke:"#2058a5",dash:"none"}};
+      {deflection:{stroke:"#6e41a5",dash:"5 4"},deflection_curve:{stroke:"#6e41a5",dash:"none"}}:{reactions:{stroke:"#2058a5",dash:"none"}};
     for(const [k,v]of (mode==="ur"?Object.entries(styles).sort(([a],[b])=>Number(["fail","review","lower"].includes(a))-Number(["fail","review","lower"].includes(b))):Object.entries(styles))){
       const path=el("path",{fill:"none",stroke:v.stroke,"stroke-dasharray":v.dash??"none","stroke-width":mode==="utilization_heat"?"3.2":mode==="ur"&&["review","lower"].includes(k)?"1.6":mode==="ur"&&k==="fail"?"3.6":"2.8","data-result-kind":k,...(mode==="utilization_heat"?{"vector-effect":"non-scaling-stroke"}:{})});
       resultPaths[k]=path;resultLayer.append(path);
@@ -535,13 +569,15 @@ export function createSpatialView(host, optsOrOnSelect) {
   const startRing = el("circle", { r: 6, fill: "#2563eb", "fill-opacity": 0.25, stroke: "#2563eb", "stroke-width": 2, visibility: "hidden" });
   const previewLine = el("line", { stroke: "#2563eb", "stroke-width": 2, "stroke-dasharray": "6 4", visibility: "hidden" });
   const glyphLayer = el("g", { "data-layer": "entity-glyphs", "aria-label": "Canonical support, joint port and load location markers" });
+  const loadCueCount=el("text",{"data-layer":"load-cue-count","pointer-events":"none",x:8,y:17,"font-size":11,"font-weight":"600",fill:"#715014",stroke:"#fff","paint-order":"stroke","stroke-width":"3",visibility:"hidden"});
+  const lineLoadLayer=el("g",{"data-layer":"native-line-loads","aria-label":"Native member line loads, arrows are visual samples of intensity only","pointer-events":"none"});
   const physicalStubLayer=el("g",{"data-layer":"physical-stubs","aria-label":"Physical stub geometry condensed to equivalent analytical loads; not frame members","pointer-events":"none"});
   const authorDimensions=el("g",{"data-layer":"author-dimensions","pointer-events":"none","aria-label":"Selected member actual centreline length and endpoint grips"});
-  overlay.append(physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing,heatPointLayer,heatLabelsLayer,heatCountLayer);
+  overlay.append(lineLoadLayer,physicalStubLayer,glyphLayer,authorDimensions, previewLine, startRing, snapRing,heatPointLayer,heatLabelsLayer,heatCountLayer,loadCueCount);
   const labelLayer=el("g",{"data-layer":"interactive-input-labels","aria-label":"Selected entity input shortcuts"});
   const labelLeaderLayer=el("g",{"data-layer":"input-label-leaders","pointer-events":"none"});
   overlay.append(labelLeaderLayer,labelLayer);
-  let labelsEnabled=false, labelNodes=[], labelSignature="", labelHighlight=null;
+  let labelsEnabled=false, labelNodes=[], labelSignature="", labelHighlight=null, occupiedInputLabels=[];
   const labelPreviews=new Map();
   let cachedLabelModel=null,cachedLabelKind=null,cachedLabelId=null,cachedLabelLinks=[];
   let labelConfig=normalizeLabelConfig(),labelCountModel=null,labelEntityCounts=new Map();
@@ -617,6 +653,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       }
     }
     const placed=placeOverlayLabels(candidates,W,H,labelConfig.font,labelConfig.density);
+    occupiedInputLabels=placed.map(({x,y,w,h})=>({x,y,w,h}));
     const links=placed.map(p=>p.link);
     const signature=JSON.stringify(links.map(link=>[labelIdentity(link.target),link.value,link.field.caption,link.field.readOnly,link.field.unit,link.route,link.resultRow?.status,link.resultRow?.paintKey,link.resultRow?.hardFailure,link.resultRow?.lowerBound,link.signedRow?.value,link.signedRow?.basis,link.componentRow?.status,link.componentRow?.paintKey,link.componentRow?.basis]));
     if(signature!==labelSignature){
@@ -870,7 +907,7 @@ export function createSpatialView(host, optsOrOnSelect) {
         const momentRing=el("circle",{r:8,fill:"none",stroke:"#6d28d9","stroke-width":1.5,"stroke-dasharray":"3 2",visibility:"hidden","data-moment-cue":g.id});
         const momentLabel=el("text",{"font-size":"11",fill:"#5b21b6",stroke:"#fff","stroke-width":"2.8","paint-order":"stroke","data-moment-label":g.id,visibility:"hidden"});
         group.append(link,shaft,head,momentRing,text,momentLabel);node.prepend(group);
-        cue={load,group,link,shaft,head,text,momentRing,momentLabel};
+        cue={load,group,link,shaft,head,text,momentRing,momentLabel,title};
       }
       frag.append(node);
       return { ...g, node, shape, cue, yOffset: port ? 0 : support ? 9 : -9, screen: null };
@@ -878,6 +915,51 @@ export function createSpatialView(host, optsOrOnSelect) {
     glyphLayer.replaceChildren(frag);
   }
 
+  function updateNativeLineLoads(){
+    lineLoadLayer.replaceChildren();
+    if(!showForceCues||!loadCase)return;
+    const members=new Map((currentModel?.members??[]).map(m=>[m.id,m]));
+    const records=(currentModel?.member_line_loads??[]).filter(l=>l.actions_by_case?.[loadCase]&&members.has(l.member_id)).sort((a,b)=>Number(b.member_id===selectedId)-Number(a.member_id===selectedId));
+    const maxIntensity=Math.max(1e-12,...records.flatMap(l=>[Math.hypot(...l.actions_by_case[loadCase].start_kn_m),Math.hypot(...l.actions_by_case[loadCase].end_kn_m)]));
+    const frag=document.createDocumentFragment();let shown=0,labels=[];
+    for(const l of records.slice(0,180)){
+      const m=members.get(l.member_id),a=[m.xi_m,m.yi_m,m.zi_m],b=[m.xj_m,m.yj_m,m.zj_m],d=sub(b,a);
+      const v=l.actions_by_case[loadCase];
+      if(!finite3(v.start_kn_m)||!finite3(v.end_kn_m)||!Number.isFinite(l.start_ratio)||!Number.isFinite(l.end_ratio)||l.end_ratio<=l.start_ratio)continue;
+      const start=add(a,scaleVec(d,l.start_ratio)),end=add(a,scaleVec(d,l.end_ratio));
+      if(!pointMatchesSlice(start,sliceFilter)||!pointMatchesSlice(end,sliceFilter))continue;
+      const p=projectWorldPoint(start,lastCamState),q=projectWorldPoint(end,lastCamState);
+      if(Math.max(p[0],q[0])<0||Math.min(p[0],q[0])>W||Math.max(p[1],q[1])<0||Math.min(p[1],q[1])>H)continue;
+      const local=memberLocalAxes(a,b,m.rotation_deg??0);if(l.axes==="local"&&!local)continue;
+      const world=w=>l.axes==="global"?w:add(add(scaleVec(local.x,w[0]),scaleVec(local.y,w[1])),scaleVec(local.z,w[2]));
+      const group=el("g",{"data-native-line-load":l.id,"data-member-id":m.id,"data-case":loadCase});
+      const color="#0f766e";
+      group.append(el("line",{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:color,"stroke-width":5,opacity:0.56}));
+      const tails=[],n=Math.min(8,Math.max(2,Math.floor(Math.hypot(q[0]-p[0],q[1]-p[1])/32)+1));
+      for(let i=0;i<n;i++){
+        const t=i/(n-1),w=v.start_kn_m.map((x,k)=>(1-t)*x+t*v.end_kn_m[k]),g=world(w),tip=[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
+        const [px,py]=projectPoint(g,lastCamState.axes),norm=Math.hypot(px,py);
+        if(norm<1e-10){tails.push(tip);if(Math.hypot(...g)>1e-10)group.append(el("circle",{cx:tip[0],cy:tip[1],r:3,fill:"#fff",stroke:color}));continue;}
+        const u=[px/norm,py/norm],len=Math.max(5,42*norm/maxIntensity),tail=[tip[0]-u[0]*len,tip[1]-u[1]*len];
+        tails.push(tail);
+        group.append(el("line",{x1:tail[0],y1:tail[1],x2:tip[0],y2:tip[1],stroke:color,"stroke-width":1.6}),
+          el("polygon",{points:[[tip[0],tip[1]],[tip[0]-u[0]*6-u[1]*3,tip[1]-u[1]*6+u[0]*3],[tip[0]-u[0]*6+u[1]*3,tip[1]-u[1]*6-u[0]*3]].map(v=>v.join(",")).join(" "),fill:color}));
+      }
+      group.append(el("polyline",{points:tails.map(v=>v.join(",")).join(" "),fill:"none",stroke:color,"stroke-width":1.2}));
+      const fmt=w=>w.map(x=>Number(x.toPrecision(4))).join(",");
+      const caption=l.id+" · "+loadCase+" · "+l.axes+" ["+fmt(v.start_kn_m)+"] → ["+fmt(v.end_kn_m)+"] kN/m";
+      const title=el("title");title.textContent=caption+" · continuous line force; arrows are visual intensity only, not point actions";group.append(title);
+      const t=tails[Math.floor(n/2)],lx=t[0]+5,ly=t[1]-7,tw=caption.length*6;
+      if((selectedId===m.id||labels.length<8)&&lx>0&&lx+tw<W&&ly>13&&ly<H&&!labels.some(z=>lx<z.x+z.w&&lx+tw>z.x&&Math.abs(ly-z.y)<15)){
+        const label=el("text",{x:lx,y:ly,fill:color,"font-size":10,"font-weight":700,stroke:"#fff","stroke-width":2,"paint-order":"stroke"});label.textContent=caption;group.append(label);labels.push({x:lx,y:ly,w:tw});
+      }
+      frag.append(group);shown++;
+    }
+    lineLoadLayer.setAttribute("data-case-count",String(records.length));
+    lineLoadLayer.setAttribute("data-shown",String(shown));
+    if(records.length){const c=el("text",{x:7,y:39,"font-size":"11","font-weight":700,fill:"#0f766e",stroke:"#fff","stroke-width":2,"paint-order":"stroke"});c.textContent=shown+"/"+records.length+" line-load intervals · kN/m · visual samples only";frag.append(c)}
+    lineLoadLayer.append(frag);
+  }
   function updatePhysicalStubGeometry(){
     const list=Object.entries(currentModel?.metadata?.physical_stubs??{});
     const frag=document.createDocumentFragment();
@@ -1262,13 +1344,18 @@ export function createSpatialView(host, optsOrOnSelect) {
     updateGhostLoad();
     if(geometryPreview||geometryGhostLayer.childElementCount)updateGeometryGhost();
     if(Object.keys(currentModel?.metadata?.physical_stubs??{}).length||physicalStubLayer.childElementCount)updatePhysicalStubGeometry();
+    updateNativeLineLoads();
+    const loadCandidates=[];
     for (const g of shownGlyphs) {
       const [x, y] = projectWorldPoint(g.xyz, lastCamState);
       const sy = y + g.yOffset;
       const visible = x >= 0 && x <= W && sy >= 0 && sy <= H;
       g.screen = visible ? [x, sy] : null;
       g.node.setAttribute("visibility", visible ? "visible" : "hidden");
-      if (!visible) continue;
+      // Explicit child SVG visibility can override ancestor visibility. Display
+      // is non-inherited and suppresses painting of the entire offscreen group.
+      if (!visible){g.node.setAttribute("display","none");continue;}
+      g.node.removeAttribute("display");
       g.node.setAttribute("transform", `translate(${x.toFixed(1)},${sy.toFixed(1)})`);
       const active = selectedId === g.id && selectedKind === g.kind;
       g.shape.setAttribute("fill", active ? "#fef2f2" : "#fff");
@@ -1277,6 +1364,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       if(g.cue){
         const c=g.cue,q=showForceCues?loadActionCue(c.load,loadCase,lastCamState.axes):null;
         c.group.setAttribute("visibility",q?"visible":"hidden");
+        if(q)c.group.removeAttribute("display");else c.group.setAttribute("display","none");
         if(q){
           const [px,py]=projectWorldPoint(q.point,lastCamState),tx=px-x,ty=py-sy;
           const setLine=(line,x1,y1,x2,y2)=>{for(const [k,v] of Object.entries({x1,y1,x2,y2}))line.setAttribute(k,v.toFixed(2));};
@@ -1286,23 +1374,42 @@ export function createSpatialView(host, optsOrOnSelect) {
           c.shaft.setAttribute("visibility",q.unit?"visible":"hidden");
           c.head.setAttribute("visibility",q.unit?"visible":"hidden");
           c.head.setAttribute("points",[[tx,ty],[tx-ux*8-uy*4,ty-uy*8+ux*4],[tx-ux*8+uy*4,ty-uy*8-ux*4]].map(p=>p.map(a=>a.toFixed(1)).join(",")).join(" "));
-          // Label selected/nearby small model loads, with legible direction and exact case.
-          const showLabel=active||selectedKind==="members"&&c.load?.target_id===selectedId||shownGlyphs.length<40;
-          c.text.setAttribute("visibility",showLabel?"visible":"hidden");
-          c.text.setAttribute("x",lx+6);c.text.setAttribute("y",ly-6);
-          c.text.textContent=q.magnitude? `${c.load?.label||g.id} · ${loadCase} ${Number(q.magnitude.toPrecision(4))} kN${q.unit?"":" (normal to view)"}` : `${c.load?.label||g.id} · ${loadCase} moment only`;
+          const forceText=q.magnitude? `${c.load?.label||g.id} · ${loadCase} ${Number(q.magnitude.toPrecision(4))} kN${q.unit?"":" (normal to view)"}` : `${c.load?.label||g.id} · ${loadCase} moment only`;
           const hasMoment=q.moments.some(v=>v!==null&&v!==0);
-          c.momentRing.setAttribute("visibility",hasMoment?"visible":"hidden");c.momentLabel.setAttribute("visibility",hasMoment&&showLabel?"visible":"hidden");
-          if(hasMoment){
-            c.momentRing.setAttribute("cx",tx);c.momentRing.setAttribute("cy",ty);
-            c.momentLabel.setAttribute("x",tx+10);c.momentLabel.setAttribute("y",ty+15);
-            c.momentLabel.textContent="Input M ("+q.moments.map(v=>v===null?"—":Number(v.toPrecision(4))).join(", ")+") kN·m";
-            placeLoadLabel(c.momentLabel,x+tx+10,sy+ty+15,x,sy);
-          }
-          placeLoadLabel(c.text,x+lx+6,sy+ly-6,x,sy);
+          const momentText=hasMoment?"Input M ("+q.moments.map(v=>v===null?"—":Number(v.toPrecision(4))).join(", ")+") kN·m":"";
+          c.text.textContent=forceText;c.momentLabel.textContent=momentText;
+          c.title.textContent=forceText+(momentText?" · "+momentText:"")+" · select for exact signed action and offsets";
+          c.text.setAttribute("visibility","hidden");c.momentLabel.setAttribute("visibility","hidden");
+          c.momentRing.setAttribute("visibility",hasMoment?"visible":"hidden");
+          if(hasMoment){c.momentRing.setAttribute("cx",tx);c.momentRing.setAttribute("cy",ty);}
+          const priority=active?2:selectedKind==="members"&&c.load?.target_id===selectedId?1:0;
+          loadCandidates.push({g,c,x,sy,tip:[px,py],tail:[x+lx,sy+ly],forceText,momentText,priority,measureForce:()=>c.text.getComputedTextLength?.(),measureMoment:()=>c.momentLabel.getComputedTextLength?.()});
+        }else{
+          c.title.textContent="Load target: "+g.id;
         }
       }
     }
+    // Screen-space decluttering is deliberately independent of the physical
+    // actions. The canonical markers, exact signed loads, and picking stay intact.
+    const placed=layoutLoadCues(loadCandidates,W,H,{density:labelConfig.density,occupied:[{x:4,y:4,w:Math.min(420,W-8),h:19},...occupiedInputLabels]});
+    const visibleCues=new Set(placed.shown.map(i=>i.g));
+    for(const i of loadCandidates)if(!visibleCues.has(i.g)){
+      // Do not let explicit child visibility paint a hidden shaft/head/ring.
+      i.c.group.setAttribute("visibility","hidden");
+      i.c.group.setAttribute("display","none");
+    }
+    let labelCount=0;
+    const showText=(node,label,x,y)=>{
+      if(!label)return;
+      node.setAttribute("visibility","visible");node.setAttribute("text-anchor",label.textAnchor);
+      node.setAttribute("x",(label.textX-x).toFixed(1));node.setAttribute("y",(label.textY-y).toFixed(1));
+    };
+    for(const i of placed.shown){showText(i.c.text,i.forceLabel,i.x,i.sy);showText(i.c.momentLabel,i.momentLabel,i.x,i.sy);if(i.forceLabel||i.momentLabel)labelCount++;}
+    loadCueCount.setAttribute("visibility",placed.visible?"visible":"hidden");
+    loadCueCount.setAttribute("data-visible",String(placed.visible));
+    loadCueCount.setAttribute("data-shown",String(placed.shown.length));
+    loadCueCount.setAttribute("data-labelled",String(labelCount));
+    loadCueCount.textContent=placed.visible?placed.shown.length+" / "+placed.visible+" visible case cues · "+labelCount+" labelled · zoom/select or load register":"";
     renderHeatLabels();
     if (pendingStart) {
       const [sx, sy] = projectWorldPoint(pendingStart.xyz, lastCamState);
@@ -1388,6 +1495,18 @@ export function createSpatialView(host, optsOrOnSelect) {
     const heatComponentsDrawn=new Set();
     const useQuantized = interacting && !precise && n > 600;
     const overviewSimplify = n > 1200;
+    // Orthographic rack views can project hundreds of physical members onto
+    // exactly the same screen segment. Repainting coincident SVG subpaths
+    // with the same style adds no information but can stall Chromium paint.
+    // Never change packed entities, selection/picking buffers or source rows;
+    // deduplicate only visually identical primitives within a paint layer.
+    const painted=n>600?new Map():null;let duplicatePaint=0;
+    const paint=(bucket,segment)=>{
+      if(!painted){bucket.push(segment);return;}
+      let seen=painted.get(bucket);if(!seen){seen=new Set();painted.set(bucket,seen);}
+      if(seen.has(segment)){duplicatePaint++;return;}
+      seen.add(segment);bucket.push(segment);
+    };
 
     for (let i = 0; i < n; i++) {
       const k = kinds[i];
@@ -1414,39 +1533,45 @@ export function createSpatialView(host, optsOrOnSelect) {
       const seg = useQuantized
         ? `M${Math.round(sx1)},${Math.round(sy1)}L${Math.round(sx2)},${Math.round(sy2)}`
         : `M${sx1.toFixed(1)},${sy1.toFixed(1)}L${sx2.toFixed(1)},${sy2.toFixed(1)}`;
-      if (k === 0) d0.push(seg);
-      else if (k === 1) d1.push(seg);
-      else if (k === 2) d2.push(seg);
-      else d3.push(seg);
+      if (k === 0) paint(d0,seg);
+      else if (k === 1) paint(d1,seg);
+      else if (k === 2) paint(d2,seg);
+      else paint(d3,seg);
       if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"&&k<=1){
         const id=idList[ei],d=resultOverlay.utilization.get(id);
         if(d&&d.kind===packed.kindList[ei]&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){
-          rpaths[d.style].push(seg);heatComponentsDrawn.add(id);
+          paint(rpaths[d.style],seg);heatComponentsDrawn.add(id);
         }
       }
       if(resultOverlay&&k>=2&&packed.kindList[ei]==="members"){
         const id=idList[ei];
-        if(resultOverlay.mode==="utilization"){const category=resultOverlay.utilization.get(id)??"missing";if(!resultOverlay.statusFilter||category===resultOverlay.statusFilter)rpaths[category].push(seg);}
+        if(resultOverlay.mode==="utilization"){const category=resultOverlay.utilization.get(id)??"missing";if(!resultOverlay.statusFilter||category===resultOverlay.statusFilter)paint(rpaths[category],seg);}
         else if(resultOverlay.mode==="ur"){
           const row=resultOverlay.urRows.get(id),keys=row?urPaintLayers(row,resultOverlay.urRange):["missing"];
           const filter=resultOverlay.statusFilter;
-          if(!filter||keys.includes(filter)||row?.band===filter)for(const key of keys)rpaths[key].push(seg);
+          if(!filter||keys.includes(filter)||row?.band===filter)for(const key of keys)paint(rpaths[key],seg);
         }
         else if(resultOverlay.mode==="utilization_heat"&&resultOverlay.heatScope==="steel"){
           const d=resultOverlay.utilization.get(id);
-          if(d&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){rpaths[d.style].push(seg);
+          if(d&&heatFilterMatches(d,resultOverlay.heatFilter,resultOverlay.heatThreshold)){paint(rpaths[d.style],seg);
           if(primary[i])heatCandidates.push({datum:d,point:[(coords[b]+coords[b+3])/2,(coords[b+1]+coords[b+4])/2,(coords[b+2]+coords[b+5])/2]});}
         }
-        else if(resultOverlay.mode==="deflection"){
-          const move=resultOverlay.deflected.get(id);
-          if(move){
+        else if(resultOverlay.mode==="deflection"&&primary[i]&&!heatComponentsDrawn.has(id)){
+          heatComponentsDrawn.add(id);
+          const curve=resultOverlay.curves.get(id),move=resultOverlay.deflected.get(id);
+          if(curve){
+            for(const part of curve){const p=part.points.map(q=>projectWorldPoint(q,lastCamState));if(!p.every(v=>v.every(Number.isFinite)))continue;
+              const fmt=v=>v.map(z=>z.toFixed(1)).join(",");
+              rpaths.deflection_curve.push(part.kind==="cubic"?"M"+fmt(p[0])+"C"+p.slice(1).map(fmt).join(" "):p.map((v,j)=>(j?"L":"M")+fmt(v)).join(""));
+            }
+          }else if(move){
             const a=projectWorldPoint(add(Array.from(coords.subarray(b,b+3)),move[0]),lastCamState);
             const z=projectWorldPoint(add(Array.from(coords.subarray(b+3,b+6)),move[1]),lastCamState);
             if(a.every(Number.isFinite)&&z.every(Number.isFinite))rpaths.deflection.push(`M${a[0].toFixed(1)},${a[1].toFixed(1)}L${z[0].toFixed(1)},${z[1].toFixed(1)}`);
           }
         }
       }
-      if (selectedIdxSet.has(ei)) d4.push(seg);
+      if (selectedIdxSet.has(ei)) paint(d4,seg);
     }
 
     if(resultOverlay?.mode==="utilization_heat"&&resultOverlay.heatScope!=="steel"){
@@ -1502,6 +1627,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       }
     }
     if(rpaths)for(const [k,path]of Object.entries(resultPaths))path.setAttribute("d",rpaths[k].join(""));
+    svg.dataset.coincidentPaintOmitted=String(duplicatePaint);
     paths[0].setAttribute("d", d0.join(""));
     paths[1].setAttribute("d", d1.join(""));
     paths[2].setAttribute("d", d2.join(""));
@@ -2014,11 +2140,11 @@ export function createSpatialView(host, optsOrOnSelect) {
         out.signedEntities=new Map();
         for(const kind of ["members","joint_ports"])for(const row of currentModel[kind]??[])out.signedEntities.set(kind+"\u0000"+row.id,row);
       }else if(COMPONENT_MODES.includes(mode)&&componentState){out.componentState=componentState;
-      }else if(mode==="deflection"&&group==="SLS"&&[1,10,50,100].includes(scale)){
-        out.deflected=new Map();
+      }else if(mode==="deflection"&&group==="SLS"&&[1,10,25,50,100].includes(scale)){
+        out.deflected=new Map();out.curves=new Map();
         for(const m of currentModel.members||[]){
           const a=nodeTranslation(result,m.ni_port,combo),b=nodeTranslation(result,m.nj_port,combo);
-          if(a&&b)out.deflected.set(m.id,[scaleVec(a,scale),scaleVec(b,scale)]);
+          if(a&&b){out.deflected.set(m.id,[scaleVec(a,scale),scaleVec(b,scale)]);const shape=recoveredWorldShape(result,m,combo,scale);if(shape)out.curves.set(m.id,shape);}
         }
       }else if(mode==="reactions"&&(group==="ULS"||group==="SLS")){
         out.max=0;out.reactions=[];
@@ -2034,6 +2160,8 @@ export function createSpatialView(host, optsOrOnSelect) {
         return false;
       }
       resultOverlay=out;initResultLayer(mode);
+      if(mode==="deflection"){resultLayer.dataset.recoveredCount=String(out.curves?.size??0);resultLayer.dataset.nodalFallbackCount=String((out.deflected?.size??0)-(out.curves?.size??0));}
+      else{delete resultLayer.dataset.recoveredCount;delete resultLayer.dataset.nodalFallbackCount;}
       if(sourceIdentity)resultLayer.setAttribute("data-result-identity",sourceIdentity);else resultLayer.removeAttribute("data-result-identity");
       baseCam=null;queue(false);
       return true;

@@ -1,3 +1,5 @@
+import {markStaleConnections,staleConnections} from "./workbench-connection-freshness.mjs";
+import {assertLineLoadEdit} from "./workbench-line-loads.mjs";
 import {assertEnvironmentalFactorReviewEdit} from "./environmental-combination-review.mjs";
 import {assertExternalTransferEdit} from "./environmental-external-actions.mjs";
 import {assertEnvironmentalSeismicEdit} from "./environmental-seismic.mjs";
@@ -100,6 +102,17 @@ export function resolveArrayTemplateId(templateId, { storedLegacy = false } = {}
   // Only previously stored unknown IDs keep the old implicit portal fallback.
   if (storedLegacy) return "floor_goalpost";
   throw Error("Unknown array topology: " + templateId);
+}
+
+// Existing per-ID ties remain physical declarations, not regenerated defaults.
+export function existingTieBasis(ties){
+  const rows=ties??[], sections=[...new Set(rows.map(t=>t.section))];
+  const pinnedI=[false,false,false,true,true,true],pinnedJ=[false,false,false,false,true,true],rigid=Array(6).fill(false);
+  const same=(a,b)=>Array.isArray(a)&&a.length===6&&a.every((v,i)=>v===b[i]);
+  const modes=[...new Set(rows.map(t=>t.pinned===true&&same(t.releases_i,pinnedI)&&same(t.releases_j,pinnedJ)?"pinned":
+    t.pinned!==true&&same(t.releases_i,rigid)&&same(t.releases_j,rigid)?"rigid":"custom"))];
+  return {count:rows.length,sections,modes,section:sections.length===1?sections[0]:null,
+    pinned:modes.length===1&&modes[0]!=="custom"?modes[0]==="pinned":null};
 }
 
 export function isParametricSnapshot(model, definition) {
@@ -231,9 +244,12 @@ function sectionTopology(templateId, params) {
 
   // Goalpost / Pipe Rack portal
   const tiers = Math.max(1, Math.trunc(Number(params.tiers ?? 1)));
-  const rawHeights = Array.isArray(params.tier_heights_m) && params.tier_heights_m.length === tiers
-    ? params.tier_heights_m.map(Number)
-    : Array.from({ length: tiers }, (_, i) => (h * (i + 1)) / tiers);
+  const entered=params.tier_heights_m;
+  if(entered!=null&&(!Array.isArray(entered)||entered.length!==tiers||entered.some((v,i)=>typeof v!=="number"||!Number.isFinite(v)||v<=0||(i&&v<=entered[i-1]))||Math.abs(entered.at(-1)-h)>1e-8))
+    throw Error("Explicit tier elevations must be strictly increasing positive metres, match tier count and end at the stated overall height.");
+  const rawHeights=entered??Array.from({length:tiers},(_,i)=>h*(i+1)/tiers);
+  if(useBrace&&(!Number.isFinite(bOff)||bOff<=0||bOff>=.49*w||rawHeights.some((v,i)=>bOff>=(v-(i?rawHeights[i-1]:0))*.9)))
+    throw Error("Knee brace offset must fit the actual portal width and every tier height.");
 
   const ports = [["L0", 0, 0, true], ["R0", w, 0, true]];
   const mems = [];
@@ -370,6 +386,8 @@ export function createWorkbenchStore(initialModel = null) {
     if (["add_member","connect_ports","delete_entity","build_array","move_array_station","add_support"].includes(reason)) {
       draft.grid=deriveWorkbenchGrid(draft);
     }
+    assertLineLoadEdit(before,draft,reason);
+    markStaleConnections(before,draft,reason);
     assertPipeCustodyEdit(before,draft,reason);
     assertEnvironmentalWindEdit(before,draft,reason);
     assertEnvironmentalSeismicEdit(before,draft,reason);
@@ -571,6 +589,8 @@ export function createWorkbenchStore(initialModel = null) {
       const entry = { kind: "member", index, before, after,
         previousRevision: model.revision, hadRevision: Object.hasOwn(model, "revision"), nextRevision: nextRevision() };
       const previewMembers=model.members.slice();previewMembers[index]=after;
+      assertLineLoadEdit(model,{...model,members:previewMembers},"update_member");
+      if(staleConnections(model,{...model,members:previewMembers}).length)return commit("update_member",draft=>{draft.members[index]=after;return after;});
       assertPipeCustodyEdit(model,{...model,members:previewMembers},"update_member");
       assertEnvironmentalWindEdit(model,{...model,members:previewMembers},"update_member");
       assertEnvironmentalSeismicEdit(model,{...model,members:previewMembers},"update_member");
@@ -592,6 +612,16 @@ export function createWorkbenchStore(initialModel = null) {
     deleteEntity(entityId) {
       return commit("delete_entity", (draft) => {
         const victim = draft.members.find((m) => m.id === entityId);
+        const removedMembers = new Set(victim ? [victim.id] : draft.joint_ports.some(p=>p.id===entityId) ? draft.members.filter(m=>m.ni_port===entityId||m.nj_port===entityId).map(m=>m.id) : []);
+        const removedPorts=new Set(!victim&&draft.joint_ports.some(p=>p.id===entityId)?[entityId]:[]);
+        if(victim)for(const pid of [victim.ni_port,victim.nj_port]){
+          if(draft.joint_ports.find(p=>p.id===pid)?.provenance?.source==="spatial_editor"&&!draft.members.some(m=>!removedMembers.has(m.id)&&(m.ni_port===pid||m.nj_port===pid))&&!draft.supports.some(s=>s.port_id===pid))removedPorts.add(pid);
+        }
+        const checks = Array.isArray(draft.design_opts?.joint_connection_checks) ? draft.design_opts.joint_connection_checks : [];
+        const attachedChecks=checks.filter(c=>c&&(removedMembers.has(c.member_id)||removedPorts.has(c.port_id)));
+        if(attachedChecks.length)throw Error("Remove or reassign existing physical connection records first: "+attachedChecks.map(c=>c.member_id+":"+c.end).join(", "));
+        const attachedLoads=(draft.interface_loads??[]).filter(l=>l.target_type==="member"&&removedMembers.has(l.target_id)||l.target_type==="port"&&removedPorts.has(l.target_id));
+        if(attachedLoads.length)throw Error("Remove or reassign explicit point loads first: "+attachedLoads.map(l=>l.id).join(", "));
         if (victim) {
           draft.members = draft.members.filter((m) => m.id !== entityId);
           for (const pid of [victim.ni_port, victim.nj_port]) {
@@ -693,8 +723,11 @@ export function createWorkbenchStore(initialModel = null) {
 
         const portMap = new Map(draft.joint_ports.map((p) => [p.id, p]));
         const activeInstances = [];
-        const tieSec = String(opts.tie_section || params.tie_section || params.beam_section);
-        const pinnedTies = opts.pinned_ties ?? true;
+        const priorTies=[...oldMembers.values()].filter(t=>t.role==="tie"&&t.provenance?.array_def_id===id);
+        const basis=existingTieBasis(priorTies);
+        const explicitSection=typeof opts.tie_section==="string"&&opts.tie_section.trim()?opts.tie_section.trim():null;
+        const tieSec=explicitSection??(basis.count?basis.section:String(params.tie_section||params.beam_section));
+        const pinnedTies=typeof opts.pinned_ties==="boolean"?opts.pinned_ties:basis.count?basis.pinned:true;
 
         stations.forEach((st) => {
           const prev = byStation.get(st);
@@ -798,9 +831,14 @@ export function createWorkbenchStore(initialModel = null) {
               if (!pa || !pb) continue;
               const tid = `${id}_TIE_${aInst.id}_TO_${bInst.id}_${slot}`;
               const oldT = oldMembers.get(tid);
-              if (oldT && aInst.override_ownership?.[tid]) {
-                draft.members.push(oldT);
+              if (oldT) {
+                if(oldT.role!=="tie"||oldT.provenance?.array_def_id!==id||oldT.ni_port!==pa.id||oldT.nj_port!==pb.id)
+                  throw Error("Existing tie ID has a different physical endpoint/source binding: "+tid);
+                // Never replace a surviving tie's section, roll, releases, effective
+                // lengths or source metadata simply because array geometry rebuilds.
+                if(!draft.members.some(m=>m.id===tid))draft.members.push(oldT);
               } else if (!draft.members.some((m) => m.id === tid)) {
+                if(!tieSec||pinnedTies===null)throw Error("New tie "+tid+" requires an explicit section and conventional end policy; existing mixed/custom ties will be preserved.");
                 draft.members.push({
                   id: tid,
                   ni_port: pa.id,

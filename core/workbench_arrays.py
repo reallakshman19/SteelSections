@@ -244,6 +244,20 @@ def _same_span_load_targets(loads, old_members, members):
         yield replace(load,target_id=candidates[0][0],station_ratio=candidates[0][1]) if len(candidates)==1 else load
 
 
+def _validate_line_load_geometry_edit(model, members):
+    """Do not silently rebind a line load on a changed member axis or length."""
+    old={m.id:m for m in model.members};new={m.id:m for m in members}
+    for ld in model.member_line_loads:
+        a,b=old.get(ld.member_id),new.get(ld.member_id)
+        if a is None or b is None:
+            raise ValueError(f"Reassign line load {ld.id} before deleting its member")
+        def direction(m):
+            return tuple(getattr(m,k+"j_m")-getattr(m,k+"i_m") for k in "xyz")
+        if (a.ni_port!=b.ni_port or a.nj_port!=b.nj_port or a.rotation_deg!=b.rotation_deg
+                or math.dist(direction(a),direction(b))>1e-8):
+            raise ValueError(f"Loaded member geometry changed; review line load {ld.id} before editing its array")
+
+
 def instantiate_section_array(
     model: ProjectModel,
     array_def: ArrayDef,
@@ -477,6 +491,7 @@ def instantiate_section_array(
     # Persist the high-water mark even when the highest station was removed.
     params["_next_station_id"] = next_id
     new_defs = [d for d in model.array_defs if d.id != array_def.id] + [replace(array_def, template_id=stored_id, parameters=params)]
+    _validate_line_load_geometry_edit(model,synced_members)
     return replace(
         model,
         grid=grid,
@@ -527,6 +542,7 @@ def apply_instance_override(
         else inst
         for inst in model.array_instances
     ]
+    _validate_line_load_geometry_edit(model,new_members)
     return replace(model, members=tuple(new_members), array_instances=tuple(new_insts))
 
 
@@ -642,6 +658,7 @@ def move_array_station(model: ProjectModel, instance_id: str, station_m: float, 
     grid=replace(grid,x_stations_m=tuple(sorted(set(grid.x_stations_m)|{round(p.xyz_m[0],6) for p in ports})),
         y_elevations_m=tuple(sorted(set(grid.y_elevations_m)|{round(p.xyz_m[1],6) for p in ports})),
         z_stations_m=tuple(sorted(set(grid.z_stations_m)|{round(p.xyz_m[2],6) for p in ports})))
+    _validate_line_load_geometry_edit(model,members)
     return replace(model,grid=grid,joint_ports=ports,members=members,supports=supports,
         foundations=tuple(foundations),interface_loads=tuple(loads),
         array_instances=tuple(replace(i,station_xyz_m=shift(i.station_xyz_m)) if i.id==inst.id else i for i in model.array_instances))

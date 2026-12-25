@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter, OrderedDict
+from dataclasses import asdict
 import math
 import time
 from typing import Any
@@ -10,11 +11,12 @@ from scipy.sparse.linalg import splu
 
 from core.bs_sections import BS_SECTIONS, BSSection
 from core.workbench_schema import ProjectModel, compute_model_hashes, validate_solve_ready
-from core.workbench_serviceability import deflection_reference_m
-from core.analysis_settings import load_combinations
+from core.workbench_serviceability import deflection_reference_m, span_serviceability
+from core.analysis_settings import load_combinations, action_case_coverage
 from core.frame_stability import elastic_stability, require_positive_stiffness
 from core.ltb_solver import span_checks
 from core.member_deflection import frame_peak_translation
+from core.member_diagram_fields import COMPONENTS, DISPLACEMENTS, recover_member_diagram_fields, plan_diagram_recovery, MAX_NATIVE_INTERVALS
 from core.signed_actions import (
     fast_member_combo_actions,
     fast_member_diagrams,
@@ -287,6 +289,7 @@ def solve_workbench_v2(
     *,
     analysis_method: str | None = None,
     clause_trace_sink: dict | None = None,
+    diagram_member_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Compile a canonical workbench-v2 ProjectModel directly into global XYZ FEModel3D and solve."""
     t0 = time.perf_counter()
@@ -412,6 +415,10 @@ def solve_workbench_v2(
                     fe.def_support_spring(sp.port_id, dof, float(kval), sp.spring_directions.get(dof))
 
     active_cases = {case for ld in model.interface_loads for case in ld.actions_by_case}
+    active_cases.update(case for ld in model.member_line_loads for case in ld.actions_by_case)
+    for ld in model.member_line_loads:
+        for case in ld.actions_by_case:
+            ld.intensity_for(case).apply_to_pynite(fe,ld.member_id,case)
     load_nodes: list[str] = []
     for ld in model.interface_loads:
         if ld.target_type == "port" and ld.target_id not in load_nodes:
@@ -428,6 +435,7 @@ def solve_workbench_v2(
                     m_obj = fe.members[ld.target_id]
                     x_loc = member_station_m(ld, m_obj.L())
                     fe.add_member_pt_load(ld.target_id, comp, float(val), x_loc, case=lc)
+
 
     include_sw = bool(model.metadata.get("include_self_weight", True))
     has_hydro = "H" in active_cases
@@ -451,6 +459,9 @@ def solve_workbench_v2(
     else:
         uls_combos, sls_combos = load_combinations(cfg, has_hydro, "E" in active_cases)
 
+    case_coverage = action_case_coverage(model, uls_combos, sls_combos)
+    from core.material_stiffness_basis import stiffness_receipt
+    stiffness_basis=stiffness_receipt(model)
     all_combos = {**uls_combos, **sls_combos}
     for cname, factors in all_combos.items():
         fe.add_load_combo(cname, factors)
@@ -533,6 +544,9 @@ def solve_workbench_v2(
     t3 = time.perf_counter()
     member_results: dict[str, dict[str, Any]] = {}
     diagrams: dict[str, dict[str, Any]] = {}
+    diagram_fields: dict[str, dict[str, Any]] = {}
+    diagram_ids,diagram_coverage=plan_diagram_recovery(member_meta, len(all_combos), diagram_member_ids)
+    interval_count=0
     stability_axial: dict[str, dict[str, Any]] = {}
     for m_name, meta in member_meta.items():
         m = fe.members[m_name]
@@ -560,8 +574,10 @@ def solve_workbench_v2(
             if sec.section_type=="WT":env["section_axis_basis"]="SOURCE_CENTROIDAL_X_X_Y_Y_NOT_MAJOR_MINOR_ORDER";env["section_scope"]="WT native centroidal frame mechanics; warping resistance only by scoped E4 formula, no installed restraint qualification"
             twist_den = 8.0 * G * sec.J
             stability_axial[m_name] = {}
+            named_fields = {}
             for cname in uls_combos:
                 f_env, q_moms, stations = fast_member_combo_actions(m, cname, rot90)
+                if m_name in diagram_ids and interval_count<MAX_NATIVE_INTERVALS:named_fields[cname] = recover_member_diagram_fields(m, cname, rot90)
                 stability_axial[m_name][cname] = physical_axial_segments(m, cname)
                 c_rec: dict[str, Any] = {**f_env, **q_moms, "signed_station_actions": stations}
                 # Only explicit G2-bound US cases need the signed extrema pair.
@@ -575,11 +591,18 @@ def solve_workbench_v2(
                 scoped = model.design_opts.get("us_member_bindings", {})
                 scoped_member = scoped.get(m_name, {}) if isinstance(scoped, dict) else {}
                 scoped_case = scoped_member.get(cname, {}) if isinstance(scoped_member, dict) else {}
-                ltb = scoped_case.get("F2LTB") if isinstance(scoped_case, dict) else None
+                ltb = (scoped_case.get("F2LTB") or scoped_case.get("F2LTB16")) if isinstance(scoped_case, dict) else None
                 if model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(ltb, dict):
                     from core.us_ltb_segments import collect_ltb_segments
                     try:c_rec["ltb_unbraced_segments"] = collect_ltb_segments(m,cname,rot90,ltb.get("brace_stations_m"))
                     except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["ltb_unbraced_error"] = str(exc)
+                h1b=scoped_case.get("H1B16") if isinstance(scoped_case,dict) else None
+                if not use_p_delta and not unilateral and model.code_basis=="AISC360_ASCE7_ACI318" and isinstance(h1b,dict) and h1b.get("asd_case_id") in sls_combos:
+                    asd=h1b["asd_case_id"]
+                    try:
+                        ae,aq,ast=fast_member_combo_actions(m,asd,rot90)
+                        c_rec["h1b16_asd_actions"]={**ae,**aq,"signed_station_actions":ast,"case_id":asd}
+                    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError) as exc:c_rec["h1b16_asd_error"]=str(exc)
                 h3=scoped_case.get("H3C") if isinstance(scoped_case,dict) else None
                 if model.code_basis=="AISC360_ASCE7_ACI318" and isinstance(h3,dict):
                     from core.us_h1_bounds import recover_h3_enclosure
@@ -623,6 +646,13 @@ def solve_workbench_v2(
                 "selection_basis": "legacy_display_metric_not_governing_utilization",
                 **fast_member_diagrams(m, gc, rot90),
             }
+            if m_name in diagram_ids and interval_count<MAX_NATIVE_INTERVALS:
+                for cname in sls_combos:
+                    if cname not in named_fields:named_fields[cname]=recover_member_diagram_fields(m,cname,rot90)
+                n=sum(len(v["segments"]) for v in named_fields.values())
+                if interval_count+n<=MAX_NATIVE_INTERVALS:
+                    diagram_fields[m_name]=named_fields;interval_count+=n
+                else:diagram_coverage["interval_budget_reached"]=True;interval_count=MAX_NATIVE_INTERVALS
 
     ends = recover_member_local_end_forces(fe, member_meta, all_combos, allow_batch=not use_p_delta and not unilateral)
     displacements = {c: {name: [float(getattr(n, d)[c]) for d in dof_names] for name, n in fe.nodes.items()} for c in all_combos}
@@ -652,6 +682,15 @@ def solve_workbench_v2(
     defl_limit_mm = (defl_ref_m * 1000.0) / (
         cfg.cantilever_deflection_ratio if supp_type in {"T-Post", "Cantilever", "L-Type"} else cfg.portal_deflection_ratio
     )
+
+    span_checks_sls = span_serviceability(model, fe, sls_combos)
+    # Preserve the historical declared absolute-displacement screen as a
+    # separate criterion; it must never override a failed physical-span check.
+    absolute_status = ("FAIL" if max_defl_mm > defl_limit_mm else
+                       "REVIEW" if deflection_peak.get("coverage") else "PASS")
+    deflection_status = ("FAIL" if "FAIL" in (absolute_status, span_checks_sls["status"]) else
+                         "REVIEW" if "REVIEW" in (absolute_status, span_checks_sls["status"]) else "PASS")
+    deflection_ok = {"PASS": True, "FAIL": False}.get(deflection_status)
 
     node_coords = {p.id: p.xyz_m for p in model.joint_ports}
     node_disp_sls = {n_name: (n.DX[sls_primary], n.DY[sls_primary], n.DZ[sls_primary]) for n_name, n in fe.nodes.items()}
@@ -744,6 +783,10 @@ def solve_workbench_v2(
     mapped = {case for factors in all_combos.values() for case, factor in factors.items() if factor != 0.0}
     for case in sorted(active_cases - mapped):
         warnings.append(f"UNMAPPED_ACTION_CASE: {case!r} is absent from all evaluated combinations")
+    if case_coverage["omitted_from_all"]:
+        warnings.append("INCOMPLETE_ACTION_COVERAGE: nonzero actual actions omitted from every evaluated combination: " + ", ".join(case_coverage["omitted_from_all"]))
+    if case_coverage["policy"]=="LEGACY_GENERATED_POLICY" and model.code_basis!="BS5950_BS8110_LEGACY":
+        warnings.append("LEGACY_COMBINATION_POLICY: current generated factors are not qualified for the selected code. Review or enter explicit combinations.")
     if translation_ratio > float(model.metadata.get("large_translation_warning_ratio", 0.05)):
         warnings.append("LARGE_TRANSLATION: first-order small-displacement analysis may be unreliable; second-order/nonlinear verification is required")
     if not stability["coverage_complete"]:
@@ -754,10 +797,21 @@ def solve_workbench_v2(
         warnings.append("P_DELTA_PHYSICAL_BALANCE: algebraic convergence is distinct from independent displaced-geometry force/moment balance; this is a small-rotation approximation.")
         warnings.append("P_DELTA_DISCRETIZATION_NOTE: Second-order geometric stiffness acts on element chords; subdivide slender beam-columns (>=4 elements) for member-interior P-little-delta fidelity.")
 
-    if max_defl_mm > defl_limit_mm:
+    from core.engineering_status import engineering_status,combined_serviceability_receipt
+    receipt_status=engineering_status(deflection_peak,defl_limit_mm,equilibrium,all_combos)
+    deflection_check=combined_serviceability_receipt(receipt_status["deflection"],span_checks_sls,deflection_status)
+    receipt_status["deflection"]=deflection_check
+    equilibrium_check=receipt_status["equilibrium"]
+    if equilibrium_check["status"] in ("NOT_EVALUATED","REVIEW","ERROR") or not equilibrium_check["coverage_complete"]:
+        warnings.append("EQUILIBRIUM_COVERAGE_INCOMPLETE: at least one physical force or moment evaluation is incomplete; diagnostic residuals are not verified.")
+    if absolute_status == "FAIL":
         warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared service limit is exceeded")
+    elif deflection_status == "FAIL":
+        warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared relative physical-span service limit is exceeded")
+    elif deflection_status == "REVIEW":
+        warnings.append("DEFLECTION_COVERAGE_REVIEW: incomplete continuous displacement or physical-span coverage; do not report a pass")
     frame_fail = (
-        max_defl_mm > defl_limit_mm
+        deflection_status == "FAIL"
         or ltb["status"] == "FAIL"
         or stability["status"] == "FAIL"
         or any(r["status"] == "FAIL" for r in equilibrium.values())
@@ -765,8 +819,10 @@ def solve_workbench_v2(
     # Preserve independent frame and component receipts. A known failure
     # dominates error or incomplete coverage in the overall screening rollup.
     frame_status = component_status(
-        {"status": "FAIL" if frame_fail else "REVIEW"}, stability)
+        {"status": "FAIL" if frame_fail else "REVIEW"}, stability,equilibrium_check,deflection_check)
     scopes = [{"status": frame_status}]
+    if case_coverage["omitted_from_all"]:
+        scopes.append({"status":"NOT_EVALUATED"})
     if model.code_basis == US_CODE:
         scopes.append(us_receipt(model))
         warnings.append("US CODE DEVELOPMENT: ASCE loads project-declared; bounded member/isolated component checks only; complete AISC direct analysis, ACI anchorage, foundations and connections not qualified.")
@@ -801,6 +857,8 @@ def solve_workbench_v2(
         "p_delta_active": use_p_delta,
         "p_delta_convergence_by_combo": p_delta_convergence,
         "equilibrium_by_combo": equilibrium,
+        "load_case_coverage":case_coverage,
+        "material_stiffness_basis":stiffness_basis,
         "component_design": components,
         "steel_design": steel_design,
         "model_gaps": ready["gaps"],
@@ -820,11 +878,13 @@ def solve_workbench_v2(
         "member_end_action_basis": "Local nodal member-end forces [Fx,Fy,Fz,Mx,My,Mz] i then j; member-on-node sign opposite; not cut actions.",
         "members": member_results,
         "diagrams": diagrams,
+        "member_diagram_fields": {"schema":"steel-sections/member-fields-v1","coverage":{**diagram_coverage,"included_member_count":len(diagram_fields),"included_interval_count":sum(len(v["segments"]) for c in diagram_fields.values() for v in c.values())},"member_lengths":{k:member_results[k]["L_m"] for k in diagram_fields},"case_groups":{"ULS":list(uls_combos),"SLS":list(sls_combos)},"basis":"Actual native linear FEA load-segment polynomials; normalized t from x0 to x1, independent one-sided cuts. Force axes are section axes, displacement axes are native member local.","components":list(COMPONENTS),"displacements":list(DISPLACEMENTS),"members":diagram_fields},
         "geom_members": geom_members,
         "reactions": reactions,
         "sls_combo": sls_primary,
         "action_contract_version": "WORKBENCH-V2",
         "combination_factors": {"ULS": uls_combos, "SLS": sls_combos},
+        **({"member_line_loads":[asdict(l) for l in model.member_line_loads],"member_line_load_basis":"Native signed line loads, canonical fractional intervals and actual kN/m"} if model.member_line_loads else {}),
         "analysis_settings": cfg.to_dict(),
         "uls_combos": list(uls_combos.keys()),
         "max_defl_mm": max_defl_mm,
@@ -832,5 +892,10 @@ def solve_workbench_v2(
         "max_sls_rotation_rad": max_rotation_rad,
         "max_sls_translation_reference_ratio": translation_ratio,
         "defl_limit_mm": defl_limit_mm,
-        "defl_ok": max_defl_mm <= defl_limit_mm,
+        "defl_ok": deflection_ok,
+        "deflection_status": deflection_status,
+        "absolute_translation_screen": {"status": absolute_status, "max_mm": max_defl_mm, "limit_mm": defl_limit_mm,
+                                        "basis": "Legacy declared global resultant displacement screen; not a member-relative or drift check"},
+        "physical_span_serviceability": span_checks_sls,
+        "engineering_status":receipt_status,
     }

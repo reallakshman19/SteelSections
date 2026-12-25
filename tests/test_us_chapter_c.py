@@ -41,3 +41,9 @@ def test_c1a_stale_and_misallocated_actions():
     assert receipt(reset(raw))["status"]=="NOT_EVALUATED"
     raw=load("first");raw["analysis"]["elastic_modulus_mpa"]*=1.1
     assert receipt(reset(raw))["stiffness_check"]=="MISMATCH"
+
+def test_live_line_force_not_silently_omitted_from_notional_check():
+    raw=load("first")
+    raw["member_line_loads"]=[{"id":"LL-DAM","member_id":raw["members"][0]["id"],"start_ratio":0,"end_ratio":1,"axes":"global","actions_by_case":{"LOAD":{"start_kn_m":[0,-1,0],"end_kn_m":[0,-1,0]}}}]
+    result=receipt(reset(raw))
+    assert result["status"]=="NOT_EVALUATED" and "active member line loads" in result["reason"]

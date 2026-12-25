@@ -1,5 +1,6 @@
 """Canonical shared global 3D XYZ workbench schema (workbench-v2) and hash custody."""
 from __future__ import annotations
+from core.member_line_load import MemberLineLoad
 
 from dataclasses import asdict, dataclass, field
 import hashlib
@@ -391,6 +392,7 @@ class ProjectModel:
     foundations: tuple[FoundationSpec, ...] = ()
     sleepers: tuple[SleeperSpec, ...] = ()
     interface_loads: tuple[InterfaceLoad, ...] = ()
+    member_line_loads: tuple[MemberLineLoad, ...] = ()
     load_combinations: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)
     custom_sections: tuple[dict[str, Any], ...] = ()
     design_opts: dict[str, Any] = field(default_factory=dict)
@@ -399,6 +401,7 @@ class ProjectModel:
 
     def to_dict(self) -> dict[str, Any]:
         record=asdict(self)
+        if not self.member_line_loads:record.pop("member_line_loads",None)
         for sleeper in record["sleepers"]:
             if sleeper["pedestal_restraints"] is None:
                 del sleeper["pedestal_restraints"]
@@ -438,6 +441,7 @@ class ProjectModel:
             foundations=tuple(FoundationSpec.from_dict(f) for f in raw.get("foundations", ())),
             sleepers=tuple(SleeperSpec.from_dict(s) for s in raw.get("sleepers", ())),
             interface_loads=tuple(InterfaceLoad.from_dict(l) for l in raw.get("interface_loads", ())),
+            member_line_loads=tuple(MemberLineLoad.from_dict(l) for l in raw.get("member_line_loads", ())),
             load_combinations=combos,
             custom_sections=tuple(dict(c) for c in raw.get("custom_sections", ())),
             design_opts=dict(raw.get("design_opts", {})),
@@ -470,6 +474,8 @@ def validate_port_intent(model: ProjectModel, tol_m: float = 1e-6) -> None:
 def validate_draft(model: ProjectModel) -> list[str]:
     """Allow incomplete save/export while reporting explicit unresolved engineering gaps."""
     gaps: list[str] = []
+    if model.metadata.get("uxml_geometry_draft") or any(p.connection_kind == "uxml_unresolved" for p in model.joint_ports):
+        gaps.append("UNRESOLVED_UXML_STRUCTURAL_INTENT: geometry draft only; explicit connection/support and load basis required")
     if model.code_basis not in VALID_CODE_BASES:
         raise ValueError(f"Unsupported code_basis: {model.code_basis}")
     validate_port_intent(model)
@@ -496,6 +502,8 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
     """Fail-closed validation required before launching FEA solver."""
     if model.code_basis == "AISC360_ACI318_GULF":
         raise ValueError("Code basis AISC360_ACI318_GULF is NOT_YET_QUALIFIED; select BS5950_BS8110_LEGACY or EUROCODE_EN1993_EN1992.")
+    if model.metadata.get("uxml_geometry_draft") or any(p.connection_kind == "uxml_unresolved" for p in model.joint_ports):
+        raise ValueError("UXML geometry draft: structural connectivity, releases, supports, loads and material basis require explicit engineering review before analysis.")
     gaps = validate_draft(model)
     from core.us_code_basis import us_basis_gaps
     us_gaps=us_basis_gaps(model)
@@ -567,6 +575,8 @@ def compute_model_hashes(model: ProjectModel) -> dict[str, str]:
         "combinations_json": model.analysis.combinations_json,
         "include_self_weight": model.metadata.get("include_self_weight", True),
     }
+
+    if model.member_line_loads:load_obj["member_line_loads"]=[asdict(l) for l in model.member_line_loads]
 
     def _digest(o: Any) -> str:
         s = json.dumps(_numeric_canonical(o), sort_keys=True, separators=(",", ":"), allow_nan=False)

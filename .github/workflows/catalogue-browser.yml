@@ -26,12 +26,20 @@ on:
       - 'tests/replay_shear_frame_browser.py'
       - 'tests/replay_shear_3d_browser.py'
       - 'tests/replay_roadmap_browser.py'
+      - 'tests/replay_b5_01_ui.py'
+      - 'tests/replay_audit_a1_ui.py'
+      - 'tests/replay_audit_a2_case_ui.py'
+      - 'tests/replay_audit_a2b_line_load_ui.py'
+      - 'tests/replay_audit_a3_material_ui.py'
+      - 'tests/fixtures/audit-a1-*.json'
+      - 'tests/b5_public_benchmark.py'
       - 'tests/fixtures/roadmap-industrial-reference.json'
       - 'tests/fixtures/roadmap-legacy-spring.json'
       - 'tests/fixtures/shear-3d-opensees-reference.json'
       - 'tests/fixtures/shear-frame-cantilever.json'
       - 'tests/replay_svg_overlay_links.py'
       - 'tests/replay_svg_model_labels.py'
+      - 'tests/replay_preview_profile_load_density.py'
       - 'tests/replay_civil_ux01_native_zoom.py'
       - 'tests/replay_civil_ux02_loads.py'
       - 'tests/replay_civil_ux03_pipe_reactions.py'
@@ -182,6 +190,12 @@ jobs:
           cp _site/build-manifest.json evidence/svg-load-labels/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/svg-load-labels/commit-tree.txt
           (cd evidence/svg-load-labels && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify preview profile identity and dense actual load annotations
+        run: |
+          CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_preview_profile_load_density.py --site _site --evidence evidence/preview-profile-load-density
+          cp _site/build-manifest.json evidence/preview-profile-load-density/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/preview-profile-load-density/commit-tree.txt
+          (cd evidence/preview-profile-load-density && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify overlay presets, independent label groups, result state, collision and legend filter
         run: |
           CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_overlay_config.py --site _site --evidence evidence/svg-overlay-config
@@ -238,6 +252,97 @@ jobs:
           cp _site/build-manifest.json evidence/roadmap/candidate-build-manifest.json
           git rev-parse HEAD HEAD^{tree} > evidence/roadmap/commit-tree.txt
           (cd evidence/roadmap && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Open synthetic public B5-01 benchmark, verify conforming P-Delta recovery and explicit EB comparison
+        run: |
+          python tests/replay_b5_01_ui.py --site _site --evidence evidence/b5-01
+          cp _site/build-manifest.json evidence/b5-01/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/b5-01/commit-tree.txt
+          (cd evidence/b5-01 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify physical span serviceability and incomplete equilibrium in actual browser
+        run: |
+          python tests/replay_audit_a1_ui.py --site _site --evidence evidence/audit-a1
+          cp _site/build-manifest.json evidence/audit-a1/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a1/commit-tree.txt
+          (cd evidence/audit-a1 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify actual Live actions and incomplete versus explicit load case coverage
+        run: |
+          python tests/replay_audit_a2_case_ui.py --site _site --evidence evidence/audit-a2-case
+          cp _site/build-manifest.json evidence/audit-a2-case/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a2-case/commit-tree.txt
+          (cd evidence/audit-a2-case && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify native UDL, partial and trapezoid loads in browser and exact split
+        run: |
+          python tests/replay_audit_a2b_line_load_ui.py --site _site --evidence evidence/audit-a2b-line
+          cp _site/build-manifest.json evidence/audit-a2b-line/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a2b-line/commit-tree.txt
+          (cd evidence/audit-a2b-line && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Verify material reference retained versus explicit adoption through browser
+        run: |
+          python tests/replay_audit_a3_material_ui.py --site _site --evidence evidence/audit-a3-material
+          cp _site/build-manifest.json evidence/audit-a3-material/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a3-material/commit-tree.txt
+          (cd evidence/audit-a3-material && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Audit A4 viewport focus and persistent analysis controls
+        run: |
+          python tests/replay_audit_a4_viewport.py --site _site --evidence evidence/audit-a4-viewport
+          cp _site/build-manifest.json evidence/audit-a4-viewport/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a4-viewport/commit-tree.txt
+          (cd evidence/audit-a4-viewport && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Audit A5 exact native member diagram field and governing links
+        run: |
+          python tests/replay_audit_a5_exact_diagrams.py --site _site --evidence evidence/audit-a5-diagrams
+          cp _site/build-manifest.json evidence/audit-a5-diagrams/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a5-diagrams/commit-tree.txt
+          (cd evidence/audit-a5-diagrams && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D01 source preview and dual transport
+        run: |
+          python tests/replay_uxml_d01.py --site _site --evidence evidence/uxml-d01
+          cp _site/build-manifest.json evidence/uxml-d01/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d01/commit-tree.txt
+          (cd evidence/uxml-d01 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D02 source GA and explicit editable draft
+        run: |
+          python tests/replay_uxml_d02.py --site _site --evidence evidence/uxml-d02
+          cp _site/build-manifest.json evidence/uxml-d02/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d02/commit-tree.txt
+          (cd evidence/uxml-d02 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D03 typical group and gross MTO
+        run: |
+          python tests/replay_uxml_d03.py --site _site --evidence evidence/uxml-d03
+          cp _site/build-manifest.json evidence/uxml-d03/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d03/commit-tree.txt
+          (cd evidence/uxml-d03 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D04 actual solved civil handover and stale guard
+        run: |
+          python tests/replay_uxml_d04.py --site _site --evidence evidence/uxml-d04
+          cp _site/build-manifest.json evidence/uxml-d04/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d04/commit-tree.txt
+          (cd evidence/uxml-d04 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D05 actual solved current analysis export and import
+        run: |
+          node --test tests/test_uxml_*.mjs
+          python tests/replay_uxml_d05.py --site _site --evidence evidence/uxml-d05
+          cp _site/build-manifest.json evidence/uxml-d05/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d05/commit-tree.txt
+          (cd evidence/uxml-d05 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D06 native source-matched drawing and background worker
+        run: |
+          python tests/replay_uxml_d06.py --site _site --evidence evidence/uxml-d06
+          cp _site/build-manifest.json evidence/uxml-d06/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d06/commit-tree.txt
+          (cd evidence/uxml-d06 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Structural UXML D07-D08 native gzip and lazy ZIP handover
+        run: |
+          python tests/replay_uxml_d07_d08.py --site _site --evidence evidence/uxml-d07-d08
+          cp _site/build-manifest.json evidence/uxml-d07-d08/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/uxml-d07-d08/commit-tree.txt
+          (cd evidence/uxml-d07-d08 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Audit A6 mixed rack tie custody and loaded foundation removal
+        run: |
+          python tests/replay_audit_a6_mixed_ties.py --site _site --evidence evidence/audit-a6-mixed-ties
+          cp _site/build-manifest.json evidence/audit-a6-mixed-ties/candidate-build-manifest.json
+          git rev-parse HEAD HEAD^{tree} > evidence/audit-a6-mixed-ties/commit-tree.txt
+          (cd evidence/audit-a6-mixed-ties && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Verify actual Chrome page zoom at 100, 125 and 150 percent
         run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/civil-ux01-native-zoom
       - name: Verify graphical draft load application and exact signed six actions
@@ -323,6 +428,7 @@ jobs:
             !evidence/svg-model-labels/**
             !evidence/svg-load-labels/**
             !evidence/svg-overlay-config/**
+            !evidence/preview-profile-load-density/**
             !evidence/svg-ur-heatmap/**
             !evidence/svg-signed-heatmap/**
             !evidence/svg-component-overlay/**
@@ -334,6 +440,14 @@ jobs:
             !evidence/clauses/**
             !evidence/clause-crosscode/**
             !evidence/roadmap/**
+            !evidence/b5-01/**
+            !evidence/audit-a1/**
+            !evidence/audit-a2-case/**
+            !evidence/audit-a2b-line/**
+            !evidence/audit-a3-material/**
+            !evidence/audit-a4-viewport/**
+            !evidence/audit-a5-diagrams/**
+            !evidence/audit-a6-mixed-ties/**
             !evidence/environmental-ws02/**
             !evidence/environmental-ws03/**
             !evidence/environmental-ws04/**
@@ -395,6 +509,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: preview-profile-load-density-exact
+          path: evidence/preview-profile-load-density
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
           name: svg-overlay-config-exact
           path: evidence/svg-overlay-config
       - uses: actions/upload-artifact@v4
@@ -427,3 +546,84 @@ jobs:
         with:
           name: sequential-roadmap-spatial-review
           path: evidence/roadmap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b5-01-public-benchmark-ui-recovery
+          path: evidence/b5-01
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a1-serviceability-exact
+          path: evidence/audit-a1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a2-live-case-exact
+          path: evidence/audit-a2-case
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a2b-line-load-exact
+          path: evidence/audit-a2b-line
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a3-material-exact
+          path: evidence/audit-a3-material
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a4-viewport-exact
+          path: evidence/audit-a4-viewport
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a5-diagrams-exact
+          path: evidence/audit-a5-diagrams
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-a6-mixed-ties-exact
+          path: evidence/audit-a6-mixed-ties
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: structural-uxml-d01-exact
+          path: evidence/uxml-d01
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: structural-uxml-d02-exact
+          path: evidence/uxml-d02
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: structural-uxml-d03-exact
+          path: evidence/uxml-d03
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: structural-uxml-d04-exact
+          path: evidence/uxml-d04
+      - name: Upload exact current structural UXML exchange evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: structural-uxml-d05-exact
+          path: evidence/uxml-d05
+          if-no-files-found: warn
+      - name: Upload exact native structural UXML drawing exchange evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: structural-uxml-d06-exact
+          path: evidence/uxml-d06
+          if-no-files-found: warn
+      - name: Upload exact gzip and UXMLZ handover evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: structural-uxml-d07-d08-exact
+          path: evidence/uxml-d07-d08
+          if-no-files-found: warn

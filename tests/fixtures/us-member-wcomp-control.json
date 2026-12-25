@@ -1,0 +1,260 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "PUBLIC-BENTLEY-W6X15-COMPRESSION-TRANSPORT",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "PROJECT_UNVERIFIED",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 199947.96150188247,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        0.9144,
+        0,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 0.9144,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "PUBLIC TEST W6X15",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M",
+      "Le_x_m": 0.9144,
+      "Le_y_m": 0.9144,
+      "L_ltb_m": 0.9144,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S",
+      "port_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "GUIDE",
+      "port_id": "B",
+      "xyz_m": [
+        0.9144,
+        0,
+        0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        false,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "L",
+      "label": "L",
+      "target_type": "port",
+      "target_id": "B",
+      "xyz_m": [
+        0.9144,
+        0,
+        0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "L": {
+          "FX": -66.7233242289075
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "G2-ULS": {
+        "L": 1
+      }
+    },
+    "SLS": {
+      "G2-SERVICE": {
+        "L": 1
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "section_type": "UC",
+      "name": "PUBLIC TEST W6X15",
+      "mass_kg_m": 22.322459153543306,
+      "D": 0.152146,
+      "B": 0.152146,
+      "t": 0.005842,
+      "T": 0.006604,
+      "A": 0.0028580587999999995,
+      "Ixx": 1.2112334484959999e-05,
+      "Iyy": 3.8792768865919995e-06,
+      "Zxx": 0.00015921988727879798,
+      "Zyy": 5.099413571953255e-05,
+      "Sxx": 0.00017698029120000002,
+      "Syy": 7.783855399999999e-05,
+      "rxx": 0.06509960418475128,
+      "ryy": 0.03684171254564195,
+      "J": 4.2039373985599993e-08,
+      "u": 0.85,
+      "x": 15,
+      "source_line": "Public Bentley STAAD.Pro 2025.0.1 W-section classification example; independent test transport only."
+    }
+  ],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "PUBLIC REFERENCE ONLY",
+      "combination_reference": "Public Bentley W6x15 15 kip unit factor compression witness"
+    }
+  },
+  "metadata": {
+    "include_self_weight": false
+  },
+  "revision": 1
+}

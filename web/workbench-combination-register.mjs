@@ -1,7 +1,7 @@
 // Staging only: no model mutation, no implicit design combinations or factors.
 const fail=m=>{throw Error(m);};
 export function actualActionCases(model) {
-  return [...new Set((model.interface_loads??[]).flatMap(l=>Object.keys(l.actions_by_case??{})))].sort();
+  return [...new Set([...(model.interface_loads??[]),...(model.member_line_loads??[])].flatMap(l=>Object.keys(l.actions_by_case??{})))].sort();
 }
 export function stageSeparateCaseFactors({model,cases,ulsFactor,slsFactor,existingRows=[]}) {
   const available=new Set(actualActionCases(model));

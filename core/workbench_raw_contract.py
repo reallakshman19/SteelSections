@@ -140,6 +140,12 @@ def raw_contract_errors(raw):
         for case,cs in actions.items():
             text(case,p+"/actions_by_case")
             for k,v in obj(cs,p+"/actions_by_case/"+case).items():number(v,p+"/actions_by_case/"+case+"/"+k)
+    for row,p in rows("member_line_loads"):
+        try:
+            from core.member_line_load import MemberLineLoad
+            MemberLineLoad.from_dict(row)
+        except (TypeError,ValueError,OverflowError) as exc:
+            error(p,str(exc))
     for row,p in rows("foundations"):
         if "center_xz_m" in row:vector(row["center_xz_m"],p+"/center_xz_m",2)
         if "column_offsets_xz_m" in row:
@@ -155,6 +161,8 @@ def raw_contract_errors(raw):
     meta=obj(raw.get("metadata",{}),"$/metadata")
     booleans(meta,"$/metadata",("include_self_weight","skip_steel_design","bypass_stiffness_cache"))
     fields(meta,"$/metadata",optional=("large_translation_warning_ratio","defl_ref_m","p_delta_max_iter"))
+    if "uniform_member_loads" in meta:
+        error("$/metadata/uniform_member_loads","Obsolete draft UDL record: explicitly convert to canonical member_line_loads; dual representations are not allowed")
     if not errors:
         from core.environmental_wind_contract import environmental_wind_errors
         errors.extend(("$/metadata/environmental_wind_receipts",msg) for msg in environmental_wind_errors(raw,require_combinations=False))

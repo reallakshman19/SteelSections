@@ -108,7 +108,18 @@ def test_str05_c1_industrial_prototypes_all_load_validate_and_solve_cleanly():
 
     r3_pd = solve_workbench_v2(m3, analysis_method="p_delta")
     assert r3_pd["p_delta_active"] is True
-    assert r3_pd["max_defl_mm"] > r3["max_defl_mm"]
+    # Compare the same solved nodal observable, not the linear continuous
+    # force-integrated peak against the different discrete P-Delta field.
+    # An interior-load particular solution and released rotations are not
+    # yet qualified for the latter; never advertise a continuous peak pass.
+    linear_tip = math.hypot(*r3["node_displacements_all"]["S2"]["T11"][:3])
+    pdelta_tip = math.hypot(*r3_pd["node_displacements_all"]["S2"]["T11"][:3])
+    assert pdelta_tip > linear_tip
+    peak = r3_pd["deflection_peak"]
+    assert peak["coverage"] == "NODAL_ONLY_FOR_RELEASED_MEMBERS"
+    assert set(peak["withheld_member_ids"]) == {"BR_N1", "BR_S1"}
+    assert r3_pd["max_defl_mm"] >= 1000 * pdelta_tip
+    assert math.isclose(peak["max_mm"], math.hypot(*peak["global_mm"]), rel_tol=1e-12)
 
 
 def test_str05_c2_domain_separated_steel_resistance_accuracy_bs5950_and_ec3():

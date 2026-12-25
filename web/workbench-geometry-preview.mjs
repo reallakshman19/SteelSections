@@ -1,5 +1,6 @@
 // Review existing canonical generators without making a live model edit.
 import {createWorkbenchStore} from "./workbench-store.mjs";
+import {staleConnections} from "./workbench-connection-freshness.mjs";
 import {inspectWorkbenchHealth} from "./workbench-health.mjs";
 const kinds=["members","joint_ports","supports","interface_loads","foundations","sleepers","array_instances"];
 const map=(m,k)=>new Map((m?.[k]||[]).map(x=>[x.id,x]));
@@ -58,11 +59,8 @@ export function stageArrayGeometry(base,definition,stations,options={}){
       blocked.push("Supported site datum moved: "+sid+" · use explicit station move / foundation policy.");
   }
   const warnings=newIssues.filter(x=>x.severity==="warning").map(x=>x.code+" · "+(x.id||"model")+" · "+x.detail);
-  const oldMembers=map(base,"members"),nextMembers=map(model,"members");
-  for(const j of base.design_opts?.joint_connection_checks||[]){
-    const a=oldMembers.get(j.member_id),b=nextMembers.get(j.member_id);
-    if(a&&b&&geometric(a,b))warnings.push("Existing connection basis changed · "+j.member_id+" "+j.end+" · re-solve and reconfirm physical detail.");
-  }
+  for(const [id,end] of staleConnections(base,model))
+    warnings.push("Existing connection basis changed · "+id+" "+end+" · re-solve and reconfirm physical detail.");
   const instances=(model.array_instances||[]).filter(x=>x.array_def_id===id);
   const instIds=new Set(instances.map(i=>i.id));
   const allLines=(model.members||[]).filter(x=>x.provenance?.array_def_id===id||instIds.has(x.provenance?.array_instance_id)).map(m=>line(m,"retained"));
@@ -101,6 +99,15 @@ export function renderArrayReview(host,stage){
   for(const x of stage.warnings)blocks.append(elem(doc,"li","REVIEW · "+x));
   if(!stage.blocked.length&&!stage.warnings.length)blocks.append(elem(doc,"li","No new dangling references or graph findings detected. Not design qualification."));
   host.append(blocks);
+  const sourceTies=(stage.base.members??[]).filter(m=>m.role==="tie"&&m.provenance?.array_def_id===stage.id);
+  const sourceTieIds=new Set(sourceTies.map(t=>t.id));
+  const ties=(stage.model.members??[]).filter(m=>m.role==="tie"&&m.provenance?.array_def_id===stage.id);
+  const tiePanel=elem(doc,"details");tiePanel.dataset.tieCustody="true";
+  tiePanel.append(elem(doc,"summary",`Tie custody · retained ${ties.filter(t=>sourceTieIds.has(t.id)).length} / new ${ties.filter(t=>!sourceTieIds.has(t.id)).length}`));
+  tiePanel.append(elem(doc,"p","Existing exact tie IDs retain declared section, roll, releases and lengths. New IDs use explicit/compatible basis. No whole-joint resistance inferred."));
+  for(const t of ties.slice(0,100)){const p=elem(doc,"p",`${sourceTieIds.has(t.id)?"Retained":"New"} · ${t.id} · ${t.section} · roll ${t.rotation_deg??0}° · ${t.pinned?"Pinned":"Explicit end DOFs"} · i ${(t.releases_i??[]).map(Number).join("")} / j ${(t.releases_j??[]).map(Number).join("")}`);p.dataset.tieCustodyId=t.id;tiePanel.append(p);}
+  if(ties.length>100)tiePanel.append(elem(doc,"p",`Showing 100 of ${ties.length} exact ties. Full model remains available in JSON.`));
+  host.append(tiePanel);
   const changeDetails=elem(doc,"details");changeDetails.append(elem(doc,"summary","Review exact changed entity IDs"));
   for(const [kind,ids] of Object.entries(ch))for(const [action,values] of Object.entries(ids))if(values.length)changeDetails.append(elem(doc,"p",kind+" "+action+" ("+values.length+"): "+values.slice(0,25).join(", ")+(values.length>25?" …":"")));
   host.append(changeDetails);

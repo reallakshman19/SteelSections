@@ -94,23 +94,25 @@ def _workbench_screening_report(result):
 
 
 def _case_demand_integrity(result):
-    """US presentation/export guard: raw diagnostic values are not assessed demand.
+    """Presentation/export guard: raw diagnostic values are not assessed demand.
     Preserve actual frame, source checks, overload flags and balanced named ULS.
     No change to physical or algebraic solver, no tolerance changes.
     """
     steel=result.get("steel_design",{})
-    if steel.get("code_basis")!="AISC360_ASCE7_ACI318":return result
-    failed={name:eq for name,eq in result.get("equilibrium_by_combo",{}).items() if eq.get("status")=="FAIL" and name in result.get("combination_factors",{}).get("ULS",{})}
+    failed={name:eq for name,eq in result.get("equilibrium_by_combo",{}).items() if eq.get("status")!="PASS" and name in result.get("combination_factors",{}).get("ULS",{})}
     if not failed:return result
-    note="Physical equilibrium FAILED for this exact named ULS. Numeric resistance/demand screen is diagnostic only; no assessed utilization."
+    note="Physical equilibrium FAILED or was not verified for one or more exact named ULS. Numeric resistance/demand screen is diagnostic only; no assessed utilization."
+    def integrity(eq):return "PHYSICAL_EQUILIBRIUM_FAIL" if eq.get("status")=="FAIL" else "PHYSICAL_EQUILIBRIUM_NOT_EVALUATED"
+    def case_note(eq):return ("Physical equilibrium FAILED" if eq.get("status")=="FAIL" else "Physical equilibrium NOT EVALUATED")+" for this exact named ULS. Numeric resistance/demand screen is diagnostic only; no assessed utilization."
     members={}
     def hold(row,eq):
+        case_note="Physical equilibrium FAILED for this exact named ULS. Numeric resistance/demand screen is diagnostic only; no assessed utilization." if eq.get("status")=="FAIL" else "Physical equilibrium NOT EVALUATED for this exact named ULS. Numeric resistance/demand screen is diagnostic only; no assessed utilization."
         value=row.get("Gov. UR")
         if type(value) not in (int,float) or not math.isfinite(value):return row
         raw_status=row.get("Status")
         return {**row,"Status":"FAIL" if raw_status=="FAIL" or value>1 else "NOT_EVALUATED","Gov. UR":None,
-                "Diagnostic Gov. UR":value,"diagnostic_original_status":raw_status,"demand_integrity_status":"PHYSICAL_EQUILIBRIUM_FAIL",
-                "demand_integrity":eq,"Review warnings":note+(" "+row["Review warnings"] if row.get("Review warnings") else "")}
+                "Diagnostic Gov. UR":value,"diagnostic_original_status":raw_status,"demand_integrity_status":integrity(eq),
+                "demand_integrity":eq,"Review warnings":case_note+(" "+row["Review warnings"] if row.get("Review warnings") else "")}
     import math
     for mid,r in steel.get("members",{}).items():
         row={**r};cases=r.get("case_checks",{})
@@ -120,19 +122,19 @@ def _case_demand_integrity(result):
         # annotate their named case explicitly rather than erase the only raw.
         for key in ("h1_case_checks","g2_case_checks","additional_member_case_checks","combo_checks"):
             rec=r.get(key)
-            if isinstance(rec,dict):row[key]={k:{**v,"demand_integrity_status":"PHYSICAL_EQUILIBRIUM_FAIL","demand_integrity":failed[k],"diagnostic_only":True} if k in failed and isinstance(v,dict) else v for k,v in rec.items()}
+            if isinstance(rec,dict):row[key]={k:{**v,"demand_integrity_status":integrity(failed[k]),"demand_integrity":failed[k],"diagnostic_only":True} if k in failed and isinstance(v,dict) else v for k,v in rec.items()}
         if r.get("Gov. Combo") in failed:row=hold(row,failed[r["Gov. Combo"]])
-        else:row["Review warnings"]=(row.get("Review warnings","")+" Some named ULS have failed physical equilibrium; aggregate cannot establish full governing coverage.").strip()
+        else:row["Review warnings"]=(row.get("Review warnings","")+" Some named ULS have failed or unverified physical equilibrium; aggregate cannot establish full governing coverage.").strip()
         members[mid]=row
     assessed=[r["Gov. UR"] for r in members.values() if type(r.get("Gov. UR")) in (float,int)]
-    return {**result,"steel_design":{**steel,"members":members,"max_ur":max(assessed,default=None),"demand_integrity_failed_cases":list(failed),"demand_integrity_note":note}}
+    return {**result,"steel_design":{**steel,"members":members,"max_ur":max(assessed,default=None),"demand_integrity_failed_cases":[k for k,v in failed.items() if v.get("status")=="FAIL"],"demand_integrity_unverified_cases":[k for k,v in failed.items() if v.get("status")!="FAIL"],"demand_integrity_note":note}}
 
 def _workbench_result(obj, sections=None):
     from core.workbench_schema import ProjectModel, compute_model_hashes
     from core.template_converter import solve_workbench_v2
     model = ProjectModel.from_dict(obj["model"] if "model" in obj else obj)
     trace={}
-    solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"),clause_trace_sink=trace)
+    solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"),clause_trace_sink=trace,diagram_member_ids=obj.get("diagram_member_ids"))
     result = _case_demand_integrity(_workbench_screening_report(solved))
     if model.metadata.get("environmental_wind_receipts"):
         # Reporting boundary only; do not alter displacements, forces, capacities
@@ -191,14 +193,23 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
     obj = dict(request["workbench"])
     if request.get("analysis_method"):
         obj["metadata"] = {**(obj.get("metadata") or {}), "analysis_method":request["analysis_method"]}
+    obj["diagram_member_ids"]=request.get("diagram_member_ids")
     envelope = _workbench_result(obj)
     r = envelope["result"]
     small = {k:v for k,v in envelope.items() if k not in ("result","clause_registry")}
     small["clause_registry_summary"]={"schema":envelope["clause_registry"]["schema"],"receipt_count":len(envelope["clause_registry"]["receipts"]),"coverage_complete":False,"reason":"Load full verified result for clause details."}
     small["result"] = {k:r[k] for k in (
         "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
-        "equilibrium_by_combo", "max_defl_mm", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews",
+        "equilibrium_by_combo", "engineering_status", "deflection_peak", "max_defl_mm", "defl_limit_mm", "defl_ok", "deflection_status", "absolute_translation_screen", "load_case_coverage", "material_stiffness_basis", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews",
     ) if k in r}
+    field=r.get("member_diagram_fields")
+    if field:
+        # Preserve only explicitly requested bounded fields in the small
+        # verified preview; full export remains complete for its declared scope.
+        requested=field["coverage"]["requested_member_ids"]
+        members={mid:field["members"][mid] for mid in requested if mid in field["members"]}
+        small["result"]["member_diagram_fields"]={**field,"members":members,"member_lengths":{mid:field["member_lengths"][mid] for mid in members},
+          "coverage":{**field["coverage"],"preview_selected_only":True,"full_export_member_count":field["coverage"]["included_member_count"],"included_member_count":len(members),"included_interval_count":sum(len(v["segments"]) for rows in members.values() for v in rows.values())}}
     steel = r.get("steel_design", {})
     small["result"]["steel_design"] = {k:v for k,v in steel.items() if k in ("code_basis","grade","max_ur","status","hard_resistance_failure_count","max_comparable_ur")}
     small["result"]["steel_design"]["member_count"] = len(steel.get("members", {}))

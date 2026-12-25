@@ -1,3 +1,4 @@
+import {deflectionReceipt,equilibriumReceipt,equilibriumStatusText} from "./engineering-status.mjs";
 import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 import {resultReviewRows,resolveFullResultEnvelope} from "./workbench-results-explorer.mjs";
 import {inspectRawWorkbench} from "./workbench-raw-contract.mjs";
@@ -249,15 +250,30 @@ export function createWorkbenchReportHTML(model,schedule,bound,svg,{snapshotDige
       parts.push("<h4>Current independently recomputed raw-case elastic stub response</h4>"+table(cases,[["ID","id"],["Raw case","caseName"],["Host moment kN·m","hostM"],["Relative tip displacement mm","relative"],["Nominal elastic stress components MPa","stress"]]));
     }
   }
+  if(model.member_line_loads?.length){
+    const rows=model.member_line_loads.flatMap(l=>Object.entries(l.actions_by_case).map(([caseName,v])=>({id:l.id,member:l.member_id,caseName,axes:l.axes,start:l.start_ratio,end:l.end_ratio,w0:v.start_kn_m,w1:v.end_kn_m})));
+    parts.push("<h3>Native member line loads — unfactored force per actual member length (kN/m)</h3><p>Start/end are member i-to-j station fractions; no point-load equivalence.</p>"+table(rows,[["Load ID","id"],["Member","member"],["Case","caseName"],["Axes","axes"],["Start ratio","start"],["End ratio","end"],["Start XYZ kN/m","w0"],["End XYZ kN/m","w1"]]));
+  }
   if(!result)parts.push("<p><strong>Results withheld:</strong> "+(payload?.resultExport?"Large result preview is not the complete verified analysis; export the full report or retain the verified JSON attachment.":"No verified solver result matches this exact model snapshot. Input schedules only.")+"</p>");
   else {
+    const df=deflectionReceipt(result),eq=equilibriumReceipt(result);
     parts.push(facts([["Overall screening",result.overall_status??result.analysis_status??na],["Frame analysis",result.frame_analysis_status??na],
       ["Component coverage",result.component_design?.status??na],["Steel screening",result.steel_design?.status??na],
-      ["Declared method",result.analysis_method],["Max deflection (mm)",result.max_defl_mm],["Deflection limit (mm)",result.defl_limit_mm],
+      ["Declared method",result.analysis_method],["Max deflection (mm)",result.max_defl_mm],["Legacy absolute movement limit (mm)",result.defl_limit_mm],["Deflection status (combined absolute and physical-span)",df.status],["Deflection coverage",df.coverage],["Deflection reason",df.reason],["Equilibrium status",equilibriumStatusText(result)],
       ["Solver",payload.solver?.name?payload.solver.name+" "+(payload.solver.version??""):undefined]]));
     parts.push("<h3>Named load combinations</h3><pre>"+safe(JSON.stringify(result.combination_factors??model.load_combinations??{},null,2))+"</pre>");
-    const balances=Object.entries(result.equilibrium_by_combo??{}).map(([combo,v])=>({combo,status:v.status,F:v.force_norm_kn,M:v.moment_norm_kn}));
-    parts.push("<h3>Equilibrium</h3>"+table(balances,[["Combination","combo"],["Status","status"],["Force residual (kN)","F"],["Moment residual (kN·m)","M"]]));
+    if(result.material_stiffness_basis){const b=result.material_stiffness_basis;parts.push("<h3>Steel elastic-modulus provenance</h3><pre>"+safe(JSON.stringify(b,null,2))+"</pre>");}
+    if(result.load_case_coverage){
+      const lc=result.load_case_coverage;
+      parts.push("<h3>Actual load case coverage</h3><p>"+safe(lc.status+" · "+lc.policy+" · "+lc.basis)+"</p>"+table(lc.actual_nonzero_cases.map(c=>({c,uls:lc.combination_membership.ULS[c].join(", ")||"Not covered",sls:lc.combination_membership.SLS[c].join(", ")||"Not covered"})),[["Actual case","c"],["ULS","uls"],["SLS","sls"]]));
+    }
+    if(result.physical_span_serviceability){
+      const scope=result.physical_span_serviceability;
+      const spanRows=scope.spans.flatMap(r=>Object.entries(r.cases??{}).length?Object.entries(r.cases).map(([c,v])=>({span:r.span_id,c,criterion:r.criterion,mm:v.max_mm,limit:r.limit_mm,ur:v.ur,coverage:v.coverage,status:v.status})): [{span:r.span_id,criterion:r.reason,status:r.status}]);
+      parts.push("<h3>Physical-span serviceability</h3><p>"+safe(scope.basis)+"</p>"+table(spanRows,[["Span","span"],["SLS case","c"],["Criterion","criterion"],["Relative mm","mm"],["Limit mm","limit"],["UR","ur"],["Coverage","coverage"],["Status","status"]]));
+    }
+    const balances=Object.entries(eq.by_combo).map(([combo,v])=>{const raw=result.equilibrium_by_combo?.[combo]??{};return {combo,status:v.status,force_status:v.force_status,moment_status:v.moment_status,F:raw.force_norm_kn,M:v.moment_status==="NOT_EVALUATED"&&known(raw.moment_norm_knm)?String(raw.moment_norm_knm)+" (diagnostic only)":raw.moment_norm_knm,reason:raw.reason??""};});
+    parts.push("<h3>Equilibrium</h3>"+table(balances,[["Combination","combo"],["Status","status"],["Force check","force_status"],["Force residual (kN)","F"],["Moment check","moment_status"],["Moment residual (kN·m)","M"],["Reason","reason"]]));
     const completeRegister=resultReviewRows(model,result);
     const checks=completeRegister.filter(x=>x.scope==="Steel member").map(x=>({member:x.id,combo:x.combo,ur:x.ur,status:x.status,reason:x.hardFailure??x.warning??""}));
     parts.push("<h3>Member screening: governing checks reported by solver</h3><p>All modeled members are included; hard resistance failures have no manufactured utilization ratio.</p>"+table(checks,[["Member","member"],["Governing combination","combo"],["UR","ur"],["Status","status"],["Reason / review","reason"]]));

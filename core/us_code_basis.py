@@ -48,12 +48,28 @@ def us_basis_gaps(model):
     if not model.load_combinations or set(model.load_combinations)!={"ULS","SLS"} or not all(model.load_combinations.values()):
         gaps.append("US_LOAD_COMBINATIONS: explicit LRFD ULS and separate service combinations required; legacy generated factors forbidden")
     else:
-        active={c for l in model.interface_loads for c in l.actions_by_case}
+        active={c for l in (*model.interface_loads,*model.member_line_loads) for c in l.actions_by_case}
         if model.metadata.get("include_self_weight",True): active.add("D")
-        for group in ("ULS","SLS"):
-            mapped={c for fs in model.load_combinations[group].values() for c,v in fs.items() if v!=0}
-            if not active<=mapped:
-                gaps.append(f"US_LOAD_COVERAGE: {group} omits declared action cases {', '.join(sorted(active-mapped))}")
+        # Source-supplied independent alternative action sets are not ordinary
+        # combinations of common basic cases. Require explicit complete partition,
+        # unity factors and a source reference; never infer or silently omit cases.
+        groups={group:{c for fs in model.load_combinations[group].values() for c,v in fs.items() if v!=0} for group in ("ULS","SLS")}
+        alternative=p.get("independent_action_sets_reference")
+        if alternative is not None:
+            active.update(c for l in model.member_line_loads for c in l.actions_by_case)
+            bindings=model.design_opts.get("us_member_bindings",{})
+            if (not isinstance(bindings,dict) or not isinstance(alternative,str) or not alternative.strip()
+                or model.metadata.get("include_self_weight",True)
+                or str(model.metadata.get("analysis_method","linear")).lower() not in ("linear","linear_elastic")
+                or groups["ULS"] & groups["SLS"] or groups["ULS"] | groups["SLS"] != active
+                or any(len(fs)!=1 or next(iter(fs.values()))!=1 for cases in model.load_combinations.values() for fs in cases.values())
+                or any(model.design_opts.get(k) for k in ("us_asce_basic_receipt","us_asce_seismic_receipt","us_h_bindings","us_g2_bindings","us_tension_bindings"))
+                or any(k!="H1B16" for member in bindings.values() if isinstance(member,dict) for rec in member.values() if isinstance(rec,dict) for k in rec)):
+                gaps.append("US_ALTERNATIVE_ACTION_SETS: each explicit independent source case must be covered exactly by its own unity-factor group, with no self-weight, generated ASCE factors or mixed method.")
+        else:
+            for group,mapped in groups.items():
+                if not active<=mapped:
+                    gaps.append(f"US_LOAD_COVERAGE: {group} omits declared action cases {', '.join(sorted(active-mapped))}")
     if model.analysis.combinations_json.strip():
         gaps.append("US_LOAD_COMBINATIONS: remove conflicting legacy analysis.combinations_json; explicit workbench register is authoritative")
     return gaps
@@ -177,7 +193,7 @@ def evaluate_us_steel(model,member_results,sections,convergence=None,*,clause_tr
         urs=[v["Gov. UR"] for v in checks.values() if v.get("Gov. UR") is not None]
     return {"status":"FAIL" if any(v["Status"]=="FAIL" for v in checks.values()) else "NOT_EVALUATED",
             "code_basis":US_CODE,"grade":model.grade,"members":checks,"max_ur":max(urs,default=None),
-            "reason":"Bounded case-specific D2, project-declared H1, G2/G6 shear, E3 flexural compression, F2/F3/F6 flexure and scoped E4 WT compression screens; no overall AISC compliance."}
+            "reason":"Bounded case-specific D2, project-declared H1, G2/G6 shear, E3 flexural compression, F2/F3/F6 flexure and scoped E4 WT / W axial compression comparison screens; no overall AISC compliance."}
 
 
 def _combine_d2_h1(d,h,m):
@@ -279,7 +295,7 @@ def _combine_additional(previous,additional,member):
         old=old_cases.get(name,{});new=additional.get(name,{})
         evaluated=[v for v in [old,*new.values()] if v.get("Gov. UR") is not None]
         winner=max(evaluated,key=lambda v:v["Gov. UR"],default=None)
-        row={**old,**(winner or {})};row["Gov. Combo"]=name;row["Gov. UR"]=winner["Gov. UR"] if winner else None
+        row={**old,**(winner or {})};row["Gov. Combo"]=(winner.get("Independent governing source case") or name) if winner else name;row["Gov. UR"]=winner["Gov. UR"] if winner else None
         row["Status"]="FAIL" if any(v.get("Status")=="FAIL" for v in [old,*new.values()]) else "REVIEW" if winner else "NOT_EVALUATED"
         methods=dict(old.get("method_checks",{}))
         if not methods and old.get("Gov. UR") is not None:
@@ -292,6 +308,20 @@ def _combine_additional(previous,additional,member):
         if "D2 Tension UR" in old:lower.setdefault("D2 Tension UR",False)
         row["metric_lower_bounds"]=lower;row["Gov. UR is lower bound"]=any(v.get("Gov. UR is lower bound") is True for v in evaluated)
         cases[name]=row
+        pair=new.get("H1B16",{}).get("method_comparisons")
+        if isinstance(pair,dict) and set(pair)=={"LRFD","ASD"}:
+            # A paired benchmark must never show the ASD ratio under a named
+            # ULS filter. Materialize each actual case separately, and keep the
+            # paired comparison receipt anchored to the original ULS binding.
+            for method,check in pair.items():
+                case_id=check["case_id"]
+                exact={**row} if method=="LRFD" else {}
+                exact.update({"Status":check["status"],"Gov. UR":check["ur"],"Gov. Combo":case_id,
+                    "Gov. UR is lower bound":False,"Independent source check method":method,
+                    "Independent governing source case":case_id,"Governing method":method,
+                    METRIC["H1B16"]:check["ur"],"scope":check["scope"],
+                    "method_checks":{"H1B16":check},"metric_lower_bounds":{METRIC["H1B16"]:False}})
+                cases[case_id]=exact
     evaluated=[v for v in cases.values() if v.get("Gov. UR") is not None]
     winner=max(evaluated,key=lambda v:v["Gov. UR"],default=None)
     result.update({"case_checks":cases,"h1_case_checks":hcases,"additional_member_case_checks":additional,

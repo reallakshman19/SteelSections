@@ -90,7 +90,7 @@ export function validateBulkLoadRegister(model, rows) {
   for(const member of model.members||[]){
     if(available.has(member.id))ambiguous.add(member.id);else available.set(member.id,member);
   }
-  const existing=new Set((model.interface_loads||[]).map(r=>r.id));
+  const existing=new Set([...(model.interface_loads||[]),...(model.member_line_loads||[])].map(r=>r.id));
   const groups=new Map();
   const out=rows.map((row,index)=>{
     const info={index,line:row.line??index+2,values:row.values,unmapped:row.unmapped||[],errors:[],warnings:[],preview:null,canonical:null};

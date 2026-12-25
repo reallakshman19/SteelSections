@@ -161,6 +161,7 @@ export function jointCapacityContext(model,portId,member,end,result=null){
   const binding=s.port_id===portId&&s.section===member.section&&s.code_basis===model.code_basis&&s.rotation_deg===(member.rotation_deg??0)&&
     s.rotated_90===Boolean(member.rotated_90)&&["x","y","z"].includes(s.plane)&&finitePoint(s.offset_nuv_mm)&&axes&&finitePoint(s.axis_xyz)&&s.axis_xyz.every((x,k)=>Math.abs(x-axes.x[k])<=1e-8);
   const base={scope:"internal",source:s.reference||"Declared "+(s.type||"connection")+" definition (reference not supplied)",definitionType:s.type,definitionPort:s.port_id};
+  if(s.reconfirm_required===true)return {...base,status:"NOT_EVALUATED",freshness:"RECONFIRM_REQUIRED",reason:s.reconfirm_reason||"Physical connection inputs need reconfirmation."};
   if(!binding)return {...base,status:"NOT_EVALUATED",freshness:"RECONFIRM_REQUIRED",reason:"Declared connection binding changed or incomplete: check exact port, section, code, orientation and datum."};
   if(!result)return {...base,status:"NOT_EVALUATED",freshness:"NO_CURRENT_RESULT",reason:"Definition present; solve the current model to assess its applicable components."};
   const results=result.component_design?.joint_connections?.checks;

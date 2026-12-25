@@ -1,0 +1,87 @@
+{
+  "source": "https://docs.bentley.com/LiveContent/web/STAAD.Pro%20Help-v21/en/GUID-AC54D87C-C436-406B-9FFB-360DD861343C.html",
+  "dimension_source": "https://sulb.com/products_catalogue/beams-and-columns-american-w/",
+  "nominal_dimensions_in": {
+    "d": 14.16,
+    "bf": 14.565,
+    "tf": 0.78,
+    "tw": 0.485
+  },
+  "geometry_note": "Bentley report rounded properties; SULB nominal width gives flange ratio 9.33654 vs vendor 9.36. No tuning. ho=d-tf; rts derived from published Cw, Iy, Sx.",
+  "clear_web_ratio": 23.59,
+  "rts_in": 4.161157147891447,
+  "ho_in": 13.38,
+  "flange_ratio": 9.336538461538462,
+  "lp_in": 157.54085446239736,
+  "lr_in": 547.1261588286187,
+  "gradient_cb_diagnostic": 1.6666666666666667,
+  "resistance_relative_tolerance": 0.005,
+  "ratio_absolute_tolerance": 0.005,
+  "vendor": {
+    "lrfd": 0.929,
+    "asd": 0.932,
+    "pc_lrfd_kip": 1127.8,
+    "mcx_lrfd_kipft": 642.34,
+    "mcy_lrfd_kipft": 311.15
+  },
+  "cases": {
+    "LRFD": {
+      "axial_capacities_kip": [
+        1240.5365407982292,
+        1127.7910642452089,
+        1150.6368818274284
+      ],
+      "major_declared_cb_cap_kipft": 642.3480285580382,
+      "major_actual_gradient_diagnostic_cap_kipft": 645.7966579546106,
+      "minor_cap_kipft": 311.4076739662394,
+      "major_flange_cap_kipft": 645.7966579546106,
+      "minor_yield_cap_kipft": 313.5,
+      "ur_declared": 0.9289823693857435,
+      "ur_gradient_diagnostic": 0.9271349401021228,
+      "actions_kip_kipft": [
+        400,
+        250,
+        80
+      ],
+      "top_reaction_kip": [
+        17.857142857142858,
+        0,
+        -5.714285714285714
+      ],
+      "bottom_reaction_kip": [
+        -17.857142857142858,
+        400,
+        5.714285714285714
+      ]
+    },
+    "ASD": {
+      "axial_capacities_kip": [
+        825.3736133055418,
+        750.3599895177705,
+        765.5601342830529
+      ],
+      "major_declared_cb_cap_kipft": 427.37726450967284,
+      "major_actual_gradient_diagnostic_cap_kipft": 429.6717617795148,
+      "minor_cap_kipft": 207.190734508476,
+      "major_flange_cap_kipft": 429.6717617795148,
+      "minor_yield_cap_kipft": 208.58283433133735,
+      "ur_declared": 0.9318348486017303,
+      "ur_gradient_diagnostic": 0.929980022211258,
+      "actions_kip_kipft": [
+        267,
+        167,
+        53.3
+      ],
+      "top_reaction_kip": [
+        11.928571428571429,
+        0,
+        -3.807142857142857
+      ],
+      "bottom_reaction_kip": [
+        -11.928571428571429,
+        267,
+        3.807142857142857
+      ]
+    }
+  }
+}

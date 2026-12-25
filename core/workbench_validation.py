@@ -4,7 +4,7 @@ import math
 
 DOFS=("DX","DY","DZ","RX","RY","RZ")
 ACTIONS=("FX","FY","FZ","MX","MY","MZ")
-CONNECTIONS={"welded_moment","bolted_endplate","pinned","rigid","major_pin","biaxial_pin","free","semi_rigid","pinned_gusset"}
+CONNECTIONS={"welded_moment","bolted_endplate","pinned","rigid","major_pin","biaxial_pin","free","semi_rigid","pinned_gusset","uxml_unresolved"}
 ROLE_SET={"column","post","hanger","beam","girder","brace","sleeper","tie"}
 
 
@@ -45,6 +45,8 @@ def validate_contract(model):
     arrays=unique(model.array_defs,"ArrayDef")
     unique(model.array_instances,"ArrayInstance")
     unique(model.interface_loads,"InterfaceLoad")
+    unique(model.member_line_loads,"MemberLineLoad")
+    check(not ({l.id for l in model.interface_loads}&{l.id for l in model.member_line_loads}),"Point and member line load IDs must be distinct")
     warn_ratio=model.metadata.get("large_translation_warning_ratio",0.05)
     check(finite(warn_ratio) and warn_ratio>0,"Invalid large_translation_warning_ratio")
     check(model.units=="kN-m-deg","Unsupported units; convert explicitly to kN-m-deg")
@@ -160,13 +162,17 @@ def validate_contract(model):
         for c,values in l.actions_by_case.items():
             active.add(c)
             check(bool(c.strip()) and all(k in ACTIONS and finite(v) for k,v in values.items()),f"Load {l.id}: invalid action component or case")
+    check("uniform_member_loads" not in model.metadata,"Obsolete draft UDL record; use canonical member_line_loads, never both")
+    for l in model.member_line_loads:
+        check(l.member_id in members,f"Line load {l.id}: missing member reference")
+        active.update(l.actions_by_case)
     combos=model.load_combinations
     if combos:
         check(set(combos)=={"ULS","SLS"} and all(bool(g) for g in combos.values()),"Explicit combinations need nonempty ULS and SLS")
         names=[]
         # Canonical traditional cases can be absent and mean zero; custom cases
         # must be declared by actions. Legacy combinations include D/T/W/H/E.
-        allowed=active|{"D","T","W","H","E"}
+        allowed=active|{"D","L","T","W","H","E"}
         for g in combos.values():
             for name, factors in g.items():
                 names.append(name)
