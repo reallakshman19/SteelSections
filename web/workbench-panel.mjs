@@ -1957,7 +1957,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       let combos=null;
       if(combinationMode.value==="explicit"){
         combos={ULS:Object.create(null),SLS:Object.create(null)};
-        const allowed=new Set(["D","T","W","H","E",...(model.interface_loads||[]).flatMap(l=>Object.keys(l.actions_by_case||{}))]);
+        const allowed=new Set(["D","T","W","H","E",...(model.interface_loads||[]).flatMap(l=>Object.keys(l.actions_by_case||{})),...(model.metadata?.uniform_member_loads??[]).map(r=>r.case_id)]);
         for(const row of body.rows){
           const [g,cn,lc,f]=Array.from(row.querySelectorAll("select,input"));
           const group=g.value,combo=cn.value.trim(),k=lc.value.trim();
@@ -3010,7 +3010,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   function refreshLoadCases(model){
     const selector=q("load-case"),prior=selector.value;
-    const cases=[...new Set((model.interface_loads||[]).flatMap(ld=>Object.keys(ld.actions_by_case||{})))].sort();
+    const cases=[...new Set([...(model.interface_loads||[]).flatMap(ld=>Object.keys(ld.actions_by_case||{})),...(model.metadata?.uniform_member_loads??[]).map(r=>r.case_id)])].sort();
     const wasEmpty=selector.options.length===1;
     selector.replaceChildren(new Option("Off",""),...cases.map(c=>new Option(c,c)));
     selector.value=cases.includes(prior)?prior:wasEmpty?(cases.includes("D")?"D":cases[0]||""):"";

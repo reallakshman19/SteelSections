@@ -215,6 +215,8 @@ def export_staad(raw, options=None):
                          "emitted_springs":emitted,"spring_units":spring_units,"source_directions":sp.spring_directions,"omitted_directional_springs":omitted_springs})
     if any(d.startswith("R") for sp in supports for d in sp["emitted_springs"]):warnings.append("Rotational support springs converted from canonical kNm/rad to STAAD kNm/degree (× π/180; Bentley TR.27.1).")
     active={c for l in model.interface_loads for c in l.actions_by_case}
+    uniform_rows=model.metadata.get("uniform_member_loads",[])
+    active.update(row["case_id"] for row in uniform_rows)
     has_hydro="H" in active
     sw_cases=("D","H") if has_hydro else ("D",)
     ul,sl=({}, {}) if geometry else ((model.load_combinations["ULS"],model.load_combinations["SLS"]) if model.load_combinations and "ULS" in model.load_combinations and "SLS" in model.load_combinations else load_combinations(model.analysis,has_hydro,"E" in active))
@@ -240,6 +242,9 @@ def export_staad(raw, options=None):
             source_actions.append({"load_id":ld.id,"target_type":ld.target_type,"source_target":ld.target_id,"staad_target":target,
                 "case":case,"staad_case":pmap[case],"station_m":loc,"xyz_m":list(xyz),"source_reference":ld.action_reference,
                 "offset_m":list(ld.eccentricity_xyz_m),"original":ld.actions_by_case[case],"transported_global":a})
+    if not geometry:
+        for row in uniform_rows:
+            uniform[row["case_id"]][(member_map[row["member_id"]],"GY")].append(row["w_y_kn_m"])
     if not geometry and model.metadata.get("include_self_weight",True):
         for m,r in zip(model.members,member_rows):
             a,b=ports[m.ni_port].xyz_m,ports[m.nj_port].xyz_m
@@ -311,7 +316,7 @@ def export_staad(raw, options=None):
     else:scope="CONFIGURED_LINEAR_SNAPSHOT_NOT_EQUIVALENCE"
     mapping={"schema":SCHEMA,"status":scope,"external_validation":"STAAD_PRO_NOT_RUN","source_project_id":model.project_id,"source_input_sha256":hashes["canonical_sha256"],"source_hashes":hashes,"std_sha256":_sha(std.encode("ascii")),"options":opts,
       "source_method":method,"material":{"E_kN_m2":E,"G_kN_m2":G,"poisson_ratio":nu,"density_kN_m3":77,"shear_deformation":"not modelled; SET SHEAR"},
-      "nodes":nodes,"members":member_rows,"supports":supports,"primary_cases":emitted,"combinations":combos if not geometry else [],"source_actions":source_actions if not geometry else [],"self_weight":gravity if not geometry else [],
+      "nodes":nodes,"members":member_rows,"supports":supports,"primary_cases":emitted,"combinations":combos if not geometry else [],"source_actions":source_actions if not geometry else [],"self_weight":gravity if not geometry else [],**({"uniform_member_loads":uniform_rows if not geometry else [],"uniform_loads_excluded":uniform_rows if geometry else []} if uniform_rows else {}),
       "omitted":{"inactive_ports":omitted,"foundations":[f.id for f in model.foundations],"sleepers":[s.id for s in model.sleepers],"sleeper_loads":excluded_loads,"all_loads_and_combinations":geometry},
       "warnings":warnings,"configuration_differences":changes,"numeric_rounding":rounding,
       "reconciliation":{"reference":"Use exact unchanged SteelSections source analysis JSON input_sha256 and mapped STAAD node/member/case IDs. Actual STAAD run not performed.",

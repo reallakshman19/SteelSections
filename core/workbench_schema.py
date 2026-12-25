@@ -568,6 +568,9 @@ def compute_model_hashes(model: ProjectModel) -> dict[str, str]:
         "include_self_weight": model.metadata.get("include_self_weight", True),
     }
 
+    if model.metadata.get("uniform_member_loads"):
+        load_obj["uniform_member_loads"]=model.metadata["uniform_member_loads"]
+
     def _digest(o: Any) -> str:
         s = json.dumps(_numeric_canonical(o), sort_keys=True, separators=(",", ":"), allow_nan=False)
         return hashlib.sha256(s.encode("utf-8")).hexdigest()

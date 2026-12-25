@@ -303,6 +303,8 @@ def solve_workbench_v2(
             ("environmental_external_receipts","External environmental HOLD: static input transfer is linear only"),
         ):
             if model.metadata.get(key):raise ValueError(reason)
+    if model.metadata.get("uniform_member_loads") and req_method!="linear":
+        raise ValueError("Explicit uniform load: native linear analysis only")
     use_p_delta = req_method != "linear"
     from core.workbench_physical_stub import check_physical_stubs
     physical_stubs = check_physical_stubs(model,req_method)
@@ -428,6 +430,11 @@ def solve_workbench_v2(
                     m_obj = fe.members[ld.target_id]
                     x_loc = member_station_m(ld, m_obj.L())
                     fe.add_member_pt_load(ld.target_id, comp, float(val), x_loc, case=lc)
+
+    uniform_loads=model.metadata.get("uniform_member_loads",[])
+    for row in uniform_loads:
+        active_cases.add(row["case_id"])
+        fe.add_member_dist_load(row["member_id"], "FY", row["w_y_kn_m"], row["w_y_kn_m"], case=row["case_id"])
 
     include_sw = bool(model.metadata.get("include_self_weight", True))
     has_hydro = "H" in active_cases
@@ -575,7 +582,7 @@ def solve_workbench_v2(
                 scoped = model.design_opts.get("us_member_bindings", {})
                 scoped_member = scoped.get(m_name, {}) if isinstance(scoped, dict) else {}
                 scoped_case = scoped_member.get(cname, {}) if isinstance(scoped_member, dict) else {}
-                ltb = scoped_case.get("F2LTB") if isinstance(scoped_case, dict) else None
+                ltb = (scoped_case.get("F2LTB") or scoped_case.get("F2LTB16")) if isinstance(scoped_case, dict) else None
                 if model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(ltb, dict):
                     from core.us_ltb_segments import collect_ltb_segments
                     try:c_rec["ltb_unbraced_segments"] = collect_ltb_segments(m,cname,rot90,ltb.get("brace_stations_m"))
@@ -832,6 +839,7 @@ def solve_workbench_v2(
         "sls_combo": sls_primary,
         "action_contract_version": "WORKBENCH-V2",
         "combination_factors": {"ULS": uls_combos, "SLS": sls_combos},
+        **({"uniform_member_loads":uniform_loads,"uniform_member_load_basis":"Exact native full-span global Y force per length; no equivalent point loads"} if uniform_loads else {}),
         "analysis_settings": cfg.to_dict(),
         "uls_combos": list(uls_combos.keys()),
         "max_defl_mm": max_defl_mm,

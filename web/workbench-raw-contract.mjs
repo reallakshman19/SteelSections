@@ -48,6 +48,18 @@ export function inspectRawWorkbench(model){
   rows('sleepers',(r,p)=>{vector(r.p1_xyz_m,p+'/p1_xyz_m',3);vector(r.p2_xyz_m,p+'/p2_xyz_m',3);if(has(r,'pedestal_stations_m'))vector(r.pedestal_stations_m,p+'/pedestal_stations_m');fields(r,p,[],['width_m','depth_m','fcu_mpa','fy_mpa','cover_mm'],['soil_k_kn_m3','q_allow_kpa','mu_soil','concrete_E_mpa','unit_weight_kn_m3']);});
   const meta=object(has(m,'metadata')?m.metadata:{},'$/metadata');
   booleans(meta,'$/metadata',['include_self_weight','skip_steel_design','bypass_stiffness_cache']);fields(meta,'$/metadata',[],['large_translation_warning_ratio','defl_ref_m','p_delta_max_iter']);
+  if(has(meta,'uniform_member_loads')){
+    const rows=meta.uniform_member_loads;
+    if(!Array.isArray(rows))err('$/metadata/uniform_member_loads','must be an array');
+    else rows.forEach((raw,i)=>{
+      const p='$/metadata/uniform_member_loads/'+i,r=object(raw,p);
+      for(const k of ['id','member_id','case_id','source'])text(r[k],p+'/'+k);
+      num(r.w_y_kn_m,p+'/w_y_kn_m');
+      if(r.w_y_kn_m===0)err(p+'/w_y_kn_m','signed nonzero force per metre required');
+      if(!Array.isArray(r.endpoints_xyz_m)||r.endpoints_xyz_m.length!==2)err(p+'/endpoints_xyz_m','two explicit endpoints required');
+      else r.endpoints_xyz_m.forEach((v,j)=>vector(v,p+'/endpoints_xyz_m/'+j,3));
+    });
+  }
   if(!issues.length)issues.push(...environmentalWindIssues(m),...environmentalSeismicIssues(m),...externalTransferIssues(m));
   return issues;
 }

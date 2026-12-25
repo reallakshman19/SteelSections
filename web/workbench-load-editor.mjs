@@ -392,7 +392,30 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     btn('Add member load',safe(() => { fresh(); buildForm('add'); })),
     btn('Repeat N equally spaced',safe(() => { fresh(); buildRepeatForm(); }))
   );
-  box.append(title,help,bounds,filters,tableWrap,topActions,editor,status);
+  // Explicit UDL distinct from discrete point loads; full-span global Y only.
+  const uniform=el(doc,'section',undefined,'wb-load-form');
+  uniform.append(el(doc,'h5','Uniform member loads · full span'),el(doc,'p','Signed global Y force per metre (kN/m); native linear horizontal beam only. No equivalent point loads. Review geometry if endpoints change.','muted'));
+  const existing=(model.metadata?.uniform_member_loads??[]).filter(r=>r.member_id===memberID);
+  const uid=el(doc,'input'),ucase=el(doc,'input'),uw=el(doc,'input'),us=el(doc,'input');
+  const field=(name,input)=>{const label=el(doc,'label',name);input.setAttribute('aria-label',name);label.append(input);uniform.append(label);};
+  let n=1;const used=new Set([...(model.interface_loads??[]).map(r=>r.id),...(model.metadata?.uniform_member_loads??[]).map(r=>r.id)]);while(used.has('UDL-'+n))n++;
+  uid.value='UDL-'+n;ucase.value='D';uw.type='number';uw.step='any';
+  field('Uniform load ID',uid);field('Uniform load case',ucase);field('Uniform global Y (kN/m)',uw);field('Uniform load source',us);
+  for(const row of existing){
+    const item=el(doc,'p',row.id+' · '+row.case_id+' · '+row.w_y_kn_m+' kN/m · '+row.source+' ');
+    item.append(btn('Edit '+row.id,()=>{uid.value=row.id;ucase.value=row.case_id;uw.value=row.w_y_kn_m;us.value=row.source;}),btn('Remove '+row.id,safe(()=>{fresh();const next=structuredClone(model);next.metadata.uniform_member_loads=next.metadata.uniform_member_loads.filter(r=>r.id!==row.id);if(!next.metadata.uniform_member_loads.length)delete next.metadata.uniform_member_loads;commit(next,'uniform_load_remove','Removed '+row.id); })));uniform.append(item);
+  }
+  uniform.append(btn('Save uniform load',safe(()=>{
+    fresh();const id=uid.value.trim(),case_id=ucase.value.trim(),w_y_kn_m=Number(uw.value),source=us.value.trim();
+    if(!id||!case_id||!uw.value.trim()||!Number.isFinite(w_y_kn_m)||w_y_kn_m===0||!source)fail('Enter ID, case, nonzero signed kN/m and source.');
+    if(Math.abs(found.yi_m-found.yj_m)>1e-9||found.pinned||String(model.metadata?.analysis_method??'linear')!=='linear')fail('Uniform load requires native linear horizontal flexural member.');
+    if((model.interface_loads??[]).some(r=>r.id===id)||(model.metadata?.uniform_member_loads??[]).some(r=>r.id===id&&r.member_id!==memberID))fail('Load ID already used.');
+    if(case_id.startsWith('PCD_')||case_id.startsWith('ENVW_')||case_id.startsWith('ENVS_')||case_id.startsWith('ENVR_'))fail('Choose ordinary named load case.');
+    const next=structuredClone(model);next.metadata??={};next.metadata.uniform_member_loads=(next.metadata.uniform_member_loads??[]).filter(r=>r.id!==id);
+    next.metadata.uniform_member_loads.push({id,member_id:memberID,case_id,w_y_kn_m,source,endpoints_xyz_m:[g.a,g.b]});
+    commit(next,'uniform_load_save','Saved exact full-span uniform load '+id+'. Review explicit ULS/SLS combinations.');
+  })));
+  box.append(title,help,bounds,filters,tableWrap,topActions,editor,uniform,status);
   editor.addEventListener('keydown',e=>{if(e.key==='Escape'&&editor.childElementCount){e.preventDefault();e.stopPropagation();onPreview(null);editor.replaceChildren();say('Draft cancelled; model unchanged.');topActions.querySelector('button')?.focus({preventScroll:true});}});
   host.replaceChildren(box);
   const suggestedId=()=>{const used=new Set((model.interface_loads||[]).map(l=>l.id));let i=1;while(used.has('PL-'+i))i++;return 'PL-'+i;};

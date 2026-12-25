@@ -344,6 +344,8 @@ def nonlinear(points,elems,nodal,fixed,spring,subdivisions):
 def solve_shear_frame(raw,options):
     from core.workbench_schema import ProjectModel
     model=ProjectModel.from_dict(raw)
+    if model.metadata.get("uniform_member_loads"):
+        raise ValueError("Explicit uniform loads not qualified in planar comparison solver; select native linear")
     ids,points,elems,props,nodal,fixed,spring,support_map,sha,factors=prepare(model,options)
     method=options["method"]
     if method in ("corotational","corotational_eb"):
