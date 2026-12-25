@@ -16,7 +16,7 @@ def sha(p: Path) -> str:
 def bundle_source_paths(root: Path) -> list[str]:
     """One deterministic source inventory for ZIP and raw-checkout hydration."""
     return [p.relative_to(root).as_posix() for folder in ("core","data")
-            for p in sorted((root/folder).rglob("*")) if p.is_file()
+            for p in sorted((root/folder).rglob("*"), key=lambda path: path.relative_to(root).as_posix()) if p.is_file()
             and "__pycache__" not in p.parts and p.suffix!=".pyc"]
 
 

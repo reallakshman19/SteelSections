@@ -7,7 +7,7 @@ const dl=(d,name,text,type)=>{const u=URL.createObjectURL(new Blob([text],{type}
 export function mountSourceDetails(host,{onApply}={}){
  const d=host.ownerDocument;const status=key(elem(d,'p','Load native v2.1 or matched rich carrier to review source templates.','wb-health-summary'),'status');status.setAttribute('role','status');
  const select=key(d.createElement('select'),'template'),editor=key(elem(d,'div'),'fields'),img=key(d.createElement('img'),'preview');img.style.width='100%';img.alt='Provisional source detail';img.hidden=true;
- const review=btn(d,'Preview group edit','stage'),apply=btn(d,'Apply typical source edit','apply'),details=btn(d,'Download detail sheet SVG','download'),detailReceipt=btn(d,'Download detail receipt','receipt');
+ const review=btn(d,'Preview group edit','stage'),apply=btn(d,'Apply typical source edit','apply'),details=btn(d,'Download all detail sheets SVG','download'),detailReceipt=btn(d,'Download detail receipt','receipt');
  const labels=elem(d,'label','Structural template group');labels.append(select);
  const density=key(d.createElement('input'),'density');density.type='number';density.min='1';density.step='any';density.placeholder='Optional; e.g. 7850';
  const densityLabel=elem(d,'label','Explicit gross steel plate density kg/m³ (estimate only)');densityLabel.append(density);
@@ -21,7 +21,7 @@ export function mountSourceDetails(host,{onApply}={}){
   mto=null;if(!source){summary.textContent='No source MTO.';mtoSave.disabled=mtoFull.disabled=true;return;}
   const v=density.value.trim()===''?null:density.valueAsNumber;
   try{mto=buildStructuralTakeoff(source,{densityKgM3:v});const s=mto.summary;
-   summary.textContent=`${s.physicalPieces} physical pieces; ${f(s.knownCutMm/1000)} m known gross cut; ${f(s.knownRolledGrossKg)} kg rolled; ${s.steelPlatePieces} plate pieces; ${f(s.knownSteelPlateGrossKgEstimate)} kg estimated plates; gross steel subtotal ${f(s.grossSteelSubtotalEstimate)} kg; ${s.knownBoltCount} bolts; ${f(s.knownDeclaredLinearWeldMm/1000)} m declared seam. ${mto.holds.length} quantity holds; not procurement.`;mtoSave.disabled=mtoFull.disabled=false;
+   summary.textContent=`${s.physicalPieces} physical pieces; ${f(s.knownCutMm/1000)} m known gross cut; ${f(s.knownRolledGrossKg)} kg rolled; ${s.steelPlatePieces} known steel plate pieces; ${s.unresolvedMaterialPieces??0} unresolved material pieces; ${f(s.knownSteelPlateGrossKgEstimate)} kg estimated plates; gross steel subtotal ${f(s.grossSteelSubtotalEstimate)} kg; ${s.knownBoltCount} bolts; ${f(s.knownDeclaredLinearWeldMm/1000)} m declared seam. ${mto.holds.length} quantity holds; not procurement.`;mtoSave.disabled=mtoFull.disabled=false;
   }catch(e){summary.textContent=e.message;mtoSave.disabled=mtoFull.disabled=true;}
  }
  function field(group,id,row,name,label){

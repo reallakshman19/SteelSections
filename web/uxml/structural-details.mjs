@@ -89,6 +89,28 @@ export function stageTypicalTemplateEdit(doc,templateId,{parts={},boltGroups={},
  for(const rec of [...d.Connections,...d.Supports])if(ids.includes(rec.id))rec.holdIds=[...new Set([...arr(rec.holdIds),holdId])];
  return {document:d,template:prior,instanceCount:ids.length,affectedIds:ids,warnings:[...new Set(warnings)],holdId,designStatus:'NOT_EVALUATED',geometryStatus:'PROVISIONAL'};
 }
+// Exact material-family identity, not a strength or fabrication certification.
+// Canonical names in the existing materials catalogue and US code basis are
+// supported. Explicit aliases are deliberately finite (no prefix matching).
+const materialFamilies=new Map([
+ ['S275',['S275','STEEL','data/materials_catalog.json#BS5950_BS8110_LEGACY/steel_grades/S275']],
+ ['S355',['S355','STEEL','data/materials_catalog.json#BS5950_BS8110_LEGACY/steel_grades/S355']],
+ ['GRADE 50',['Grade 50','STEEL','data/materials_catalog.json#BS5950_BS8110_LEGACY/steel_grades/Grade 50']],
+ ['ASTM A36',['ASTM A36','STEEL','data/materials_catalog.json#AISC360_ACI318_GULF/steel_grades/ASTM A36']],
+ ['A36',['ASTM A36','STEEL','explicit alias of ASTM A36 in materials catalogue']],
+ ['ASTM A992',['ASTM A992','STEEL','data/materials_catalog.json#AISC360_ACI318_GULF/steel_grades/ASTM A992']],
+ ['A992',['ASTM A992','STEEL','explicit alias of ASTM A992 in materials catalogue']],
+ ['ASTM A572 GR.50',['ASTM A572 Gr.50','STEEL','core/us_code_basis.py#GRADES']],
+ ['A572 GR.50',['ASTM A572 Gr.50','STEEL','explicit alias of core/us_code_basis.py#GRADES']],
+ ['ASTM A500 GR.B',['ASTM A500 Gr.B','STEEL','data/materials_catalog.json#AISC360_ACI318_GULF/steel_grades/ASTM A500 Gr.B']],
+ ['ASTM A500 GR.C',['ASTM A500 Gr.C','STEEL','core/us_code_basis.py#GRADES']],
+ ['NON_SHRINK_GROUT',['NON_SHRINK_GROUT','NON_STEEL','explicit source grout material identifier']]
+]);
+function sourceMaterialFamily(material){
+ const key=typeof material==='string'?material.trim().replace(/\s+/g,' ').toUpperCase():'';
+ const hit=materialFamilies.get(key);
+ return hit?{canonicalMaterial:hit[0],materialFamily:hit[1],materialBasis:hit[2]}:{canonicalMaterial:null,materialFamily:'UNRESOLVED',materialBasis:'Exact material identity not represented; review before quantity aggregation'};
+}
 export function buildStructuralTakeoff(doc,{densityKgM3=null}={}){
  if(densityKgM3!==null&&!pos(densityKgM3))fail('explicit positive density or no plate mass estimate');
  const {v,members}=maps(doc),secs=new Map(doc.SectionCatalog.map(s=>[s.sectionId,s])),groups=structuralTemplateGroups(doc);
@@ -109,10 +131,11 @@ export function buildStructuralTakeoff(doc,{densityKgM3=null}={}){
   for(const p of g.template.parts){
    const width=['BASE_PLATE','GROUT_PAD'].includes(p.shape)?p.widthYjMm:p.shape==='RECT_PLATE'?p.heightZjMm:null;
    const volume=[p.lengthXjMm,width,p.thicknessMm].every(pos)?count*p.lengthXjMm*width*p.thicknessMm/1e9:null;
-   const steel=/^S\d{3}/.test(p.material);
+   const material=sourceMaterialFamily(p.material),steel=material.materialFamily==='STEEL';
    const mass=steel&&volume!==null&&densityKgM3!==null?volume*densityKgM3:null;
+   if(material.materialFamily==='UNRESOLVED')holds.push({entityId:g.template.templateId,reason:'Unresolved part material identity: '+p.partKey+' ('+String(p.material??'not supplied')+'); steel subtotal withheld'});
    if(volume===null)holds.push({entityId:g.template.templateId,reason:'Unresolved part solid dimensions: '+p.partKey});
-   parts.push({templateId:g.template.templateId,detailRef:g.template.detailRef,partKey:p.partKey,shape:p.shape,material:p.material,steel,count,lengthMm:p.lengthXjMm??null,widthMm:width??null,thicknessMm:p.thicknessMm??null,grossVolumeM3:volume,grossSteelKgEstimate:mass,instanceIds:accepted.map(x=>x.id),state:'PROVISIONAL_GROSS'});
+   parts.push({templateId:g.template.templateId,detailRef:g.template.detailRef,partKey:p.partKey,shape:p.shape,material:p.material,...material,steel:material.materialFamily==='UNRESOLVED'?null:steel,count,lengthMm:p.lengthXjMm??null,widthMm:width??null,thicknessMm:p.thicknessMm??null,grossVolumeM3:volume,grossSteelKgEstimate:mass,instanceIds:accepted.map(x=>x.id),state:'PROVISIONAL_GROSS'});
   }
   for(const b of g.template.boltGroups){
    const qty=Number.isInteger(b.rows)&&Number.isInteger(b.cols)&&b.rows>0&&b.cols>0?b.rows*b.cols*count:null;
@@ -127,13 +150,13 @@ export function buildStructuralTakeoff(doc,{densityKgM3=null}={}){
    welds.push({templateId:g.template.templateId,detailRef:g.template.detailRef,weldKey:w.weldKey,legMm:w.legMm,sides:w.sides,instances:count,declaredTotalMm:total,state:'DECLARED_NOT_EFFECTIVE'});
   }
  }
- const sum=(rows,k)=>rows.reduce((s,r)=>s+(finite(r[k])?r[k]:0),0),rolledKnown=sum(rolled,'grossCutKg'),steelParts=parts.filter(p=>p.steel);
- return {schema:'steel-sections/source-mto-v1',status:'PROVISIONAL_NOT_PROCUREMENT',densityKgM3,rolled,parts,bolts,welds,holds,referenceIds:v.referenceIds,summary:{physicalPieces:rolled.length,workpointMm:sum(rolled,'workpointMm'),knownCutMm:sum(rolled,'cutMm'),cutCoverage:rolled.filter(r=>r.cutMm!==null).length,knownRolledGrossKg:rolledKnown,rolledMassCoverage:rolled.filter(r=>r.grossCutKg!==null).length,steelPlatePieces:sum(steelParts,'count'),knownSteelPlateGrossVolumeM3:sum(steelParts,'grossVolumeM3'),knownSteelPlateGrossKgEstimate:densityKgM3===null?null:sum(steelParts,'grossSteelKgEstimate'),grossSteelSubtotalEstimate:densityKgM3===null||holds.some(h=>h.reason.includes('quantity withheld'))||rolled.some(r=>r.grossCutKg===null)||steelParts.some(p=>p.grossSteelKgEstimate===null)?null:rolledKnown+sum(steelParts,'grossSteelKgEstimate'),knownBoltCount:sum(bolts,'quantity'),knownDeclaredLinearWeldMm:sum(welds,'declaredTotalMm')},limitations:'No cope/hole deduction, hardware mass, weld effective length, source force or fabrication qualification. Reference trays excluded.'};
+ const sum=(rows,k)=>rows.reduce((s,r)=>s+(finite(r[k])?r[k]:0),0),rolledKnown=sum(rolled,'grossCutKg'),steelParts=parts.filter(p=>p.steel===true),unresolvedMaterialParts=parts.filter(p=>p.materialFamily==='UNRESOLVED');
+ return {schema:'steel-sections/source-mto-v1',status:'PROVISIONAL_NOT_PROCUREMENT',densityKgM3,rolled,parts,bolts,welds,holds,referenceIds:v.referenceIds,summary:{physicalPieces:rolled.length,workpointMm:sum(rolled,'workpointMm'),knownCutMm:sum(rolled,'cutMm'),cutCoverage:rolled.filter(r=>r.cutMm!==null).length,knownRolledGrossKg:rolledKnown,rolledMassCoverage:rolled.filter(r=>r.grossCutKg!==null).length,steelPlatePieces:sum(steelParts,'count'),unresolvedMaterialPieces:sum(unresolvedMaterialParts,'count'),knownSteelPlateGrossVolumeM3:sum(steelParts,'grossVolumeM3'),knownSteelPlateGrossKgEstimate:densityKgM3===null?null:sum(steelParts,'grossSteelKgEstimate'),grossSteelSubtotalEstimate:densityKgM3===null||unresolvedMaterialParts.length>0||holds.some(h=>h.reason.includes('quantity withheld'))||rolled.some(r=>r.grossCutKg===null)||steelParts.some(p=>p.grossSteelKgEstimate===null)?null:rolledKnown+sum(steelParts,'grossSteelKgEstimate'),knownBoltCount:sum(bolts,'quantity'),knownDeclaredLinearWeldMm:sum(welds,'declaredTotalMm')},limitations:'Material family mapping is for gross quantity only, not product suitability or grade qualification. No cope/hole deduction, hardware mass, weld effective length, source force or fabrication qualification. Reference trays excluded.'};
 }
 export function sourceMtoCSV(m){
  const rows=[['category','detail / mark','item','material/grade','quantity','unit','length/volume','mass kg','state']];
  for(const r of m.rolled)rows.push(['ROLLED',r.mark,r.section,r.material,1,'piece',r.cutMm,r.grossCutKg,r.state]);
- for(const r of m.parts)rows.push(['PART',r.detailRef,r.partKey,r.material,r.count,'piece',r.grossVolumeM3,r.grossSteelKgEstimate,r.state]);
+ for(const r of m.parts)rows.push(['PART',r.detailRef,r.partKey,r.material,r.count,'piece',r.grossVolumeM3,r.grossSteelKgEstimate,r.materialFamily==='UNRESOLVED'?'MATERIAL_IDENTITY_HOLD':r.state]);
  for(const r of m.bolts)rows.push(['BOLT',r.detailRef,r.groupKey,r.grade,r.quantity,'piece',null,null,r.state]);
  for(const r of m.welds)rows.push(['WELD',r.detailRef,r.weldKey,null,r.instances,'instance',r.declaredTotalMm,null,r.state]);
  const csv=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s\u0000-\u001f]*[=+\-@]/u.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
@@ -149,16 +172,16 @@ const dimension=(x,y,X,Y,s)=>ln(x,y,X,Y)+ln(x-.8,y+.8,x+.8,y-.8)+ln(X-.8,Y+.8,X+
 // Reusable source-template views. No design inference: render dimensions and
 // circular holes only if supported geometry/coordinate convention is supplied.
 export function buildStructuralDetailSheet(doc,{maxGroups=4,templateId=null}={}){
- const all=structuralTemplateGroups(doc),groups=(templateId?all.filter(g=>g.template.templateId===templateId):all).slice(0,maxGroups);
- const out=[`<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297"><style>text{font-family:Arial,sans-serif;fill:#193249}.title{font-size:5px;font-weight:bold}.head{font-size:3.4px;font-weight:bold}.lbl{font-size:2.7px}.small{font-size:2.3px}.hold{font-size:2.5px;font-weight:bold;fill:#a64917}.plate{stroke:#125a83;stroke-width:.5;fill:#c5e4f3}.hole{stroke:#9a271e;stroke-width:.35;fill:white}.dim{stroke:#647481;stroke-width:.25;fill:none}.weld{stroke:#b46c29;stroke-width:.8;fill:none}.host{stroke:#8796a2;stroke-width:.35;fill:none;stroke-dasharray:2 1}</style><rect x="2" y="2" width="416" height="293" fill="white" stroke="#35495c" stroke-width=".5"/>`,
- tx(9,10,(doc.Header?.projectId||'STRUCTURAL MODEL')+' — TYPICAL CONNECTION DETAILS','title'),tx(411,10,'DRAFT / NOT FOR CONSTRUCTION','hold','end'),tx(9,15,'Source template projection; local plane convention provisional; geometry is not capacity or fabrication approval.','small')];
+ const all=structuralTemplateGroups(doc),groups=templateId?all.filter(g=>g.template.templateId===templateId):all;
+ const pageSize=Number.isInteger(maxGroups)&&maxGroups>0?Math.min(maxGroups,4):4,pageCount=Math.max(1,Math.ceil(groups.length/pageSize)),pages=[];
+ const out=[`<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="${297*pageCount}mm" viewBox="0 0 420 ${297*pageCount}"><style>text{font-family:Arial,sans-serif;fill:#193249}.title{font-size:5px;font-weight:bold}.head{font-size:3.4px;font-weight:bold}.lbl{font-size:2.7px}.small{font-size:2.3px}.hold{font-size:2.5px;font-weight:bold;fill:#a64917}.plate{stroke:#125a83;stroke-width:.5;fill:#c5e4f3}.hole{stroke:#9a271e;stroke-width:.35;fill:white}.dim{stroke:#647481;stroke-width:.25;fill:none}.weld{stroke:#b46c29;stroke-width:.8;fill:none}.host{stroke:#8796a2;stroke-width:.35;fill:none;stroke-dasharray:2 1}</style>`];
  const receipt=[];
- groups.forEach((g,i)=>{
+ function renderGroup(g,i,pageNumber){
    const t=g.template,x0=i%2*207+10,y0=Math.floor(i/2)*115+24;
    out.push(tx(x0,y0,t.detailRef+'  '+t.family.replaceAll('_',' '),'head'),tx(x0,y0+5,`${g.instances.length} instances • ${g.instances.every(c=>c.status==='CONFIRMED')?'source-confirmed geometry only':'PROVISIONAL / HOLD'}`,'hold'));
    const p=t.parts?.find(x=>['BASE_PLATE','RECT_PLATE'].includes(x.shape)),b=t.boltGroups?.[0],w=t.welds?.[0],base=p?.shape==='BASE_PLATE';
    const L=p?.lengthXjMm,H=base?p?.widthYjMm:p?.heightZjMm;
-   const rec={templateId:t.templateId,detailRef:t.detailRef,instances:g.instances.length,geometry:'SOURCE_PROXY',status:'NOT_EVALUATED',reason:null};
+   const rec={templateId:t.templateId,detailRef:t.detailRef,instances:g.instances.length,geometry:'SOURCE_PROXY',status:'NOT_EVALUATED',page:pageNumber,reason:null};
    if(!pos(L)||!pos(H)||!b||!pos(b.holeDiameterMm)||!Number.isInteger(b.rows)||!Number.isInteger(b.cols)||b.rows<1||b.cols<1||b.rows*b.cols>200){
      rec.reason='Unsupported/missing source part or hole pattern';out.push(tx(x0,y0+25,rec.reason,'hold'));receipt.push(rec);return;
    }
@@ -183,7 +206,17 @@ export function buildStructuralDetailSheet(doc,{maxGroups=4,templateId=null}={})
    out.push(tx(x0,y0+91,'1:'+nfmt(scale)+' • source dimensions mm; red holes / amber declared seam.','small'));
    if(bad)out.push(tx(x0,y0+96,'HOLD: '+bad+' hole centres outside candidate plate','hold'));
    rec.holesRendered=holes;rec.holeCentresOutside=bad;rec.plateDimensionsMm=[L,H,p.thicknessMm];receipt.push(rec);
- });
- out.push(ln(6,135,414,135),ln(208,18,208,249),ln(6,251,414,251),tx(9,259,'STRUCTURAL TEMPLATE BASIS','head'),tx(9,266,'Reference-only tray clips excluded. All quantity and geometry approval remains linked to the original template and instance.','lbl'),tx(9,273,'No resistance calculation here. All-around weld length, true cope/cut and hole deductions require actual physical geometry.','hold'),tx(411,291,'SHT-02 | Source typical detail projection','small','end'),'</svg>');
- return {svg:out.join(''),receipt:{schema:'steel-sections/source-detail-draft-v1',sourceOnly:true,details:receipt,structuralInstances:all.reduce((s,g)=>s+g.instances.length,0),omittedGroups:Math.max(0,all.length-groups.length),status:'NOT_EVALUATED'}};
+ }
+ for(let page=0;page<pageCount;page++){
+  const chunk=groups.slice(page*pageSize,(page+1)*pageSize),number=page+1;
+  out.push(`<g transform="translate(0 ${297*page})"><rect x="2" y="2" width="416" height="293" fill="white" stroke="#35495c" stroke-width=".5"/>`,
+    tx(9,10,(doc.Header?.projectId||'STRUCTURAL MODEL')+' — TYPICAL CONNECTION DETAILS','title'),tx(411,10,'DRAFT / NOT FOR CONSTRUCTION','hold','end'),
+    tx(9,15,'Source template projection; local plane convention provisional; geometry is not capacity or fabrication approval.','small'));
+  chunk.forEach((g,i)=>renderGroup(g,i,number));
+  pages.push({page:number,templateIds:chunk.map(g=>g.template.templateId),detailRefs:chunk.map(g=>g.template.detailRef)});
+ out.push(ln(6,135,414,135),ln(208,18,208,249),ln(6,251,414,251),tx(9,259,'STRUCTURAL TEMPLATE BASIS','head'),tx(9,266,'Reference-only tray clips excluded. All quantity and geometry approval remains linked to the original template and instance.','lbl'),tx(9,273,'No resistance calculation here. All-around weld length, true cope/cut and hole deductions require actual physical geometry.','hold'),tx(9,284,pageCount>1?'SHT-02 / '+number+' of '+pageCount+(number<pageCount?' • CONTINUED ON NEXT SHEET':' • COMPLETE DETAIL INDEX'):'SHT-02 / 1 of 1','head'),
+ tx(411,291,'SHT-02 | Source typical detail projection','small','end'),'</g>');
+ }
+ out.push('</svg>');
+ return {svg:out.join(''),receipt:{schema:'steel-sections/source-detail-draft-v1',sourceOnly:true,details:receipt,pages,pageCount,structuralInstances:all.reduce((s,g)=>s+g.instances.length,0),omittedGroups:0,filteredGroups:all.length-groups.length,status:'NOT_EVALUATED'}};
 }

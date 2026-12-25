@@ -102,7 +102,11 @@ export function inspectStructuralDocument(doc,{geometryToleranceMm=1e-6}={}){
   if(members.length>2500)warning('CANDIDATE_BUDGET','Geometry junction search withheld above 2500-member preview; use explicit node graph');
   else for(const h of members){
     const p=h.startMm,q=h.endMm,v=sub(q,p),L2=dot(v,v);
+    const minX=Math.min(p[0],q[0])-geometryToleranceMm,maxX=Math.max(p[0],q[0])+geometryToleranceMm,minY=Math.min(p[1],q[1])-geometryToleranceMm,maxY=Math.max(p[1],q[1])+geometryToleranceMm,minZ=Math.min(p[2],q[2])-geometryToleranceMm,maxZ=Math.max(p[2],q[2])+geometryToleranceMm;
     for(const g of members){if(g.id===h.id)continue;for(const [end,w] of [['I',g.startMm],['J',g.endMm]]){
+      // Broad phase only: rejection beyond the tolerance-inflated chord AABB
+      // cannot remove any point accepted by the exact perpendicular residual.
+      if(w[0]<minX||w[0]>maxX||w[1]<minY||w[1]>maxY||w[2]<minZ||w[2]>maxZ)continue;
       const t=dot(sub(w,p),v)/L2;if(t<=geometryToleranceMm/h.lengthMm||t>=1-geometryToleranceMm/h.lengthMm)continue;
       if(norm(sub(w,p.map((x,i)=>x+t*v[i])))<=geometryToleranceMm)candidates.push({hostMemberId:h.id,guestMemberId:g.id,guestEnd:end,stationRatio:t,pointMm:w,status:'PROPOSED_NOT_CONNECTED'});
     }}

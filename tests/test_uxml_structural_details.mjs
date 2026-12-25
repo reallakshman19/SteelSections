@@ -31,3 +31,30 @@ test('all-around weld held and source diagram represents part/hole data only',()
  const m=buildStructuralTakeoff(d);assert.equal(m.welds[0].declaredTotalMm,null);assert(m.holds.some(h=>h.reason.includes('perimeter')));
  const g=buildStructuralDetailSheet(d);assert.equal(g.receipt.structuralInstances,1);assert.equal(g.receipt.details[0].holesRendered,2);assert.equal(g.receipt.status,'NOT_EVALUATED');assert.match(g.svg,/NOT FOR CONSTRUCTION/);assert.match(sourceMtoCSV(m),/DECLARED_NOT_EFFECTIVE/);
 });
+test('steel family is exact and source-bound, not a prefix; unknown mass explicitly withholds subtotal',()=>{
+ const d=detailFixture();
+ for(const material of ['ASTM A36','A36','ASTM A572 Gr.50','Grade 50','S355']){
+   d.ConnectionTemplates[0].parts[0].material=material;
+   const r=buildStructuralTakeoff(d,{densityKgM3:7850});
+   assert.equal(r.parts[0].materialFamily,'STEEL');assert.ok(r.parts[0].materialBasis);
+   assert.equal(r.summary.grossSteelSubtotalEstimate,70+0.0001536*7850);assert.equal(r.summary.unresolvedMaterialPieces,0);
+ }
+ for(const material of ['S355-UNVERIFIED','A36-LIKE','UNKNOWN','']){
+   d.ConnectionTemplates[0].parts[0].material=material;
+   const r=buildStructuralTakeoff(d,{densityKgM3:7850});
+   assert.equal(r.parts[0].steel,null);assert.equal(r.parts[0].materialFamily,'UNRESOLVED');
+   assert.equal(r.summary.unresolvedMaterialPieces,1);assert.equal(r.summary.grossSteelSubtotalEstimate,null);
+   assert.ok(r.holds.some(h=>h.reason.includes('Unresolved part material identity')));assert.match(sourceMtoCSV(r),/MATERIAL_IDENTITY_HOLD/);
+ }
+ d.ConnectionTemplates[0].parts[0].material='NON_SHRINK_GROUT';
+ const r=buildStructuralTakeoff(d,{densityKgM3:7850});assert.equal(r.parts[0].materialFamily,'NON_STEEL');assert.equal(r.summary.grossSteelSubtotalEstimate,70);assert.equal(r.summary.unresolvedMaterialPieces,0);
+});
+test('normal detail sheet exports every unique group, four per A3 with visible continuation and receipt index',()=>{
+ const d=detailFixture(),t=d.ConnectionTemplates[0],c=d.Connections[0];
+ for(let i=2;i<=5;i++){const template=structuredClone(t),connection=structuredClone(c);template.templateId='SYN-FIN-'+i;template.detailRef='S'+i;connection.id='G-to-H-'+i;connection.templateId=template.templateId;connection.detailRef=template.detailRef;d.ConnectionTemplates.push(template);d.Connections.push(connection);}
+ assert.equal(validatePinnedV21(schema,d).valid,true);
+ const v=buildStructuralDetailSheet(d),m=buildStructuralTakeoff(d,{densityKgM3:7850});
+ assert.equal(v.receipt.pageCount,2);assert.equal(v.receipt.omittedGroups,0);assert.deepEqual(v.receipt.pages.map(p=>p.detailRefs),[['S1','S2','S3','S4'],['S5']]);
+ assert.deepEqual(v.receipt.details.map(r=>r.detailRef),m.parts.map(r=>r.detailRef));assert.match(v.svg,/CONTINUED ON NEXT SHEET/);assert.match(v.svg,/SHT-02 \/ 2 of 2/);assert.match(v.svg,/S5  FIN PLATE/);
+ const single=buildStructuralDetailSheet(d,{templateId:'SYN-FIN-5'});assert.equal(single.receipt.pageCount,1);assert.equal(single.receipt.filteredGroups,4);
+});
