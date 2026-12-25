@@ -513,7 +513,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const visible=key===activeHudKey||activeHudKey==="local-box"&&key==="json-box"||
         clauseDockMode&&activeHudKey==="results-box"&&popups.has("results-box")&&key==="inspector-box";
       child.classList.toggle("wb-hud-panel-hidden",!visible);
-      if(visible)child.open=true;
+      // Files has a separate advanced JSON disclosure; preserve its user-controlled state.
+      if(visible&&key!=="json-box")child.open=true;
     }
   }
   function setDock(open,key=activeHudKey,automatic=false){

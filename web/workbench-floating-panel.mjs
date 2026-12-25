@@ -23,7 +23,7 @@ export function createFloatingPanel(host,{key="tool",offset=0,automatic=false,on
  function close(){if(!content)return;last=rect();const returned=content;content=null;panel.hidden=true;observer.disconnect();win.removeEventListener("resize",clamp);onReturn(returned);panel.remove();}
  function open(node,label){
   if(content&&content!==node)close();
-  content=node;title.textContent=label;for(const item of node){body.append(item);item.classList.remove("wb-hud-panel-hidden");item.open=true;}
+  content=node;title.textContent=label;for(const [index,item] of node.entries()){body.append(item);item.classList.remove("wb-hud-panel-hidden");if(index===0)item.open=true;}
   panel.hidden=false;onRaise(panel);
   const stage=host.querySelector(".wb-stage")?.getBoundingClientRect(); const left=automatic?8:stage?stage.left+Math.max(12,(stage.width-last.width)/2):24; const top=stage?stage.top+64:72; position(bounds(last.left??left+offset,last.top??top+offset,last.width,last.height));
   head.focus({preventScroll:true});

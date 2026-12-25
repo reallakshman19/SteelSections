@@ -24,7 +24,14 @@ try:
     expect(q("download-result")).not_to_be_visible()
     page.screenshot(path=str(a.evidence/"01-raw-held.png"))
     page.locator('[data-hud="local-box"]').click()
-    page.get_by_text("Editable canonical model JSON",exact=True).click()
+    json_box=q("json-box")
+    # Advanced disclosure starts closed; clicking it opens the live editor.
+    assert json_box.get_attribute("open") is None
+    json_box.locator("summary").click();expect(q("json")).to_be_visible()
+    # Moving Files to an always-on-top popup and returning must preserve the disclosure.
+    q("dock-toggle").click();expect(page.locator(".wb-floating-panel").filter(has=json_box)).to_be_visible()
+    expect(q("json")).to_be_visible();page.locator(".wb-floating-panel").filter(has=json_box).locator('[data-wb="dock-close"]').click()
+    expect(q("json")).to_be_visible()
     expect(q("raw-repair-review")).to_contain_text("restraint_6dof")
     expect(q("raw-repair-review")).to_contain_text("$/grade")
     q("json").fill(json.dumps(valid));q("solve").click();expect(q("status")).to_contain_text("preview and apply the reviewed raw input repair")
