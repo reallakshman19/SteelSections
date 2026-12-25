@@ -737,6 +737,8 @@ def solve_workbench_v2(
     coupled_sleeper_studies = coupled_sleeper_assess(model, fe, all_combos, use_p_delta, unilateral)
     from core.foundation_resistance import assess_coupled as foundation_assess
     foundation_assess(model,coupled_sleeper_studies,hashes,uls_combos,sls_combos,case_coverage)
+    from core.foundation_stability import assess_coupled_stability
+    assess_coupled_stability(model,coupled_sleeper_studies,uls_combos,sls_combos,case_coverage)
     existing_component_rows = [row for family in ("foundations", "sleepers", "connections")
                                for row in components[family].values()]
     declared_joints = model.design_opts.get("joint_connection_checks", [])
@@ -840,8 +842,10 @@ def solve_workbench_v2(
         scopes.append({"status":"NOT_EVALUATED"})
     if coupled_sleeper_studies:
         capacity_fail=any(x.get("foundation_resistance",{}).get("status")=="FAIL_BOUNDED_SCREEN" for x in coupled_sleeper_studies.values())
-        scopes.append({"status":"FAIL" if capacity_fail else "NOT_EVALUATED"})
+        stability_fail=any(x.get("foundation_stability",{}).get("status")=="FAIL_BOUNDED_SCREEN" for x in coupled_sleeper_studies.values())
+        scopes.append({"status":"FAIL" if capacity_fail or stability_fail else "NOT_EVALUATED"})
         if capacity_fail:warnings.append("COUPLED_FOUNDATION_RESISTANCE_EXCEEDED: a source-bound current case resistance screen exceeds its declared limit; no whole-project qualification.")
+        if stability_fail:warnings.append("COUPLED_FOUNDATION_STABILITY_EXCEEDED: a source-bound current case discrete stability criterion or necessary friction bound is violated at both meshes; no whole-project qualification.")
     overall_status = component_status(*scopes)
 
     return {

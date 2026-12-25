@@ -1,0 +1,89 @@
+{
+  "native_regression": {
+    "passed": 77,
+    "scope": "R19 10 tests incl synthetic exact witnesses, live native three-family contact; R16, prior foundation adjudication and PS04C retained"
+  },
+  "fresh_external": {
+    "OpenSees_version": "3.7.1",
+    "controls": [
+      {
+        "case": "S",
+        "mesh": "coarse",
+        "OpenSees_normal_kn": 2.9999999999999982,
+        "OpenSees_pressure_centroid_x_m": -1.1797018883398556,
+        "OpenSees_first_moment_knm": -3.5391056650195645,
+        "OpenSees_contact_fraction": 0.313953488372093,
+        "OpenSees_peak_kpa": 15.575890149149902,
+        "translation_upper_expected_kn": 0.7999999999999995,
+        "native_translation_upper_kn": 0.8000000000000916,
+        "status": "REVIEW_STATIC_ADMISSIBLE_ONLY",
+        "OpenSees_derived_trial_max_ur": 0.38259120601332325,
+        "native_trial_max_ur": 0.3825912060132281
+      },
+      {
+        "case": "S",
+        "mesh": "fine",
+        "OpenSees_normal_kn": 3.000000000000001,
+        "OpenSees_pressure_centroid_x_m": -1.1791978381349932,
+        "OpenSees_first_moment_knm": -3.5375935144049806,
+        "OpenSees_contact_fraction": 0.3178294573643412,
+        "OpenSees_peak_kpa": 15.577221963706593,
+        "translation_upper_expected_kn": 0.8000000000000003,
+        "native_translation_upper_kn": 0.8000000000000916,
+        "status": "REVIEW_STATIC_ADMISSIBLE_ONLY",
+        "OpenSees_derived_trial_max_ur": 0.39144435284083223,
+        "native_trial_max_ur": 0.3914443528407303
+      },
+      {
+        "case": "U",
+        "mesh": "coarse",
+        "OpenSees_normal_kn": 4.049999999999997,
+        "OpenSees_pressure_centroid_x_m": -1.1797018883398556,
+        "OpenSees_first_moment_knm": -4.777792647776412,
+        "OpenSees_contact_fraction": 0.313953488372093,
+        "OpenSees_peak_kpa": 21.02745170135237,
+        "translation_upper_expected_kn": 1.133999999999999,
+        "native_translation_upper_kn": 1.1340000000001302,
+        "status": "FAIL_NECESSARY_FRICTION_BOUND"
+      },
+      {
+        "case": "U",
+        "mesh": "fine",
+        "OpenSees_normal_kn": 4.05,
+        "OpenSees_pressure_centroid_x_m": -1.1791978381349937,
+        "OpenSees_first_moment_knm": -4.775751244446724,
+        "OpenSees_contact_fraction": 0.3178294573643412,
+        "OpenSees_peak_kpa": 21.0292496510039,
+        "translation_upper_expected_kn": 1.134,
+        "native_translation_upper_kn": 1.1340000000001293,
+        "status": "FAIL_NECESSARY_FRICTION_BOUND"
+      }
+    ],
+    "source": "Fresh independent linear frame/strip springs; synthetic friction limits only. Local friction vector allocation is mathematical, not actual friction traction or project approval."
+  },
+  "desktop": {
+    "rigid_pad_geometry_and_no_equilibrium_hold": [
+      {
+        "width_m": 1.0,
+        "status": "REVIEW_RIGID_CONTACT_GEOMETRY_ONLY",
+        "contact_fraction": 0.7622474902605036
+      },
+      {
+        "width_m": 0.5,
+        "status": "NOT_EVALUATED",
+        "contact_fraction": null
+      }
+    ],
+    "coupled_actual_contact": true,
+    "separate_friction_admissibility_and_necessary_failure": true,
+    "discrete_yaw_infeasible_without_physical_fail": true,
+    "source_only_edit_unchanged_native_mechanics": true,
+    "coupled_stale_hold": true,
+    "trench_concurrent_overturning": true,
+    "trench_stale_hold_and_explicit_rebind": true,
+    "frame_unchanged": true,
+    "page_errors": []
+  },
+  "fixture_sha256": "0fb0af1e6bd0e3e7202a24ca0f91b21b4dfbdf4e86b3202e30a875ced11f921e",
+  "scope": "Local exact pre-integration engineering witness; host qualification and project sources pending. No physical yaw capacity or project approval."
+}

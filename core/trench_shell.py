@@ -279,4 +279,7 @@ def solve_trench_shell(geometry,shell):
     if shell.get("foundation_resistance") is not None:
         from core.foundation_resistance import assess_trench_foundation
         result["foundation_resistance"]=assess_trench_foundation(result,shell["foundation_resistance"])
+    if shell.get("foundation_stability") is not None:
+        from core.foundation_stability import assess_trench_stability
+        result["foundation_stability"]=assess_trench_stability(result,shell["foundation_stability"])
     return result
