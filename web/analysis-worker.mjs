@@ -63,6 +63,7 @@ const sourcePaths = [
   "core/svg_schematic.py",
   "core/template_converter.py",
   "core/trench_rc_combined.py",
+  "core/trench_rc_detailing.py",
   "core/trench_rc_review_witness.py",
   "core/trench_rc_shear.py",
   "core/trench_shell.py",
