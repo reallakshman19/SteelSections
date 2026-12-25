@@ -1,0 +1,1720 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://engineering.local/schemas/uxml-topology-v2.1.schema.json",
+  "title": "UXML Topology v2.1 - Oil & Gas Structural CAD & 3-Tier Connection Contract",
+  "description": "Upgraded UXML schema combining unambiguous member local frames (major/minor axes), hydrated section catalog, derived/explicit grids, 3-tier decoupled connection architecture (Nodes, ConnectionTemplates with Joint Local Frames, thin Connection instances with authorityLevel), base supports, CAD drawing sheet contracts, and skip-allowed HOLD intake bindings.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "profile",
+    "Header",
+    "Units",
+    "Adapter",
+    "GridSystem",
+    "SectionCatalog",
+    "Pipelines",
+    "Components",
+    "Anchors",
+    "Ports",
+    "Segments",
+    "Nodes",
+    "ConnectionTemplates",
+    "Connections",
+    "Supports",
+    "DrawingContract",
+    "HoldLedger"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "uxml-topology-v2.1"
+    },
+    "profile": {
+      "enum": [
+        "UXML-STRUCTURAL-CAD-FULL",
+        "UXML-TOPOLOGY-FULL"
+      ]
+    },
+    "Header": {
+      "type": "object",
+      "required": [
+        "createdBy",
+        "createdAt",
+        "axes",
+        "datumContract"
+      ],
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "modelId": {
+          "type": "string"
+        },
+        "calcDocumentRef": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "axes": {
+          "type": "object",
+          "required": [
+            "version",
+            "stored",
+            "verticalZeroRollRule"
+          ],
+          "properties": {
+            "version": {
+              "const": "uxml-axes/2.1"
+            },
+            "stored": {
+              "type": "object",
+              "required": [
+                "id",
+                "up",
+                "unit",
+                "handedness"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "up": {
+                  "enum": [
+                    "+Z",
+                    "+Y"
+                  ]
+                },
+                "unit": {
+                  "enum": [
+                    "mm",
+                    "m",
+                    "in"
+                  ]
+                },
+                "handedness": {
+                  "const": "RIGHT_HANDED"
+                }
+              }
+            },
+            "source": {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "type": "string"
+                },
+                "up": {
+                  "type": "string"
+                },
+                "map": {
+                  "type": "string"
+                }
+              }
+            },
+            "plantTieIn": {
+              "type": "object",
+              "required": [
+                "status"
+              ],
+              "properties": {
+                "plantNorthDegFromPlusY": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "originEastMm": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "originNorthMm": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "originElevMm": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "enum": [
+                    "CONFIRMED",
+                    "ASSUMED_HOLD",
+                    "SKIPPED"
+                  ]
+                }
+              }
+            },
+            "verticalZeroRollRule": {
+              "type": "object",
+              "description": "Eliminates vertical column roll singularity when memberAxis is parallel to global +Z.",
+              "required": [
+                "webDirAtRollZero",
+                "majorAxisDirAtRollZero",
+                "notationStandard",
+                "status"
+              ],
+              "properties": {
+                "webDirAtRollZero": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "majorAxisDirAtRollZero": {
+                  "$ref": "#/$defs/vec3"
+                },
+                "notationStandard": {
+                  "enum": [
+                    "BS_EN_YY_MAJOR",
+                    "AISC_XX_MAJOR"
+                  ]
+                },
+                "status": {
+                  "enum": [
+                    "CONFIRMED",
+                    "ASSUMED_HOLD",
+                    "SKIPPED"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "datumContract": {
+          "type": "object",
+          "required": [
+            "zZeroMeaning",
+            "beamElevationReference",
+            "status"
+          ],
+          "properties": {
+            "zZeroMeaning": {
+              "enum": [
+                "UNDERSIDE_BASE_PLATE",
+                "TOP_OF_GROUT",
+                "TOP_OF_CONCRETE",
+                "UNVERIFIED_LOCAL_ZERO"
+              ]
+            },
+            "beamElevationReference": {
+              "enum": [
+                "CENTROID",
+                "TOP_OF_STEEL"
+              ]
+            },
+            "status": {
+              "enum": [
+                "CONFIRMED",
+                "ASSUMED_HOLD",
+                "SKIPPED"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "Units": {
+      "type": "object",
+      "required": [
+        "coordinates",
+        "length",
+        "weight",
+        "force",
+        "moment",
+        "rotation"
+      ],
+      "properties": {
+        "coordinates": {
+          "enum": [
+            "MM",
+            "M",
+            "IN",
+            "FT"
+          ]
+        },
+        "bore": {
+          "enum": [
+            "MM",
+            "IN"
+          ]
+        },
+        "length": {
+          "enum": [
+            "MM",
+            "M",
+            "IN",
+            "FT"
+          ]
+        },
+        "weight": {
+          "enum": [
+            "KG",
+            "MT",
+            "LB"
+          ]
+        },
+        "force": {
+          "enum": [
+            "kN",
+            "N",
+            "kip"
+          ]
+        },
+        "moment": {
+          "enum": [
+            "kN-m",
+            "N-mm",
+            "kip-ft"
+          ]
+        },
+        "rotation": {
+          "const": "DEGREES"
+        }
+      }
+    },
+    "Adapter": {
+      "type": "object",
+      "required": [
+        "schema",
+        "idNamespace"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "idNamespace": {
+          "type": "string"
+        },
+        "upgradedFrom": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "datasetVersions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "GridSystem": {
+      "type": "object",
+      "required": [
+        "xGrids",
+        "yGrids",
+        "levels"
+      ],
+      "properties": {
+        "xGrids": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "coordMm",
+              "source"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "coordMm": {
+                "type": "number"
+              },
+              "source": {
+                "enum": [
+                  "EXPLICIT",
+                  "DERIVED_FROM_COLUMNS"
+                ]
+              }
+            }
+          }
+        },
+        "yGrids": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "coordMm",
+              "source"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "coordMm": {
+                "type": "number"
+              },
+              "source": {
+                "enum": [
+                  "EXPLICIT",
+                  "DERIVED_FROM_COLUMNS"
+                ]
+              }
+            }
+          }
+        },
+        "levels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "nominalZMm",
+              "actualTosMm",
+              "referenceKind"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "nominalZMm": {
+                "type": "number"
+              },
+              "actualTosMm": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "referenceKind": {
+                "enum": [
+                  "BASE",
+                  "STEEL_TIER",
+                  "CABLE_TRAY_BOT",
+                  "PIPE_BOP"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "SectionCatalog": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "sectionId",
+          "catalogueRef",
+          "profileShape",
+          "D_mm",
+          "B_mm",
+          "tw_mm",
+          "tf_mm",
+          "massKgPerM"
+        ],
+        "properties": {
+          "sectionId": {
+            "type": "string"
+          },
+          "catalogueRef": {
+            "type": "string"
+          },
+          "profileShape": {
+            "enum": [
+              "I_SECTION",
+              "CHANNEL",
+              "ANGLE",
+              "RHS",
+              "CHS",
+              "U_TRAY",
+              "PLATE"
+            ]
+          },
+          "D_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "B_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "tw_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "tf_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "r_mm": {
+            "type": "number",
+            "minimum": 0
+          },
+          "massKgPerM": {
+            "type": "number",
+            "minimum": 0
+          },
+          "majorAxisLabel": {
+            "type": "string"
+          },
+          "minorAxisLabel": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Pipelines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "pipelineRef",
+          "name",
+          "componentIds",
+          "componentCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "pipelineRef": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "componentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "componentCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lengthUnit": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Components": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "pipelineRef",
+          "sectionRef",
+          "material",
+          "orientation",
+          "localFrame",
+          "physicalEnds",
+          "draftingRole",
+          "anchorIds",
+          "portIds",
+          "segmentIds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "STEEL-MEMBER",
+              "CABLE-TRAY",
+              "EQUIPMENT-REF",
+              "PIPE-SLEEPER"
+            ]
+          },
+          "pipelineRef": {
+            "type": "string"
+          },
+          "sectionRef": {
+            "type": "string"
+          },
+          "material": {
+            "type": "string"
+          },
+          "orientation": {
+            "enum": [
+              "VERTICAL",
+              "HORIZONTAL",
+              "INCLINED"
+            ]
+          },
+          "localFrame": {
+            "type": "object",
+            "description": "Right-handed orthonormal basis in stored global coordinates: memberAxis x majorAxis = webPlaneAxis.",
+            "required": [
+              "memberAxis",
+              "majorAxis",
+              "webPlaneAxis",
+              "rollDeg",
+              "insertionPoint",
+              "axisParityChecked"
+            ],
+            "properties": {
+              "memberAxis": {
+                "$ref": "#/$defs/vec3"
+              },
+              "majorAxis": {
+                "$ref": "#/$defs/vec3"
+              },
+              "webPlaneAxis": {
+                "$ref": "#/$defs/vec3"
+              },
+              "rollDeg": {
+                "type": "number"
+              },
+              "insertionPoint": {
+                "enum": [
+                  "CENTROID",
+                  "TOP-CENTRE",
+                  "BOTTOM-CENTRE"
+                ]
+              },
+              "axisParityChecked": {
+                "type": "boolean"
+              }
+            }
+          },
+          "physicalEnds": {
+            "type": "object",
+            "required": [
+              "startSetbackMm",
+              "endSetbackMm",
+              "workPointLengthMm",
+              "cutLengthMm"
+            ],
+            "properties": {
+              "startSetbackMm": {
+                "type": "number",
+                "minimum": 0
+              },
+              "endSetbackMm": {
+                "type": "number",
+                "minimum": 0
+              },
+              "workPointLengthMm": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "cutLengthMm": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "startCope": {
+                "$ref": "#/$defs/copeSpec"
+              },
+              "endCope": {
+                "$ref": "#/$defs/copeSpec"
+              }
+            }
+          },
+          "draftingRole": {
+            "type": "object",
+            "required": [
+              "discipline",
+              "cadLayer",
+              "lineStyle",
+              "showAxisSymbol",
+              "memberMark"
+            ],
+            "properties": {
+              "discipline": {
+                "enum": [
+                  "STRUCTURAL_PRIMARY",
+                  "STRUCTURAL_SECONDARY",
+                  "ELECTRICAL_REFERENCE",
+                  "PIPING_REFERENCE"
+                ]
+              },
+              "cadLayer": {
+                "type": "string"
+              },
+              "lineStyle": {
+                "enum": [
+                  "CONTINUOUS",
+                  "DASHED_PHANTOM"
+                ]
+              },
+              "showAxisSymbol": {
+                "type": "boolean"
+              },
+              "memberMark": {
+                "type": "string"
+              }
+            }
+          },
+          "anchorIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2
+          },
+          "portIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2
+          },
+          "segmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "confidence": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Anchors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "componentId",
+          "role",
+          "point"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "componentId": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "EP1",
+              "EP2",
+              "SUPPORT",
+              "INTERMEDIATE"
+            ]
+          },
+          "point": {
+            "$ref": "#/$defs/point3"
+          }
+        }
+      }
+    },
+    "Ports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "componentId",
+          "anchorId",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "componentId": {
+            "type": "string"
+          },
+          "anchorId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "componentId",
+          "type",
+          "startAnchorId",
+          "endAnchorId",
+          "length",
+          "lengthUnit"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "componentId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "startAnchorId": {
+            "type": "string"
+          },
+          "endAnchorId": {
+            "type": "string"
+          },
+          "length": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "lengthUnit": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Nodes": {
+      "type": "array",
+      "description": "Tier 1: Physical 3D joint intersections grouping all incident members meeting within work-point tolerance.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "pointMm",
+          "gridRef",
+          "levelId",
+          "nodeKind",
+          "primaryMemberId",
+          "incomingEnds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "pointMm": {
+            "$ref": "#/$defs/point3"
+          },
+          "toleranceMm": {
+            "type": "number",
+            "default": 2.0
+          },
+          "gridRef": {
+            "type": "string"
+          },
+          "levelId": {
+            "type": "string"
+          },
+          "nodeKind": {
+            "enum": [
+              "COLUMN_BASE",
+              "COLUMN_JOINT",
+              "BEAM_TO_BEAM",
+              "TRAY_SUPPORT_NODE"
+            ]
+          },
+          "primaryMemberId": {
+            "type": "string"
+          },
+          "multiAxisConflictCheck": {
+            "type": "object",
+            "properties": {
+              "hasFlangeAndWebEntry": {
+                "type": "boolean"
+              },
+              "hasOpposingBeams": {
+                "type": "boolean"
+              },
+              "notes": {
+                "type": "string"
+              }
+            }
+          },
+          "incomingEnds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "componentId",
+                "end",
+                "entryFace",
+                "arrivalAngleDeg"
+              ],
+              "properties": {
+                "componentId": {
+                  "type": "string"
+                },
+                "end": {
+                  "enum": [
+                    "EP1",
+                    "EP2",
+                    "SPAN"
+                  ]
+                },
+                "entryFace": {
+                  "$ref": "#/$defs/entryFaceEnum"
+                },
+                "arrivalAngleDeg": {
+                  "type": "number"
+                },
+                "depthDeltaMm": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "clashFlags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ConnectionTemplates": {
+      "type": "array",
+      "description": "Tier 2: Reusable standard connection assemblies defined in a right-handed Joint Local Coordinate Frame (+Xj along incoming beam away from WP, +Zj web up, +Yj = Zj x Xj).",
+      "items": {
+        "type": "object",
+        "required": [
+          "templateId",
+          "detailRef",
+          "family",
+          "fixity",
+          "gaSymbol",
+          "applicableEntryFaces",
+          "jointLocalFrameConvention",
+          "setbackRule",
+          "parts",
+          "boltGroups",
+          "welds"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string"
+          },
+          "detailRef": {
+            "type": "string"
+          },
+          "family": {
+            "enum": [
+              "FIN_PLATE",
+              "EXTENDED_FIN_PLATE",
+              "FLUSH_END_PLATE",
+              "EXTENDED_END_PLATE_MOMENT",
+              "HAUNCHED_MOMENT",
+              "COPED_FIN_PLATE",
+              "GUSSET_BRACE",
+              "PINNED_BASE_PLATE",
+              "MOMENT_BASE_PLATE",
+              "TRAY_HOLD_DOWN_CLIP"
+            ]
+          },
+          "fixity": {
+            "enum": [
+              "PINNED_SHEAR",
+              "MOMENT_RIGID",
+              "PARTIAL",
+              "PINNED_BASE",
+              "FIXED_MOMENT_BASE",
+              "BEARING_CLIP"
+            ]
+          },
+          "gaSymbol": {
+            "enum": [
+              "NONE_DEFAULT_SHEAR",
+              "FILLED_TRIANGLE_MOMENT",
+              "BASE_PLATE_TAG",
+              "DETAIL_BUBBLE_ONLY"
+            ]
+          },
+          "applicableEntryFaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/entryFaceEnum"
+            },
+            "minItems": 1
+          },
+          "jointLocalFrameConvention": {
+            "type": "object",
+            "required": [
+              "origin",
+              "plusXj",
+              "plusZj",
+              "plusYj"
+            ],
+            "properties": {
+              "origin": {
+                "const": "WORK_POINT"
+              },
+              "plusXj": {
+                "type": "string"
+              },
+              "plusZj": {
+                "type": "string"
+              },
+              "plusYj": {
+                "type": "string"
+              }
+            }
+          },
+          "setbackRule": {
+            "type": "object",
+            "required": [
+              "mode",
+              "clearanceMm"
+            ],
+            "properties": {
+              "mode": {
+                "enum": [
+                  "FACE_PLUS_CLEARANCE",
+                  "FLANGE_TIP_PLUS_CLEARANCE",
+                  "FIXED_MM",
+                  "BEARING_GAP_MM"
+                ]
+              },
+              "clearanceMm": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          },
+          "copeRule": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "mode": {
+                "enum": [
+                  "NONE",
+                  "AUTO_WHEN_FLUSH_FLANGE",
+                  "ALWAYS"
+                ]
+              },
+              "topFlange": {
+                "type": "boolean"
+              },
+              "bottomFlange": {
+                "type": "boolean"
+              },
+              "verticalClearanceMm": {
+                "type": "number"
+              },
+              "horizontalClearanceMm": {
+                "type": "number"
+              },
+              "cornerRadiusMm": {
+                "type": "number"
+              }
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "partKey",
+                "shape",
+                "material",
+                "thicknessMm",
+                "lengthXjMm",
+                "heightZjMm",
+                "originLocalMm"
+              ],
+              "properties": {
+                "partKey": {
+                  "type": "string"
+                },
+                "shape": {
+                  "enum": [
+                    "RECT_PLATE",
+                    "BASE_PLATE",
+                    "STIFFENER_PLATE",
+                    "GUSSET_PLATE",
+                    "CLIP_BRACKET",
+                    "GROUT_PAD",
+                    "CONCRETE_PEDESTAL"
+                  ]
+                },
+                "material": {
+                  "type": "string"
+                },
+                "thicknessMm": {
+                  "type": "number"
+                },
+                "lengthXjMm": {
+                  "type": "number"
+                },
+                "heightZjMm": {
+                  "type": "number"
+                },
+                "widthYjMm": {
+                  "type": "number"
+                },
+                "originLocalMm": {
+                  "$ref": "#/$defs/localPoint3"
+                },
+                "attachSide": {
+                  "enum": [
+                    "NEAR_SIDE_POS_YJ",
+                    "FAR_SIDE_NEG_YJ",
+                    "CENTERED_YJ",
+                    "BOTH_SIDES"
+                  ]
+                }
+              }
+            }
+          },
+          "boltGroups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "groupKey",
+                "grade",
+                "diameterMm",
+                "holeDiameterMm",
+                "rows",
+                "cols",
+                "installationClass"
+              ],
+              "properties": {
+                "groupKey": {
+                  "type": "string"
+                },
+                "grade": {
+                  "type": "string"
+                },
+                "diameterMm": {
+                  "type": "number"
+                },
+                "holeDiameterMm": {
+                  "type": "number"
+                },
+                "holeType": {
+                  "enum": [
+                    "STANDARD",
+                    "OVERSIZED",
+                    "SHORT_SLOTTED",
+                    "LONG_SLOTTED"
+                  ]
+                },
+                "installationClass": {
+                  "enum": [
+                    "SNUG_TIGHT",
+                    "PRETENSIONED_HSFG",
+                    "ANCHOR_CAST_IN",
+                    "ANCHOR_POST_INSTALLED"
+                  ]
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "cols": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "firstBoltXjMm": {
+                  "type": "number"
+                },
+                "centerZjMm": {
+                  "type": "number"
+                },
+                "pitchZjMm": {
+                  "type": "number"
+                },
+                "gaugeXjMm": {
+                  "type": "number"
+                },
+                "gaugeYjMm": {
+                  "type": "number"
+                },
+                "minEdgeEndMm": {
+                  "type": "number"
+                },
+                "embedmentMm": {
+                  "type": "number"
+                },
+                "projectionMm": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "welds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/weldSpec"
+            }
+          }
+        }
+      }
+    },
+    "Connections": {
+      "type": "array",
+      "description": "Tier 3: Thin per-joint instance binding an incoming member end to a Node and ConnectionTemplate with explicit authorityLevel and optional overrides.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "nodeId",
+          "templateId",
+          "detailRef",
+          "authorityLevel",
+          "supportingComponentId",
+          "supportedComponentId",
+          "supportedEnd",
+          "entryFace",
+          "jointLocalFrame",
+          "resolvedGeometry",
+          "designForces",
+          "overrides",
+          "holdIds",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detailRef": {
+            "type": "string"
+          },
+          "authorityLevel": {
+            "enum": [
+              "INTENT_ONLY",
+              "TYPICAL_STANDARD",
+              "SHOP_EXACT"
+            ]
+          },
+          "supportingComponentId": {
+            "type": "string"
+          },
+          "supportedComponentId": {
+            "type": "string"
+          },
+          "supportedEnd": {
+            "enum": [
+              "EP1",
+              "EP2",
+              "SPAN"
+            ]
+          },
+          "entryFace": {
+            "$ref": "#/$defs/entryFaceEnum"
+          },
+          "jointLocalFrame": {
+            "type": "object",
+            "required": [
+              "originMm",
+              "xj",
+              "yj",
+              "zj"
+            ],
+            "properties": {
+              "originMm": {
+                "$ref": "#/$defs/point3"
+              },
+              "xj": {
+                "$ref": "#/$defs/vec3"
+              },
+              "yj": {
+                "$ref": "#/$defs/vec3"
+              },
+              "zj": {
+                "$ref": "#/$defs/vec3"
+              }
+            }
+          },
+          "resolvedGeometry": {
+            "type": "object",
+            "required": [
+              "setbackMm",
+              "cope"
+            ],
+            "properties": {
+              "setbackMm": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cope": {
+                "$ref": "#/$defs/copeSpec"
+              }
+            }
+          },
+          "designForces": {
+            "type": "object",
+            "required": [
+              "basis",
+              "showOnGaPlan"
+            ],
+            "properties": {
+              "basis": {
+                "enum": [
+                  "STAAD_FACTORED",
+                  "GENERAL_NOTE_DEFAULT",
+                  "NON_STRUCTURAL_CLIP",
+                  "PENDING_HOLD"
+                ]
+              },
+              "showOnGaPlan": {
+                "type": "boolean"
+              },
+              "governingCombo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shearKn": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "axialKn": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "momentKnm": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "overrides": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "holdIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "enum": [
+              "CONFIRMED",
+              "PROVISIONAL_DEFAULT_HOLD",
+              "HOLD_BY_FABRICATOR"
+            ]
+          }
+        }
+      }
+    },
+    "Supports": {
+      "type": "array",
+      "description": "Column base support instances bound to a Node and base-plate ConnectionTemplate, plus optional civil ULS/SLS reaction summary links.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "nodeId",
+          "templateId",
+          "detailRef",
+          "authorityLevel",
+          "componentId",
+          "anchorPointMm",
+          "fixity",
+          "groutMm",
+          "pedestal",
+          "civilHandoverRef",
+          "overrides",
+          "holdIds",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "detailRef": {
+            "type": "string"
+          },
+          "authorityLevel": {
+            "enum": [
+              "INTENT_ONLY",
+              "TYPICAL_STANDARD",
+              "SHOP_EXACT"
+            ]
+          },
+          "componentId": {
+            "type": "string"
+          },
+          "anchorPointMm": {
+            "$ref": "#/$defs/point3"
+          },
+          "fixity": {
+            "enum": [
+              "PINNED_BASE",
+              "FIXED_MOMENT_BASE"
+            ]
+          },
+          "groutMm": {
+            "type": "number",
+            "minimum": 0
+          },
+          "pedestal": {
+            "type": "object",
+            "required": [
+              "lengthX_mm",
+              "widthY_mm",
+              "concreteGrade",
+              "hatchPattern"
+            ],
+            "properties": {
+              "lengthX_mm": {
+                "type": "number"
+              },
+              "widthY_mm": {
+                "type": "number"
+              },
+              "concreteGrade": {
+                "type": "string"
+              },
+              "hatchPattern": {
+                "const": "CONCRETE_AGGREGATE"
+              }
+            }
+          },
+          "civilHandoverRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overrides": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "holdIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "enum": [
+              "CONFIRMED",
+              "PROVISIONAL_DEFAULT_HOLD"
+            ]
+          }
+        }
+      }
+    },
+    "DrawingContract": {
+      "type": "object",
+      "required": [
+        "sheets",
+        "generalNotes",
+        "draftingStandards"
+      ],
+      "properties": {
+        "sheets": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "generalNotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "draftingStandards": {
+          "type": "object",
+          "required": [
+            "weldSymbolStandard",
+            "dimensionTickStyle",
+            "columnPlanSymbolExaggeration",
+            "showHiddenWebLinesInFlangeView"
+          ],
+          "properties": {
+            "weldSymbolStandard": {
+              "enum": [
+                "ISO_2553",
+                "AWS_A2.4"
+              ]
+            },
+            "dimensionTickStyle": {
+              "enum": [
+                "ARCHITECTURAL_45DEG",
+                "CLOSED_ARROW"
+              ]
+            },
+            "columnPlanSymbolExaggeration": {
+              "type": "number"
+            },
+            "showHiddenWebLinesInFlangeView": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "HoldLedger": {
+      "type": "array",
+      "description": "Skip-allowed UI intake controls bound directly to spatial HOLD clouds.",
+      "items": {
+        "type": "object",
+        "required": [
+          "holdId",
+          "category",
+          "status",
+          "skipAllowed",
+          "uiFieldKey",
+          "uiControlType",
+          "defaultApplied",
+          "affectedEntityIds",
+          "cloudAnchorMm",
+          "description"
+        ],
+        "properties": {
+          "holdId": {
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "GEOMETRY_CLASH",
+              "AXIS_ORIENTATION",
+              "CONNECTION_INTENT",
+              "CABLE_TRAY_INTERFACE",
+              "PLANT_DATUM"
+            ]
+          },
+          "status": {
+            "enum": [
+              "OPEN_HOLD",
+              "SKIPPED_USING_DEFAULT",
+              "RESOLVED"
+            ]
+          },
+          "skipAllowed": {
+            "type": "boolean"
+          },
+          "uiFieldKey": {
+            "type": "string"
+          },
+          "uiControlType": {
+            "enum": [
+              "RADIO",
+              "SELECT",
+              "NUMBER_MM",
+              "COORDINATE_TRIPLE",
+              "TEXT"
+            ]
+          },
+          "uiOptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "defaultApplied": {
+            "type": "string"
+          },
+          "affectedEntityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cloudAnchorMm": {
+            "$ref": "#/$defs/point3"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "point3": {
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        }
+      }
+    },
+    "localPoint3": {
+      "type": "object",
+      "required": [
+        "xj",
+        "yj",
+        "zj"
+      ],
+      "properties": {
+        "xj": {
+          "type": "number"
+        },
+        "yj": {
+          "type": "number"
+        },
+        "zj": {
+          "type": "number"
+        }
+      }
+    },
+    "entryFaceEnum": {
+      "enum": [
+        "COLUMN_FLANGE_MAJOR",
+        "COLUMN_WEB_MINOR",
+        "BEAM_WEB_COPED",
+        "BEAM_WEB_UNCOPED",
+        "COLUMN_BASE_SEAT",
+        "TOP_FLANGE_SEATING"
+      ]
+    },
+    "copeSpec": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "topFlange",
+        "bottomFlange",
+        "depthMm",
+        "lengthMm",
+        "radiusMm"
+      ],
+      "properties": {
+        "topFlange": {
+          "type": "boolean"
+        },
+        "bottomFlange": {
+          "type": "boolean"
+        },
+        "depthMm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "lengthMm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "radiusMm": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "weldSpec": {
+      "type": "object",
+      "required": [
+        "weldKey",
+        "standard",
+        "weldType",
+        "legMm",
+        "sides",
+        "allAround",
+        "fieldWeld",
+        "seamStartLocalMm",
+        "seamEndLocalMm"
+      ],
+      "properties": {
+        "weldKey": {
+          "type": "string"
+        },
+        "standard": {
+          "enum": [
+            "ISO_2553",
+            "AWS_A2.4"
+          ]
+        },
+        "weldType": {
+          "enum": [
+            "FILLET",
+            "CJP_BUTT",
+            "PJP_BUTT"
+          ]
+        },
+        "legMm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "sides": {
+          "enum": [
+            "ARROW_SIDE",
+            "OTHER_SIDE",
+            "BOTH_SIDES"
+          ]
+        },
+        "allAround": {
+          "type": "boolean"
+        },
+        "fieldWeld": {
+          "type": "boolean"
+        },
+        "seamStartLocalMm": {
+          "$ref": "#/$defs/localPoint3"
+        },
+        "seamEndLocalMm": {
+          "$ref": "#/$defs/localPoint3"
+        }
+      }
+    }
+  }
+}

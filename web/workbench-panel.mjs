@@ -1,3 +1,4 @@
+import {mountStructuralExchange} from "./uxml/structural-panel.mjs";
 import {loadStiffnessReferences,declaredStiffnessBasis} from "./workbench-material-basis.mjs";
 import {renderLineLoadEditor} from "./workbench-line-loads.mjs";
 import {codeBasisDisplay} from "./design-fields.mjs";
@@ -152,6 +153,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <label data-wb="modal-mode-label" hidden>Mode <select data-wb="modal-mode"></select></label>
     <label>Inspect joint <select data-wb="shear-node"><option value="">Select result joint</option></select></label><pre data-wb="shear-node-result" style="white-space:pre-wrap"></pre>
   </details>
+  <details data-wb="uxml-panel" class="wb-inspector"><summary>Structural UXML exchange · source preview</summary><div data-wb="uxml-preview"></div></details>
   <details data-wb="staad-panel" class="wb-inspector">
     <summary>STAAD.Pro analytical export · configurable</summary>
     <p>Frame input only. No STAAD run or code design verification. Configure the output and review any limitations before download.</p>
@@ -482,7 +484,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const resize=document.createElement("div");resize.className="wb-hud-resize";resize.tabIndex=0;resize.setAttribute("role","separator");resize.setAttribute("aria-label","Resize context inspector");resize.setAttribute("aria-orientation","vertical");workspace.append(resize);
   const dockResize=dock.querySelector(".wb-dock-resize");
   let dockedBox=null,dockedOriginalIndex=-1,clauseDockMode=false;
-  const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","environmental-loads-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box","staad-panel","shear-panel"]);
+  const dockable=new Set(["settings-box","member-loads-box","bulk-load-box","environmental-loads-box","joint-box","joint-context-box","foundation-rebar-box","sleeper-box","results-box","schedule-report-box","section-catalogue-box","staad-panel","shear-panel","uxml-panel"]);
   function setDock(open){
     if(dockedBox){
       const wasClause=clauseDockMode&&dockedBox===q("results-box"),index=dockedOriginalIndex;
@@ -522,7 +524,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     ["loads","Loads",[["member-loads-box","Loads"],["bulk-load-box","Load register"],["environmental-loads-box","Environmental loads"],["physical-stub-box","Physical stub"]]],
     ["connections","Connections",[["joint-context-box","Connections"],["joint-box","Weld / bolt capacity"],["foundation-rebar-box","Foundations"],["sleeper-box","Sleepers"]]],
     ["analyze","Analyze",[["health-box","Model health"],["study-box","H/L study"],["shear-panel","Shear-flexible comparison"]]],
-    ["review","Review & report",[["results-box","Results"],["schedule-report-box","MTO / Report"],["staad-panel","STAAD export"]]]
+    ["review","Review & report",[["results-box","Results"],["schedule-report-box","MTO / Report"],["staad-panel","STAAD export"],["uxml-panel","UXML exchange"]]]
   ];
   const sections=workflow.flatMap(([,,items])=>items);
   const groupByPanel=new Map(workflow.flatMap(([id,label,items])=>items.map(([key])=>[key,{id,label}])));
@@ -625,6 +627,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     b.onclick=()=>showHud(key,{focus:true});nav.append(b);
   }
   const moreNav=document.createElement("button");moreNav.type="button";moreNav.className="secondary wb-quick-nav-toggle";moreNav.textContent="All panels ▸";moreNav.onclick=()=>{hud.classList.remove("wb-quick-card");syncToolArrows();};nav.append(moreNav);
+  mountStructuralExchange(q("uxml-preview"));
   showHud("inspector-box");
 
   let selectedId = null;
