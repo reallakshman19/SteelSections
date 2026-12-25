@@ -10,3 +10,5 @@ Owner source package: UXML topology v2.1 schema/XSD (schema SHA pinned below); o
 Next: D02 typed geometry draft import into existing workbench with explicit unresolved structural connection intent, project datum and read-only GA projection. D03/D04 grouped connection/base templates, D05 full detail/MTO plus analysis-rich source receipts, D06 actual downstream browser & engineering qualification. User data excluded from public fixtures.
 f8191740bd53d93afcc2e0b82045cb16ab2fca93b345506e3e82707325d132a4  web/uxml/schema/uxml-topology-v2.1.schema.json
 2681c7818a6f6029966f97eda123afaa085f271ff3ddac2cacd3c8a1839700fb  web/uxml/schema/uxml-topology-v2.1.xsd
+
+D01 hosted initial gate found generated worker source inventory lacked new loadable UXML fixture; all builds correctly refused before desktop. Root cause: static inventory enumerates all data files. Run build_pages.py --sync-worker-source-paths; worker manifest includes fixture, no solver or tolerance change. Repeat exact CI.
