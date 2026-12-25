@@ -49,6 +49,18 @@ def result_body(payload, additive_receipts=None):
  # Validate every new field against the actual case roster and governing
  # source BEFORE removing this one named additive field from comparison.
  if additive_receipts is not None:
+  receipt=r.pop("engineering_status",None)
+  assert receipt and receipt["schema"]=="steel-sections/engineering-status/v1"
+  # The matched linear journeys must preserve the old boolean and every
+  # numerical output. Independently validate exactly this additive contract.
+  d=receipt["deflection"];expected_deflection="PASS" if r["max_defl_mm"]<=r["defl_limit_mm"] else "FAIL"
+  assert d["status"]==expected_deflection and d["coverage_complete"] and r["defl_ok"]==(expected_deflection=="PASS")
+  assert d["max_mm"]==r["max_defl_mm"] and d["limit_mm"]==r["defl_limit_mm"]
+  eq=r["equilibrium_by_combo"];summary=receipt["equilibrium"]
+  assert set(summary["by_combo"])==set(eq)
+  assert summary["coverage_complete"] and summary["combination_count"]==len(eq)
+  assert all(summary["by_combo"][k]["status"]==v["status"] for k,v in eq.items())
+  assert summary["status"]==("FAIL" if any(v["status"]=="FAIL" for v in eq.values()) else "PASS")
   expected=set(r.get("combination_factors",{}).get("ULS",{}))
   for mid,member in r.get("steel_design",{}).get("members",{}).items():
    added=member.pop("case_checks",None)
@@ -435,7 +447,7 @@ try:
   paired.append({"journey":name,"baseline_actions":bz["actions"],"candidate_actions":cz["actions"],"baseline_source_preparation_stages":len(bz["external_preparation_stages"]),"candidate_source_preparation_stages":len(cz["external_preparation_stages"]),
     "baseline_harness_actions":bz["harness_only_actions"],"candidate_harness_actions":cz["harness_only_actions"],"baseline_eq":bz["observed"]["equilibrium"],"candidate_eq":cz["observed"]["equilibrium"],"baseline_status":bz["observed"]["overall"],"candidate_status":cz["observed"]["overall"],"physical_match":True,"engineering_result_match":True,"new_case_receipt_members":len(extra_checks),"new_case_receipt_rows":sum(extra_checks.values()),"exact_solver_input_hash_match":br["input_sha256"]==cr["input_sha256"],"geometry_stiffness_load_hashes_match":True,"physical_float_variations":len(model_diffs),"result_float_variations":len(result_diffs),"max_result_absolute_drift":max([x[3] for x in result_diffs],default=0)})
   print("PAIRED",paired[-1],flush=True)
- receipt={"method":"Scripted semantic UI operations, one per explicit click/select/fill/check/file chooser; evidence-only exports and automated source prep separately; no human time or pointer click count, no manufactured savings. 1440×900 desktop. Compare complete physical model apart from revision and new source custody; compare complete pre-existing engineering result minus runtime timings with 1e-8 tolerance; validate only additive UR03 case_checks separately against current cases and governing source.",
+ receipt={"method":"Scripted semantic UI operations, one per explicit click/select/fill/check/file chooser; evidence-only exports and automated source prep separately; no human time or pointer click count, no manufactured savings. 1440×900 desktop. Compare complete physical model apart from revision and new source custody; compare complete pre-existing engineering result minus runtime timings with 1e-8 tolerance; validate additive UR03 case_checks and engineering-status/v1 separately against current cases, source and unchanged linear checks.",
  "baseline_manifest_sha256":hashlib.sha256((a.baseline/"build-manifest.json").read_bytes()).hexdigest(),"candidate_manifest_sha256":hashlib.sha256((a.site/"build-manifest.json").read_bytes()).hexdigest(),"paired":paired,"startup_single_cold_sample_ms":{"baseline":runs[0].cold_ready_ms,"candidate":runs[1].cold_ready_ms,"note":"One automated initial engine-ready sample per fresh browser context; not a speed benchmark."},
  "totals":{"baseline_actions":sum(x["baseline_actions"] for x in paired),"candidate_actions":sum(x["candidate_actions"] for x in paired),"baseline_prep_stages":sum(x["baseline_source_preparation_stages"] for x in paired),"candidate_prep_stages":sum(x["candidate_source_preparation_stages"] for x in paired),"equilibrium_each":sum(x["baseline_eq"] for x in paired)},"human_trial":False,"engineering_qualification":False}
  (a.evidence/"matched-receipt.json").write_text(json.dumps(receipt,indent=2));print(json.dumps(receipt,indent=2),flush=True)

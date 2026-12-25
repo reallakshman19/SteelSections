@@ -160,7 +160,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   trace.dataset.clauseTrace=chosen.receipt_id;trace.append(node("p",chosen.entity_id+" · "+chosen.combo_id+" · "+(chosen.clause??chosen.mechanism_id)+" · "+chosen.status+" · "+chosen.validation));
   if(chosen.station)trace.append(node("p",(chosen.station.kind==="NATIVE_EXACT_EXTREMUM"?"Actual exact native extremum ":"Actual sampled station ")+chosen.station.x_m+" m ("+chosen.station.side+")"));
   if(chosen.reason)trace.append(node("p",chosen.reason));
-  if(chosen.diagnostic_utilization!=null)trace.append(node("p","UNBALANCED NATIVE DEMAND — diagnostic UR "+fmt(chosen.diagnostic_utilization)+"; assessed ratio unavailable."));
+  if(chosen.diagnostic_utilization!=null)trace.append(node("p",(chosen.demand_integrity?.status==="FAIL"?"UNBALANCED NATIVE DEMAND":"UNVERIFIED NATIVE DEMAND")+" — diagnostic UR "+fmt(chosen.diagnostic_utilization)+"; assessed ratio unavailable."));
   for(const s of chosen.steps??[]){
    const div=node("div");div.className="clause-trace-step";div.dataset.clauseStep=s.id;mark(div,s.input_ids.some(id=>linked.inputIds.has(id)));
    div.append(node("strong",s.label+" = "+fmt(s.value)+" "+s.unit));

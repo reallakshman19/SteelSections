@@ -1,3 +1,4 @@
+const demandHeld=r=>["PHYSICAL_EQUILIBRIUM_FAIL","PHYSICAL_EQUILIBRIUM_NOT_EVALUATED"].includes(r?.demand_integrity_status);
 // View-only projection of actual solver resistance records, never stress inference.
 const finite=x=>typeof x==="number"&&Number.isFinite(x);
 export const UR_BINS=Object.freeze([
@@ -29,7 +30,7 @@ export function memberHeatDatum(result,id){
   const r=rows&&Object.hasOwn(rows,id)?rows[id]:null;
   const status=typeof r?.Status==="string"?r.Status:(result?.steel_design?.status==="NOT_EVALUATED"?"NOT_EVALUATED":"NOT_REPORTED");
   const raw=finite(r?.["Gov. UR"])&&r["Gov. UR"]>=0?r["Gov. UR"]:finite(r?.["Diagnostic Gov. UR"])?r["Diagnostic Gov. UR"]:null;
-  if(r?.demand_integrity_status==="PHYSICAL_EQUILIBRIUM_FAIL"){const fail=status==="FAIL"||raw>1;return {id,status:fail?"FAIL":"NOT_EVALUATED",ratio:null,rawRatio:raw,lowerBound:false,hardFailure:fail,fail,review:false,style:fail?"hard":"missing",label:fail?"DIAG FAIL":"N/E diag",combo:r["Gov. Combo"]??null,code:result?.steel_design?.code_basis??null,sourcePath:"result.steel_design.members."+id,scope:"Unbalanced named ULS · diagnostic only",warning:r["Review warnings"]};}
+  if(demandHeld(r)){const fail=status==="FAIL"||raw>1;return {id,status:fail?"FAIL":"NOT_EVALUATED",ratio:null,rawRatio:raw,lowerBound:false,hardFailure:fail,fail,review:false,style:fail?"hard":"missing",label:fail?"DIAG FAIL":"N/E diag",combo:r["Gov. Combo"]??null,code:result?.steel_design?.code_basis??null,sourcePath:"result.steel_design.members."+id,scope:(r.demand_integrity_status==="PHYSICAL_EQUILIBRIUM_FAIL"?"Unbalanced":"Unverified")+" named ULS · diagnostic only",warning:r["Review warnings"]};}
   const lower=r?.["Gov. UR is lower bound"]===true;
   const hardFailure=Boolean(r?.resistance_limit)||status==="FAIL"&&(raw===null||raw<=1);
   const assessed=["PASS","REVIEW","FAIL"].includes(status)&&raw!==null&&!r?.resistance_limit;
@@ -181,14 +182,14 @@ export function scopedMemberHeatDatum(result,id,{combo="",metric="governing",reg
   const c=names.length===1&&Object.hasOwn(map,combo)?map[combo]:null;
   if(!c)return base;
   const projected=memberHeatDatum({steel_design:{code_basis:code,members:{[id]:c}}},id);
-  return {...projected,combo,scope:c.scope??"Actual concurrent ULS member check; not overall envelope or design approval",sourcePath:base.sourcePath+"."+combo};
+  return {...projected,combo,scope:demandHeld(c)?projected.scope:c.scope??"Actual concurrent ULS member check; not overall envelope or design approval",sourcePath:base.sourcePath+"."+combo};
  }
  const def=UR_METRICS.find(([key])=>key===metric);
  if(!def||!def[2])return base;
  const [,title,field]=def;
- const assessed=names.flatMap(n=>Object.hasOwn(map,n)&&map[n].demand_integrity_status!=="PHYSICAL_EQUILIBRIUM_FAIL"&&finite(map[n][field])&&map[n][field]>=0?[{name:n,ratio:map[n][field],check:map[n]}]:[]);
+ const assessed=names.flatMap(n=>Object.hasOwn(map,n)&&!demandHeld(map[n])&&finite(map[n][field])&&map[n][field]>=0?[{name:n,ratio:map[n][field],check:map[n]}]:[]);
  const knownFailures=names.filter(n=>map[n]?.Status==="FAIL");
- if(names.length===1&&map[names[0]]?.demand_integrity_status==="PHYSICAL_EQUILIBRIUM_FAIL"){const c=map[names[0]],p=memberHeatDatum({steel_design:{code_basis:code,members:{[id]:c}}},id);return {...p,combo:names[0],rawRatio:finite(c[field])?c[field]:p.rawRatio};}
+ if(names.length===1&&demandHeld(map[names[0]])){const c=map[names[0]],p=memberHeatDatum({steel_design:{code_basis:code,members:{[id]:c}}},id);return {...p,combo:names[0],rawRatio:finite(c[field])?c[field]:p.rawRatio};}
  if(!assessed.length)return {...base,fail:knownFailures.length>0,hardFailure:knownFailures.length>0,status:knownFailures.length?"FAIL":"NOT_EVALUATED",style:knownFailures.length?"hard":"missing",label:knownFailures.length?"FAIL / N/E":"N/E",warning:"Selected family has no meaningful reported ratio; any known member check failure is retained."};
  const governing=assessed.reduce((a,b)=>b.ratio>a.ratio?b:a);
  const ratio=governing.ratio,incomplete=assessed.length<names.length,lower=incomplete||assessed.some(v=>(v.check.metric_lower_bounds?.[field]??v.check["Gov. UR is lower bound"])===true),knownFail=knownFailures.length>0,fail=knownFail||ratio>1;

@@ -112,7 +112,7 @@ def solve_partition(K,F,P,inactive):
     if not np.isfinite(u).all():raise ValueError("3D SHEAR nonfinite solution")
     return u
 
-def prepare(raw,options):
+def prepare(raw,options,*,euler_bernoulli=False):
     if not isinstance(options,dict) or set(options)-{"method","combination","shear_areas","use_aisc_gross_web","subdivisions"}:raise ValueError("Invalid shear 3D options")
     if options.get("method") not in METHODS:raise ValueError("Select a spatial shear method")
     model=ProjectModel.from_dict(raw)
@@ -138,12 +138,15 @@ def prepare(raw,options):
     if not isinstance(rows,dict) or set(rows)-{m.section for m in model.members}:raise ValueError("Invalid section effective area map")
     use_w=options.get("use_aisc_gross_web",False)
     if type(use_w) is not bool:raise ValueError("AISC source selection must be Boolean")
+    if euler_bernoulli and (rows or use_w):raise ValueError("3D Euler–Bernoulli comparison omits shear deformation; remove shear area inputs")
     E=model.analysis.elastic_modulus_mpa*1000.;G=E/(2*(1+model.analysis.poisson_ratio))
     elems=[];props={}
     aisc={c["name"]:c for c in model.custom_sections if is_aisc_reference(c.get("name"))}
     for m in model.members:
         sec=sections[m.section];row=rows.get(m.section)
-        if row is not None:
+        if euler_bernoulli:
+            ay=az=None;source="Explicit spatial Euler–Bernoulli hypothesis; no equivalent shear areas inferred"
+        elif row is not None:
             if not isinstance(row,dict) or set(row)!={"major_mm2","minor_mm2","source"} or not isinstance(row["source"],str) or not row["source"].strip():raise ValueError(f"{m.section}: provide both effective areas with source")
             vals=[row["major_mm2"],row["minor_mm2"]]
             if any(type(v) not in (int,float) or not math.isfinite(v) or not 0<v<=sec.A*1e6 for v in vals):raise ValueError(f"{m.section}: both effective areas must be positive and ≤ gross area")
@@ -152,7 +155,7 @@ def prepare(raw,options):
             ay=sec.D*sec.t;az=(2/3)*2*sec.B*sec.T
             source="Bentley KB0028354 wide flange: d×tw, (2/3)×2×bf×tf; AISC source geometry, not original STAAD table"
         else:raise ValueError(f"{m.section}: both principal effective shear areas required")
-        if not 0<ay<=sec.A or not 0<az<=sec.A:raise ValueError(f"{m.section}: invalid derived effective area")
+        if not euler_bernoulli and (not 0<ay<=sec.A or not 0<az<=sec.A):raise ValueError(f"{m.section}: invalid derived effective area")
         Iy,Iz=sec.Iyy,sec.Ixx
         if m.rotated_90: Iy,Iz=Iz,Iy;ay,az=az,ay
         i,j=index[m.ni_port],index[m.nj_port];L=float(np.linalg.norm(points[j]-points[i]))
@@ -165,7 +168,12 @@ def prepare(raw,options):
         elems.append({"id":m.id,"i":i,"j":j,"L":L,"axes":axes,"T":T,"idx":np.r_[6*i+np.arange(6),6*j+np.arange(6)],"rel":rel,"k":k,"A":sec.A,"E":E,"G":G,"Iy":Iy,"Iz":Iz,"Ay":ay,"Az":az,"loads":[],"weight":0.})
     lookup={e["id"]:e for e in elems};nodal=[]
     for ld in model.interface_loads:
-        f=np.array([sum(factors.get(c,0.)*actions_at_target(ld,c)[k] for c in ld.actions_by_case) for k in COMP])
+        # EB finite rotation transports a declared interface offset using the
+        # current material director, not an undeformed equivalent couple.
+        # Keep the original explicit couples here; the nonlinear solver
+        # supplies the rotating offset contribution separately.
+        offset=bool(euler_bernoulli and ld.action_reference=="interface" and any(ld.eccentricity_xyz_m))
+        f=np.array([sum(factors.get(c,0.)*(ld.actions_by_case[c].get(k,0.) if offset else actions_at_target(ld,c)[k]) for c in ld.actions_by_case) for k in COMP])
         if ld.target_type=="port":nodal.append((index[ld.target_id],f))
         elif ld.target_type=="member":lookup[ld.target_id]["loads"].append((float(ld.station_ratio),f))
         else:raise ValueError("Unsupported load target")
@@ -176,7 +184,7 @@ def prepare(raw,options):
         w=sections[m.section].mass_kg_m*model.analysis.gravity_m_s2/1000*sw
         vertical=abs(points[e["j"],0]-points[e["i"],0])<1e-6 and abs(points[e["j"],2]-points[e["i"],2])<1e-6
         horizontal=abs(points[e["j"],1]-points[e["i"],1])<1e-6
-        if horizontal or (not m.pinned and not vertical):e["weight"]=w
+        if euler_bernoulli or horizontal or (not m.pinned and not vertical):e["weight"]=w
         elif w:
             f=np.array([0,-w*e["L"]/2,0,0,0,0]);nodal.extend([(e["i"],f),(e["j"],f)])
     return model,ids,points,elems,props,nodal,fixed,spring,supports,factors

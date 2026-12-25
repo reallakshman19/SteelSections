@@ -754,10 +754,17 @@ def solve_workbench_v2(
         warnings.append("P_DELTA_PHYSICAL_BALANCE: algebraic convergence is distinct from independent displaced-geometry force/moment balance; this is a small-rotation approximation.")
         warnings.append("P_DELTA_DISCRETIZATION_NOTE: Second-order geometric stiffness acts on element chords; subdivide slender beam-columns (>=4 elements) for member-interior P-little-delta fidelity.")
 
-    if max_defl_mm > defl_limit_mm:
+    from core.engineering_status import engineering_status,compatibility_defl_ok
+    receipt_status=engineering_status(deflection_peak,defl_limit_mm,equilibrium,all_combos)
+    deflection_check=receipt_status["deflection"];equilibrium_check=receipt_status["equilibrium"]
+    if deflection_check["status"]=="FAIL":
         warnings.append("DEFLECTION_LIMIT_EXCEEDED: declared service limit is exceeded")
+    elif deflection_check["status"]!="PASS":
+        warnings.append("DEFLECTION_COVERAGE_INCOMPLETE: "+deflection_check["reason"])
+    if equilibrium_check["status"] in ("NOT_EVALUATED","REVIEW","ERROR") or not equilibrium_check["coverage_complete"]:
+        warnings.append("EQUILIBRIUM_COVERAGE_INCOMPLETE: at least one physical force or moment evaluation is incomplete; diagnostic residuals are not verified.")
     frame_fail = (
-        max_defl_mm > defl_limit_mm
+        deflection_check["status"]=="FAIL"
         or ltb["status"] == "FAIL"
         or stability["status"] == "FAIL"
         or any(r["status"] == "FAIL" for r in equilibrium.values())
@@ -765,7 +772,7 @@ def solve_workbench_v2(
     # Preserve independent frame and component receipts. A known failure
     # dominates error or incomplete coverage in the overall screening rollup.
     frame_status = component_status(
-        {"status": "FAIL" if frame_fail else "REVIEW"}, stability)
+        {"status": "FAIL" if frame_fail else "REVIEW"}, stability,equilibrium_check,deflection_check)
     scopes = [{"status": frame_status}]
     if model.code_basis == US_CODE:
         scopes.append(us_receipt(model))
@@ -832,5 +839,6 @@ def solve_workbench_v2(
         "max_sls_rotation_rad": max_rotation_rad,
         "max_sls_translation_reference_ratio": translation_ratio,
         "defl_limit_mm": defl_limit_mm,
-        "defl_ok": max_defl_mm <= defl_limit_mm,
+        "defl_ok": compatibility_defl_ok(deflection_check),
+        "engineering_status":receipt_status,
     }

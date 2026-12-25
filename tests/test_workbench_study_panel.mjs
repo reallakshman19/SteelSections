@@ -16,7 +16,7 @@ test("no duplicate variants and bad, negative, blank, unbounded values rejected"
 test("study summary distinguishes frame and component and missing equilibrium/mass",()=>{
  const m={joint_ports:[{id:"A",xyz_m:[0,0,0]},{id:"B",xyz_m:[3,4,0]}],members:[{id:"M",ni_port:"A",nj_port:"B",section:"a",xi_m:0,yi_m:0,zi_m:0,xj_m:3,yj_m:4,zj_m:0}]};
  const r=studySummary({result:{frame_analysis_status:"FAIL",component_design:{status:"REVIEW"},steel_design:{status:"PASS",max_ur:.8},max_defl_mm:12,defl_limit_mm:10,equilibrium_by_combo:{U1:{status:"PASS"}}}},m,[{name:"a",mass_kg_m:10}]);
- assert.deepEqual(r,{frame:"FAIL",components:"REVIEW",steel:"PASS",maxUr:.8,maxDefl:12,deflLimit:10,equilibrium:"PASS",eqCount:1,mass:50});
+ assert.deepEqual(r,{frame:"FAIL",components:"REVIEW",steel:"PASS",maxUr:.8,maxDefl:12,deflLimit:10,equilibrium:"PASS",eqCount:1,deflection:"FAIL",deflectionCoverageComplete:true,mass:50});
  assert.equal(studySummary({},m,[]).mass,null);
  assert.equal(studySummary({},m,[]).equilibrium,"NOT_EVALUATED");
 });

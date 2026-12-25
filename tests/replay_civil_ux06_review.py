@@ -36,7 +36,7 @@ try:
       result=solve(path.stem+"-analysis.json")
       for domain,actual in [("overall",result["analysis_status"]),("frame",result["frame_analysis_status"]),("steel",result["steel_design"]["status"]),("components",result["component_design"]["status"]),("deflection","PASS" if result["defl_ok"] else "FAIL")]:
         expect(explorer.locator(f'[data-review-domain="{domain}"]')).to_have_attribute("data-review-status",actual)
-      expect(explorer).to_contain_text("Equilibrium: 4/4 named combinations PASS")
+      expect(explorer).to_contain_text("Equilibrium: PASS (4/4 PASS; 0 FAIL; 0 incomplete)")
       expect(explorer).to_contain_text("Current result · model revision")
       assert close(result["max_defl_mm"],reference["deflection"]["max_mm"])
       explorer.get_by_label("Review scope").select_option("Steel member")

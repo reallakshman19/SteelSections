@@ -504,13 +504,12 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
         if r["combo_id"] in d.get("basis_conflict_cases",[]) and r["check_id"] in ("US.D2.YIELD","US.D2.RUPTURE","US.H1"):
             r["basis_conflict"]=True
             r["reason"]=(r.get("reason") or "")+" Same-case D2/H1 capacity or sample basis requires reconciliation; neither method erases a known failure."
-    if package=="US_DEVELOPMENT":
-        for r in receipts:
-            eq=result.get("equilibrium_by_combo",{}).get(r["combo_id"],{})
-            if eq.get("status")!="FAIL" or r["utilization"] is None:continue
-            value=r["utilization"];r.update(diagnostic_utilization=value,diagnostic_original_status=r["status"],status="FAIL" if value>1 or r["status"]=="FAIL" else "NOT_EVALUATED",
-                    utilization=None,evaluation="NOT_EVALUATED",ratio_kind="DIAGNOSTIC_UNBALANCED",demand_integrity_status="PHYSICAL_EQUILIBRIUM_FAIL",demand_integrity=eq)
-            r["reason"]="Physical equilibrium FAILED for this named ULS; retained numeric screen is diagnostic only. "+(r.get("reason") or "")
+    for r in receipts:
+        eq=result.get("equilibrium_by_combo",{}).get(r["combo_id"],{})
+        if not eq or eq.get("status")=="PASS" or r["utilization"] is None:continue
+        value=r["utilization"];r.update(diagnostic_utilization=value,diagnostic_original_status=r["status"],status="FAIL" if value>1 or r["status"]=="FAIL" else "NOT_EVALUATED",
+                utilization=None,evaluation="NOT_EVALUATED",ratio_kind="DIAGNOSTIC_UNBALANCED" if eq.get("status")=="FAIL" else "DIAGNOSTIC_UNVERIFIED",demand_integrity_status="PHYSICAL_EQUILIBRIUM_FAIL" if eq.get("status")=="FAIL" else "PHYSICAL_EQUILIBRIUM_NOT_EVALUATED",demand_integrity=eq)
+        r["reason"]=("Physical equilibrium FAILED" if eq.get("status")=="FAIL" else "Physical equilibrium NOT EVALUATED")+" for this named ULS; retained numeric screen is diagnostic only. "+(r.get("reason") or "")
     groups=benchmark_groups(package)
     for d in definitions:d["benchmark_group_ids"]=[g["group_id"] for g in groups if d["check_id"] in g["linked_check_ids"]]
     manifest={"profile":profile,"definitions":definitions,"benchmark_groups":groups,"evaluator_source_sha256":evaluator_sources(package),
