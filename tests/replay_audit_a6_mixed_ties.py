@@ -1,5 +1,5 @@
 """Actual mixed rack tie custody, foundation blockers, reviewed new station and signed balance."""
-import argparse,functools,http.server,json,math,threading
+import argparse,functools,http.server,json,math,threading,copy
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 p=argparse.ArgumentParser();p.add_argument("--site",type=Path,required=True);p.add_argument("--evidence",type=Path,required=True)
@@ -112,7 +112,39 @@ try:
         box.get_by_role("button",name="Apply reviewed site geometry").click();expect(q("status")).to_contain_text("Created 1 explicit site")
         sl=model();sid=sl["sleepers"][-1]["id"];assert sl["supports"][0]=={**seed["supports"][0],"sleeper_id":sid};assert sl["interface_loads"]==seed["interface_loads"]
         sl_result=solve("site-linked-sleeper",2);close(seed_result["reactions"],sl_result["reactions"]);assert sl_result["component_design"]["sleepers"][sid]["status"]=="NOT_EVALUATED"
+        # Actual preview/apply/save/reopen/solve of a conflicting pair and
+        # a third clear control. Independent frame and clear pad still solve.
+        triple=copy.deepcopy(seed)
+        for suffix,z in [('2',1.),('3',5.)]:
+            for port in seed["joint_ports"]:
+                p=copy.deepcopy(port);p["id"]+=suffix;p["xyz_m"][2]+=z;triple["joint_ports"].append(p)
+            for member in seed["members"]:
+                p=copy.deepcopy(member)
+                for k in ("id","ni_port","nj_port"):p[k]+=suffix
+                p["zi_m"]+=z;p["zj_m"]+=z;triple["members"].append(p)
+            for support in seed["supports"]:
+                p=copy.deepcopy(support);p["id"]+=suffix;p["port_id"]+=suffix;p["xyz_m"][2]+=z;triple["supports"].append(p)
+            for load in seed["interface_loads"]:
+                p=copy.deepcopy(load);p["id"]+=suffix;p["target_id"]+=suffix;p["xyz_m"][2]+=z;triple["interface_loads"].append(p)
+        triplepath=a.evidence/"three-pad-source.json";triplepath.write_text(json.dumps(triple));q("file").set_input_files(triplepath);expect(q("status")).to_contain_text("Draft model loaded")
+        triple_before=model();triple_result=solve("three-pad-frame-before",2)
+        support_panel("foundation-rebar-box");box=q("foundation-create");box.locator("summary").click();box.get_by_role("button",name="Select all eligible floor supports").click()
+        for label,value in [("Pad width X (mm)","1500"),("Pad length Z (mm)","1500"),("Pad thickness (mm)","400"),("Square pedestal width (mm)","400"),("Pedestal height (mm)","400"),("Overburden (mm)","0"),("Soil unit weight (kN/m³)","18"),("Concrete strength fcu (MPa)","35"),("Rebar grade fy (MPa)","460"),("Concrete cover (mm)","50"),("Allowable bearing q (kPa), optional","150")]:box.get_by_label(label,exact=True).fill(value)
+        box.get_by_label("Project geometry/material reference",exact=True).fill("Independent paired pad source")
+        box.get_by_role("button",name="Preview exact pads").click();expect(box).to_contain_text("0.75 m²");expect(box).to_contain_text("Independent foundation bearing/resistance NOT_EVALUATED");assert model()==triple_before
+        box.get_by_role("button",name="Apply reviewed site geometry").click();expect(q("status")).to_contain_text("Created 3 explicit site")
+        staged=model();withheld=[f["id"] for f in staged["foundations"][:2]];clear=staged["foundations"][2]["id"]
+        with page.expect_download() as ev:q("save").click()
+        ev.value.save_as(a.evidence/"three-pad-reopen.json");q("file").set_input_files(a.evidence/"three-pad-reopen.json");expect(q("status")).to_contain_text("Draft model loaded");assert model()==staged
+        clash=solve("three-pad-reopened-solve",2);close(triple_result["reactions"],clash["reactions"])
+        rows=clash["component_design"]["foundations"]
+        for fid,other in [(withheld[0],withheld[1]),(withheld[1],withheld[0])]:
+            row=rows[fid];assert row["status"]=="NOT_EVALUATED" and row["geometry_status"]=="CONFLICT" and not row["cases"]
+            record=row["foundation_footprint_conflicts"][0];assert record["other_foundation_id"]==other and math.isclose(record["plan_overlap_m2"],.75) and math.isclose(record["vertical_overlap_m"],.4)
+        assert rows[clear]["cases"] and "foundation_footprint_conflicts" not in rows[clear]
+        q("entity-kind").select_option("foundations");q("entity-id").fill(withheld[0]);q("find-entity").click();expect(q("foundation-detail")).to_contain_text("0.75 m²");expect(q("foundation-detail")).to_contain_text("Independent foundation bearing and resistance withheld")
+        q("foundation-detail").scroll_into_view_if_needed();page.screenshot(path=a.evidence/"three-pad-reopened-conflict.png")
         assert not errors,errors
-        receipt={"quick_property_override":True,"pad_status":pad_result["component_design"]["foundations"][fid]["status"],"linked_sleeper_status":sl_result["component_design"]["sleepers"][sid]["status"],"site_equal_frame_reactions":True,"source_ties":12,"preserved_ties":12,"new_ties":added,"baseline_signed_parity":True,"equilibria":[len(x["equilibrium_by_combo"]) for x in (original,unchanged,result)],"source_foundations_preserved":True,"exact_undo_redo_reopen":True,"loaded_station_removal_held":True,"errors":errors}
+        receipt={"paired_foundation_conflicts":{k:rows[k] for k in withheld},"clear_foundation_has_cases":True,"paired_frame_reactions_unchanged":True,"quick_property_override":True,"pad_status":pad_result["component_design"]["foundations"][fid]["status"],"linked_sleeper_status":sl_result["component_design"]["sleepers"][sid]["status"],"site_equal_frame_reactions":True,"source_ties":12,"preserved_ties":12,"new_ties":added,"baseline_signed_parity":True,"equilibria":[len(x["equilibrium_by_combo"]) for x in (original,unchanged,result)],"source_foundations_preserved":True,"exact_undo_redo_reopen":True,"loaded_station_removal_held":True,"errors":errors}
         (a.evidence/"receipt.json").write_text(json.dumps(receipt,indent=2));print(json.dumps(receipt));b.close()
 finally:srv.shutdown()

@@ -168,13 +168,15 @@ function foundationElevation(doc,ctx){
 export function renderFoundationDetail(host,{model,id,result=null,draftLabel="",stale=false,onSupport=()=>{},onChange=()=>{}}={}){
  const doc=host.ownerDocument,ctx=foundationContext(model,id);host.replaceChildren();
  if(!ctx){host.append(docEl(doc,"p","No selected foundation."));return;}
- const f=ctx.foundation,reported=own(result?.component_design?.foundations,id),basis=draftLabel?"DRAFT_UNEVALUATED":reported?"CURRENT_RESULT":stale?"STALE":"NOT_EVALUATED";
+ const f=ctx.foundation,reported=own(result?.component_design?.foundations,id),geometryConflicts=foundationFootprintConflicts(model).get(id)??[],basis=draftLabel?"DRAFT_UNEVALUATED":reported?"CURRENT_RESULT":stale?"STALE":"NOT_EVALUATED";
  host.append(docEl(doc,"h4",f.id+" · "+f.foundation_type));
- stateBadge(doc,host,reported?.status||"NOT_EVALUATED",basis);
+ stateBadge(doc,host,geometryConflicts.length?"NOT_EVALUATED":reported?.status||"NOT_EVALUATED",basis);
  if(draftLabel)host.append(docEl(doc,"p",draftLabel+" · no current solved pressure."));else if(stale)host.append(docEl(doc,"p","Previous foundation results cleared after model edit; re-solve."));
  for(const x of ctx.issues)host.append(docEl(doc,"p",x));
- const selected=caseControl(host,reported?.cases,id,"foundation",onChange);if(selected.control)host.append(selected.control);
- const c=selected.row,contact=ctx.issues.length?{available:false,status:"NOT_VERIFIED"}:contactDisplay(f,c);
+ for(const r of geometryConflicts)host.append(docEl(doc,"p",footprintConflictText(id,r)));
+ if(reported?.reason)host.append(docEl(doc,"p",reported.reason));
+ const selected=caseControl(host,geometryConflicts.length?{}:reported?.cases,id,"foundation",onChange);if(selected.control)host.append(selected.control);
+ const c=selected.row,contact=ctx.issues.length||geometryConflicts.length?{available:false,status:"NOT_VERIFIED"}:contactDisplay(f,c);
  host.append(foundationPlan(doc,ctx,contact),foundationElevation(doc,ctx));
  const st=f.rebar_layout?.starter_layout,centres=starterCentres(f.pedestal_m,st);
  host.append(docEl(doc,"p",centres?st.count+" symmetric starter bars / pedestal · "+fmt(st.diameter_mm)+" mm diameter; geometry only, no development/anchorage claim.":"Starter layout not explicitly valid/supplied; no bar centres inferred."));
@@ -270,6 +272,23 @@ const fieldsPositive=(input,keys)=>{for(const k of keys)if(!positive(input[k]))t
 const fieldsNonnegative=(input,keys)=>{for(const k of keys)if(!finite(input[k])||input[k]<0)throw Error("Enter explicit nonnegative "+k);};
 const optionalPositive=(input,k)=>{if(input[k]!=null&&!positive(input[k]))throw Error("Enter positive "+k+" or leave unspecified.");};
 const validSource=input=>{if(typeof input.reference!=="string"||!input.reference.trim())throw Error("Enter actual project geometry/material input reference.");};
+// Match native rectangular pad-body overlap, derived from current canonical
+// floor datum. A positive plan overlap with unknown Y is unverified, never
+// silently treated as two separate bearing areas.
+export function foundationFootprintConflicts(model){
+ const tol=1e-8,supports=new Map((model.supports??[]).map(s=>[s.id,s]));
+ const vertical=f=>{const ss=(f.support_ids??[]).map(id=>supports.get(id));if(!ss.length||ss.some(s=>!s||s.orientation!=="floor_post"||!vec(s.xyz_m,3)))return null;
+  const y=ss[0].xyz_m[1];if(ss.some(s=>Math.abs(s.xyz_m[1]-y)>1e-6)||!positive(f.h_m)||!finite(f.pedestal_h_m))return null;const top=y-f.pedestal_h_m;return [top-f.h_m,top];};
+ const bounds=f=>{const [x,z]=f.center_xz_m;return [x-f.B_m/2,x+f.B_m/2,z-f.L_m/2,z+f.L_m/2]};
+ const ordered=(model.foundations??[]).filter(f=>vec(f.center_xz_m,2)&&positive(f.B_m)&&positive(f.L_m)).map(f=>[f,bounds(f),vertical(f)]).sort((a,b)=>a[1][0]-b[1][0]||a[0].id.localeCompare(b[0].id));const out=new Map();
+ for(let i=0;i<ordered.length;i++){const [f,a,va]=ordered[i];for(let j=i+1;j<ordered.length;j++){const [g,b,vb]=ordered[j];if(b[0]>=a[1]-tol)break;
+  const dx=Math.min(a[1],b[1])-Math.max(a[0],b[0]),dz=Math.min(a[3],b[3])-Math.max(a[2],b[2]);if(dx<=tol||dz<=tol)continue;
+  const dy=va&&vb?Math.min(va[1],vb[1])-Math.max(va[0],vb[0]):null;if(dy!==null&&dy<=tol)continue;
+  const kind=dy===null?"PLAN_OVERLAP_DATUM_UNVERIFIED":"PAD_VOLUME_OVERLAP";
+  for(const [main,other,vmain,vother] of [[f,g,va,vb],[g,f,vb,va]]){const hits=out.get(main.id)??[];hits.push({other_foundation_id:other.id,kind,plan_overlap_m2:dx*dz,vertical_overlap_m:dy,pad_y_range_m:vmain,other_pad_y_range_m:vother});out.set(main.id,hits);}
+ }}return out;
+}
+const footprintConflictText=(id,r)=>"Overlapping pad footprint: "+id+" / "+r.other_foundation_id+" · "+fmt(r.plan_overlap_m2)+" m² · "+(r.vertical_overlap_m===null?"vertical datum unverified":fmt(r.vertical_overlap_m)+" m body overlap")+". Independent foundation bearing/resistance NOT_EVALUATED; verify separate elevations or model combined footing.";
 export function stageIsolatedPads(model,{supportIds,input}={}){
  if(!Array.isArray(supportIds)||!supportIds.length||new Set(supportIds).size!==supportIds.length)throw Error("Select one or more distinct eligible floor supports.");
  validSource(input);fieldsPositive(input,["B_m","L_m","h_m","pedestal_m","soil_gamma_kn_m3","fcu_mpa","fy_mpa","cover_mm"]);fieldsNonnegative(input,["pedestal_h_m","overburden_m"]);
@@ -280,16 +299,17 @@ export function stageIsolatedPads(model,{supportIds,input}={}){
  const draft=structuredClone(model);draft.foundations??=[];draft.metadata={...draft.metadata};const provenance={...(draft.metadata.site_creation_records??{})};
  const pads=supports.map((s,i)=>({id:ids[i],foundation_type:"isolated",support_ids:[s.id],center_xz_m:[s.xyz_m[0],s.xyz_m[2]],B_m:input.B_m,L_m:input.L_m,h_m:input.h_m,pedestal_m:input.pedestal_m,pedestal_h_m:input.pedestal_h_m,column_offsets_xz_m:[[0,0]],overburden_m:input.overburden_m,q_allow_kpa:input.q_allow_kpa??null,soil_k_kn_m3:input.soil_k_kn_m3??null,soil_gamma_kn_m3:input.soil_gamma_kn_m3,soil_gamma_sat_kn_m3:null,mu_soil:input.mu_soil??null,gwt_depth_m:null,fcu_mpa:input.fcu_mpa,fy_mpa:input.fy_mpa,cover_mm:input.cover_mm,rebar_layout:null,uls_dead_factor:null,uls_water_factor:null}));
  const warned=[];
- const combined=[...(model.foundations??[]),...pads];
- for(const f of pads)for(const other of combined){
-  if(f.id===other.id||!vec(other.center_xz_m,2))continue;
-  if(Math.abs(f.center_xz_m[0]-other.center_xz_m[0])<(f.B_m+other.B_m)/2-1e-8&&Math.abs(f.center_xz_m[1]-other.center_xz_m[1])<(f.L_m+other.L_m)/2-1e-8)warned.push("Overlapping plan footprint: "+f.id+" / "+other.id+". Review elevations or combined footing before design use.");
- }
  for(const f of pads){
   draft.foundations.push(f);draft.supports.find(s=>s.id===f.support_ids[0]).foundation_id=f.id;
   provenance[f.id]={kind:"ISOLATED_PAD",support_ids:f.support_ids,reference:input.reference.trim(),basis:"Explicit user-entered geometry and materials; original analytical support and baseplate unchanged."};
  }
  draft.metadata.site_creation_records=provenance;
+ const conflicts=foundationFootprintConflicts(draft),seen=new Set();
+ for(const id of ids)for(const r of conflicts.get(id)??[]){const pair=[id,r.other_foundation_id].sort().join("\0");if(!seen.has(pair)){seen.add(pair);warned.push(footprintConflictText(id,r));}}
+ // Retain informational plan-overlap review even for verified nonintersecting
+ // vertical pad bodies; separate elevations do not qualify soil interaction.
+ for(const f of pads)for(const g of draft.foundations){if(f.id===g.id||!vec(g.center_xz_m,2))continue;const pair=[f.id,g.id].sort().join("\0");if(seen.has(pair))continue;
+  if(Math.abs(f.center_xz_m[0]-g.center_xz_m[0])<(f.B_m+g.B_m)/2-1e-8&&Math.abs(f.center_xz_m[1]-g.center_xz_m[1])<(f.L_m+g.L_m)/2-1e-8){seen.add(pair);warned.push("Overlapping plan footprint: "+f.id+" / "+g.id+". Pad bodies do not intersect at declared elevations; soil interaction is not qualified.");}}
  if(input.q_allow_kpa==null)warned.push("Allowable soil bearing unspecified; not evaluated.");
  if(input.mu_soil==null)warned.push("Soil friction unspecified; sliding not evaluated.");
  warned.push("No reinforcement, anchor, baseplate or soil stiffness inferred. Review applicable code resistance separately.");
