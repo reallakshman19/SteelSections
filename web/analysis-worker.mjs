@@ -129,6 +129,8 @@ const sourcePaths = [
   "data/examples/US_H3_round_HSS_handcheck.json",
   "data/examples/US_J2_longitudinal_fillet.json",
   "data/examples/US_J3_single_bearing_bolt.json",
+  "data/examples/UXML_structural_draft_nodes_v21.uxml",
+  "data/examples/UXML_structural_small_v21.uxml",
   "data/generic_support_shapes_r01.json",
   "data/generic_support_shapes_r02.json",
   "data/material_stiffness_reference.json",
