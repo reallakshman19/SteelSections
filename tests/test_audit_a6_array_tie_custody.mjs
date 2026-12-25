@@ -55,3 +55,12 @@ test("legacy axial-only tie pin conversion requires explicit action; new frame p
  const changed=planBatchMemberReleases(m,{memberIds:[t.id],mode:"pin-both",instanceOverride:true,convertLegacyPins:true}).model;
  assert.equal(changed.members.find(x=>x.id===t.id).pinned,false);assert.equal(t.pinned,true);
 });
+test("unequal tier elevations and explicit brace offset produce actual geometry; invalid entries not silently equalized",()=>{
+ const m=createWorkbenchStore(),d={id:"A",template_id:"floor_goalpost",plane:"XY",parameters:{height_m:5.5,width_m:3.2,tiers:2,tier_heights_m:[3,5.5],post_section:"UC 203x203x46",beam_section:"UB 254x146x31",brace_section:"EA 75x75x8",brace_offset_m:.4,use_knee_brace:true}};
+ m.buildSectionArray(d,[0,6],{connect_ties:true,tie_section:"UB 127x76x13"});
+ const model=m.getModel(),p=id=>model.joint_ports.find(x=>x.id===id);
+ assert.equal(p("A_S1__L1").xyz_m[1],3);assert.equal(p("A_S1__L2").xyz_m[1],5.5);
+ assert.equal(p("A_S1__BLP1").xyz_m[1],2.6);assert.ok(model.members.filter(x=>x.role==="brace").every(x=>x.section==="EA 75x75x8"));
+ const old=m.getModel();assert.throws(()=>m.buildSectionArray({...d,parameters:{...d.parameters,tier_heights_m:[3,3]}},[0,6],{}),/strictly increasing/);assert.equal(m.getModel(),old);
+ assert.throws(()=>m.buildSectionArray({...d,parameters:{...d.parameters,brace_offset_m:2.9}},[0,6],{}),/Knee brace offset/);assert.equal(m.getModel(),old);
+});

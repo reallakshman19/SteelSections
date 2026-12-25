@@ -244,9 +244,12 @@ function sectionTopology(templateId, params) {
 
   // Goalpost / Pipe Rack portal
   const tiers = Math.max(1, Math.trunc(Number(params.tiers ?? 1)));
-  const rawHeights = Array.isArray(params.tier_heights_m) && params.tier_heights_m.length === tiers
-    ? params.tier_heights_m.map(Number)
-    : Array.from({ length: tiers }, (_, i) => (h * (i + 1)) / tiers);
+  const entered=params.tier_heights_m;
+  if(entered!=null&&(!Array.isArray(entered)||entered.length!==tiers||entered.some((v,i)=>typeof v!=="number"||!Number.isFinite(v)||v<=0||(i&&v<=entered[i-1]))||Math.abs(entered.at(-1)-h)>1e-8))
+    throw Error("Explicit tier elevations must be strictly increasing positive metres, match tier count and end at the stated overall height.");
+  const rawHeights=entered??Array.from({length:tiers},(_,i)=>h*(i+1)/tiers);
+  if(useBrace&&(!Number.isFinite(bOff)||bOff<=0||bOff>=.49*w||rawHeights.some((v,i)=>bOff>=(v-(i?rawHeights[i-1]:0))*.9)))
+    throw Error("Knee brace offset must fit the actual portal width and every tier height.");
 
   const ports = [["L0", 0, 0, true], ["R0", w, 0, true]];
   const mems = [];

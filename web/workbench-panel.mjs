@@ -316,6 +316,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <label>Height (m) <input data-wb="arr-height" type="number" step="0.1" value="3.0"></label>
       <label>Width (m) <input data-wb="arr-width" type="number" step="0.1" value="2.4"></label>
       <label>Tiers <input data-wb="arr-tiers" type="number" min="1" max="6" value="1"></label>
+      <label style="grid-column:span 2">Goalpost tier elevations (m; comma-separated; blank = equal)<input data-wb="arr-tier-heights" placeholder="e.g. 3, 5.5"></label>
       <label>Section family filter <select data-wb="arr-section-family"><option value="">All families</option></select></label>
       <label style="grid-column:span 2">Post / hanger section <input data-wb="arr-post" list="wb-array-section-list" value="UC 152x152x30" aria-describedby="wb-array-post-note"><small class="muted" id="wb-array-post-note" data-wb="arr-post-note"></small></label>
       <label style="grid-column:span 2">Beam / arm section <input data-wb="arr-beam" list="wb-array-section-list" value="UB 203x133x25" aria-describedby="wb-array-beam-note"><small class="muted" id="wb-array-beam-note" data-wb="arr-beam-note"></small></label>
@@ -328,6 +329,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <label style="grid-column:span 2">New ties end policy <select data-wb="arr-tie-mode"><option value="auto">Use compatible saved basis / pinned for new array</option><option value="pinned">Explicit pinned tie</option><option value="rigid">Explicit rigid tie</option></select></label>
       <p class="muted" style="grid-column:1 / -1" data-wb="arr-tie-basis">New array: ties use current beam section and pinned ends unless changed. Existing exact tie properties are retained; changes apply to new ties only.</p>
       <label class="check"><input type="checkbox" data-wb="arr-brace"> Knee Braces</label>
+      <label style="grid-column:span 2">Knee brace section <input data-wb="arr-brace-section" list="wb-array-section-list" value="EA 75x75x8"></label><label>Knee offset (m) <input data-wb="arr-brace-offset" type="number" step="any" value="0.45"></label>
       <div class="actions"><button type="button" class="secondary" data-wb="arr-load-settings">Load saved array settings</button><button type="button" class="secondary" data-wb="arr-preview">Preview exact array</button><button type="button" data-wb="arr-build">Build / Update Array</button></div>
     </div>
     <section data-wb="arr-review" class="wb-geometry-review" aria-live="polite" hidden></section><button type="button" data-wb="arr-apply-preview" hidden disabled>Apply reviewed array</button>
@@ -3312,7 +3314,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     await start();
     const result = await call(
       "design",
-      { payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", workbench: m } },
+      { payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", workbench: m, diagram_member_ids:selectedKind==="members"&&selectedId?[selectedId]:[] } },
       (phase) => { if (token === rev) state(phase); }
     );
     if (token !== rev) return;
@@ -3677,6 +3679,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   syncRolePills();
   host.addEventListener("keydown",e=>{
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){
+      e.preventDefault();setCanvasFocus(false);collapseHud(false);lookup.hidden=false;lookup.open=true;q("entity-id").focus();q("entity-id").select();return;
+    }
     if(e.target?.closest?.("input,textarea,select,[contenteditable=true]"))return;
     if(e.key!=="Escape"&&e.target?.closest?.("button,a,summary"))return;
     if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&q("tool").value==="select"){
@@ -3970,6 +3975,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("arr-height").value = parameters.height_m ?? 2.5;
     q("arr-width").value = parameters.width_m ?? 2;
     q("arr-tiers").value = parameters.tiers ?? 1;
+    q("arr-tier-heights").value=Array.isArray(parameters.tier_heights_m)?parameters.tier_heights_m.join(", "):"";
+    q("arr-brace-section").value=parameters.brace_section??"EA 75x75x8";q("arr-brace-offset").value=parameters.brace_offset_m??.45;
     q("arr-post").value = parameters.post_section ?? "UC 152x152x30";
     q("arr-beam").value = parameters.beam_section ?? "UB 203x133x25";
     q("arr-brace").checked = Boolean(parameters.use_knee_brace);
@@ -3986,7 +3993,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     state(isParametricSnapshot(model,saved) ? convertedArrayRebuildMessage(saved.id)
       : "Loaded existing array settings for " + saved.id + "; its saved topology identity is unchanged.");
   });
-  const arraySignature=()=>JSON.stringify(["arr-id","arr-template","arr-plane","arr-height","arr-width","arr-tiers","arr-post","arr-beam","arr-stations","arr-tie-section","arr-tie-mode"].map(k=>q(k).value).concat(q("arr-ties").checked,q("arr-brace").checked));
+  const arraySignature=()=>JSON.stringify(["arr-id","arr-template","arr-plane","arr-height","arr-width","arr-tiers","arr-tier-heights","arr-brace-section","arr-brace-offset","arr-post","arr-beam","arr-stations","arr-tie-section","arr-tie-mode"].map(k=>q(k).value).concat(q("arr-ties").checked,q("arr-brace").checked));
   function invalidateArrayPreview(){
     stagedArray=null;q("arr-review").hidden=true;q("arr-apply-preview").hidden=true;q("arr-apply-preview").disabled=true;setGeometryGhost("arrays-box",null);
   }
@@ -4007,19 +4014,25 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (!beam.trim() || (!post.trim() && q("arr-template").value !== "wall_cantilever")) {
       throw Error("Enter an exact name for each required section; no automatic substitution.");
     }
+    const params={...(saved?.parameters||{})};delete params.tier_heights_m;
+    const tierText=q("arr-tier-heights").value.trim(),tierHeights=tierText?tierText.split(",").map(v=>v.trim()):[];
+    if(tierHeights.some(v=>!v||!Number.isFinite(Number(v))))throw Error("Enter finite comma-separated tier elevations or leave blank for equal spacing.");
+    if(tierHeights.length&&q("arr-template").value!=="floor_goalpost")throw Error("Explicit tier elevations apply to floor goalpost arrays only.");
+    if(q("arr-brace").checked&&(!q("arr-brace-section").value.trim()||!Number.isFinite(Number(q("arr-brace-offset").value))||!q("arr-brace-offset").value.trim()))throw Error("Choose exact knee brace section and actual offset.");
     const stage = stageArrayGeometry(source,
       {
         id: targetArrayId(),
         template_id: q("arr-template").value,
         plane: q("arr-plane").value,
         parameters: {
-          ...(saved?.parameters || {}),
+          ...params,...(tierHeights.length?{tier_heights_m:tierHeights.map(Number)}:{}),
           height_m: Number(q("arr-height").value || 3),
           width_m: Number(q("arr-width").value || 2.4),
           tiers: Number(q("arr-tiers").value || 1),
           post_section: post,
           beam_section: beam,
           use_knee_brace: q("arr-brace").checked,
+          brace_section:q("arr-brace-section").value.trim(),brace_offset_m:finiteInput(q("arr-brace-offset"),"Knee offset"),
         },
       },
       stations,
