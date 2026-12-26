@@ -53,6 +53,8 @@ try:
     assert all(v["modal_force_balance_max_kn"]<1e-7 and v["modal_moment_balance_max_knm"]<1e-7 for v in r["spectrum_directions"].values())
     expect(q("shear-summary")).to_contain_text("per-mode equilibrium")
     expect(q("modal-mode-label")).to_be_visible();q("modal-mode").select_option("2");expect(q("shear-node-result")).to_contain_text("Normalized mode shape")
+    expect(q("modal-peak-panel")).to_be_visible();q("modal-peak-panel").locator("summary").click();expect(q("modal-support-result")).to_contain_text("kN");expect(q("modal-member-result")).to_contain_text("Local end i:");assert r["directional_peak"]["support_peak_kn_knm"] and r["directional_peak"]["member_end_peak_local_kn_knm"]
+    q("modal-peak-panel").scroll_into_view_if_needed();page.screenshot(path=a.evidence/"modal-directional-peaks.png")
     q("shear-status").scroll_into_view_if_needed();page.screenshot(path=a.evidence/"modal.png")
     q("modal-count").fill("1");expect(q("shear-download")).to_be_disabled()
     q("shear-run").click();expect(q("shear-status")).to_contain_text("HOLD_INSUFFICIENT_PARTICIPATION",timeout=180000)

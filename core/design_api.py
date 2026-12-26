@@ -46,6 +46,15 @@ def design_json(payload):
     if command=="trench_shell_solve":
         from core.trench_shell import solve_trench_shell
         return json.dumps(solve_trench_shell(obj.get("geometry"),obj.get("shell")),allow_nan=False)
+    if command=="industrial_qualification_catalogue":
+        from core.industrial_qualification_register import catalogue
+        return json.dumps(catalogue(),allow_nan=False)
+    if command=="industrial_qualification_model":
+        from core.industrial_qualification_register import download
+        return json.dumps(download(obj.get("case_id")),allow_nan=False)
+    if command=="industrial_qualification_run":
+        from core.industrial_qualification_register import run
+        return json.dumps(_to_native_scalars(run(obj.get("case_id"),obj.get("recipe_id"))),allow_nan=False)
     if command=="industrial_benchmark_catalogue":
         from core.industrial_benchmark_register import catalogue
         return json.dumps(catalogue(),allow_nan=False)

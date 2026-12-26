@@ -19,6 +19,7 @@ import { mountUSACIProductPanel } from "./us-aci-product-panel.mjs";
 import { mountUSACIGroupBindingPanel } from "./us-aci-group-binding-panel.mjs";
 import {mountBentleyBenchmarkPanel} from "./bentley-benchmark-panel.mjs";
 import {mountIndustrialBenchmarkPanel} from "./industrial-benchmark-panel.mjs";
+import {mountIndustrialQualificationPanel} from "./industrial-qualification-panel.mjs";
 import {createFloatingPanel} from "./workbench-floating-panel.mjs";
 import { mountUSMemberBindingPanel } from "./us-member-binding-panel.mjs";
 import { mountUSG2BindingPanel } from "./us-g2-binding-panel.mjs";
@@ -167,6 +168,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div class="wb-tools"><button type="button" data-wb="shear-refresh" class="secondary">Refresh model inputs</button><button type="button" data-wb="shear-run">Run comparison</button><button type="button" data-wb="shear-download" disabled>Download comparison JSON</button><button type="button" data-wb="shear-std" disabled>Download shear-enabled STAAD .std</button><button type="button" data-wb="shear-staad-map" disabled>Download STAAD comparison map</button></div>
     <pre data-wb="shear-summary" style="white-space:pre-wrap"></pre>
     <label data-wb="modal-mode-label" hidden>Mode <select data-wb="modal-mode"></select></label>
+    <details data-wb="modal-peak-panel" hidden><summary>Unsigned directional support/member peaks</summary><p>Component maxima only; never concurrent signed loads or code design actions. Review spectrum status above.</p><label>Support <select data-wb="modal-support-peak"></select></label><pre data-wb="modal-support-result" style="white-space:pre-wrap"></pre><label>Member <select data-wb="modal-member-peak"></select></label><pre data-wb="modal-member-result" style="white-space:pre-wrap"></pre></details>
     <label>Inspect joint <select data-wb="shear-node"><option value="">Select result joint</option></select></label><pre data-wb="shear-node-result" style="white-space:pre-wrap"></pre>
   </details>
   <details data-wb="uxml-panel" class="wb-inspector"><summary>Structural UXML exchange · source preview</summary><div data-wb="uxml-preview"></div></details>
@@ -2089,7 +2091,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
     const benchmarkNav=ui("div");benchmarkNav.className="wb-tools";benchmarkNav.dataset.benchmarkNav="true";
-    for(const [label,selector] of [["Bentley references","[data-bentley-register]"],["Industrial references","[data-industrial-register]"]]){
+    for(const [label,selector] of [["Bentley references","[data-bentley-register]"],["Industrial references","[data-industrial-register]"],["Independent industrial qualification","[data-industrial-qualification]"]]){
       const b=ui("button",label);b.type="button";b.onclick=()=>{const target=host.querySelector(selector);target?.openBenchmark();target?.querySelector("summary")?.scrollIntoView({block:"start",inline:"nearest"});};benchmarkNav.append(b);
     }
     const coupledBenchmark=ui("button","Coupled sleeper FEA reference");coupledBenchmark.type="button";coupledBenchmark.title="Load synthetic two-seat portal; no project approval";
@@ -2132,6 +2134,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(!window.confirm("Load "+c.id+" frame-only review fixture as the current draft? Save your current model first if needed. No analysis is run."))return false;
       load(raw,"Draft model loaded; "+c.id+" review fixture, select analysis separately.");return true;
     }});
+    mountIndustrialQualificationPanel(host,{call,captureProject,projectUnchanged,canRun:()=>!workbenchSolving&&!shearBusy&&!staadBusy&&!studyPanel?.isRunning(),runReference:async payload=>{
+      if(workbenchSolving||shearBusy||staadBusy||studyPanel?.isRunning())throw Error("Finish the other analysis/export first.");
+      shearBusy=true;try{await start();return await call("design",{payload});}finally{shearBusy=false;}
+    },onLoad:(raw,c)=>{if(!window.confirm("Load "+c.title+" source-frame review fixture as current draft? Civil/soil excluded. Save model first. No analysis is run."))return false;load(raw,"Draft model loaded; independent source-frame review fixture, solve separately.");return true;}});
     if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountR21ShearPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCEDirectionalPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIPadPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACISleeperPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }
   function refreshResultExplorer(){
@@ -3470,6 +3476,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     shearReceipt=null;shearEpoch++;
     q("shear-download").disabled=q("shear-std").disabled=q("shear-staad-map").disabled=true;q("shear-summary").textContent="";
     q("modal-mode-label").hidden=true;q("modal-mode").replaceChildren();
+    q("modal-peak-panel").hidden=true;q("modal-support-peak").replaceChildren();q("modal-member-peak").replaceChildren();q("modal-support-result").textContent="";q("modal-member-result").textContent="";
     q("shear-node").replaceChildren(new Option("Select result joint",""));
     q("shear-node-result").textContent="";q("shear-status").textContent=message;
   }
@@ -3582,6 +3589,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         q("modal-mode").replaceChildren(...reply.modes.map(m=>new Option("Mode "+m.number,String(m.number))));
         q("shear-node").replaceChildren(...Object.keys(reply.modes[0].node_shape_mass_normalized).map(n=>new Option(n,n)));
         q("shear-node").onchange();q("shear-download").disabled=false;
+        const peak=reply.directional_peak||{},sp=peak.support_peak_kn_knm||{},mp=peak.member_end_peak_local_kn_knm||{};
+        q("modal-peak-panel").hidden=!Object.keys(sp).length&&!Object.keys(mp).length;
+        q("modal-support-peak").replaceChildren(...Object.keys(sp).map(n=>new Option(n,n)));q("modal-member-peak").replaceChildren(...Object.keys(mp).map(n=>new Option(n,n)));
+        q("modal-support-peak").onchange();q("modal-member-peak").onchange();
         state("Modal/spectrum comparison returned. Legacy analysis unchanged.");return;
       }
       if(!["steel-sections/shear-frame-candidate/v1","steel-sections/shear-frame-candidate/v2"].includes(reply.schema)||reply.status!=="REVIEW_ONLY")throw Error("Invalid comparison response");
@@ -3632,6 +3643,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(r.node_rotation_status?.[n]?.status==="CHART_ONLY")q("shear-node-result").textContent+=" · Joint rotation chart only (not a physical director); use member-end receipt.";
   };
   q("modal-mode").onchange=()=>q("shear-node").onchange();
+  const peakLabels=["Fx","Fy","Fz","Mx","My","Mz"];
+  const fmtPeak=(v)=>v?peakLabels.map((k,i)=>k+" "+v[i].toPrecision(6)+(i<3?" kN":" kNm")).join(" · "):"";
+  q("modal-support-peak").onchange=()=>{const v=shearReceipt?.reply?.directional_peak?.support_peak_kn_knm?.[q("modal-support-peak").value];q("modal-support-result").textContent=fmtPeak(v);};
+  q("modal-member-peak").onchange=()=>{const v=shearReceipt?.reply?.directional_peak?.member_end_peak_local_kn_knm?.[q("modal-member-peak").value];q("modal-member-result").textContent=v?"Local end i: "+fmtPeak(v.slice(0,6))+"\nLocal end j: "+fmtPeak(v.slice(6)):"";};
   q("shear-download").onclick=()=>{
     if(!shearReceipt||shearReceipt.token!==rev||jsonEdited||shearReceipt.config!==JSON.stringify(shearOptions())){invalidateShear("Stale comparison; run again.");return;}
     staadDownload(new Blob([JSON.stringify(shearReceipt.reply,null,2)],{type:"application/json"}),"SteelSections-shear-frame-comparison.json");

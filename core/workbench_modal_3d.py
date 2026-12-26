@@ -221,6 +221,19 @@ def solve_modal_3d(raw,options):
         out=np.sqrt(np.sum(arr*arr,axis=0)) if dircombo=="SRSS" else np.max(arr+.3*(arr.sum(axis=0)-arr),axis=0)
         combined={"method":dircombo,"node_peak_m_rad":{name:out[6*i:6*i+6].tolist() for i,name in enumerate(ids)},
                   "basis":("DIAGNOSTIC ONLY: repeated-mode SRSS depends on valid eigenspace basis; " if modal_basis_dependent else "")+"unsigned response peaks; do not use as concurrent member/connection actions"}
+        # The same reviewed directional rule applies independently to each
+        # unsigned support/member component. No reconstructed signed vector
+        # or load combination is produced. Existing scope/participation holds
+        # remain applicable to every peak.
+        for field in ("support_peak_kn_knm","member_end_peak_local_kn_knm"):
+            values=list(bydir.values());names=set(values[0][field]);
+            if any(set(v[field])!=names for v in values):raise ValueError("Directional peak entity coverage mismatch")
+            combined[field]={}
+            for name in sorted(names):
+                v=np.asarray([row[field][name] for row in values],float)
+                if not np.isfinite(v).all() or np.any(v<0):raise ValueError("Invalid unsigned directional peak")
+                peak_value=np.sqrt(np.sum(v*v,axis=0)) if dircombo=="SRSS" else np.max(v+.3*(v.sum(axis=0)-v),axis=0)
+                combined[field][name]=peak_value.tolist()
     model_hash=compute_model_hashes(model)["canonical_sha256"]
     analysis_hash=hashlib.sha256(json.dumps({"model_sha256":model_hash,"options":options},sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
     return {"schema":"steel-sections/modal-spectrum-candidate/v1","status":"REVIEW_ONLY","method":METHOD,"input_sha256":model_hash,"analysis_input_sha256":analysis_hash,"options":options,
