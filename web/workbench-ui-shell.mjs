@@ -1,22 +1,42 @@
 // Presentation and session helpers. No engineering calculations or model defaults.
+import {quickRoutes,toolOrder} from "./workbench-quick-routes.mjs";
 export function mountToolDirectory(nav,search){
   const doc=nav.ownerDocument;
   const controls=doc.createElement("div");controls.className="wb-directory-controls";
   const filter=doc.createElement("input");filter.type="search";filter.placeholder="Find a tool…";filter.setAttribute("aria-label","Search workbench tools");
-  const all=doc.createElement("button");all.type="button";all.className="secondary";all.textContent="All tools";
-  controls.append(filter,all);nav.before(controls);
-  let group="",active="";
+  const all=doc.createElement("button");all.type="button";all.className="secondary";
+  all.dataset.wb="context-order";controls.append(filter,all);nav.before(controls);
+  let group="",active="",kind=null,count=0,manualGroup=false,contextFirst=true;
+  try{contextFirst=localStorage.getItem("steelsections-tool-order")==="workflow"?false:true;}catch{}
   function refresh(){
     const ids=new Set(search(filter.value).map(x=>x.id));
+    const context=quickRoutes(kind,count);
+    const smart=contextFirst&&!manualGroup;
+    all.textContent=smart?"All tools":"Context tools";
+    all.title=smart?"Switch to workflow order":"Prioritize tools for the selected entity";
+    all.setAttribute("aria-pressed",String(smart));
     for(const b of nav.querySelectorAll("[data-hud]")){
       b.hidden=!ids.has(b.dataset.hud);
-      // Keep other workflow routes reachable by scrolling vertically.
-      b.style.order=b.dataset.hud===active?"-2":b.dataset.workflowGroup===group?"-1":"0";
+      b.style.order=String(toolOrder({id:b.dataset.hud,group:b.dataset.workflowGroup,active,stage:group,context,contextFirst:smart}));
+      b.classList.toggle("wb-context-route",smart&&context.includes(b.dataset.hud));
     }
   }
-  filter.oninput=refresh;
-  all.onclick=()=>{filter.value="";group="";refresh();filter.focus();};
-  return {refresh,selectGroup(id){group=id;filter.value="";refresh();},setActive(id,key){group=id;active=key;refresh();if(!filter.value)nav.scrollTop=0;}};
+  filter.oninput=()=>{refresh();nav.scrollTop=0;};
+  filter.onkeydown=e=>{
+    if(e.key!=="Enter")return;
+    const matches=[...nav.querySelectorAll("[data-hud]:not([hidden])")];
+    if(matches.length===1){e.preventDefault();filter.value="";matches[0].click();refresh();}
+  };
+  all.onclick=()=>{
+    contextFirst=!(contextFirst&&!manualGroup);manualGroup=false;filter.value="";
+    try{localStorage.setItem("steelsections-tool-order",contextFirst?"context":"workflow");}catch{}
+    refresh();nav.scrollTop=0;
+  };
+  return {refresh,
+    selectGroup(id){group=id;manualGroup=true;filter.value="";refresh();},
+    setActive(id,key){group=id;active=key;refresh();if(!filter.value)nav.scrollTop=0;},
+    setContext(nextKind,nextCount){if(kind===nextKind&&count===nextCount)return;kind=nextKind;count=nextCount;manualGroup=false;refresh();if(!filter.value)nav.scrollTop=0;}
+  };
 }
 export function mountExampleSearch(select){
   const doc=select.ownerDocument,wrap=select.closest("label");
@@ -43,11 +63,14 @@ export function createRecovery(){
 }
 export function lazyPanel(host,initialize){
   let mounted=false,pending=null,instance=null;
+  host.dataset.lazyState="idle";
   function open(){
-    if(mounted||pending)return pending;
+    if(mounted)return Promise.resolve(instance);
+    if(pending)return pending;
+    host.dataset.lazyState="loading";
     host.textContent="Loading tool…";
-    pending=Promise.resolve().then(initialize).then(value=>{instance=value;mounted=true;},error=>{
-      host.textContent="Tool unavailable: "+String(error.message||error);
+    pending=Promise.resolve().then(initialize).then(value=>{instance=value;mounted=true;host.dataset.lazyState="ready";return instance;},error=>{
+      host.dataset.lazyState="error";host.textContent="Tool unavailable: "+String(error.message||error);
       const retry=host.ownerDocument.createElement("button");retry.textContent="Retry";retry.type="button";retry.onclick=open;host.append(retry);
     }).finally(()=>{pending=null;});
     return pending;
@@ -64,9 +87,10 @@ export function mountDisplayDisclosure(toolbar,nodes){
   const content=d.createElement("div");content.className="wb-display-options";
   details.append(summary,content);toolbar.append(details);
   const anchors=nodes.map(node=>{const a=d.createComment("display return");node.before(a);return a;});
-  return {setCompact(value){
-    details.hidden=!value;
-    if(value){for(const node of nodes)content.append(node);}
-    else{details.open=false;nodes.forEach((node,i)=>anchors[i].after(node));}
+  return {setCompact(value,limit=nodes.length){
+    const selected=value?Math.min(nodes.length,limit):0;
+    details.hidden=!selected;
+    if(!selected)details.open=false;
+    nodes.forEach((node,i)=>{if(i<selected){if(node.parentNode!==content)content.append(node);}else if(node.previousSibling!==anchors[i])anchors[i].after(node);});
   }};
 }

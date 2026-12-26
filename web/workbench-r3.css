@@ -154,3 +154,26 @@ body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:v
 #workbench-panel.wb-r3 .wb-joint-axis-layout {
   grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))
 }
+
+/* R4: compact command density without dropping controls. The narrow display
+   disclosure moves the original export and slice controls, not copies. */
+#workbench-panel.wb-r3 .wb-hud-nav .wb-context-route:not([aria-pressed=true]) {
+  border-left:3px solid #5c91bd;padding-left:4px
+}
+@media(min-width:851px) and (max-width:1155px){
+  #workbench-panel.wb-r3 .wb-project-strip {gap:2px 4px;padding:2px 4px}
+  #workbench-panel.wb-r3 .wb-project-toolbar {gap:2px}
+  #workbench-panel.wb-r3 .wb-project-toolbar button,
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools button {padding:3px 4px}
+  #workbench-panel.wb-r3 .wb-project-toolbar label.wb-example-control {
+    min-width:175px;grid-template-columns:auto minmax(55px,69px) minmax(80px,1fr);gap:3px;flex:1 1 210px
+  }
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools {gap:2px 3px}
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label {gap:3px}
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools select {max-width:120px}
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=plane] {max-width:115px}
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=plane-offset],
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=snap-step] {width:47px}
+  #workbench-panel.wb-r3 .wb-overlay-main {gap:2px 4px}
+  #workbench-panel.wb-r3 .wb-overlay-main select {max-width:132px}
+}

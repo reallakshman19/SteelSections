@@ -44,3 +44,26 @@ test('recovery preserves exact canonical example and raw text independently',()=
 test('all extracted and deferred modules in offline shell',()=>{
  for(const f of ['workbench-r3.css','workbench-feature-registry.mjs','workbench-ui-shell.mjs','uxml/structural-panel.mjs','uxml/structural-civil-panel.mjs','uxml/structural-steel-panel.mjs'])assert.ok(sw.includes('"./'+f+'"'),f);
 });
+
+import {quickRoutes,toolOrder} from '../web/workbench-quick-routes.mjs';
+test('context-first route order is stable, exact, reversible and excludes single-entity editing for multi-selection',()=>{
+ const ids=new Set(features.map(x=>x.id));
+ for(const kind of ['members','joint_ports','supports','interface_loads','foundations','sleepers',null])for(const id of quickRoutes(kind,1))assert.ok(ids.has(id),id);
+ const context=quickRoutes("members",1);
+ const order=(id,group,contextFirst=true)=>toolOrder({id,group,active:"inspector-box",stage:"model",context,contextFirst});
+ assert.ok(order("physical-stub-box","loads")<order("arrays-box","model"));
+ assert.ok(order("physical-stub-box","loads",false)>order("arrays-box","model",false));
+ assert.ok(order("inspector-box","model")<order("physical-stub-box","loads"));
+ assert.ok(!quickRoutes("members",3).includes("physical-stub-box"));
+ assert.ok(!quickRoutes("members",3).includes("attach-box"));
+});
+test('three R4 modules load on real routes, remain offline cached, and use original model operations',()=>{
+ for(const path of ["uxml/workbench-exchange-panel.mjs","workbench-environmental-wind.mjs","workbench-environmental-seismic.mjs"]){
+  assert.ok(panel.includes('import("./'+path+'")'),path);
+  assert.ok(sw.includes('"./'+path+'"'),path);
+  assert.ok(!panel.split('\n').some(l=>l.startsWith("import ")&&l.includes("./"+path)),path);
+ }
+ assert.ok(panel.includes('currentExchange.invoke("invalidatePreview")'));
+ assert.ok(panel.includes('environmentalWind.invoke("refresh")'));
+ assert.ok(panel.includes('environmentalSeismic.open()'));
+});

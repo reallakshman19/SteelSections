@@ -2,7 +2,6 @@ import {workflow,findFeatures,featureContext} from "./workbench-feature-registry
 import {mountToolDirectory, mountExampleSearch, createLatestRequest, createRecovery, lazyPanel, mountDisplayDisclosure} from "./workbench-ui-shell.mjs";
 import {renderSleeperTransfer} from "./sleeper-reaction-transfer.mjs";
 import {mountTrenchReview} from "./trench-review.mjs";
-import {mountWorkbenchExchange} from './uxml/workbench-exchange-panel.mjs';
 import {loadStiffnessReferences,declaredStiffnessBasis} from "./workbench-material-basis.mjs";
 import {renderLineLoadEditor} from "./workbench-line-loads.mjs";
 import {codeBasisDisplay} from "./design-fields.mjs";
@@ -40,9 +39,7 @@ import {renderEnvironmentalFactorStaging,renderEnvironmentalResultReview} from "
 import {appendCombinationReview} from "./environmental-combination-review.mjs";
 import {mountEnvironmentalExternal} from "./workbench-environmental-external.mjs";
 import {externalTransferIssues} from "./environmental-external-actions.mjs";
-import {mountEnvironmentalSeismic} from "./workbench-environmental-seismic.mjs";
 import {environmentalSeismicIssues} from "./environmental-seismic.mjs";
-import {mountEnvironmentalWind} from "./workbench-environmental-wind.mjs";
 import {environmentalWindIssues} from "./environmental-wind.mjs";
 import {mountEnvironmentalLoads} from "./workbench-environmental-loads.mjs";
 import {inspectRawWorkbench,assertRawWorkbench,previewRawRepair,applyRawRepair} from "./workbench-raw-contract.mjs";
@@ -553,13 +550,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   layoutButton.dataset.wb="layout-profile";layoutButton.title="Switch between standard and canvas-first working layouts";analysisActions.append(layoutButton);
   const displayDisclosure=mountDisplayDisclosure(q("view-tools"),[q("heat-svg"),q("heat-png"),q("slice-axis").closest("label"),q("slice-station"),q("load-case").closest("label"),q("show-grid").closest("label"),q("input-labels").closest("label"),q("show-flanges").closest("label")]);
   let compactLayout=false,paletteWasCollapsed=false;
+  const narrowDisplay=matchMedia("(max-width:1155px)");
+  const syncDisplayDensity=()=>displayDisclosure.setCompact(compactLayout||narrowDisplay.matches,compactLayout?8:4);
+  narrowDisplay.addEventListener("change",syncDisplayDensity);
   function setLayoutProfile(compact,{remember=true}={}){
     if(compact!==compactLayout){
       if(compact){paletteWasCollapsed=workspace.classList.contains("wb-palette-hidden");collapsePalette(true);}
       else collapsePalette(paletteWasCollapsed);
-      compactLayout=compact;displayDisclosure.setCompact(compact);
+      compactLayout=compact;
     }
-    host.classList.toggle("wb-canvas-first",compactLayout);
+    syncDisplayDensity();host.classList.toggle("wb-canvas-first",compactLayout);
     layoutButton.setAttribute("aria-pressed",String(compactLayout));layoutButton.textContent=compactLayout?"Standard layout":"Canvas-first";
     if(remember)try{localStorage.setItem("steelsections-workbench-layout-r3",compactLayout?"canvas-first":"standard");}catch{}
   }
@@ -658,10 +658,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   directory.refresh();
   const structuralExchange=lazyPanel(q("uxml-preview"),()=>import("./uxml/structural-panel.mjs").then(({mountStructuralExchange})=>mountStructuralExchange(q("uxml-preview"),{getModel:()=>store.getModel(),onApplyDraft:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before replacing the workbench.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_geometry_draft");state("UXML geometry draft imported — structural mechanics unresolved; analysis held.");}})));
-  const currentExchange=mountWorkbenchExchange(q("uxml-current"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before exchange.");return canonicalSnapshot();},getSections,getStudies:()=>{if(jsonEdited)return [];const model=canonicalSnapshot(),rows=[];if(shearReceipt&&shearReceipt.token===rev){try{if(shearReceipt.config===JSON.stringify(shearOptions()))rows.push({model:shearReceipt.model,receipt:shearReceipt.reply,options:JSON.parse(shearReceipt.config)});}catch{}}for(const study of trenchReview?.getExchangeStudies()??[])rows.push({...study,model});return rows;},getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null,onRestore:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_analysis_inputs");state("Editable analytical inputs restored; local solve required.");}});
+  const currentExchange=lazyPanel(q("uxml-current"),()=>import("./uxml/workbench-exchange-panel.mjs").then(({mountWorkbenchExchange})=>mountWorkbenchExchange(q("uxml-current"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before exchange.");return canonicalSnapshot();},getSections,getStudies:()=>{if(jsonEdited)return [];const model=canonicalSnapshot(),rows=[];if(shearReceipt&&shearReceipt.token===rev){try{if(shearReceipt.config===JSON.stringify(shearOptions()))rows.push({model:shearReceipt.model,receipt:shearReceipt.reply,options:JSON.parse(shearReceipt.config)});}catch{}}for(const study of trenchReview?.getExchangeStudies()??[])rows.push({...study,model});return rows;},getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null,onRestore:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_analysis_inputs");state("Editable analytical inputs restored; local solve required.");}})));
   const civilPanel=lazyPanel(q("uxml-civil"),()=>import("./uxml/structural-civil-panel.mjs").then(({mountCivilHandover})=>mountCivilHandover(q("uxml-civil"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before civil reporting.");return canonicalSnapshot();},getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null})));
   const steelHandover=lazyPanel(q("uxml-steel"),()=>import("./uxml/structural-steel-panel.mjs").then(({mountSteelHandover})=>mountSteelHandover(q("uxml-steel"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before steel reporting.");return canonicalSnapshot();},getSections:getReportSections,getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null})));
-  const lazyFeatures=new Map([["uxml-panel",structuralExchange],["uxml-civil-panel",civilPanel],["uxml-steel-panel",steelHandover]]);
+  const lazyFeatures=new Map([["uxml-panel",structuralExchange],["uxml-civil-panel",civilPanel],["uxml-steel-panel",steelHandover],["uxml-current-panel",currentExchange]]);
   showHud("inspector-box");
 
   let selectedId = null;
@@ -697,6 +697,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   };
 
   function updateSelectionText() {
+    directory.setContext(selectedKind,selectedIds.length);
     catalogueTable?.updateTarget();
     if (selectedKind === "members" && selectedIds.length > 1) {
       const preview = selectedIds.slice(0, 5).join(", ") + (selectedIds.length > 5 ? ` (+${selectedIds.length - 5} more)` : "");
@@ -3376,7 +3377,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     currentResultModel=null;
     q("result").textContent = "";
     q("show-raw").hidden = q("download-result").hidden = true;
-    currentExchange.invalidatePreview();renderCoverageSummary(null);
+    currentExchange.invoke("invalidatePreview");renderCoverageSummary(null);
     view.setAnalysisResult(null);view.setResultOverlay({mode:"off"});if(secondaryEnabled){view2.setAnalysisResult(null);view2.setResultOverlay({mode:"off"});}
     refreshResultExplorer();
     if(activeHudKey==="joint-context-box")renderJointCurrent();
@@ -3519,7 +3520,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (result.resultExport) q("result").textContent = "Full verified results are available through Download full analysis JSON.";
     else q("show-raw").hidden = false; // keep engineering summary prominent; raw data is opt-in
     q("download-result").hidden = false;
-    currentExchange.invalidatePreview();renderCoverageSummary(result);
+    currentExchange.invoke("invalidatePreview");renderCoverageSummary(result);
     showHud("results-box");
     state("Analysis returned. "+(loadCoverageNotice(workbenchResultBody(result)?.load_case_coverage)||"Review equilibrium, stability, and component coverage; not a design approval."));
     }finally{workbenchSolving=false;}
@@ -4346,10 +4347,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(()=>pipeImport.refresh());
   const environmentalLoads=mountEnvironmentalLoads(q("environmental-loads"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});
   store.subscribe(()=>environmentalLoads.refresh());
-  const environmentalWind=mountEnvironmentalWind(q("environmental-wind"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}});
-  store.subscribe(()=>environmentalWind.refresh());
-  const environmentalSeismic=mountEnvironmentalSeismic(q("environmental-seismic"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}});
-  store.subscribe(()=>{environmentalSeismic.refresh();currentExchange.invalidatePreview();});
+  const environmentalWind=lazyPanel(q("environmental-wind"),()=>import("./workbench-environmental-wind.mjs").then(({mountEnvironmentalWind})=>mountEnvironmentalWind(q("environmental-wind"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}})));
+  store.subscribe(()=>environmentalWind.invoke("refresh"));
+  const environmentalSeismic=lazyPanel(q("environmental-seismic"),()=>import("./workbench-environmental-seismic.mjs").then(({mountEnvironmentalSeismic})=>mountEnvironmentalSeismic(q("environmental-seismic"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}})));
+  store.subscribe(()=>{environmentalSeismic.invoke("refresh");currentExchange.invoke("invalidatePreview");});
   const trenchReview=mountTrenchReview(q("trench-review"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,shellHost:q("trench-shell"),
     canRunShell:()=>!workbenchSolving&&!shearBusy&&!staadBusy&&!studyPanel?.isRunning(),
     solveShell:async(geometry,shell,onProgress,command="trench_shell_solve")=>{
@@ -4360,7 +4361,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(()=>trenchReview.refresh());
   const environmentalExternal=mountEnvironmentalExternal(q("environmental-external"),{getModel:()=>store.getModel(),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}}});
   store.subscribe(()=>{if(!q("environmental-external").hidden)environmentalExternal.refresh();});
-  const showEnvironmentalTool=tool=>{for(const [key,panel] of [["basis","environmental-loads"],["wind","environmental-wind"],["seismic","environmental-seismic"],["external","environmental-external"]]){q(panel).hidden=tool!==key;q("env-"+key+"-tab").setAttribute("aria-pressed",String(tool===key));}if(tool==="external")environmentalExternal.refresh();hudBody.scrollTop=0;};
+  const showEnvironmentalTool=tool=>{for(const [key,panel] of [["basis","environmental-loads"],["wind","environmental-wind"],["seismic","environmental-seismic"],["external","environmental-external"]]){q(panel).hidden=tool!==key;q("env-"+key+"-tab").setAttribute("aria-pressed",String(tool===key));}if(tool==="wind")environmentalWind.open();if(tool==="seismic")environmentalSeismic.open();if(tool==="external")environmentalExternal.refresh();hudBody.scrollTop=0;};
   for(const key of ["basis","wind","seismic","external"])q("env-"+key+"-tab").onclick=()=>showEnvironmentalTool(key);
   renderBulkLoadRegister(q("bulk-load-register"),{model:store.getModel(),getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,onSelect:id=>handleSelection(id,"interface_loads")});
   refreshContextEditors();
