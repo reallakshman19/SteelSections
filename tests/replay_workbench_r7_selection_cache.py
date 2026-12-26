@@ -53,7 +53,7 @@ def replay(page,url,out,report):
     for key in ("joint_ports","supports","interface_loads","load_combinations"):assert changed[key]==t1[key]
     q("undo").click();checked_model(t1);passed("C2 reused section menu retargets exact span and Undo restores model")
     pick(a);pick(b);rotation=(b.get("rotation_deg",0)+15)%360
-    q("edit-rot").fill(str(rotation));q("apply-edit").click();expect(q("status")).to_contain_text("Updated "+b["id"])
+    q("edit-rot").fill(str(rotation));q("apply-edit").click();expect(q("status")).to_contain_text("Updated member "+b["id"])
     changed=raw();assert {m["id"] for m,n in zip(t1["members"],changed["members"]) if m!=n}=={b["id"]}
     assert next(m for m in changed["members"] if m["id"]==b["id"])["rotation_deg"]==rotation
     q("undo").click();checked_model(t1);passed("C2b reused inspector applies only the newly selected exact member")
