@@ -197,7 +197,7 @@ def replay(browser,url,out,version):
                         if page:page.screenshot(path=dest/"failed.png")
                     except Exception:pass
                 row["preparation_count"]=len(row["preparation_actions"])
-                row["incremental_save_count"]=sum(a["target"] in ("Open reusable native batch settings","Set explicit reusable batch name","Save reviewed native draft only") for a in row["preparation_actions"])
+                row["incremental_save_count"]=sum(a.get("target") in ("Open reusable native batch settings","Set explicit reusable batch name","Save reviewed native draft only") for a in row["preparation_actions"])
                 row["page_errors"]=errors
                 (dest/"receipt.json").write_text(json.dumps(row,indent=2));rows.append(row)
                 if page:page.close()
