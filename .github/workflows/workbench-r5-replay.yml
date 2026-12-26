@@ -38,6 +38,9 @@ jobs:
       - name: Connected model exact selection and batch custody
         if: always()
         run: PYTHONPATH=. python tests/replay_workbench_r5_large.py --site _site --evidence evidence/selection
+      - name: Ten paired real cold and warm starts and exact desktop layouts
+        if: always()
+        run: python tests/replay_workbench_r5_timing.py --baseline "$RUNNER_TEMP/r4-site" --candidate _site --evidence evidence/timing
       - uses: actions/upload-artifact@v4
         if: always()
         with:

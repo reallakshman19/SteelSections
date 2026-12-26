@@ -43,6 +43,7 @@ def main():
           assert raw()==original
           page.wait_for_function("n=>window.r5Timings.length>=n",arg=i+1)
         times=page.evaluate("window.r5Timings");assert len(times)==24 and all(x["trusted"] for x in times)
+        (dest/"selection-timing-raw.json").write_text(json.dumps({"nodes":frames*6,"samples":times,"p95_ms":p95([x["ms"] for x in times])},indent=2))
         # Verify exact, noncontiguous target identity through the real batch
         # rotation itself, not just the displayed count.
         target=ids[3::max(2,len(ids)//13)][:10];choose(target)
@@ -51,6 +52,17 @@ def main():
         expect(box.locator("output")).to_contain_text("Unknown member IDs")
         assert q("selection").inner_text()==before and raw()==original
         box.locator("summary").click()
+        # Existing generated wind receipts must not be silently invalidated.
+        # Prove the established domain safeguard on the generated model, then
+        # exercise rotation on the actual same connected pre-generation model.
+        q("mini-toolbar").get_by_role("button",name="Rot 90°",exact=True).click()
+        expect(q("status")).to_contain_text("Environmental wind HOLD")
+        assert raw()==original
+        page.screenshot(path=dest/"existing-wind-freshness-protection.png")
+        q("file").set_input_files(dest/"base.json");expect(q("status")).to_contain_text("Draft model loaded",timeout=120000)
+        original=raw();assert [m["id"] for m in original["members"]]==ids
+        if not outer.evaluate("e=>e.open"):outer.locator(":scope > summary").click()
+        choose(target);expect(q("selection")).to_contain_text(f"Selected {len(target)} members")
         page.screenshot(path=dest/"exact-batch-before.png")
         t=time.monotonic();q("mini-toolbar").get_by_role("button",name="Rot 90°",exact=True).click()
         expect(q("status")).to_contain_text("Rotated "+str(len(target))+" member(s)")
@@ -65,7 +77,7 @@ def main():
         q("undo").click();assert raw()==original
         assert not errors,errors
         row={"nodes":len(model["joint_ports"]),"members":len(ids),"24_trusted_selection_timings":times,"selection_p95_ms":p95([x["ms"] for x in times]),
-              "batch_rotation_ms_browser_wall":batch_ms,"target_ids":target,"changed_ids":changed,"invalid_selection_preserved":True,"undo_exact":True,"page_errors":errors}
+              "batch_rotation_ms_browser_wall":batch_ms,"target_ids":target,"changed_ids":changed,"invalid_selection_preserved":True,"generated_wind_freshness_protected":True,"undo_exact":True,"page_errors":errors}
         (dest/"receipt.json").write_text(json.dumps(row,indent=2));rows.append(row);print(json.dumps(row),flush=True);ctx.close()
       b.close()
     (a.evidence/"receipt.json").write_text(json.dumps(rows,indent=2))
