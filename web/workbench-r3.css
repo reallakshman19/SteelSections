@@ -1,0 +1,236 @@
+/* R3: command surfaces reflow with their containing pane. The editors retain
+   their original DOM identities, and engineering tables retain bounded scroll. */
+#workbench-panel.wb-r3 .wb-project-strip {
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;
+  padding:4px 6px;border:1px solid #ccd9e6;border-radius:7px;background:#f1f6fb;
+}
+#workbench-panel.wb-r3 .wb-project-context {flex:1 1 155px;min-width:0}
+#workbench-panel.wb-r3 .wb-pinned-analysis {flex:0 1 auto;flex-wrap:wrap;border:0}
+#workbench-panel.wb-r3 .wb-project-toolbar {flex:1 1 100%;padding:2px 0;border-top:1px solid #d9e4ee}
+#workbench-panel.wb-r3 .wb-tool-strip {display:block;min-width:0}
+#workbench-panel.wb-r3 .wb-tool-strip .wb-tools:not([hidden]), 
+#workbench-panel.wb-r3 .wb-overlay-main,
+#workbench-panel.wb-r3 .wb-mini-toolbar:not([hidden]) {
+  display:flex;flex-wrap:wrap;white-space:normal;overflow:visible;min-width:0;max-width:100%;gap:4px;
+}
+#workbench-panel.wb-r3 .wb-tool-strip .wb-tools > *,
+#workbench-panel.wb-r3 .wb-overlay-main > *,
+#workbench-panel.wb-r3 .wb-mini-toolbar > * {flex:0 1 auto;min-width:0;max-width:100%}
+#workbench-panel.wb-r3 .wb-tools label,
+#workbench-panel.wb-r3 .wb-overlay-main label {white-space:normal;flex-wrap:wrap;min-width:0}
+#workbench-panel.wb-r3 .wb-tools select,
+#workbench-panel.wb-r3 .wb-overlay-main select,
+#workbench-panel.wb-r3 .wb-mini-toolbar select {min-width:0;max-width:min(100%,180px)}
+#workbench-panel.wb-r3 .wb-example-control {flex:1 1 250px}
+#workbench-panel.wb-r3 .wb-example-control select {flex:1 1 160px;max-width:100%}
+#workbench-panel.wb-r3 .wb-example-control input {width:110px;max-width:100%}
+#workbench-panel.wb-r3 .wb-overlay-strip {display:block}
+#workbench-panel.wb-r3 .wb-overlay-scroll {display:none}
+#workbench-panel.wb-r3 .wb-overlay-legend {flex-wrap:wrap;overflow:visible;white-space:normal}
+#workbench-panel.wb-r3 .wb-mini-split-wrap,#workbench-panel.wb-r3 .wb-mini-split-pop {flex-wrap:wrap}
+#workbench-panel.wb-r3 .wb-workflow-tools {display:block;min-width:0}
+#workbench-panel.wb-r3 .wb-directory-controls {display:flex;gap:4px;align-items:center;margin:.25rem 0}
+#workbench-panel.wb-r3 .wb-directory-controls input {flex:1;min-width:0;width:100%;font-size:12px}
+#workbench-panel.wb-r3 .wb-directory-controls button {flex:none;font-size:11px}
+#workbench-panel.wb-r3 .wb-hud-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:106px;overflow-y:auto;overflow-x:clip;white-space:normal;align-content:start}
+#workbench-panel.wb-r3 .wb-hud-nav button {width:100%;white-space:normal;overflow-wrap:anywhere;min-height:26px;text-align:left}
+#workbench-panel.wb-r3 .wb-hud-nav button[hidden] {display:none!important}
+#workbench-panel.wb-r3 .wb-workflow-nav button {min-width:0;white-space:normal}
+#workbench-panel.wb-r3 .wb-hud-title {flex-wrap:wrap;gap:4px}
+#workbench-panel.wb-r3 .wb-hud-head {max-height:52%;overflow-y:auto;overflow-x:clip}
+#workbench-panel.wb-r3 .wb-stage {min-width:0;overflow-y:auto;overflow-x:clip}
+#workbench-panel.wb-r3 .wb-viewports {min-height:220px}
+#workbench-panel.wb-r3 .wb-canvas-brush .wb-tools {flex-wrap:wrap;white-space:normal}
+#workbench-panel.wb-r3 .wb-desktop-workspace {--hud-width:var(--ir-hud-manual,clamp(288px,24vw,360px));--ir-palette-width:122px}
+#workbench-panel.wb-r3 .wb-desktop-workspace.wb-hud-wide:not(.wb-hud-hidden),
+#workbench-panel.wb-r3 .wb-desktop-workspace.wb-study-hud:not(.wb-hud-hidden) {--hud-width:clamp(420px,48vw,820px)}
+/* At highly magnified or narrow desktop widths the original inspector
+   remains in document order, with only vertical page flow. */
+@media(max-width:850px){
+  body:has(main.mode-workbench),main.mode-workbench,#workbench-panel.wb-r3 {height:auto!important;overflow:visible!important}
+  #workbench-panel.wb-r3 .wb-desktop-workspace {display:flex!important;flex-direction:column;min-height:600px;gap:6px}
+  #workbench-panel.wb-r3 .wb-stage {min-height:500px;order:-1}
+  #workbench-panel.wb-r3 .wb-hud-head {max-height:none}
+  #workbench-panel.wb-r3 .wb-hud-body {max-height:none;overflow:visible}
+  #workbench-panel.wb-r3 .wb-hud-resize {display:none}
+  #workbench-panel.wb-r3 .wb-side-reopen:not([hidden]) {writing-mode:horizontal-tb;width:100%;transform:none}
+  #workbench-panel.wb-r3 .wb-palette-hidden>.wb-brush-palette,
+  #workbench-panel.wb-r3 .wb-hud-hidden>.wb-hud {display:none}
+}
+#workbench-panel.wb-r3 .wb-load-binding {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;padding:5px;background:#e9f2fa;border:1px solid #c1d4e6;border-radius:4px;margin:4px 0}
+#workbench-panel.wb-r3 .wb-hud-size {display:flex;flex-wrap:wrap}
+#workbench-panel.wb-r3 .wb-workflow-tools .wb-hud-nav {overflow-x:auto}
+#workbench-panel.wb-r3 .wb-stage {overflow-x:auto}
+#workbench-panel.wb-r3 .wb-hud-head {overflow-x:auto}
+body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:visible}
+@media(max-width:850px){
+  #workbench-panel.wb-r3 .wb-desktop-workspace>.wb-stage{flex:0 0 auto}
+  #workbench-panel.wb-r3 .wb-desktop-workspace>.wb-hud{flex:0 0 auto;max-height:none}
+  #workbench-panel.wb-r3 .wb-desktop-workspace>.wb-brush-palette{flex:0 0 auto;max-height:220px}
+  #workbench-panel.wb-r3 .wb-viewports{height:320px;flex:auto}
+}
+#workbench-panel.wb-r3 .wb-tool-strip.wb-project-strip {display:flex;align-items:center;flex-wrap:wrap}
+#workbench-panel.wb-r3 .wb-project-toolbar>* {flex:0 1 auto;min-width:0;max-width:100%}
+#workbench-panel.wb-r3 .wb-project-toolbar .wb-example-control {flex:1 1 280px;flex-wrap:wrap}
+#workbench-panel.wb-r3 .wb-project-toolbar input[type=file] {max-width:160px}
+#workbench-panel.wb-r3 .wb-project-toolbar [data-wb=solve] {position:static}
+#workbench-panel.wb-r3 .wb-tool-strip.wb-project-strip .wb-project-toolbar {margin:0}
+#workbench-panel.wb-r3 .wb-workflow-tools .wb-hud-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow-y:auto;white-space:normal}
+#workbench-panel.wb-r3 .wb-mini-toolbar label{white-space:normal;min-width:0;flex-wrap:wrap}
+#workbench-panel.wb-r3 .wb-overlay-main [data-wb=overlay-notice]{overflow-wrap:anywhere}
+@media(max-width:850px){
+  #workbench-panel.wb-r3 .wb-project-context{flex-basis:100%}
+  #workbench-panel.wb-r3 .wb-pinned-analysis{width:100%}
+  #workbench-panel.wb-r3 .wb-pinned-analysis label{flex-wrap:wrap;white-space:normal}
+}
+
+/* Compact desktop command density, measured after the initial browser replay.
+   Keep every existing action live; no duplicated or inaccessible hidden buttons. */
+#workbench-panel.wb-r3 .wb-project-strip {padding:3px 5px;gap:3px 6px}
+#workbench-panel.wb-r3 .wb-project-context {flex:1 1 170px;max-width:320px}
+#workbench-panel.wb-r3 .wb-pinned-analysis {margin-left:auto;padding:0;gap:3px}
+#workbench-panel.wb-r3 .wb-project-toolbar {gap:3px;min-height:0;padding:2px 0}
+#workbench-panel.wb-r3 .wb-project-toolbar button,
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools button {
+  padding:4px 6px;font-size:11px;line-height:1.2
+}
+#workbench-panel.wb-r3 .wb-tools label,
+#workbench-panel.wb-r3 .wb-tools select,
+#workbench-panel.wb-r3 .wb-tools input {font-size:11px}
+#workbench-panel.wb-r3 .wb-project-toolbar label.wb-example-control {
+  display:grid;grid-template-columns:auto minmax(64px,88px) minmax(100px,1fr);
+  gap:4px;align-items:center;flex:1 1 280px;min-width:220px;max-width:450px;
+}
+#workbench-panel.wb-r3 .wb-example-control input,
+#workbench-panel.wb-r3 .wb-example-control select {width:100%;max-width:100%;min-width:0}
+#workbench-panel.wb-r3 .wb-compact-file {position:relative;display:inline-flex;align-items:center;padding:4px 7px;margin:0;font-weight:600;color:#174e7d;background:#e6eef7;border:1px solid #b9cddd;border-radius:4px;cursor:pointer;white-space:nowrap}
+#workbench-panel.wb-r3 .wb-compact-file:focus-within {outline:2px solid #2879a9;outline-offset:2px}
+#workbench-panel.wb-r3 .wb-compact-file input {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools {gap:3px 5px;margin:0;padding:2px 0;align-items:center}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label {display:inline-flex;flex-wrap:nowrap;flex-direction:row;white-space:nowrap;gap:4px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools select {padding:3px 4px;max-width:136px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools input {padding:3px 4px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label:has(input[type=checkbox]) {gap:3px;display:inline-flex;flex-direction:row;align-items:center;white-space:nowrap}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label input[type=checkbox] {width:auto!important;height:auto!important;margin:0;flex:none}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=plane] {max-width:135px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=view] {width:74px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=slice-axis] {max-width:84px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=slice-station] {max-width:95px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=load-case] {max-width:80px}
+#workbench-panel.wb-r3 .wb-desktop-workspace:not(.wb-hud-wide):not(.wb-study-hud) {--hud-width:var(--ir-hud-manual,clamp(282px,21vw,335px));--ir-palette-width:112px}
+#workbench-panel.wb-r3 .wb-stage [data-wb=status] {height:27px;min-height:27px;max-height:27px;flex-basis:27px;padding:3px 5px}
+#workbench-panel.wb-r3 .wb-stage [data-wb=glyph-help] {max-height:18px;line-height:1.15;overflow:auto}
+#workbench-panel.wb-r3 .wb-directory-controls {margin:2px 0}
+#workbench-panel.wb-r3 .wb-workflow-nav button {font-size:10.5px;padding:3px 4px;min-height:24px}
+#workbench-panel.wb-r3 .wb-hud-nav button {font-size:11px;padding:3px 5px;min-height:22px}
+#workbench-panel.wb-r3 .wb-hud-nav {max-height:88px}
+@media(max-width:850px){
+  #workbench-panel.wb-r3 .wb-project-context {max-width:none}
+  #workbench-panel.wb-r3 .wb-project-toolbar label.wb-example-control {flex:1 1 100%;max-width:none}
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label {max-width:100%}
+  #workbench-panel.wb-r3 .wb-pinned-analysis {margin-left:0}
+}
+/* Optional canvas-first profile: selected by the engineer, stored only as a
+   display preference. Secondary view controls remain live in a disclosure. */
+#workbench-panel.wb-r3 .wb-display-disclosure:not([hidden]) {position:relative;flex:0 1 auto;margin:0;padding:0;border:0}
+#workbench-panel.wb-r3 .wb-display-disclosure summary {cursor:pointer;list-style:none;color:#174e7d;background:#e6eef7;border:1px solid #b9cddd;border-radius:4px;padding:4px 6px;font-size:11px;font-weight:700;white-space:nowrap}
+#workbench-panel.wb-r3 .wb-display-disclosure summary::after {content:" ▾"}
+#workbench-panel.wb-r3 .wb-display-disclosure[open] {flex:1 1 100%}
+#workbench-panel.wb-r3 .wb-display-options {display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:5px;background:#edf4fb;border:1px solid #c8d9e8;border-radius:4px}
+#workbench-panel.wb-r3 .wb-display-options>* {min-width:0;max-width:100%}
+#workbench-panel.wb-r3.wb-canvas-first .wb-hud {font-size:11px}
+#workbench-panel.wb-r3.wb-canvas-first .wb-desktop-workspace:not(.wb-hud-wide):not(.wb-study-hud) {--hud-width:var(--ir-hud-manual,282px)}
+#workbench-panel.wb-r3.wb-canvas-first .wb-stage [data-wb=glyph-help] {max-height:15px}
+
+/* Preserve the established selected-member canvas height without dropping
+   controls; the selection toolbar remains wrapped and keyboard accessible. */
+#workbench-panel.wb-r3 .wb-mini-toolbar:not([hidden]) {padding:2px 4px;margin:1px 0;gap:3px 4px}
+#workbench-panel.wb-r3 .wb-mini-toolbar button,
+#workbench-panel.wb-r3 .wb-mini-toolbar select,
+#workbench-panel.wb-r3 .wb-mini-toolbar input {padding:2px 4px;font-size:11px;line-height:1.2}
+
+/* The inspector is independently resizable; axis diagrams and exact
+   direction-cosine tables need actual pane width, not viewport breakpoints. */
+#workbench-panel.wb-r3 .wb-joint-axis-layout {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))
+}
+
+/* R4: compact command density without dropping controls. The narrow display
+   disclosure moves the original export and slice controls, not copies. */
+#workbench-panel.wb-r3 .wb-hud-nav .wb-context-route:not([aria-pressed=true]) {
+  border-left:3px solid #5c91bd;padding-left:4px
+}
+@media(min-width:851px) and (max-width:1155px){
+  #workbench-panel.wb-r3 .wb-project-strip {gap:2px 4px;padding:2px 4px}
+  #workbench-panel.wb-r3 .wb-project-toolbar {gap:2px}
+  #workbench-panel.wb-r3 .wb-project-toolbar button,
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools button {padding:3px 4px}
+  #workbench-panel.wb-r3 .wb-project-toolbar label.wb-example-control {
+    min-width:175px;grid-template-columns:auto minmax(55px,69px) minmax(80px,1fr);gap:3px;flex:1 1 210px
+  }
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools {gap:2px 3px}
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label {gap:3px}
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools select {max-width:120px}
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=plane] {max-width:115px}
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=plane-offset],
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=snap-step] {width:47px}
+  #workbench-panel.wb-r3 .wb-overlay-main {gap:2px 4px}
+  #workbench-panel.wb-r3 .wb-overlay-main select {max-width:132px}
+}
+
+/* Preserve the engine status, workspace navigation and project commands in
+   a tighter header at the measured 960px viewport; no hidden status badges. */
+@media(min-width:851px) and (max-width:1000px){
+  body:has(main.mode-workbench)>header {padding:4px 7px;gap:3px 6px}
+  body:has(main.mode-workbench)>header .app-brand{gap:4px}
+  body:has(main.mode-workbench)>header .app-brand h1{font-size:15px}
+  body:has(main.mode-workbench)>header .app-mark{width:24px;height:24px}
+  body:has(main.mode-workbench)>header .app-scope summary{padding:3px 4px}
+  body:has(main.mode-workbench)>header .workspace-modes{gap:3px}
+  body:has(main.mode-workbench)>header .workspace-modes button,
+  body:has(main.mode-workbench)>header .reference-catalogue-link{padding:4px 5px}
+  body:has(main.mode-workbench)>header .header-badges{gap:3px}
+  body:has(main.mode-workbench)>header .badge{font-size:10px;padding:2px 4px}
+  #workbench-panel.wb-r3 .wb-project-toolbar label.wb-example-control {
+    flex:1 1 170px;min-width:170px;grid-template-columns:auto minmax(38px,48px) minmax(67px,1fr)
+  }
+  #workbench-panel.wb-r3 .wb-compact-file{padding:3px 4px}
+}
+
+/* Explicit source entry is opt-in, with no permanent command-strip width. */
+.wb-source-draft,.wb-set-lookup{min-width:0;max-width:100%;margin:.35rem 0}
+.wb-source-draft>summary,.wb-set-lookup>summary{font-weight:600;color:var(--wb-accent,#174b70);cursor:pointer}
+.wb-source-draft textarea,.wb-set-lookup textarea{display:block;width:100%;min-width:0;box-sizing:border-box;font:inherit;resize:vertical}
+.wb-source-draft output,.wb-set-lookup output{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:.3rem}
+.wb-source-schema{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem;max-height:12rem;overflow:auto}
+.wb-set-lookup[open]{flex:1 1 100%}
+
+/* Reviewed operations are out of the model canvas and never widen tool strips. */
+.wb-reviewed-batch {position:fixed;inset:5vh 2vw auto auto;z-index:10000;width:min(640px,94vw);max-height:90vh;overflow:auto;box-sizing:border-box;padding:16px;border:1px solid #a7bacb;border-radius:8px;background:var(--wb-surface,#fff);color:var(--wb-text,#172b42);box-shadow:0 12px 40px #172b4240}
+.wb-reviewed-batch h3{margin:0 0 8px}
+.wb-reviewed-batch .wb-tools{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.wb-reviewed-batch input,.wb-reviewed-batch select,.wb-reviewed-batch button{max-width:100%;box-sizing:border-box}
+.wb-reviewed-batch table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
+.wb-reviewed-batch td,.wb-reviewed-batch th{white-space:normal;overflow-wrap:anywhere;text-align:left;vertical-align:top;border-bottom:1px solid #cbd5e1;padding:5px}
+.wb-reviewed-batch output{display:block;overflow-wrap:anywhere}
+
+.wb-reviewed-batch label{display:flex;align-items:center;gap:6px;margin:5px 0}
+.wb-reviewed-batch input[type="checkbox"]{width:auto;flex:0 0 auto;margin:0}
+
+/* R7: exact engineering dependency review, and responsive signed-action matrix. */
+.wb-dependency-review{width:min(620px,calc(100vw - 32px));max-height:85vh;overflow:auto}
+.wb-dependency-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.wb-dependency-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:7px;border:1px solid #c7d5e3;border-radius:5px}
+.wb-dependency-list strong,.wb-dependency-list small{grid-column:1;overflow-wrap:anywhere;min-width:0}
+.wb-dependency-list button{grid-column:2;grid-row:1 / span 2;align-self:center;white-space:normal;max-width:125px}
+#workbench-panel.wb-r3 .wb-load-matrix-wrap{container-type:inline-size;overflow-x:clip;max-width:100%}
+@container (max-width:405px){
+  .wb-load-matrix-wrap .wb-load-matrix{display:block}
+  .wb-load-matrix-wrap .wb-load-matrix thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .wb-load-matrix-wrap .wb-load-matrix tbody{display:grid;gap:5px}
+  .wb-load-matrix-wrap .wb-load-matrix tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;border:1px solid #cbd5e1;border-radius:4px;padding:4px}
+  .wb-load-matrix-wrap .wb-load-matrix tbody th{grid-column:1/-1;text-align:left}
+  .wb-load-matrix-wrap .wb-load-matrix td{min-width:0;display:grid;gap:2px;text-align:left;border:0;padding:0}
+  .wb-load-matrix-wrap .wb-load-matrix td::before{content:attr(data-component);font-size:10px;color:#334e68;white-space:normal}
+  .wb-load-matrix-wrap .wb-load-matrix input{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+}

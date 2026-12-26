@@ -378,7 +378,7 @@ export function createWorkbenchStore(initialModel = null) {
     return { index: entry.index, before, after };
   }
 
-  function commit(reason, mutator) {
+  function commit(reason, mutator, reviewedConnectionEnds=[]) {
     const before = model;
     const draft = structuredClone(before);
     const out = mutator(draft);
@@ -387,7 +387,7 @@ export function createWorkbenchStore(initialModel = null) {
       draft.grid=deriveWorkbenchGrid(draft);
     }
     assertLineLoadEdit(before,draft,reason);
-    markStaleConnections(before,draft,reason);
+    markStaleConnections(before,draft,reason,reviewedConnectionEnds);
     assertPipeCustodyEdit(before,draft,reason);
     assertEnvironmentalWindEdit(before,draft,reason);
     assertEnvironmentalSeismicEdit(before,draft,reason);
@@ -426,12 +426,12 @@ export function createWorkbenchStore(initialModel = null) {
       // Keep the complete previous model as one atomic undo snapshot.
       pushUndo({kind:"full",before,after});redoStack=[];model=after;notify("new_blank_model");
     },
-    applyCanonicalEdit(raw, reason = "json_edit") {
+    applyCanonicalEdit(raw, reason = "json_edit", {reviewedConnectionEnds=[]}={}) {
       if (!raw || raw.schema !== "steel-sections/workbench-v2") throw Error("Expected workbench-v2 model JSON");
       return commit(reason, (draft) => {
         for (const key of Object.keys(draft)) delete draft[key];
         Object.assign(draft, structuredClone(raw));
-      });
+      },reviewedConnectionEnds);
     },
     undo() {
       if (!undoStack.length) return false;

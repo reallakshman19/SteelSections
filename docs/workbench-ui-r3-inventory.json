@@ -1,0 +1,969 @@
+{
+  "baseline": "14c806422684d22093bfd3d72ee8c3c7b5e9aea8",
+  "scope": "Static source inventory only. Parsed static imports for web/app.mjs using Node vm.SourceTextModule. Bytes on disk, no compression. Graph exclusions assume indicated edges become dynamic, without any other changes. No network, CPU, DOM or solver behavior inferred. Workers and dynamic imports outside the graph. File presence and literals do not demonstrate reachability.",
+  "module_summary": {
+    "app": {
+      "modules": 122,
+      "bytes": 2134257
+    },
+    "panel": {
+      "modules": 118,
+      "bytes": 2013954
+    },
+    "panelDirect": 84,
+    "unlisted": []
+  },
+  "sensitivity": {
+    "structural-civil-panel.mjs": {
+      "deferred_edges": [
+        [
+          "web/workbench-panel.mjs",
+          "web/uxml/structural-civil-panel.mjs"
+        ]
+      ],
+      "excluded_from_static_graph": [
+        "web/uxml/structural-civil-panel.mjs",
+        "web/uxml/structural-civil.mjs"
+      ],
+      "excluded_source_bytes": 15778,
+      "excluded_count": 2
+    },
+    "structural-panel.mjs": {
+      "deferred_edges": [
+        [
+          "web/workbench-panel.mjs",
+          "web/uxml/structural-panel.mjs"
+        ]
+      ],
+      "excluded_from_static_graph": [
+        "web/uxml/structural-compat.mjs",
+        "web/uxml/structural-datum-panel.mjs",
+        "web/uxml/structural-detail-panel.mjs",
+        "web/uxml/structural-details.mjs",
+        "web/uxml/structural-draft.mjs",
+        "web/uxml/structural-ga.mjs",
+        "web/uxml/structural-panel.mjs",
+        "web/uxml/structural-schema.mjs"
+      ],
+      "excluded_source_bytes": 84751,
+      "excluded_count": 8
+    },
+    "allFour": {
+      "deferred_edges": [
+        [
+          "web/workbench-panel.mjs",
+          "web/uxml/structural-civil-panel.mjs"
+        ],
+        [
+          "web/workbench-panel.mjs",
+          "web/uxml/structural-panel.mjs"
+        ],
+        [
+          "web/workbench-panel.mjs",
+          "web/uxml/structural-steel-panel.mjs"
+        ],
+        [
+          "web/workbench-panel.mjs",
+          "web/uxml/workbench-exchange-panel.mjs"
+        ]
+      ],
+      "excluded_from_static_graph": [
+        "web/uxml/attachment-panel.mjs",
+        "web/uxml/structural-civil-panel.mjs",
+        "web/uxml/structural-civil.mjs",
+        "web/uxml/structural-compat.mjs",
+        "web/uxml/structural-contract.mjs",
+        "web/uxml/structural-datum-panel.mjs",
+        "web/uxml/structural-detail-panel.mjs",
+        "web/uxml/structural-details.mjs",
+        "web/uxml/structural-draft.mjs",
+        "web/uxml/structural-ga.mjs",
+        "web/uxml/structural-panel.mjs",
+        "web/uxml/structural-schema.mjs",
+        "web/uxml/structural-steel-panel.mjs",
+        "web/uxml/structural-steel.mjs",
+        "web/uxml/structural-xml.mjs",
+        "web/uxml/workbench-exchange-panel.mjs"
+      ],
+      "excluded_source_bytes": 178526,
+      "excluded_count": 16
+    },
+    "wholePanelTheoretical": {
+      "deferred_edges": [
+        [
+          "web/app.mjs",
+          "web/workbench-panel.mjs"
+        ]
+      ],
+      "excluded_from_static_graph": [
+        "web/aisc-benchmark-sections.mjs",
+        "web/array-section-picker.mjs",
+        "web/bentley-benchmark-panel.mjs",
+        "web/environmental-code-profile.mjs",
+        "web/environmental-combination-review.mjs",
+        "web/environmental-external-actions.mjs",
+        "web/environmental-floor-distribution.mjs",
+        "web/environmental-results-review.mjs",
+        "web/environmental-seismic.mjs",
+        "web/environmental-wind.mjs",
+        "web/foundation-resistance-panel.mjs",
+        "web/foundation-stability-panel.mjs",
+        "web/generic-support-shapes.mjs",
+        "web/industrial-benchmark-panel.mjs",
+        "web/industrial-qualification-panel.mjs",
+        "web/member-diagram-fields.mjs",
+        "web/section-catalogue-table.mjs",
+        "web/sleeper-reaction-transfer.mjs",
+        "web/support-applicability.mjs",
+        "web/support-local-strip.mjs",
+        "web/trench-rc-combined-panel.mjs",
+        "web/trench-rc-detailing-panel.mjs",
+        "web/trench-review.mjs",
+        "web/trench-shell-panel.mjs",
+        "web/us-aci-base-panel.mjs",
+        "web/us-aci-breakout-panel.mjs",
+        "web/us-aci-group-binding-panel.mjs",
+        "web/us-aci-pad-panel.mjs",
+        "web/us-aci-product-panel.mjs",
+        "web/us-asce-basic-panel.mjs",
+        "web/us-asce-directional-panel.mjs",
+        "web/us-asce-factor-preview.mjs",
+        "web/us-asce-seismic-panel.mjs",
+        "web/us-asce-wind-panel.mjs",
+        "web/us-eg-panel.mjs",
+        "web/us-f3-f6-e4-panel.mjs",
+        "web/us-flexure-panel.mjs",
+        "web/us-g2-binding-panel.mjs",
+        "web/us-h-binding-panel.mjs",
+        "web/us-h-panel.mjs",
+        "web/us-joint-limits-panel.mjs",
+        "web/us-member-binding-panel.mjs",
+        "web/us-section-intake.mjs",
+        "web/us-tension-panel.mjs",
+        "web/uxml/attachment-panel.mjs",
+        "web/uxml/structural-civil-panel.mjs",
+        "web/uxml/structural-civil.mjs",
+        "web/uxml/structural-compat.mjs",
+        "web/uxml/structural-contract.mjs",
+        "web/uxml/structural-datum-panel.mjs",
+        "web/uxml/structural-detail-panel.mjs",
+        "web/uxml/structural-details.mjs",
+        "web/uxml/structural-draft.mjs",
+        "web/uxml/structural-ga.mjs",
+        "web/uxml/structural-panel.mjs",
+        "web/uxml/structural-quantity.mjs",
+        "web/uxml/structural-schema.mjs",
+        "web/uxml/structural-steel-panel.mjs",
+        "web/uxml/structural-steel.mjs",
+        "web/uxml/structural-xml.mjs",
+        "web/uxml/workbench-exchange-panel.mjs",
+        "web/workbench-area-loads.mjs",
+        "web/workbench-assembly-library.mjs",
+        "web/workbench-attachment.mjs",
+        "web/workbench-batch-sizing-panel.mjs",
+        "web/workbench-batch-sizing.mjs",
+        "web/workbench-build-calculate.mjs",
+        "web/workbench-build-card.mjs",
+        "web/workbench-bulk-load-register.mjs",
+        "web/workbench-canvas-authoring.mjs",
+        "web/workbench-canvas-geometry.mjs",
+        "web/workbench-clause-explorer.mjs",
+        "web/workbench-combination-register.mjs",
+        "web/workbench-component-heat.mjs",
+        "web/workbench-component-overlay.mjs",
+        "web/workbench-connection-detail.mjs",
+        "web/workbench-connection-freshness.mjs",
+        "web/workbench-entity-inspector.mjs",
+        "web/workbench-environmental-external.mjs",
+        "web/workbench-environmental-loads.mjs",
+        "web/workbench-environmental-review.mjs",
+        "web/workbench-environmental-seismic.mjs",
+        "web/workbench-environmental-wind.mjs",
+        "web/workbench-floating-panel.mjs",
+        "web/workbench-geometry-preview.mjs",
+        "web/workbench-health.mjs",
+        "web/workbench-heat-export.mjs",
+        "web/workbench-joint-editor.mjs",
+        "web/workbench-joint-templates.mjs",
+        "web/workbench-line-loads.mjs",
+        "web/workbench-load-editor.mjs",
+        "web/workbench-material-basis.mjs",
+        "web/workbench-overlay-config.mjs",
+        "web/workbench-overlay-export.mjs",
+        "web/workbench-overlay-links.mjs",
+        "web/workbench-panel.mjs",
+        "web/workbench-parametric-study.mjs",
+        "web/workbench-physical-stub.mjs",
+        "web/workbench-pipe-custody.mjs",
+        "web/workbench-pipe-reactions.mjs",
+        "web/workbench-raw-contract.mjs",
+        "web/workbench-report-schedule.mjs",
+        "web/workbench-result-metrics.mjs",
+        "web/workbench-results-explorer.mjs",
+        "web/workbench-signed-heatmap.mjs",
+        "web/workbench-site-detail.mjs",
+        "web/workbench-spatial.mjs",
+        "web/workbench-store.mjs",
+        "web/workbench-study-panel.mjs",
+        "web/workbench-support-templates.mjs",
+        "web/workbench-ur-heatmap.mjs",
+        "web/workbench-utilization-overlay.mjs"
+      ],
+      "excluded_source_bytes": 1969263,
+      "excluded_count": 112
+    }
+  },
+  "workflows": {
+    "project": {
+      "label": "Project",
+      "panels": {
+        "settings-box": "Settings",
+        "local-box": "Files"
+      }
+    },
+    "model": {
+      "label": "Model",
+      "panels": {
+        "inspector-box": "Geometry / Section",
+        "create-member-box": "New member",
+        "attach-box": "Attach member",
+        "generic-shape-box": "Quick shape",
+        "support-templates-box": "Support templates",
+        "assembly-library-box": "Assemblies",
+        "arrays-box": "Arrays",
+        "section-catalogue-box": "Catalogue"
+      }
+    },
+    "loads": {
+      "label": "Loads",
+      "panels": {
+        "member-loads-box": "Loads",
+        "bulk-load-box": "Load register",
+        "environmental-loads-box": "Environmental loads",
+        "physical-stub-box": "Physical stub"
+      }
+    },
+    "connections": {
+      "label": "Connections",
+      "panels": {
+        "joint-context-box": "Connections",
+        "joint-box": "Weld / bolt capacity",
+        "foundation-rebar-box": "Foundations",
+        "sleeper-box": "Sleepers"
+      }
+    },
+    "analyze": {
+      "label": "Analyze",
+      "panels": {
+        "health-box": "Model health",
+        "study-box": "H/L study",
+        "shear-panel": "Shear-flexible comparison"
+      }
+    },
+    "review": {
+      "label": "Review & report",
+      "panels": {
+        "results-box": "Results",
+        "schedule-report-box": "MTO / Report",
+        "staad-panel": "STAAD export",
+        "uxml-panel": "UXML exchange",
+        "uxml-civil-panel": "Civil handover",
+        "uxml-steel-panel": "Steel handover",
+        "uxml-current-panel": "Current UXML export"
+      }
+    }
+  },
+  "overlay_options_including_off": {
+    "off": "Off",
+    "utilization_heat": "Utilization heat map",
+    "utilization": "Member utilization / review status",
+    "ur": "Numeric reported steel UR",
+    "reactions": "Signed global reaction force arrows",
+    "deflection": "SLS displaced member shape",
+    "displacement": "SLS signed nodal values",
+    "station": "ULS signed cut samples",
+    "station-envelope": "ULS sampled scalar envelope",
+    "reaction-values": "Signed support port values",
+    "baseplate": "Baseplate checks",
+    "foundation": "Foundation checks",
+    "sleeper": "Sleeper checks",
+    "joint-status": "Joint member-end checks",
+    "joint-face": "Joint signed face actions"
+  },
+  "example_files": [
+    {
+      "file": "data/examples/AUDIT_A5_native_member_diagrams.json",
+      "selector_label": "A5: signed BMD/SFD and displacement benchmark (test)",
+      "source": "example selector",
+      "sha256": "741132b126f5eccfe71ee5f3476efbff74ef4119fe207dca27f4e61086e9d60a"
+    },
+    {
+      "file": "data/examples/R15D_coupled_portal.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "8d9142b19082f896d517c6e60a92b2ae2f3253a77f86d98b5d7cd1593955ce13"
+    },
+    {
+      "file": "data/examples/R15D_coupled_spatial_rack.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "1d3fd8828d8e6a8708b2786febbf8432ecc83eea4c9d13850547f9a542304310"
+    },
+    {
+      "file": "data/examples/R16_aci_coupled_anchor.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "682901cb7454baf3aabc48bc35294e1821161299e74012f8da83a0f2c28b4455"
+    },
+    {
+      "file": "data/examples/R16_coupled_resistance.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "02a2bcf60d00260049c1c474559a3dbdf317ac54cb3fd163693c0e750cd7ae3f"
+    },
+    {
+      "file": "data/examples/R18_ACI_combined_anchor.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "d216c40fff5da7b02d7eee95cb1bc33adc221a263aebb4d6d195cff622bf6037"
+    },
+    {
+      "file": "data/examples/R19_coupled_stability.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "ad56c8f7c2a73c86f91f37b4c412de177a31ef74ad3b6a5f47a19804bab3fc18"
+    },
+    {
+      "file": "data/examples/R21_channel_shear.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "b6716225b71080004bc8855f352bd4643c8eba8538d56c8172cc2248d17e35b9"
+    },
+    {
+      "file": "data/examples/R21_round_hss_shear.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "4fe7ac502e6e63bd9866c70e218d7c3dbbcc841b25c1bfbc5f6e6b2c06e3b862"
+    },
+    {
+      "file": "data/examples/R22_eccentric_bolt.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "82e6bd338948ae62ef6bdf91d2bd20cc6713947ffa7da727691a0f68ad14a600"
+    },
+    {
+      "file": "data/examples/R22_eccentric_weld.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "8616f4e594832ccf6c503570af422af57376ccfc05d610ee22201bc3c66792c4"
+    },
+    {
+      "file": "data/examples/R23_ASCE_orthogonal_rack.json",
+      "selector_label": null,
+      "source": "additional filename in panel source",
+      "sha256": "741295c31d7c13b8fc49b407dd541dcd57904fac0a7378d5c09cd3ddc3c42a03"
+    },
+    {
+      "file": "data/examples/T1_2Tier_Rack_BS5950.json",
+      "selector_label": "T1: 2-Tier Rack + Overrides/Detach (BS 5950)",
+      "source": "example selector",
+      "sha256": "ec3c7407f35291a55224353042fe3d745b9912bae7edca90001eb27eb0412227"
+    },
+    {
+      "file": "data/examples/T2_Mixed_Sleeper_Corridor_EC3.json",
+      "selector_label": "T2: Mixed Sleeper Corridor (EC3/EC2)",
+      "source": "example selector",
+      "sha256": "49ccab67a4a9199fe950cb349bd009ca8b926532acb77a13a7c4a8e111165fec"
+    },
+    {
+      "file": "data/examples/T3_Equipment_Combined_Footing_Plate2D_EC3.json",
+      "selector_label": "T3: Combined Footing + 2D Plate (EC3/EC2)",
+      "source": "example selector",
+      "sha256": "03ea28e52d5085a8d1b43774a6dfd0f54a6fbd2e51a1936abd1eb54ddc6b5240"
+    },
+    {
+      "file": "data/examples/US_ACI_RC_sleeper.json",
+      "selector_label": "ACI RC simply supported sleeper (test)",
+      "source": "example selector",
+      "sha256": "d285e18ba9cc3592c56fcf3e71711e38eec4ebf534f032689005841f8884842a"
+    },
+    {
+      "file": "data/examples/US_ACI_anchor_interaction.json",
+      "selector_label": "ACI 17.8: interaction hand-check (test)",
+      "source": "example selector",
+      "sha256": "c9795f4eed86ecfc772faeb24df8d0d8557e7e4ce61c0ad11d399f98469005e6"
+    },
+    {
+      "file": "data/examples/US_ACI_square_bearing.json",
+      "selector_label": "ACI 22.8: square bearing hand-check (test)",
+      "source": "example selector",
+      "sha256": "37e613b770d15c4308ebed8311c54ff099471abe3c0baca652f5f3f37bb6c93c"
+    },
+    {
+      "file": "data/examples/US_ACI_square_pad.json",
+      "selector_label": "ACI 13/22: isolated square pad hand-check (test)",
+      "source": "example selector",
+      "sha256": "0308da06ca967d31a101af9c04bed732ad37241d7d2dd639cd04002d73aff566"
+    },
+    {
+      "file": "data/examples/US_C1A_DAM_first_order.json",
+      "selector_label": "Chapter C: C.1A first-order reference",
+      "source": "example selector",
+      "sha256": "e1d80e6b17c1aae620c7fb94a3a8698c59f1105562f8285406df23758f920895"
+    },
+    {
+      "file": "data/examples/US_C1A_DAM_second_order.json",
+      "selector_label": "Chapter C: C.1A second-order diagnostic",
+      "source": "example selector",
+      "sha256": "a52d4c86603cba29a33f065a3539fd91c136a633f0721a82da977d653b0a896e"
+    },
+    {
+      "file": "data/examples/US_E4_WT7x34_E7.json",
+      "selector_label": "E4: WT7x34 axial compression (E.7)",
+      "source": "example selector",
+      "sha256": "32595625bf4eec5fbb1c1b233d3a64b4bfb4a68b90930809493e2668e00efb17"
+    },
+    {
+      "file": "data/examples/US_F3_W21x48_F3B.json",
+      "selector_label": "F3-1: W21x48 flange local buckling (F.3B)",
+      "source": "example selector",
+      "sha256": "8b97760d0c2c65a3a0693f340578b0fafcd648a13ab1d6a82ead084261072983"
+    },
+    {
+      "file": "data/examples/US_F6_W12x58_F5.json",
+      "selector_label": "F6-1: W12x58 minor yielding (F.5)",
+      "source": "example selector",
+      "sha256": "e5e32398ad26d332e22b53647a9c8a756bce3ed9f10cdd8f78b57419f4311da7"
+    },
+    {
+      "file": "data/examples/US_H1_interior_maximum.json",
+      "selector_label": "H1: exact interior failure (analytical witness)",
+      "source": "example selector",
+      "sha256": "66217333e28094742c6fa678bd294b1cc294b1ec72b6a5965c707f210da17d56"
+    },
+    {
+      "file": "data/examples/US_H1_paired_demand_integrity.json",
+      "selector_label": "H1: named-case equilibrium guard (test)",
+      "source": "example selector",
+      "sha256": "ab6e1ae4d2878700e0a43104b21d8fc07f7c2ba45c0778c2b1e7a8297cb796ad"
+    },
+    {
+      "file": "data/examples/US_H3_combined_high_torque.json",
+      "selector_label": "H3.2: combined round HSS high torsion (test)",
+      "source": "example selector",
+      "sha256": "49145bcf7064b6f53b23cc097212b767f80bac34140b35bfbef4c7de8e22c7a4"
+    },
+    {
+      "file": "data/examples/US_H3_combined_low_torque.json",
+      "selector_label": "H3.2: low torsion H1 branch (test)",
+      "source": "example selector",
+      "sha256": "c417d3e8a6e06a6f572f2b343620a75d7124a934c5599a13295a71c8dce66952"
+    },
+    {
+      "file": "data/examples/US_H3_round_HSS_handcheck.json",
+      "selector_label": "H3.1: round HSS torsion (analytical witness)",
+      "source": "example selector",
+      "sha256": "566aece443584c37001f1b49e80a0a196a810c1b00401fe211460f5e99b83cbf"
+    },
+    {
+      "file": "data/examples/US_J2_longitudinal_fillet.json",
+      "selector_label": "J2: longitudinal fillet J.1 (test)",
+      "source": "example selector",
+      "sha256": "3dd5cf2bbc1adcfd3e2307f99022ab8cd466a3033443a8bc67d3f6227ee7dd8b"
+    },
+    {
+      "file": "data/examples/US_J3_single_bearing_bolt.json",
+      "selector_label": "J3: bearing bolt J.3 (test)",
+      "source": "example selector",
+      "sha256": "1e8ca85edb151314ad277afe7dc31f4e2cff8c5ff20b299abd7d0b466cb8ae28"
+    }
+  ],
+  "static_dependency_graph": {
+    "web/app.mjs": [
+      "web/design-fields.mjs",
+      "web/engineering-status.mjs",
+      "web/workbench-panel.mjs",
+      "web/case-catalog.mjs",
+      "web/plate-view.mjs",
+      "web/db-catalog.mjs",
+      "web/published-supplement.mjs",
+      "web/svg-structure.mjs",
+      "web/local-store.mjs"
+    ],
+    "web/design-fields.mjs": [],
+    "web/engineering-status.mjs": [],
+    "web/workbench-panel.mjs": [
+      "web/sleeper-reaction-transfer.mjs",
+      "web/trench-review.mjs",
+      "web/uxml/workbench-exchange-panel.mjs",
+      "web/uxml/structural-civil-panel.mjs",
+      "web/uxml/structural-steel-panel.mjs",
+      "web/uxml/structural-panel.mjs",
+      "web/workbench-material-basis.mjs",
+      "web/workbench-line-loads.mjs",
+      "web/design-fields.mjs",
+      "web/engineering-status.mjs",
+      "web/us-aci-pad-panel.mjs",
+      "web/us-aci-base-panel.mjs",
+      "web/us-joint-limits-panel.mjs",
+      "web/us-f3-f6-e4-panel.mjs",
+      "web/us-h-binding-panel.mjs",
+      "web/us-h-panel.mjs",
+      "web/us-eg-panel.mjs",
+      "web/us-aci-product-panel.mjs",
+      "web/us-aci-group-binding-panel.mjs",
+      "web/bentley-benchmark-panel.mjs",
+      "web/industrial-benchmark-panel.mjs",
+      "web/industrial-qualification-panel.mjs",
+      "web/workbench-floating-panel.mjs",
+      "web/us-member-binding-panel.mjs",
+      "web/us-g2-binding-panel.mjs",
+      "web/us-asce-wind-panel.mjs",
+      "web/us-aci-breakout-panel.mjs",
+      "web/us-asce-basic-panel.mjs",
+      "web/us-asce-seismic-panel.mjs",
+      "web/us-asce-directional-panel.mjs",
+      "web/us-flexure-panel.mjs",
+      "web/us-tension-panel.mjs",
+      "web/aisc-benchmark-sections.mjs",
+      "web/workbench-overlay-export.mjs",
+      "web/workbench-component-overlay.mjs",
+      "web/workbench-signed-heatmap.mjs",
+      "web/workbench-ur-heatmap.mjs",
+      "web/workbench-overlay-config.mjs",
+      "web/workbench-overlay-links.mjs",
+      "web/workbench-environmental-review.mjs",
+      "web/environmental-combination-review.mjs",
+      "web/workbench-environmental-external.mjs",
+      "web/environmental-external-actions.mjs",
+      "web/workbench-environmental-seismic.mjs",
+      "web/environmental-seismic.mjs",
+      "web/workbench-environmental-wind.mjs",
+      "web/environmental-wind.mjs",
+      "web/workbench-environmental-loads.mjs",
+      "web/workbench-raw-contract.mjs",
+      "web/workbench-canvas-geometry.mjs",
+      "web/generic-support-shapes.mjs",
+      "web/workbench-parametric-study.mjs",
+      "web/workbench-build-card.mjs",
+      "web/workbench-study-panel.mjs",
+      "web/support-applicability.mjs",
+      "web/support-local-strip.mjs",
+      "web/workbench-canvas-authoring.mjs",
+      "web/workbench-support-templates.mjs",
+      "web/workbench-spatial.mjs",
+      "web/context-menu.mjs",
+      "web/workbench-entity-inspector.mjs",
+      "web/workbench-site-detail.mjs",
+      "web/workbench-load-editor.mjs",
+      "web/workbench-bulk-load-register.mjs",
+      "web/workbench-pipe-reactions.mjs",
+      "web/workbench-combination-register.mjs",
+      "web/workbench-health.mjs",
+      "web/workbench-results-explorer.mjs",
+      "web/workbench-area-loads.mjs",
+      "web/workbench-result-metrics.mjs",
+      "web/workbench-heat-export.mjs",
+      "web/workbench-geometry-preview.mjs",
+      "web/workbench-assembly-library.mjs",
+      "web/workbench-report-schedule.mjs",
+      "web/workbench-physical-stub.mjs",
+      "web/workbench-joint-editor.mjs",
+      "web/workbench-joint-templates.mjs",
+      "web/workbench-connection-detail.mjs",
+      "web/workbench-attachment.mjs",
+      "web/array-section-picker.mjs",
+      "web/workbench-store.mjs",
+      "web/section-catalogue-table.mjs",
+      "web/published-supplement.mjs",
+      "web/local-store.mjs"
+    ],
+    "web/sleeper-reaction-transfer.mjs": [
+      "web/foundation-stability-panel.mjs",
+      "web/foundation-resistance-panel.mjs"
+    ],
+    "web/foundation-stability-panel.mjs": [
+      "web/foundation-resistance-panel.mjs"
+    ],
+    "web/foundation-resistance-panel.mjs": [],
+    "web/trench-review.mjs": [
+      "web/trench-shell-panel.mjs"
+    ],
+    "web/trench-shell-panel.mjs": [
+      "web/uxml/structural-quantity.mjs",
+      "web/foundation-stability-panel.mjs",
+      "web/foundation-resistance-panel.mjs",
+      "web/trench-rc-combined-panel.mjs",
+      "web/trench-rc-detailing-panel.mjs"
+    ],
+    "web/uxml/structural-quantity.mjs": [],
+    "web/trench-rc-combined-panel.mjs": [],
+    "web/trench-rc-detailing-panel.mjs": [],
+    "web/uxml/workbench-exchange-panel.mjs": [
+      "web/uxml/attachment-panel.mjs",
+      "web/workbench-report-schedule.mjs",
+      "web/workbench-results-explorer.mjs"
+    ],
+    "web/uxml/attachment-panel.mjs": [],
+    "web/workbench-report-schedule.mjs": [
+      "web/workbench-area-loads.mjs",
+      "web/workbench-result-metrics.mjs",
+      "web/engineering-status.mjs",
+      "web/aisc-benchmark-sections.mjs",
+      "web/workbench-results-explorer.mjs",
+      "web/workbench-raw-contract.mjs",
+      "web/workbench-pipe-custody.mjs",
+      "web/published-supplement.mjs"
+    ],
+    "web/workbench-area-loads.mjs": [
+      "web/workbench-line-loads.mjs"
+    ],
+    "web/workbench-line-loads.mjs": [],
+    "web/workbench-result-metrics.mjs": [],
+    "web/aisc-benchmark-sections.mjs": [],
+    "web/workbench-results-explorer.mjs": [
+      "web/member-diagram-fields.mjs",
+      "web/engineering-status.mjs",
+      "web/workbench-clause-explorer.mjs",
+      "web/workbench-joint-editor.mjs",
+      "web/workbench-utilization-overlay.mjs",
+      "web/workbench-component-heat.mjs",
+      "web/workbench-result-metrics.mjs"
+    ],
+    "web/member-diagram-fields.mjs": [],
+    "web/workbench-clause-explorer.mjs": [
+      "web/us-section-intake.mjs"
+    ],
+    "web/us-section-intake.mjs": [],
+    "web/workbench-joint-editor.mjs": [
+      "web/workbench-spatial.mjs",
+      "web/workbench-attachment.mjs"
+    ],
+    "web/workbench-spatial.mjs": [
+      "web/member-diagram-fields.mjs",
+      "web/aisc-benchmark-sections.mjs",
+      "web/workbench-component-overlay.mjs",
+      "web/workbench-signed-heatmap.mjs",
+      "web/workbench-ur-heatmap.mjs",
+      "web/workbench-overlay-config.mjs",
+      "web/workbench-overlay-links.mjs",
+      "web/workbench-canvas-authoring.mjs",
+      "web/workbench-results-explorer.mjs",
+      "web/workbench-utilization-overlay.mjs",
+      "web/workbench-component-heat.mjs"
+    ],
+    "web/workbench-component-overlay.mjs": [
+      "web/workbench-signed-heatmap.mjs"
+    ],
+    "web/workbench-signed-heatmap.mjs": [
+      "web/workbench-result-metrics.mjs",
+      "web/workbench-results-explorer.mjs"
+    ],
+    "web/workbench-ur-heatmap.mjs": [
+      "web/workbench-results-explorer.mjs"
+    ],
+    "web/workbench-overlay-config.mjs": [],
+    "web/workbench-overlay-links.mjs": [
+      "web/workbench-component-overlay.mjs",
+      "web/workbench-signed-heatmap.mjs",
+      "web/workbench-ur-heatmap.mjs",
+      "web/environmental-wind.mjs",
+      "web/environmental-seismic.mjs"
+    ],
+    "web/environmental-wind.mjs": [
+      "web/environmental-external-actions.mjs",
+      "web/environmental-code-profile.mjs",
+      "web/workbench-joint-editor.mjs"
+    ],
+    "web/environmental-external-actions.mjs": [
+      "web/environmental-wind.mjs"
+    ],
+    "web/environmental-code-profile.mjs": [],
+    "web/environmental-seismic.mjs": [
+      "web/environmental-external-actions.mjs",
+      "web/environmental-code-profile.mjs",
+      "web/environmental-wind.mjs"
+    ],
+    "web/workbench-canvas-authoring.mjs": [],
+    "web/workbench-utilization-overlay.mjs": [],
+    "web/workbench-component-heat.mjs": [
+      "web/workbench-utilization-overlay.mjs"
+    ],
+    "web/workbench-attachment.mjs": [
+      "web/workbench-store.mjs",
+      "web/published-supplement.mjs"
+    ],
+    "web/workbench-store.mjs": [
+      "web/workbench-connection-freshness.mjs",
+      "web/workbench-line-loads.mjs",
+      "web/environmental-combination-review.mjs",
+      "web/environmental-external-actions.mjs",
+      "web/environmental-seismic.mjs",
+      "web/environmental-wind.mjs",
+      "web/workbench-pipe-custody.mjs"
+    ],
+    "web/workbench-connection-freshness.mjs": [],
+    "web/environmental-combination-review.mjs": [
+      "web/environmental-code-profile.mjs",
+      "web/environmental-wind.mjs",
+      "web/environmental-seismic.mjs",
+      "web/environmental-external-actions.mjs"
+    ],
+    "web/workbench-pipe-custody.mjs": [],
+    "web/published-supplement.mjs": [
+      "web/db-catalog.mjs"
+    ],
+    "web/db-catalog.mjs": [],
+    "web/workbench-raw-contract.mjs": [
+      "web/workbench-line-loads.mjs",
+      "web/environmental-external-actions.mjs",
+      "web/environmental-seismic.mjs",
+      "web/environmental-wind.mjs"
+    ],
+    "web/uxml/structural-civil-panel.mjs": [
+      "web/uxml/structural-quantity.mjs",
+      "web/uxml/structural-civil.mjs",
+      "web/workbench-report-schedule.mjs",
+      "web/workbench-results-explorer.mjs"
+    ],
+    "web/uxml/structural-civil.mjs": [
+      "web/uxml/structural-quantity.mjs",
+      "web/workbench-result-metrics.mjs",
+      "web/workbench-report-schedule.mjs",
+      "web/workbench-connection-detail.mjs",
+      "web/uxml/structural-contract.mjs"
+    ],
+    "web/workbench-connection-detail.mjs": [
+      "web/workbench-joint-editor.mjs"
+    ],
+    "web/uxml/structural-contract.mjs": [
+      "web/uxml/structural-xml.mjs"
+    ],
+    "web/uxml/structural-xml.mjs": [],
+    "web/uxml/structural-steel-panel.mjs": [
+      "web/uxml/structural-steel.mjs",
+      "web/workbench-report-schedule.mjs",
+      "web/workbench-results-explorer.mjs"
+    ],
+    "web/uxml/structural-steel.mjs": [
+      "web/uxml/structural-quantity.mjs",
+      "web/workbench-result-metrics.mjs",
+      "web/workbench-report-schedule.mjs",
+      "web/workbench-joint-editor.mjs",
+      "web/workbench-results-explorer.mjs"
+    ],
+    "web/uxml/structural-panel.mjs": [
+      "web/uxml/attachment-panel.mjs",
+      "web/uxml/structural-datum-panel.mjs",
+      "web/uxml/structural-detail-panel.mjs",
+      "web/uxml/structural-draft.mjs",
+      "web/uxml/structural-ga.mjs",
+      "web/uxml/structural-xml.mjs",
+      "web/uxml/structural-contract.mjs",
+      "web/uxml/structural-schema.mjs",
+      "web/uxml/structural-compat.mjs"
+    ],
+    "web/uxml/structural-datum-panel.mjs": [
+      "web/uxml/structural-xml.mjs",
+      "web/uxml/structural-contract.mjs",
+      "web/uxml/structural-ga.mjs"
+    ],
+    "web/uxml/structural-ga.mjs": [
+      "web/uxml/structural-contract.mjs"
+    ],
+    "web/uxml/structural-detail-panel.mjs": [
+      "web/uxml/structural-details.mjs"
+    ],
+    "web/uxml/structural-details.mjs": [
+      "web/uxml/structural-xml.mjs",
+      "web/uxml/structural-contract.mjs"
+    ],
+    "web/uxml/structural-draft.mjs": [
+      "web/uxml/structural-contract.mjs",
+      "web/workbench-store.mjs",
+      "web/workbench-joint-editor.mjs"
+    ],
+    "web/uxml/structural-schema.mjs": [],
+    "web/uxml/structural-compat.mjs": [
+      "web/uxml/structural-xml.mjs",
+      "web/uxml/structural-contract.mjs"
+    ],
+    "web/workbench-material-basis.mjs": [],
+    "web/us-aci-pad-panel.mjs": [],
+    "web/us-aci-base-panel.mjs": [],
+    "web/us-joint-limits-panel.mjs": [],
+    "web/us-f3-f6-e4-panel.mjs": [],
+    "web/us-h-binding-panel.mjs": [],
+    "web/us-h-panel.mjs": [],
+    "web/us-eg-panel.mjs": [],
+    "web/us-aci-product-panel.mjs": [],
+    "web/us-aci-group-binding-panel.mjs": [],
+    "web/bentley-benchmark-panel.mjs": [],
+    "web/industrial-benchmark-panel.mjs": [],
+    "web/industrial-qualification-panel.mjs": [],
+    "web/workbench-floating-panel.mjs": [],
+    "web/us-member-binding-panel.mjs": [],
+    "web/us-g2-binding-panel.mjs": [],
+    "web/us-asce-wind-panel.mjs": [],
+    "web/us-aci-breakout-panel.mjs": [],
+    "web/us-asce-basic-panel.mjs": [
+      "web/us-asce-factor-preview.mjs"
+    ],
+    "web/us-asce-factor-preview.mjs": [],
+    "web/us-asce-seismic-panel.mjs": [
+      "web/us-asce-factor-preview.mjs"
+    ],
+    "web/us-asce-directional-panel.mjs": [
+      "web/us-asce-factor-preview.mjs"
+    ],
+    "web/us-flexure-panel.mjs": [],
+    "web/us-tension-panel.mjs": [],
+    "web/workbench-overlay-export.mjs": [],
+    "web/workbench-environmental-review.mjs": [
+      "web/environmental-combination-review.mjs",
+      "web/environmental-results-review.mjs"
+    ],
+    "web/environmental-results-review.mjs": [
+      "web/environmental-combination-review.mjs"
+    ],
+    "web/workbench-environmental-external.mjs": [
+      "web/environmental-external-actions.mjs"
+    ],
+    "web/workbench-environmental-seismic.mjs": [
+      "web/environmental-floor-distribution.mjs",
+      "web/environmental-code-profile.mjs",
+      "web/environmental-seismic.mjs"
+    ],
+    "web/environmental-floor-distribution.mjs": [],
+    "web/workbench-environmental-wind.mjs": [
+      "web/environmental-code-profile.mjs",
+      "web/environmental-wind.mjs"
+    ],
+    "web/workbench-environmental-loads.mjs": [
+      "web/environmental-code-profile.mjs"
+    ],
+    "web/workbench-canvas-geometry.mjs": [
+      "web/workbench-connection-freshness.mjs",
+      "web/workbench-line-loads.mjs",
+      "web/aisc-benchmark-sections.mjs",
+      "web/workbench-joint-editor.mjs",
+      "web/workbench-attachment.mjs",
+      "web/workbench-spatial.mjs",
+      "web/workbench-store.mjs",
+      "web/published-supplement.mjs"
+    ],
+    "web/generic-support-shapes.mjs": [
+      "web/workbench-store.mjs",
+      "web/published-supplement.mjs"
+    ],
+    "web/workbench-parametric-study.mjs": [
+      "web/generic-support-shapes.mjs",
+      "web/workbench-store.mjs",
+      "web/published-supplement.mjs",
+      "web/workbench-load-editor.mjs"
+    ],
+    "web/workbench-load-editor.mjs": [],
+    "web/workbench-build-card.mjs": [
+      "web/workbench-build-calculate.mjs",
+      "web/workbench-bulk-load-register.mjs"
+    ],
+    "web/workbench-build-calculate.mjs": [
+      "web/generic-support-shapes.mjs",
+      "web/workbench-bulk-load-register.mjs",
+      "web/workbench-combination-register.mjs",
+      "web/workbench-parametric-study.mjs"
+    ],
+    "web/workbench-bulk-load-register.mjs": [
+      "web/workbench-load-editor.mjs"
+    ],
+    "web/workbench-combination-register.mjs": [],
+    "web/workbench-study-panel.mjs": [
+      "web/workbench-batch-sizing-panel.mjs",
+      "web/engineering-status.mjs",
+      "web/workbench-parametric-study.mjs",
+      "web/support-applicability.mjs",
+      "web/workbench-report-schedule.mjs",
+      "web/support-local-strip.mjs"
+    ],
+    "web/workbench-batch-sizing-panel.mjs": [
+      "web/workbench-batch-sizing.mjs",
+      "web/workbench-report-schedule.mjs",
+      "web/workbench-results-explorer.mjs"
+    ],
+    "web/workbench-batch-sizing.mjs": [
+      "web/workbench-canvas-geometry.mjs",
+      "web/workbench-canvas-authoring.mjs",
+      "web/workbench-report-schedule.mjs",
+      "web/engineering-status.mjs",
+      "web/workbench-results-explorer.mjs",
+      "web/workbench-connection-freshness.mjs",
+      "web/aisc-benchmark-sections.mjs"
+    ],
+    "web/support-applicability.mjs": [
+      "web/support-local-strip.mjs"
+    ],
+    "web/support-local-strip.mjs": [],
+    "web/workbench-support-templates.mjs": [],
+    "web/context-menu.mjs": [],
+    "web/workbench-entity-inspector.mjs": [
+      "web/workbench-overlay-links.mjs"
+    ],
+    "web/workbench-site-detail.mjs": [],
+    "web/workbench-pipe-reactions.mjs": [
+      "web/workbench-pipe-custody.mjs",
+      "web/workbench-bulk-load-register.mjs",
+      "web/workbench-load-editor.mjs"
+    ],
+    "web/workbench-health.mjs": [
+      "web/engineering-status.mjs",
+      "web/workbench-raw-contract.mjs",
+      "web/workbench-pipe-custody.mjs"
+    ],
+    "web/workbench-heat-export.mjs": [
+      "web/workbench-utilization-overlay.mjs",
+      "web/workbench-component-heat.mjs"
+    ],
+    "web/workbench-geometry-preview.mjs": [
+      "web/workbench-store.mjs",
+      "web/workbench-connection-freshness.mjs",
+      "web/workbench-health.mjs"
+    ],
+    "web/workbench-assembly-library.mjs": [
+      "web/workbench-pipe-custody.mjs",
+      "web/workbench-store.mjs",
+      "web/workbench-geometry-preview.mjs"
+    ],
+    "web/workbench-physical-stub.mjs": [
+      "web/workbench-attachment.mjs"
+    ],
+    "web/workbench-joint-templates.mjs": [],
+    "web/array-section-picker.mjs": [
+      "web/aisc-benchmark-sections.mjs",
+      "web/published-supplement.mjs"
+    ],
+    "web/section-catalogue-table.mjs": [
+      "web/aisc-benchmark-sections.mjs",
+      "web/db-catalog.mjs",
+      "web/published-supplement.mjs"
+    ],
+    "web/local-store.mjs": [
+      "web/published-supplement.mjs"
+    ],
+    "web/case-catalog.mjs": [
+      "web/published-supplement.mjs"
+    ],
+    "web/plate-view.mjs": [],
+    "web/svg-structure.mjs": [
+      "web/context-menu.mjs"
+    ]
+  },
+  "static_checks": {
+    "unique_panel_ids": true,
+    "panel_hosts": true,
+    "chooser_files": true,
+    "additional_model_names": true,
+    "overlay_mode_ids": true,
+    "static_shell_entries": true,
+    "graph_files": true
+  }
+}

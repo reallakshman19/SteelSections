@@ -34,6 +34,25 @@ with sync_playwright() as pw:
     base.write_text(model_download('B5-02')['model_json'],encoding='utf-8')
     q('file').set_input_files(base);expect(q('status')).to_contain_text('Draft model loaded',timeout=60000)
     before=q('json').input_value()
+    # Cross-workstream merge falsifiers: the importer must coexist with RC1.
+    control_ids=page.locator('[data-wb]').evaluate_all('es=>[...new Set(es.map(e=>e.dataset.wb))].sort()')
+    assert len(control_ids)>=364 and {'layout-profile','saved-native-batch','view-actions','staad-import-open'}<=set(control_ids)
+    assert page.locator('[data-hud]').count()==28
+    assert q('example').locator('option').evaluate_all('es=>es.filter(e=>e.value).length')==20
+    layouts=[]
+    for w,h in [(1920,1080),(1440,900),(1280,720),(1024,768),(960,650)]:
+        page.set_viewport_size({'width':w,'height':h})
+        for compact in (False,True):
+            if compact:q('layout-profile').click()
+            page.wait_for_timeout(140)
+            expect(q('staad-import-open')).to_be_visible()
+            over=page.evaluate("""()=>[...document.querySelectorAll('.wb-project-toolbar,.wb-pinned-analysis,.wb-workflow-nav,.wb-hud-nav,[data-wb=view-tools],.wb-tool-strip:has([data-wb=tool]) .wb-tools,.wb-overlay-main,.wb-mini-toolbar')].filter(e=>e.getClientRects().length&&e.scrollWidth>e.clientWidth+2).map(e=>e.className)""")
+            assert not over,(w,h,compact,over)
+            layouts.append({'width':w,'height':h,'compact':compact,'over':over})
+            if compact:q('layout-profile').click()
+    assert q('json').input_value()==before
+    (a.evidence/'rc1-integration.json').write_text(json.dumps({'control_ids':control_ids,'routes':28,'examples':20,'layouts':layouts},indent=2))
+    page.set_viewport_size({'width':1440,'height':900})
     for idx,cid in enumerate([f'B5-{i:02}' for i in range(1,6)]):
         model=json.loads(model_download(cid)['model_json']);opts={'precision':'engineering'}
         if cid=='B5-01':opts['source_method']='linear_snapshot'
@@ -76,6 +95,7 @@ with sync_playwright() as pw:
             imported=json.loads(q('json').input_value())
             assert imported['metadata']['staad_import_draft'] and not imported['metadata']['include_self_weight']
             dlg.get_by_role('button',name='Close',exact=True).click()
+            expect(page.get_by_role('button',name='Recover previous model')).to_be_visible()
             q('solve').click();expect(q('status')).to_contain_text('STAAD import draft')
             q('undo').click();assert json.loads(q('json').input_value())==json.loads(before)
         else:dlg.get_by_role('button',name='Close',exact=True).click()

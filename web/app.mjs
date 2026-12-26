@@ -2,6 +2,7 @@ import {codeBasisDisplay} from "./design-fields.mjs";
 import {deflectionReceipt} from "./engineering-status.mjs";
 import { attachWorkbenchPanel } from "./workbench-panel.mjs";
 import { copyCaseSections, caseSectionRows, caseSectionPayload } from "./case-catalog.mjs";
+import { memoizeCatalogueSources } from "./workbench-selection-cache.mjs";
 import { plateView } from "./plate-view.mjs";
 import { attachDesignFields } from "./design-fields.mjs";
 import { readCataloguePart } from "./db-catalog.mjs";
@@ -214,12 +215,20 @@ function tryModelSnapshot() {
   return { tag, input: inp, design: designObj, preview_errors };
 }
 
+const EMPTY_US_REFERENCE_ROWS=[];
+let usEligibilityModel=null,usEligible=false;
 function selectedUSReferenceRows(){
   const current=workbenchPanel?.getStore()?.getModel();
-  return current?.code_basis==="AISC360_ASCE7_ACI318"||[...(current?.members??[]),...(current?.sleepers??[])].some(x=>usReferenceName(x.section))?usReferenceRows:[];
+  if(current!==usEligibilityModel){
+    usEligibilityModel=current;
+    usEligible=!!(current?.code_basis==="AISC360_ASCE7_ACI318"||current?.members?.some(x=>usReferenceName(x.section))||current?.sleepers?.some(x=>usReferenceName(x.section)));
+  }
+  return usEligible?usReferenceRows:EMPTY_US_REFERENCE_ROWS;
 }
+const globalCatalogueRows=memoizeCatalogueSources((base,published,pilot,us,custom)=>
+  caseSectionRows([...base,...published,...pilot,...us],custom.filter(c=>!reservedPublishedName(c.name)),[]));
 function getGlobalSectionRows() {
-  return caseSectionRows([...baseCatalogRows,...publishedSectionRows,...pilotSectionRows,...selectedUSReferenceRows()],customSectionsCache.filter(c=>!reservedPublishedName(c.name)),[]);
+  return globalCatalogueRows(baseCatalogRows,publishedSectionRows,pilotSectionRows,selectedUSReferenceRows(),customSectionsCache);
 }
 function getAllSectionRows() {
   return caseSectionRows([...baseCatalogRows,...publishedSectionRows],customSectionsCache.filter(c=>!reservedPublishedName(c.name)),caseCustomSections);

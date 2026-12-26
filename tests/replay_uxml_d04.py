@@ -32,7 +32,7 @@ try:
   # Change source in the canonical field even without committing; no stale current publication.
   page.locator('[data-ux-stage="project"]').click();page.locator('[data-hud="local-box"]').click();wb("json-box").locator("summary").click() if not wb("json-box").evaluate("(e) => e.open") else None
   m=json.loads(wb("json").input_value());m["grade"]="S355";wb("json").fill(json.dumps(m))
-  page.locator('[data-ux-stage="review"]').click();page.locator('[data-hud="uxml-civil-panel"]').click();q("csv").click();expect(q("status")).to_contain_text("stale");expect(q("csv")).to_be_disabled()
+  page.locator('[data-ux-stage="review"]').click();page.locator('[data-hud="uxml-civil-panel"]').click();expect(q("status")).to_contain_text("Source changed");expect(q("csv")).to_be_disabled()
   assert not errors,errors
   (a.evidence/"receipt.json").write_text(json.dumps({"currentCaseCount":2,"independentHandStatics":{"Fy_kn":10,"Mz_knm":20},"civilActionSignReversed":True,"failedFrameVectorsDiagnosticOnly":True,"drawingOrigin":"support port","staleExportWithheld":True,"pageErrors":errors},indent=2));b.close()
 finally:srv.shutdown()

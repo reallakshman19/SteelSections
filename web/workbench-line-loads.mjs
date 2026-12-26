@@ -1,3 +1,4 @@
+import {mountSourceDraft,sourceField} from "./workbench-source-draft.mjs";
 // Canonical force-per-length records. The visual/editor layer never expands to point loads.
 const fail=m=>{throw Error(m)};
 const finite=x=>typeof x==="number"&&Number.isFinite(x);
@@ -60,6 +61,24 @@ export function assertLineLoadEdit(before,after,reason){
       fail("Loaded member geometry/axes changed. Explicitly review line load "+l.id+" before applying this geometry edit.");
   }
 }
+// Single canonical authoring route shared by the native editor and reviewed schedules.
+export function saveMemberLineLoad(model,memberId,draft,oldId=null){
+  const member=(model.members??[]).find(m=>m.id===memberId);
+  if(!member)fail("Line load references a missing member: "+memberId);
+  const L=Math.hypot(...["x","y","z"].map(k=>member[k+"j_m"]-member[k+"i_m"]))*1000;
+  if(!finite(L)||L<=0)fail("Loaded member must have finite nonzero length.");
+  const list=structuredClone(model.member_line_loads??[]);
+  const index=oldId===null?-1:list.findIndex(x=>x.id===oldId&&x.member_id===memberId);
+  const old=index<0?null:list[index];
+  if(oldId!==null&&(!old||draft.id!==oldId))fail("Exact line load and member must match; load ID is immutable.");
+  if(!finite(draft.start_mm)||!finite(draft.end_mm))fail("Supply explicit finite start and end stations in mm.");
+  const ratio=(mm,k)=>old&&mm===old[k]*L?old[k]:mm/L;
+  const row={id:draft.id,member_id:memberId,start_ratio:ratio(draft.start_mm,"start_ratio"),
+    end_ratio:ratio(draft.end_mm,"end_ratio"),axes:draft.axes,actions_by_case:structuredClone(draft.actions_by_case)};
+  if(old)list[index]=row;else list.push(row);
+  const next=structuredClone(model);next.member_line_loads=list;
+  validateLineLoads(next);return next;
+}
 export function renderLineLoadEditor(host,{model,member,getModel,onCommit,onStatus}){
   const doc=host.ownerDocument,box=doc.createElement("details");box.className="wb-load-editor";box.dataset.lineLoadEditor="true";
   function el(tag,value){const x=doc.createElement(tag);if(value!==undefined)x.textContent=value;return x}
@@ -90,7 +109,7 @@ export function renderLineLoadEditor(host,{model,member,getModel,onCommit,onStat
     const from=field(form,"Line start (mm)",String((old?.start_ratio??0)*L),"number"),to=field(form,"Line end (mm)",String((old?.end_ratio??1)*L),"number");
     const unitBox=el("label","Station input units"),stationUnit=el("select");stationUnit.setAttribute("aria-label","Station input units");for(const u of ["mm","m"]){const o=el("option",u);o.value=u;stationUnit.append(o);}unitBox.append(stationUnit);form.append(unitBox);let scale=1;
     const axes=el("select");axes.setAttribute("aria-label","Line load axes");for(const v of ["global","local"]){const q=el("option",v);q.value=v;axes.append(q)}axes.value=old?.axes??"global";form.append(axes);
-    const cases=el("div"),entries=[];
+    const cases=el("div"),entries=[];let nextCaseIndex=1;
     const ns="http://www.w3.org/2000/svg",preview=doc.createElementNS(ns,"svg");preview.setAttribute("viewBox","0 0 310 56");preview.setAttribute("width","100%");preview.setAttribute("role","img");preview.setAttribute("aria-label","Draft loaded interval along selected member");
     const cue=doc.createElementNS(ns,"line");for(const [k,v] of Object.entries({x1:10,y1:28,x2:300,y2:28,stroke:"#334155","stroke-width":3}))cue.setAttribute(k,v);preview.append(cue);
     const band=doc.createElementNS(ns,"line");for(const [k,v] of Object.entries({y1:28,y2:28,stroke:"#0f766e","stroke-width":10,opacity:.65}))band.setAttribute(k,v);preview.append(band);
@@ -103,16 +122,34 @@ export function renderLineLoadEditor(host,{model,member,getModel,onCommit,onStat
       const start=["X","Y","Z"].map((k,i)=>field(row,"Line start "+k+" (kN/m)",String(value.start_kn_m[i]),"number"));
       const end=["X","Y","Z"].map((k,i)=>field(row,"Line end "+k+" (kN/m)",String(value.end_kn_m[i]),"number"));
       row.append(button("Set uniform intensity",()=>end.forEach((e,i)=>{e.value=start[i].value})));
-      const obj={c,start,end,row};entries.push(obj);row.append(button("Remove line case",()=>{entries.splice(entries.indexOf(obj),1);row.remove()}));cases.append(row);
+      const obj={c,start,end,row,sourceIndex:nextCaseIndex++};entries.push(obj);row.append(button("Remove line case",()=>{entries.splice(entries.indexOf(obj),1);row.remove()}));cases.append(row);
     };
     const number=inp=>{if(!inp.value.trim()||!finite(Number(inp.value)))fail("Enter every explicit finite intensity and station.");return Number(inp.value)};
     if(old)for(const [c,v] of Object.entries(old.actions_by_case))add(c,v);else add("D");
+    // Source schedule uses the currently displayed station units explicitly.
+    // Case row numbers refer to the visible native case groups, not inferred cases.
+    const fields=()=>{
+      const schema={start:sourceField(from),end:sourceField(to),axes:sourceField(axes)};
+      if(!old)schema.line_id=sourceField(id);
+      entries.forEach(row=>{const k="case_"+row.sourceIndex+"_";schema[k+"name"]=sourceField(row.c);
+        for(const [j,axis] of ["x","y","z"].entries()){schema[k+"start_"+axis+"_kn_m"]=sourceField(row.start[j]);schema[k+"end_"+axis+"_kn_m"]=sourceField(row.end[j]);}});
+      return schema;
+    };
+    mountSourceDraft(form,{target:member.id+"/"+(old?old.id:"new-line"),fields,
+      isCurrent:()=>getModel()===model&&form.isConnected,
+      recordContext:{model,feature:"native-line-load"},before:form.firstChild,
+      validate:()=>{if(stationUnit.value!=="mm")fail("Set station input units to mm before populating the source schedule.");},
+      onPopulate:update,
+      description:"Paste explicit start/end distances in mm and signed intensities in kN/m. Case keys are assigned when rows open or are created, and are never reused within this draft. See the current field schema. Omitted fields remain unchanged."});
     form.append(cases,button("Add line case",()=>add()),button("Apply line load",()=>{
-      const list=currentRows(),actions={};for(const row of entries){if(Object.hasOwn(actions,row.c.value))fail("Duplicate line case.");Object.defineProperty(actions,row.c.value,{value:{start_kn_m:row.start.map(number),end_kn_m:row.end.map(number)},enumerable:true})}
-      const next={id:id.value,member_id:member.id,start_ratio:number(from)*scale/L,end_ratio:number(to)*scale/L,axes:axes.value,actions_by_case:actions};
-      if(old)list.splice(list.findIndex(x=>x.id===old.id),1,next);else list.push(next);
-      commit(list,"Saved line "+id.value);
+      if(getModel()!==model)fail("Model changed. Reopen line-load editor.");
+      const actions={};for(const row of entries){if(Object.hasOwn(actions,row.c.value))fail("Duplicate line case.");Object.defineProperty(actions,row.c.value,{value:{start_kn_m:row.start.map(number),end_kn_m:row.end.map(number)},enumerable:true})}
+      const draft={id:id.value,start_mm:number(from)*scale,end_mm:number(to)*scale,axes:axes.value,actions_by_case:actions};
+      const next=saveMemberLineLoad(model,member.id,draft,old?.id??null);
+      if(onCommit(next,"member_line_load_edit")===false)fail("The model did not accept this line-load change.");
+      say("Saved line "+id.value+" Re-run analysis.");
     }),button("Cancel line edit",()=>form.replaceChildren()));
   }
-  box.append(button("Add native line load",()=>edit()),form,status);host.append(box);
+  const open=button("Add native line load",()=>edit());open.dataset.openLineSource="true";
+  box.append(open,form,status);host.append(box);
 }

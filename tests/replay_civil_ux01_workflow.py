@@ -52,13 +52,9 @@ try:
    dims=page.evaluate("""()=>({screen:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],canvas:document.querySelector('[data-wb=canvas]').getBoundingClientRect().toJSON(),tools:Array.from(document.querySelectorAll('.wb-stage .wb-tools:not([hidden])')).filter(e=>e.getBoundingClientRect().height).map(e=>[e.clientWidth,e.scrollWidth]),cells:Array.from(document.querySelectorAll('.wb-load-table td')).map(e=>({width:e.clientWidth,scroll:e.scrollWidth}))})""")
    assert dims["document"][0]<=width+1 and dims["document"][1]<=height+1,dims
    assert dims["canvas"]["width"]>240 and dims["canvas"]["height"]>100,dims
-   if any(t[1]>t[0]+2 for t in dims["tools"]):
-    # IR04 intentionally uses bounded horizontal strips to free vertical
-    # drawing space. Their overflow is never silently clipped.
-    assert page.get_by_role("button",name="More view controls",exact=True).is_visible()
-    assert page.get_by_role("button",name="More model tools",exact=True).is_visible()
-    page.get_by_role("button",name="More view controls",exact=True).click()
-    page.get_by_role("button",name="Earlier view controls",exact=True).click()
+   # R3 reflows the original toolbar controls; horizontal command scrolling
+   # is not an accepted fallback. The existing geometry and table checks remain.
+   assert all(t[1]<=t[0]+2 for t in dims["tools"]),dims
    assert all(t["scroll"]<=t["width"]+2 for t in dims["cells"]),dims
    layouts.append(dims);page.screenshot(path=str(a.evidence/f"load-{width}.png"))
   assert json.loads(before)==json.loads(q("json").input_value())
