@@ -75,8 +75,8 @@ try:
             assert q(key).count()==1
             if key=="local-box":expect(popup.locator('[data-wb="json-box"]')).to_be_visible()
             popup.locator("[data-wb=dock-close]").click();expect(popup).to_have_count(0);expect(q(key)).to_be_visible()
-        page.locator('[data-ux-stage="project"]').click();q("dock-toggle").click()
-        page.locator('[data-ux-stage="model"]').click();q("dock-toggle").click()
+        page.locator('[data-ux-stage="project"]').click();page.locator('[data-hud="settings-box"]').click();q("dock-toggle").click()
+        page.locator('[data-ux-stage="model"]').click();page.locator('[data-hud="inspector-box"]').click();q("dock-toggle").click()
         expect(page.locator(".wb-floating-panel")).to_have_count(2)
         second=page.locator(".wb-floating-panel").filter(has=q("inspector-box"))
         expect(second).to_be_visible();expect(panel).to_be_visible()

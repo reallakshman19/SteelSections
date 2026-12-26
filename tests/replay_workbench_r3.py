@@ -52,7 +52,7 @@ def replay(browser,url,evidence,version):
             except Exception:pass
         else: print(version,name,"PASS",flush=True)
     def load(name):
-        q("example").select_option(name)
+        page.get_by_role("combobox",name="Examples",exact=True).select_option(name)
         expect(q("status")).to_contain_text("Loaded industrial prototype "+name,timeout=30000)
     def select(kind,ident):
         if not page.locator(".wb-lookup").evaluate("e=>e.open"):page.locator(".wb-lookup summary").click()
@@ -119,8 +119,28 @@ def replay(browser,url,evidence,version):
             q("view-actions").click();expect(page.get_by_role("menu")).to_be_visible()
             seen.append({"kind":"sleepers","id":sleeper,"menu":page.get_by_role("menu").inner_text()})
             page.screenshot(path=out/"menu-sleepers.png");page.keyboard.press("Escape");assert model()==before
+            # Explicit right-click on a model support glyph, even with a different selected target.
+            load(EXAMPLES[0]);nav("inspector-box").click();m=model()
+            member=m["members"][0]["id"];select("members",member)
+            support=m["supports"][0]["id"]
+            glyph=q("canvas").locator(f'[data-entity-kind="supports"][data-entity-id="{support}"] polygon').first
+            prior=q("selection").inner_text();before=model()
+            glyph.click(button="right")
+            expect(page.get_by_role("menu",name="Support "+support)).to_be_visible()
+            assert q("selection").inner_text()==prior and model()==before
+            page.screenshot(path=out/"right-click-support.png");page.keyboard.press("Escape")
+            if version=="candidate":
+                q("view-actions").click();page.get_by_role("menuitem",name="Select all with same section").click()
+                expect(q("selection")).to_contain_text("members:")
+                prior=q("selection").inner_text();q("view-actions").click()
+                expect(page.get_by_role("menu")).to_contain_text("selected")
+                assert q("selection").inner_text()==prior and model()==before
+                seen.append({"kind":"multi-selection","selection":prior});page.screenshot(path=out/"menu-multi-selection.png");page.keyboard.press("Escape")
+                q("canvas").click(position={"x":8,"y":8})
+                q("view-actions").click();expect(page.get_by_role("menu",name="Workbench view actions")).to_be_visible()
+                seen.append({"kind":"empty-canvas"});page.screenshot(path=out/"menu-empty-canvas.png");page.keyboard.press("Escape")
             report["contexts"]=seen
-            assert len(seen)==6
+            assert len(seen)==(8 if version=="candidate" else 6)
         record("C2-context",contexts)
         if version=="candidate":
             def recovery():

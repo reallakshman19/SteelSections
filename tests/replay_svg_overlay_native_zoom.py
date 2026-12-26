@@ -45,8 +45,8 @@ try:
     assert dims["canvas"]["width"]>100 and dims["canvas"]["height"]>100
     if records:assert dims["inner"][0]<records[-1]["inner"][0]
     if z==1.5:
-     # Compact horizontal strips must not clip the actual settings popover.
-     expect(q("overlay-scroll-right")).to_be_visible();q("overlay-settings").locator("summary").click()
+     # Reflowed command controls should need no horizontal scroll; settings still must clamp.
+     expect(q("overlay-scroll-right")).to_be_hidden();assert page.locator(".wb-overlay-main").evaluate("e=>e.scrollWidth<=e.clientWidth+2");q("overlay-settings").locator("summary").click()
      popup=q("overlay-settings").locator(".wb-overlay-settings-panel");expect(popup).to_be_visible()
      # Wait for the actual clamped geometry after browser zoom / details toggle,
      # not merely visibility (a fixed panel below viewport is technically visible).

@@ -3295,7 +3295,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("method").value = ["p_delta_second_order","p-delta"].includes(method) ? "p_delta" : method;
     resetResult();
     const fresh = reason === "load" || reason === "convert" || reason === "load_local" || reason === "support_template_load" || reason==="new_blank_model";
-    if(fresh){exactMemberEditor=null;pendingExactPick=null;}
+    if(fresh){exactMemberEditor=null;pendingExactPick=null;lockedLoadMember=null;}
     clearDrawChoice();
     if(fresh||reason==="undo"||reason==="redo")setDrawStart(null);
     refreshDrawBrush();

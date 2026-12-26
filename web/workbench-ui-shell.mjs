@@ -20,6 +20,7 @@ export function mountToolDirectory(nav,search){
 }
 export function mountExampleSearch(select){
   const doc=select.ownerDocument,wrap=select.closest("label");
+  select.setAttribute("aria-label","Examples");
   const input=doc.createElement("input");input.type="search";input.placeholder="Find example…";input.setAttribute("aria-label","Search examples");
   wrap.classList.add("wb-example-control");wrap.insertBefore(input,select);
   const options=Array.from(select.options);
