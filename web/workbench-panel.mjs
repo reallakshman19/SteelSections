@@ -1,9 +1,8 @@
+import {workflow,findFeatures,featureContext} from "./workbench-feature-registry.mjs";
+import {mountToolDirectory, mountExampleSearch, createLatestRequest, createRecovery, lazyPanel} from "./workbench-ui-shell.mjs";
 import {renderSleeperTransfer} from "./sleeper-reaction-transfer.mjs";
 import {mountTrenchReview} from "./trench-review.mjs";
 import {mountWorkbenchExchange} from './uxml/workbench-exchange-panel.mjs';
-import {mountCivilHandover} from "./uxml/structural-civil-panel.mjs";
-import {mountSteelHandover} from "./uxml/structural-steel-panel.mjs";
-import {mountStructuralExchange} from "./uxml/structural-panel.mjs";
 import {loadStiffnessReferences,declaredStiffnessBasis} from "./workbench-material-basis.mjs";
 import {renderLineLoadEditor} from "./workbench-line-loads.mjs";
 import {codeBasisDisplay} from "./design-fields.mjs";
@@ -430,6 +429,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const palette=document.createElement("aside");palette.className="wb-brush-palette";palette.setAttribute("aria-label","Section and quick shape library");
   palette.innerHTML='<div class="wb-palette-title"><strong>Section library</strong><button type="button" class="secondary" data-wb="palette-hide" aria-expanded="true" aria-label="Collapse section library to left" title="Collapse library to left">◀</button></div><div data-wb="palette-picker"></div><div data-wb="palette-cards"></div><button type="button" data-wb="brush-draw" class="secondary">Draw with selected section</button><button type="button" data-wb="brush-apply-selected" class="secondary">Apply brush to selected member</button><hr><strong>Quick shapes</strong><div data-wb="generic-shapes" class="wb-inspector">Loading repository shapes…</div>';
   const nodes=Array.from(host.children);
+  host.classList.add("wb-r3");
   const projectBar=nodes.find(node=>node.classList.contains("wb-tools"));
   projectBar.classList.add("wb-project-toolbar");
   const viewport=q("canvas").closest(".wb-viewports");
@@ -455,19 +455,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let canvasFocused=false;
   function setCanvasFocus(value){canvasFocused=Boolean(value);host.classList.toggle("wb-canvas-focus",canvasFocused);canvasFocusButton.setAttribute("aria-pressed",String(canvasFocused));canvasFocusButton.textContent=canvasFocused?"Restore workspace":"Focus canvas";}
   canvasFocusButton.onclick=()=>setCanvasFocus(!canvasFocused);
-  projectBar.tabIndex=0;projectBar.setAttribute("aria-label","Project and analysis actions (scroll for more)");
+  projectBar.tabIndex=0;projectBar.setAttribute("aria-label","Project and analysis actions");
   function toolStrip(node,label){
     const wrap=document.createElement("div");wrap.className="wb-tool-strip";
-    const left=document.createElement("button"),right=document.createElement("button");
-    for(const [b,txt,direction] of [[left,"◀",-1],[right,"▶",1]]){
-      b.type="button";b.className="secondary wb-tool-scroll";b.textContent=txt;
-      b.setAttribute("aria-label",(direction<0?"Earlier ":"More ")+label);
-      b.onclick=()=>node.scrollBy({left:direction*Math.max(100,node.clientWidth*.75),behavior:"smooth"});
-    }
-    node.tabIndex=0;node.setAttribute("aria-label",label+" (scroll for more)");
-    wrap.append(left,node,right);return wrap;
+    node.setAttribute("aria-label",label);wrap.append(node);return wrap;
   }
-  const projectBasisNode=q("project-basis"); // Capture before toolStrip detaches the toolbar.
+  const projectBasisNode=q("project-basis");mountExampleSearch(q("example")); // Capture before toolStrip detaches the toolbar.
   const projectStrip=toolStrip(projectBar,"project controls");projectStrip.classList.add("wb-project-strip");
   const projectContext=document.createElement("div");projectContext.className="wb-project-context";
   const projectStatus=document.createElement("span");projectStatus.dataset.wb="workspace-state";projectStatus.setAttribute("role","status");
@@ -554,34 +547,22 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("palette-hide").onclick=()=>{collapsePalette(true);openPalette.focus();};
   openPalette.onclick=()=>{collapsePalette(false);q("palette-hide").focus();};
   // Workflow stages route to the *same* single inspector controls. All
-  // existing tools remain keyboard-accessible in one horizontally scrollable
-  // strip; no model data or analysis policy lives in this presentation layer.
-  const workflow=[
-    ["project","Project",[["settings-box","Settings"],["local-box","Files"]]],
-    ["model","Model",[["inspector-box","Geometry / Section"],["create-member-box","New member"],["attach-box","Attach member"],["generic-shape-box","Quick shape"],["support-templates-box","Support templates"],["assembly-library-box","Assemblies"],["arrays-box","Arrays"],["section-catalogue-box","Catalogue"]]],
-    ["loads","Loads",[["member-loads-box","Loads"],["bulk-load-box","Load register"],["environmental-loads-box","Environmental loads"],["physical-stub-box","Physical stub"]]],
-    ["connections","Connections",[["joint-context-box","Connections"],["joint-box","Weld / bolt capacity"],["foundation-rebar-box","Foundations"],["sleeper-box","Sleepers"]]],
-    ["analyze","Analyze",[["health-box","Model health"],["study-box","H/L study"],["shear-panel","Shear-flexible comparison"]]],
-    ["review","Review & report",[["results-box","Results"],["schedule-report-box","MTO / Report"],["staad-panel","STAAD export"],["uxml-panel","UXML exchange"],["uxml-civil-panel","Civil handover"],["uxml-steel-panel","Steel handover"],["uxml-current-panel","Current UXML export"]]]
-  ];
+  // existing tools remain keyboard-accessible in a searchable vertical directory; no model data or analysis policy lives in this presentation layer.
   const sections=workflow.flatMap(([,,items])=>items);
   const groupByPanel=new Map(workflow.flatMap(([id,label,items])=>items.map(([key])=>[key,{id,label}])));
   const nav=hudHeader.querySelector(".wb-hud-nav");
   const flowNav=hudHeader.querySelector(".wb-workflow-nav");
   const caption=q("workflow-caption");
   const prevTool=hudHeader.querySelector(".wb-tools-prev"),nextTool=hudHeader.querySelector(".wb-tools-next");
-  const syncToolArrows=()=>{
-    prevTool.disabled=nav.scrollLeft<1;
-    nextTool.disabled=nav.scrollLeft+nav.clientWidth>=nav.scrollWidth-1;
-  };
-  nav.addEventListener("scroll",syncToolArrows,{passive:true});
-  prevTool.onclick=()=>nav.scrollBy({left:-Math.max(110,nav.clientWidth*.8),behavior:"smooth"});
-  nextTool.onclick=()=>nav.scrollBy({left:Math.max(110,nav.clientWidth*.8),behavior:"smooth"});
+  prevTool.remove();nextTool.remove();
+  const directory=mountToolDirectory(nav,findFeatures);
+  const syncToolArrows=()=>directory.refresh();
+  const lastTool=new Map();
   for(const [id,label,items] of workflow){
     const b=document.createElement("button");
     b.type="button";b.className="secondary";b.dataset.uxStage=id;b.textContent=label;
     b.setAttribute("aria-pressed","false");
-    b.onclick=()=>showHud(items[0][0],{focus:true});
+    b.onclick=()=>{directory.selectGroup(id);showHud(lastTool.get(id)||items[0][0],{focus:true});};
     flowNav.append(b);
   }
   let hudCollapsed=false,activeHudKey="inspector-box",hudWide=false;
@@ -614,7 +595,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     activeHudKey=key;syncDockButton();
     if(popups.has(key))popups.get(key).focus();
     if(key==="shear-panel"&&priorHudKey!==key)refreshShearInputs();
-    if(priorHudKey!==key&&["foundation-rebar-box","sleeper-box"].includes(priorHudKey))siteDraft=null;
+    lazyFeatures.get(key)?.open();
     if(priorHudKey!==key&&(geometryPreviews.has(priorHudKey)||geometryPreviews.has(key))){
       const p=geometryPreviews.get(key),spec=p?.model===store.getModel()&&!jsonEdited?p.spec:null;
       view.setGeometryPreview(spec);view2.setGeometryPreview(spec);
@@ -624,7 +605,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       view.setGhostLoad(spec);if(secondaryEnabled)view2.setGhostLoad(spec);
     }
     lookup.hidden=key==="support-templates-box"||key==="generic-shape-box"||key==="study-box"||key==="environmental-loads-box"||key==="shear-panel";
-    hud.classList.toggle("wb-quick-card",key==="generic-shape-box"||key==="study-box");
+    hud.classList.remove("wb-quick-card");
     workspace.classList.toggle("wb-study-hud",key==="study-box");
     syncInspectorVisibility();
     for(const b of nav.querySelectorAll("[data-hud]"))b.setAttribute("aria-pressed",String(b.dataset.hud===key));
@@ -632,12 +613,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(group){
       caption.textContent=group.label+" tools";
       for(const b of flowNav.querySelectorAll("[data-ux-stage]"))b.setAttribute("aria-pressed",String(b.dataset.uxStage===group.id));
-      const current=nav.querySelector('[data-hud="'+key+'"]');
-      if(current){
-        const a=nav.getBoundingClientRect(),b=current.getBoundingClientRect();
-        if(b.left<a.left)nav.scrollLeft+=b.left-a.left-2;
-        else if(b.right>a.right)nav.scrollLeft+=b.right-a.right+2;
-      }
+      lastTool.set(group.id,key);directory.setActive(group.id,key);
       syncToolArrows();
     }
     hudBody.scrollTop=0;
@@ -660,11 +636,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     b.className="secondary";b.textContent=label;b.dataset.workflowGroup=groupByPanel.get(key).id;b.setAttribute("aria-pressed",String(key==="inspector-box"));
     b.onclick=()=>showHud(key,{focus:true});nav.append(b);
   }
-  const moreNav=document.createElement("button");moreNav.type="button";moreNav.className="secondary wb-quick-nav-toggle";moreNav.textContent="All panels ▸";moreNav.onclick=()=>{hud.classList.remove("wb-quick-card");syncToolArrows();};nav.append(moreNav);
-  mountStructuralExchange(q("uxml-preview"),{getModel:()=>store.getModel(),onApplyDraft:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before replacing the workbench.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_geometry_draft");state("UXML geometry draft imported — structural mechanics unresolved; analysis held.");}});
+  directory.refresh();
+  const structuralExchange=lazyPanel(q("uxml-preview"),()=>import("./uxml/structural-panel.mjs").then(({mountStructuralExchange})=>mountStructuralExchange(q("uxml-preview"),{getModel:()=>store.getModel(),onApplyDraft:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before replacing the workbench.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_geometry_draft");state("UXML geometry draft imported — structural mechanics unresolved; analysis held.");}})));
   const currentExchange=mountWorkbenchExchange(q("uxml-current"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before exchange.");return canonicalSnapshot();},getSections,getStudies:()=>{if(jsonEdited)return [];const model=canonicalSnapshot(),rows=[];if(shearReceipt&&shearReceipt.token===rev){try{if(shearReceipt.config===JSON.stringify(shearOptions()))rows.push({model:shearReceipt.model,receipt:shearReceipt.reply,options:JSON.parse(shearReceipt.config)});}catch{}}for(const study of trenchReview?.getExchangeStudies()??[])rows.push({...study,model});return rows;},getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null,onRestore:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_analysis_inputs");state("Editable analytical inputs restored; local solve required.");}});
-  mountCivilHandover(q("uxml-civil"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before civil reporting.");return canonicalSnapshot();},getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null});
-  const steelHandover=mountSteelHandover(q("uxml-steel"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before steel reporting.");return canonicalSnapshot();},getSections:getReportSections,getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null});
+  const civilPanel=lazyPanel(q("uxml-civil"),()=>import("./uxml/structural-civil-panel.mjs").then(({mountCivilHandover})=>mountCivilHandover(q("uxml-civil"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before civil reporting.");return canonicalSnapshot();},getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null})));
+  const steelHandover=lazyPanel(q("uxml-steel"),()=>import("./uxml/structural-steel-panel.mjs").then(({mountSteelHandover})=>mountSteelHandover(q("uxml-steel"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before steel reporting.");return canonicalSnapshot();},getSections:getReportSections,getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null})));
+  const lazyFeatures=new Map([["uxml-panel",structuralExchange],["uxml-civil-panel",civilPanel],["uxml-steel-panel",steelHandover]]);
   showHud("inspector-box");
 
   let selectedId = null;
@@ -1058,6 +1035,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       {label:"Split member at midspan",action:()=>{try{splitMemberQuick(entity.id,{mode:"midspan"});}catch(e){state(String(e.message||e));}}},
       {label:"Select all with same section",action:()=>selectSimilarFor(entity.id,"section")},
       {label:"Select all with same role",action:()=>selectSimilarFor(entity.id,"role")});
+    for(const route of featureContext(entity?.kind)){
+      if(["member-loads-box","attach-box","joint-context-box"].includes(route)&&entity.kind==="members"||route==="joint-context-box"&&entity.kind==="joint_ports"||route==="inspector-box")continue;
+      const feature=sections.find(([id])=>id===route);
+      if(feature)items.push({label:feature[1],action:()=>{handleSelection(entity.id,entity.kind);showHud(route);}});
+    }
+    if(entity?.kind==="members"&&selectedIds.includes(entity.id)&&selectedIds.length>1){
+      const ids=selectedIds.slice();
+      items.push({label:"Pin both ends • selected "+ids.length+" members",action:()=>{try{applyBatchRelease("pin-both",ids);}catch(e){state(e.message);}}});
+    }
     if(entity?.kind==="joint_ports")items.push({label:"Joint connections",action:()=>{handleSelection(entity.id,entity.kind);showHud("joint-context-box");}});
     if(entity?.kind==="joint_ports"&&!store.getModel().supports.some(s=>s.port_id===entity.id))
       items.push({label:"Add fixed support at this explicit port",action:()=>{try{if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");const sup=store.addSupportAt(entity.id);handleSelection(sup.id,"supports");state("Fixed restraint attached at "+entity.id+"; edit restraint DOFs in inspector.");}catch(e){state(e.message||String(e));}}});
@@ -1169,7 +1155,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }
       const model=store.getModel(),target=exactCanvasTarget(snap,model);
       if(toolMode==="move-port"){if(typeof target!=="string")throw Error("Choose an existing exact port to move.");handleSelection(target,"joint_ports");state("Selected port "+target+"; drag it or enter exact XYZ.");return;}
-      if(toolMode==="inspect-joint"){if(typeof target!=="string")throw Error("Select an exact joint port.");handleSelection(target,"joint_ports");showHud("joint-context-box");lookup.open=false;state("Joint "+target+" selected; edit member ends and physical detail independently.");return;}
+      if(toolMode==="inspect-joint"){if(typeof target!=="string")throw Error("Select an exact joint port.");handleSelection(target,"joint_ports");showHud("joint-context-box");lookup.open=true;state("Joint "+target+" selected; edit member ends and physical detail independently.");return;}
       if(toolMode==="add-support"){
         if(typeof target!=="string")throw Error("Support requires an explicit existing port; no orphan or proximity attachment.");
         const fixed=q("support-intent").value==="fixed",sup=store.addSupportAt(target,{orientation:q("support-orientation").value,restraint_6dof:[true,true,true,fixed,fixed,fixed]});handleSelection(sup.id,"supports");
@@ -1241,14 +1227,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(ambiguous){state("Overlapping or edge-on members: change view or select the exact member and use its load editor.");return;}
     if(!memberId||!Number.isFinite(stationMm)){state("Pick a visible member station.");return;}
     if(toolMode==="attach-member"){
-      pendingAttachPick={memberId,stationMm};handleSelection(memberId,"members");showHud("attach-box");lookup.open=false;
+      pendingAttachPick={memberId,stationMm};handleSelection(memberId,"members");showHud("attach-box");lookup.open=true;
       state("Centreline attachment station staged at "+stationMm.toFixed(1)+" mm; choose actual stub section, axis and length.");return;
     }
     if(toolMode==="physical-stub"){
-      handleSelection(memberId,"members");pendingStubPick={memberId,stationMm};showHud("physical-stub-box");pendingStubPick=null;lookup.open=false;
+      handleSelection(memberId,"members");pendingStubPick={memberId,stationMm};showHud("physical-stub-box");pendingStubPick=null;lookup.open=true;
       state("Physical stub host station staged at "+stationMm.toFixed(1)+" mm; confirm actual flange/physical datum and signed loads. Equivalent first-order actions only.");return;
     }
-    pendingLoadPick={memberId,stationMm};handleSelection(memberId,"members");showHud("member-loads-box");lookup.open=false;
+    pendingLoadPick={memberId,stationMm};handleSelection(memberId,"members");showHud("member-loads-box");lookup.open=true;
     state("Load station staged at "+stationMm.toFixed(1)+" mm from member i-end; enter the actual signed actions.");
   }
   const sectionDimsFor = (name) => {
@@ -2095,31 +2081,31 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const b=ui("button",label);b.type="button";b.onclick=()=>{const target=host.querySelector(selector);target?.openBenchmark();target?.querySelector("summary")?.scrollIntoView({block:"start",inline:"nearest"});};benchmarkNav.append(b);
     }
     const coupledBenchmark=ui("button","Coupled sleeper FEA reference");coupledBenchmark.type="button";coupledBenchmark.title="Load synthetic two-seat portal; no project approval";
-    coupledBenchmark.onclick=async()=>{if(!window.confirm("Load synthetic coupled portal benchmark as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R15D_coupled_portal.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R15D synthetic coupled portal, solve separately.");}catch(err){state(err.message);}};
+    coupledBenchmark.onclick=async()=>{if(!window.confirm("Load synthetic coupled portal benchmark as current draft? Save your model first. No analysis is run."))return;try{const token=replacement.begin();const res=await fetch(new URL("../data/examples/R15D_coupled_portal.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");const raw=await res.json();if(replacement.current(token))load(raw,"Draft model loaded; R15D synthetic coupled portal, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(coupledBenchmark);
     const spatialCoupled=ui("button","Coupled spatial rack reference");spatialCoupled.type="button";spatialCoupled.title="Load synthetic four-seat rack with two coupled sleepers";
-    spatialCoupled.onclick=async()=>{if(!window.confirm("Load synthetic simultaneous two-sleeper rack as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R15D_coupled_spatial_rack.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R15D synthetic coupled spatial rack, solve separately.");}catch(err){state(err.message);}};
+    spatialCoupled.onclick=async()=>{if(!window.confirm("Load synthetic simultaneous two-sleeper rack as current draft? Save your model first. No analysis is run."))return;try{const token=replacement.begin();const res=await fetch(new URL("../data/examples/R15D_coupled_spatial_rack.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");const raw=await res.json();if(replacement.current(token))load(raw,"Draft model loaded; R15D synthetic coupled spatial rack, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(spatialCoupled);
     const foundationResistance=ui("button","Foundation resistance reference");foundationResistance.type="button";foundationResistance.title="Load synthetic bearing, sliding and seat-tension falsifiers";
-    foundationResistance.onclick=async()=>{if(!window.confirm("Load synthetic foundation resistance benchmark as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R16_coupled_resistance.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R16 synthetic resistance control, solve separately.");}catch(err){state(err.message);}};
+    foundationResistance.onclick=async()=>{if(!window.confirm("Load synthetic foundation resistance benchmark as current draft? Save your model first. No analysis is run."))return;try{const token=replacement.begin();const res=await fetch(new URL("../data/examples/R16_coupled_resistance.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");const raw=await res.json();if(replacement.current(token))load(raw,"Draft model loaded; R16 synthetic resistance control, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(foundationResistance);
     const foundationStability=ui("button","Foundation stability reference");foundationStability.type="button";foundationStability.title="Load synthetic same-case contact and local friction-wrench falsifiers";
-    foundationStability.onclick=async()=>{if(!window.confirm("Load synthetic stability benchmark as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R19_coupled_stability.json",import.meta.url));if(!res.ok)throw Error("Benchmark unavailable");load(await res.json(),"Draft model loaded; R19 synthetic contact stability, solve separately.");}catch(err){state(err.message);}};
+    foundationStability.onclick=async()=>{if(!window.confirm("Load synthetic stability benchmark as current draft? Save your model first. No analysis is run."))return;try{const token=replacement.begin();const res=await fetch(new URL("../data/examples/R19_coupled_stability.json",import.meta.url));if(!res.ok)throw Error("Benchmark unavailable");const raw=await res.json();if(replacement.current(token))load(raw,"Draft model loaded; R19 synthetic contact stability, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(foundationStability);
     const aciSeat=ui("button","ACI coupled anchor reference");aciSeat.type="button";aciSeat.title="Load actual uplift portal and source-specific ESR2691 diagnostic";
-    aciSeat.onclick=async()=>{if(!window.confirm("Load synthetic ACI coupled anchor reference as current draft? Save your model first. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R16_aci_coupled_anchor.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R16 synthetic ACI anchor control, solve separately.");}catch(err){state(err.message);}};
+    aciSeat.onclick=async()=>{if(!window.confirm("Load synthetic ACI coupled anchor reference as current draft? Save your model first. No analysis is run."))return;try{const token=replacement.begin();const res=await fetch(new URL("../data/examples/R16_aci_coupled_anchor.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");const raw=await res.json();if(replacement.current(token))load(raw,"Draft model loaded; R16 synthetic ACI anchor control, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(aciSeat);
     const esrGroup=ui("button","ACI combined anchor group reference");esrGroup.type="button";esrGroup.title="Load actual concurrent uplift and edge shear, source-derived group limits";
-    esrGroup.onclick=async()=>{if(!window.confirm("Load synthetic ESR2691 combined anchor reference as current draft? No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R18_ACI_combined_anchor.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R18 synthetic combined anchor control, solve separately.");}catch(err){state(err.message);}};
+    esrGroup.onclick=async()=>{if(!window.confirm("Load synthetic ESR2691 combined anchor reference as current draft? No analysis is run."))return;try{const token=replacement.begin();const res=await fetch(new URL("../data/examples/R18_ACI_combined_anchor.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");const raw=await res.json();if(replacement.current(token))load(raw,"Draft model loaded; R18 synthetic combined anchor control, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(esrGroup);
     for(const [label,file] of [["R21 channel shear reference","R21_channel_shear.json"],["R21 round HSS shear reference","R21_round_hss_shear.json"]]){
-      const btn=ui("button",label);btn.type="button";btn.onclick=async()=>{if(!window.confirm("Load current R21 scoped source reference model? Save the current draft first. No analysis is run."))return;try{const r=await fetch(new URL("../data/examples/"+file,import.meta.url));if(!r.ok)throw Error("Benchmark unavailable");load(await r.json(),"Draft model loaded; R21 source-scope shear control, solve separately.");}catch(err){state(err.message);}};benchmarkNav.append(btn);
+      const btn=ui("button",label);btn.type="button";btn.onclick=async()=>{if(!window.confirm("Load current R21 scoped source reference model? Save the current draft first. No analysis is run."))return;try{const token=replacement.begin();const r=await fetch(new URL("../data/examples/"+file,import.meta.url));if(!r.ok)throw Error("Benchmark unavailable");const raw=await r.json();if(replacement.current(token))load(raw,"Draft model loaded; R21 source-scope shear control, solve separately.");}catch(err){state(err.message);}};benchmarkNav.append(btn);
     }
     const r23Reference=ui("button","ASCE directional rack reference");r23Reference.type="button";r23Reference.title="Load synthetic actual signed X/Z, separate accidental torque and explicit service register";
-    r23Reference.onclick=async()=>{if(!window.confirm("Load synthetic R23 directional reference as current draft? Preview/apply exact factors separately. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R23_ASCE_orthogonal_rack.json",import.meta.url));if(!res.ok)throw Error("Benchmark unavailable");load(await res.json(),"Draft model loaded; R23 synthetic directional rack. Preview/apply separately before solve.");}catch(err){state(err.message);}};
+    r23Reference.onclick=async()=>{if(!window.confirm("Load synthetic R23 directional reference as current draft? Preview/apply exact factors separately. No analysis is run."))return;try{const token=replacement.begin();const res=await fetch(new URL("../data/examples/R23_ASCE_orthogonal_rack.json",import.meta.url));if(!res.ok)throw Error("Benchmark unavailable");const raw=await res.json();if(replacement.current(token))load(raw,"Draft model loaded; R23 synthetic directional rack. Preview/apply separately before solve.");}catch(err){state(err.message);}};
     benchmarkNav.append(r23Reference);
     for(const [label,file] of [["R22 eccentric bolt reference","R22_eccentric_bolt.json"],["R22 eccentric weld reference","R22_eccentric_weld.json"]]){
-      const btn=ui("button",label);btn.type="button";btn.onclick=async()=>{if(!window.confirm("Load independent synthetic planar connection reference? No analysis is run."))return;try{const r=await fetch(new URL("../data/examples/"+file,import.meta.url));if(!r.ok)throw Error("Benchmark unavailable");load(await r.json(),"Draft model loaded; R22 planar connection reference, solve separately.");}catch(err){state(err.message);}};benchmarkNav.append(btn);
+      const btn=ui("button",label);btn.type="button";btn.onclick=async()=>{if(!window.confirm("Load independent synthetic planar connection reference? No analysis is run."))return;try{const token=replacement.begin();const r=await fetch(new URL("../data/examples/"+file,import.meta.url));if(!r.ok)throw Error("Benchmark unavailable");const raw=await r.json();if(replacement.current(token))load(raw,"Draft model loaded; R22 planar connection reference, solve separately.");}catch(err){state(err.message);}};benchmarkNav.append(btn);
     }
     host.append(benchmarkNav);
     const captureProject=()=>[store.getModel(),jsonEdited?q("json").value:null];
@@ -2256,6 +2242,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const apply=ui("button","Apply physical stub equivalent load");apply.type="button";apply.onclick=()=>{try{const r=applyPhysicalStub(model,opts());commitContext(r.model,"physical_stub_equivalent");state("Applied "+r.load.id+" equivalent force and moment; no FE stub stiffness added. Re-run linear analysis.");}catch(e){state(e.message||String(e));}};
     host.append(show,apply);
   }
+  let loadEditorBinding=null, projectSettingsModel=null, lockedLoadMember=null;
+  const loadBindingRow=ui("div");loadBindingRow.className="wb-load-binding";
+  const loadBindingLabel=ui("span","Follow canvas selection"),loadBindingButton=ui("button","Lock load target");loadBindingButton.type="button";loadBindingButton.className="secondary";
+  loadBindingRow.append(loadBindingLabel,loadBindingButton);q("member-loads").before(loadBindingRow);
+  loadBindingButton.onclick=()=>{lockedLoadMember=lockedLoadMember?null:loadEditorBinding?.id||null;refreshContextEditors();};
+  const siteBindings=new Map();
   function refreshContextEditors(){
     const snapshot=store.getModel();q("project-basis").textContent=codeBasisDisplay(snapshot.code_basis)+" · "+(snapshot.grade||"Grade unspecified");
     q("project-basis").title=q("project-basis").textContent+" · Project "+(snapshot.project_id&&snapshot.project_id!=="null"?snapshot.project_id:"Workbench");
@@ -2264,7 +2256,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     // Members own named station loads; for a selected load its existing
     // inspector still shows the record, and the member load list is accessible.
     const loaded=selectedKind==="interface_loads"?model.interface_loads.find(l=>l.id===selectedId&&l.target_type==="member"):null;
-    const loadMember=member||model.members.find(m=>m.id===loaded?.target_id);
+    if(lockedLoadMember&&!model.members.some(m=>m.id===lockedLoadMember))lockedLoadMember=null;
+    const loadMember=lockedLoadMember?model.members.find(m=>m.id===lockedLoadMember):member||model.members.find(m=>m.id===loaded?.target_id);
+    const memberIds=lockedLoadMember?[lockedLoadMember]:selectedKind==="members"&&selectedIds.length?selectedIds.slice():loadMember?[loadMember.id]:[];
+    const loadScope=JSON.stringify(memberIds);
+    loadBindingLabel.textContent=lockedLoadMember?"Locked load target: "+lockedLoadMember:"Follow canvas selection";
+    loadBindingButton.textContent=lockedLoadMember?"Follow selection":"Lock load target";
+    loadBindingButton.disabled=!loadMember&&!lockedLoadMember;
+    const sameLoad=loadEditorBinding?.model===model&&loadEditorBinding?.id===loadMember?.id&&loadEditorBinding?.scope===loadScope&&!pendingLoadPick;
+    if(!sameLoad){
+    loadEditorBinding={model,id:loadMember?.id,scope:loadScope};
     if(!loadMember||!renderMemberLoadEditor(q("member-loads"),{
       model,member:loadMember,initialStationMm:pendingLoadPick?.memberId===loadMember?.id?pendingLoadPick.stationMm:undefined,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,
       onSelect:id=>handleSelection(id,"interface_loads"),
@@ -2274,11 +2275,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       onFilterCase:caseId=>{if(loadMember?.id)loadFilterByMember.set(loadMember.id,caseId);const select=q("load-case");if(caseId&&Array.from(select.options).some(o=>o.value===caseId)){select.value=caseId;select.dispatchEvent(new Event("change"));}},
       onPreview:spec=>{memberLoadPreviewSpec=spec;const visible=activeHudKey==="member-loads-box"?spec:null;view.setGhostLoad(visible);if(secondaryEnabled)view2.setGhostLoad(visible);}
     })){memberLoadPreviewSpec=null;view.setGhostLoad(null);if(secondaryEnabled)view2.setGhostLoad(null);q("member-loads").textContent="Select a steel member to add or edit its independent loads.";}
-    if(loadMember){renderLineLoadEditor(q("member-loads"),{model,member:loadMember,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});renderTributaryAreaLoads(q("member-loads"),{model,memberIds:selectedKind==="members"&&selectedIds.length?selectedIds.slice():[loadMember.id],getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});}
+    if(loadMember){renderLineLoadEditor(q("member-loads"),{model,member:loadMember,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});renderTributaryAreaLoads(q("member-loads"),{model,memberIds,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});}
+    }
     pendingLoadPick=null;
     buildAttachEditor(model,member);pendingAttachPick=null;
     buildExactMemberEditor(model);
-    renderProjectSettings(model);
+    if(projectSettingsModel!==model){renderProjectSettings(model);projectSettingsModel=model;}
     if(activeHudKey==="health-box")renderHealthCurrent();
     if(activeHudKey==="results-box")refreshResultExplorer();
     if(activeHudKey==="physical-stub-box")renderPhysicalStubCurrent();
@@ -2694,10 +2696,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   function renderSiteContext(kind){
     const model=store.getModel(),k=kind==="foundation"?"foundations":"sleepers",id=siteId(kind,model);siteChoice[kind]=id;
+    const prior=siteBindings.get(kind);
+    if(prior?.model===model&&prior.id===id&&prior.result===currentResult&&prior.jsonEdited===jsonEdited){renderSiteVisual(kind,id);return;}
+    siteBindings.set(kind,{model,id,result:currentResult,jsonEdited});
     renderSiteCreation(kind,model);
     const picker=q(kind+"-selector");picker.replaceChildren();
     const field=inputField(picker,"Selected "+kind,{options:[["","Choose exact "+kind],...(model[k]||[]).map(x=>[x.id,x.id])],value:id||""});
-    field.onchange=()=>{siteDraft=null;siteChoice[kind]=field.value||null;if(field.value)handleSelection(field.value,k);else{renderSiteVisual(kind,null);q(kind+"-site-inputs").replaceChildren();if(kind==="foundation")q("foundation-rebar").replaceChildren();else{q("sleeper-restraints").replaceChildren();q("sleeper-rebar").replaceChildren();q("sleeper-transfer").replaceChildren();}}};
+    field.onchange=()=>{siteDraft=null;siteBindings.delete(kind);siteChoice[kind]=field.value||null;if(field.value)handleSelection(field.value,k);else{renderSiteVisual(kind,null);q(kind+"-site-inputs").replaceChildren();if(kind==="foundation")q("foundation-rebar").replaceChildren();else{q("sleeper-restraints").replaceChildren();q("sleeper-rebar").replaceChildren();q("sleeper-transfer").replaceChildren();}}};
     renderSiteVisual(kind,id);
     const inputs=q(kind+"-site-inputs");inputs.replaceChildren();
     if(id)renderWorkbenchEntityInspector(inputs,model,id,{collection:k,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,showRelated:false,
@@ -3163,11 +3168,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         loadBtn.textContent = "Reopen";
         loadBtn.onclick = async () => {
           try {
+            const token=replacement.begin();
             const rec = await loadWorkbenchLocal(r.id);
             if (!rec?.model) { storageState("Saved record not accessible; try again or open an exported JSON.", true); return; }
             if(rec.meta?.snapshot_sha256&&await workbenchSnapshotDigest(rec.model)!==rec.meta.snapshot_sha256)throw Error("Stored model digest did not verify");
             validateSavedBindings([...(rec.model.members||[]).map(x=>x.section),...(rec.model.sleepers||[]).map(x=>x.section)],rec.model.metadata?.published_section_bindings);
-            store.replaceModel(rec.model, "load_local");
+            if(!replacement.current(token))return;
+            checkpoint();replacement.invalidate();store.replaceModel(rec.model, "load_local");
             q("result").textContent = "";
             const temp = rec.storage_scope === "temporary";
             storageState(temp ? `Reopened temporary workbench ${r.id} (NOT saved to IndexedDB). Export JSON to keep it.` : `Reopened workbench ${r.id} from IndexedDB; solve separately.`, temp);
@@ -3319,9 +3326,18 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(activeHudKey==="support-templates-box")supportTemplatePanel.refresh();
   });
 
+  const replacement=createLatestRequest(()=>[store.getModel(),q("json").value,rev]);
+  const recovery=createRecovery();
+  const recoveryButton=document.createElement("button");recoveryButton.type="button";recoveryButton.className="secondary";recoveryButton.textContent="Recover previous model";recoveryButton.hidden=true;projectBar.append(recoveryButton);
+  function checkpoint(){
+    lockedLoadMember=null;
+    recovery.save(store.getModel(),jsonEdited?q("json").value:null);
+    recoveryButton.hidden=false;
+  }
+  recoveryButton.onclick=()=>{const prior=recovery.take();if(!prior)return;lockedLoadMember=null;replacement.invalidate();store.replaceModel(prior.model,"load");if(prior.raw!==null){q("json").value=prior.raw;q("json").oninput();}recoveryButton.hidden=true;state("Previous model recovered.");};
   const load = (m, msg = "Draft model loaded; solve separately.") => {
     validateSavedBindings([...(m.members||[]).map(x=>x.section),...(m.sleepers||[]).map(x=>x.section)],m.metadata?.published_section_bindings);
-    store.replaceModel(m, "load");
+    checkpoint();replacement.invalidate();store.replaceModel(m, "load");
     state(msg);
   };
   const run = (fn) => async () => {
@@ -3334,7 +3350,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   };
 
   const resetResult = () => {
-    steelHandover.invalidate();
+    steelHandover.invoke("invalidate");civilPanel.invoke("invalidate");
     currentResult = null;
     currentResultModel=null;
     q("result").textContent = "";
@@ -3414,33 +3430,37 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const old=store.getModel();
     const hasProjectData=["members","joint_ports","supports","foundations","sleepers","interface_loads","member_line_loads","array_defs","array_instances","custom_sections"].some(k=>(old[k]??[]).length)||Object.keys(old.design_opts??{}).length||old.load_combinations;
     if(hasProjectData&&!window.confirm("Start a blank model? Existing geometry, loads and project settings will be removed from this workspace. Export first if needed. Undo restores the complete previous snapshot."))return;
-    store.resetModel({confirmed:true});
+    lockedLoadMember=null;replacement.invalidate();store.resetModel({confirmed:true});
     handleSelection(null);showHud("create-member-box");
     state("Blank workbench. Create an exact member, then connect supports and loads.");
   });
   q("convert").onclick = run(async () => {
     const snapshot = getTemplate();
-    const token = ++rev;
+    const token = replacement.begin();
     state("Converting template…");
     await start();
     const m = await call("design", { payload: { ...snapshot, command: "convert_to_workbench_v2" } });
-    if (token === rev) load(m);
+    if (replacement.current(token)) load(m);
   });
   q("example").onchange = run(async () => {
     const name = q("example").value;
     if (!name) return;
+    const token=replacement.begin();
     state(`Loading prototype ${name}…`);
     const resp = await fetch(`../data/examples/${name}.json`);
     if (!resp.ok) throw new Error(`Failed to fetch example ${name} (HTTP ${resp.status})`);
     const raw = await resp.json();
+    if(!replacement.current(token))return;
     load(raw.model ?? raw, name.startsWith("AUDIT_")?`Loaded engineering benchmark ${name}; test model, solve separately.`:name.startsWith("US_")?`Loaded US source benchmark ${name}; test model, solve separately.`:`Loaded industrial prototype ${name}; solve separately.`);
   });
   q("file").onchange = run(async () => {
     const input = q("file");
     const f = input.files[0];
     if (!f) return;
+    const token=replacement.begin();
     try {
       const raw = JSON.parse(await f.text());
+      if(!replacement.current(token))return;
       load(raw.model ?? raw);
       if (q("example")) q("example").value = "";
     } finally {
@@ -3469,7 +3489,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       (phase) => { if (token === rev) state(phase); }
     );
     if (token !== rev) return;
-    steelHandover.invalidate();
+    steelHandover.invoke("invalidate");civilPanel.invoke("invalidate");
     currentResult=result;
     currentResultModel=m;
     lastSolvedRevision=token;refreshWorkspaceState();
@@ -3811,7 +3831,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(currentResult)refreshResultExplorer();
     }
   };
-  q("view-actions").onclick = event => menuForView({event, owner: q("view-actions")});
+  q("view-actions").textContent="Actions";
+  q("view-actions").onclick = event => menuForView({event, owner: q("view-actions"),entity: selectedId?{id:selectedId,kind:selectedKind}:null});
   q("view-tools").oncontextmenu = event => {
     if (event.target.closest("select,input,textarea")) return;
     menuForView({event,owner:q("view-actions")});
@@ -3881,6 +3902,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   syncRolePills();
   host.addEventListener("keydown",e=>{
+    if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){e.preventDefault();menuForView({event:e,owner:q("view-actions"),entity:selectedId?{id:selectedId,kind:selectedKind}:null});return;}
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){
       e.preventDefault();setCanvasFocus(false);collapseHud(false);lookup.hidden=false;lookup.open=true;q("entity-id").focus();q("entity-id").select();return;
     }

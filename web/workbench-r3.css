@@ -1,0 +1,85 @@
+/* R3: command surfaces reflow with their containing pane. The editors retain
+   their original DOM identities, and engineering tables retain bounded scroll. */
+#workbench-panel.wb-r3 .wb-project-strip {
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;
+  padding:4px 6px;border:1px solid #ccd9e6;border-radius:7px;background:#f1f6fb;
+}
+#workbench-panel.wb-r3 .wb-project-context {flex:1 1 155px;min-width:0}
+#workbench-panel.wb-r3 .wb-pinned-analysis {flex:0 1 auto;flex-wrap:wrap;border:0}
+#workbench-panel.wb-r3 .wb-project-toolbar {flex:1 1 100%;padding:2px 0;border-top:1px solid #d9e4ee}
+#workbench-panel.wb-r3 .wb-tool-strip {display:block;min-width:0}
+#workbench-panel.wb-r3 .wb-tool-strip .wb-tools:not([hidden]), 
+#workbench-panel.wb-r3 .wb-overlay-main,
+#workbench-panel.wb-r3 .wb-mini-toolbar:not([hidden]) {
+  display:flex;flex-wrap:wrap;white-space:normal;overflow:visible;min-width:0;max-width:100%;gap:4px;
+}
+#workbench-panel.wb-r3 .wb-tool-strip .wb-tools > *,
+#workbench-panel.wb-r3 .wb-overlay-main > *,
+#workbench-panel.wb-r3 .wb-mini-toolbar > * {flex:0 1 auto;min-width:0;max-width:100%}
+#workbench-panel.wb-r3 .wb-tools label,
+#workbench-panel.wb-r3 .wb-overlay-main label {white-space:normal;flex-wrap:wrap;min-width:0}
+#workbench-panel.wb-r3 .wb-tools select,
+#workbench-panel.wb-r3 .wb-overlay-main select,
+#workbench-panel.wb-r3 .wb-mini-toolbar select {min-width:0;max-width:min(100%,180px)}
+#workbench-panel.wb-r3 .wb-example-control {flex:1 1 250px}
+#workbench-panel.wb-r3 .wb-example-control select {flex:1 1 160px;max-width:100%}
+#workbench-panel.wb-r3 .wb-example-control input {width:110px;max-width:100%}
+#workbench-panel.wb-r3 .wb-overlay-strip {display:block}
+#workbench-panel.wb-r3 .wb-overlay-scroll {display:none}
+#workbench-panel.wb-r3 .wb-overlay-legend {flex-wrap:wrap;overflow:visible;white-space:normal}
+#workbench-panel.wb-r3 .wb-mini-split-wrap,#workbench-panel.wb-r3 .wb-mini-split-pop {flex-wrap:wrap}
+#workbench-panel.wb-r3 .wb-workflow-tools {display:block;min-width:0}
+#workbench-panel.wb-r3 .wb-directory-controls {display:flex;gap:4px;align-items:center;margin:.25rem 0}
+#workbench-panel.wb-r3 .wb-directory-controls input {flex:1;min-width:0;width:100%;font-size:12px}
+#workbench-panel.wb-r3 .wb-directory-controls button {flex:none;font-size:11px}
+#workbench-panel.wb-r3 .wb-hud-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:106px;overflow-y:auto;overflow-x:clip;white-space:normal;align-content:start}
+#workbench-panel.wb-r3 .wb-hud-nav button {width:100%;white-space:normal;overflow-wrap:anywhere;min-height:26px;text-align:left}
+#workbench-panel.wb-r3 .wb-hud-nav button[hidden] {display:none!important}
+#workbench-panel.wb-r3 .wb-workflow-nav button {min-width:0;white-space:normal}
+#workbench-panel.wb-r3 .wb-hud-title {flex-wrap:wrap;gap:4px}
+#workbench-panel.wb-r3 .wb-hud-head {max-height:52%;overflow-y:auto;overflow-x:clip}
+#workbench-panel.wb-r3 .wb-stage {min-width:0;overflow-y:auto;overflow-x:clip}
+#workbench-panel.wb-r3 .wb-viewports {min-height:220px}
+#workbench-panel.wb-r3 .wb-canvas-brush .wb-tools {flex-wrap:wrap;white-space:normal}
+#workbench-panel.wb-r3 .wb-desktop-workspace {--hud-width:var(--ir-hud-manual,clamp(288px,24vw,360px));--ir-palette-width:122px}
+#workbench-panel.wb-r3 .wb-desktop-workspace.wb-hud-wide:not(.wb-hud-hidden),
+#workbench-panel.wb-r3 .wb-desktop-workspace.wb-study-hud:not(.wb-hud-hidden) {--hud-width:clamp(420px,48vw,820px)}
+/* At highly magnified or narrow desktop widths the original inspector
+   remains in document order, with only vertical page flow. */
+@media(max-width:850px){
+  body:has(main.mode-workbench),main.mode-workbench,#workbench-panel.wb-r3 {height:auto!important;overflow:visible!important}
+  #workbench-panel.wb-r3 .wb-desktop-workspace {display:flex!important;flex-direction:column;min-height:600px;gap:6px}
+  #workbench-panel.wb-r3 .wb-stage {min-height:500px;order:-1}
+  #workbench-panel.wb-r3 .wb-hud-head {max-height:none}
+  #workbench-panel.wb-r3 .wb-hud-body {max-height:none;overflow:visible}
+  #workbench-panel.wb-r3 .wb-hud-resize {display:none}
+  #workbench-panel.wb-r3 .wb-side-reopen:not([hidden]) {writing-mode:horizontal-tb;width:100%;transform:none}
+  #workbench-panel.wb-r3 .wb-palette-hidden>.wb-brush-palette,
+  #workbench-panel.wb-r3 .wb-hud-hidden>.wb-hud {display:none}
+}
+#workbench-panel.wb-r3 .wb-load-binding {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;padding:5px;background:#e9f2fa;border:1px solid #c1d4e6;border-radius:4px;margin:4px 0}
+#workbench-panel.wb-r3 .wb-hud-size {display:flex;flex-wrap:wrap}
+#workbench-panel.wb-r3 .wb-workflow-tools .wb-hud-nav {overflow-x:auto}
+#workbench-panel.wb-r3 .wb-stage {overflow-x:auto}
+#workbench-panel.wb-r3 .wb-hud-head {overflow-x:auto}
+body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:visible}
+@media(max-width:850px){
+  #workbench-panel.wb-r3 .wb-desktop-workspace>.wb-stage{flex:0 0 auto}
+  #workbench-panel.wb-r3 .wb-desktop-workspace>.wb-hud{flex:0 0 auto;max-height:none}
+  #workbench-panel.wb-r3 .wb-desktop-workspace>.wb-brush-palette{flex:0 0 auto;max-height:220px}
+  #workbench-panel.wb-r3 .wb-viewports{height:320px;flex:auto}
+}
+#workbench-panel.wb-r3 .wb-tool-strip.wb-project-strip {display:flex;align-items:center;flex-wrap:wrap}
+#workbench-panel.wb-r3 .wb-project-toolbar>* {flex:0 1 auto;min-width:0;max-width:100%}
+#workbench-panel.wb-r3 .wb-project-toolbar .wb-example-control {flex:1 1 280px;flex-wrap:wrap}
+#workbench-panel.wb-r3 .wb-project-toolbar input[type=file] {max-width:160px}
+#workbench-panel.wb-r3 .wb-project-toolbar [data-wb=solve] {position:static}
+#workbench-panel.wb-r3 .wb-tool-strip.wb-project-strip .wb-project-toolbar {margin:0}
+#workbench-panel.wb-r3 .wb-workflow-tools .wb-hud-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow-y:auto;white-space:normal}
+#workbench-panel.wb-r3 .wb-mini-toolbar label{white-space:normal;min-width:0;flex-wrap:wrap}
+#workbench-panel.wb-r3 .wb-overlay-main [data-wb=overlay-notice]{overflow-wrap:anywhere}
+@media(max-width:850px){
+  #workbench-panel.wb-r3 .wb-project-context{flex-basis:100%}
+  #workbench-panel.wb-r3 .wb-pinned-analysis{width:100%}
+  #workbench-panel.wb-r3 .wb-pinned-analysis label{flex-wrap:wrap;white-space:normal}
+}
