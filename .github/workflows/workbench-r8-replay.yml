@@ -1,0 +1,102 @@
+name: R8 measured selection and reusable engineering batches
+on:
+  pull_request:
+    paths:
+      - 'web/workbench-*'
+      - 'web/app.mjs'
+      - 'web/sw.js'
+      - 'tests/replay_workbench_r8*.py'
+      - 'tests/test_workbench_*.mjs'
+      - '.github/workflows/workbench-r8-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  selection:
+    name: Trusted selection trial ${{ matrix.trial }} (0 = pinned R7)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - name: Build candidate with exact pinned runtime
+        if: matrix.trial != 0
+        run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+      - name: Build R7 comparison with same runtime
+        if: matrix.trial == 0
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/r7-base" e8d791e347f21ab7c96f6b50a26cacd260484582
+          python "$RUNNER_TEMP/r7-base/scripts/build_pages.py" --runtime "$PWD/runtime" --wheels "$PWD/wheels" --out _site
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Untraced trusted 24-click selections for each of three connected engineering racks
+        continue-on-error: ${{ matrix.trial == 0 }}
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/harness-sha.txt
+          if [ "${{ matrix.trial }}" = 0 ]; then git -C "$RUNNER_TEMP/r7-base" rev-parse HEAD > evidence/served-sha.txt; else git rev-parse HEAD > evidence/served-sha.txt; fi
+          python tests/replay_workbench_r8_latency.py --site _site --evidence evidence/selection
+      - name: Exact target, reopened context, pending and undo custody
+        if: matrix.trial == 1 && always()
+        run: python tests/replay_workbench_r7_selection_cache.py --site _site --evidence evidence/selection-context
+      - name: Separate unscored rendering and scheduling diagnostic trace
+        if: (matrix.trial == 0 || matrix.trial == 3) && always()
+        run: python tests/replay_workbench_r8_latency.py --site _site --evidence evidence/diagnostic --diagnostic
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SteelSections-R8-selection-trial-${{ matrix.trial }}
+          path: evidence
+  engineering:
+    name: Real static-browser ${{ matrix.lane }} replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [reusable-schedules, native-batches, compatibility]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test tests/test_workbench*.mjs
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - name: Build exact candidate and R7 comparator, without deployment
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/r7-base" e8d791e347f21ab7c96f6b50a26cacd260484582
+          python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+          python "$RUNNER_TEMP/r7-base/scripts/build_pages.py" --runtime "$PWD/runtime" --wheels "$PWD/wheels" --out "$RUNNER_TEMP/r7-site"
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/candidate-sha.txt
+          git -C "$RUNNER_TEMP/r7-base" rev-parse HEAD > evidence/baseline-sha.txt
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Nine matched repeated engineering source schedule journeys
+        if: matrix.lane == 'reusable-schedules'
+        run: python tests/replay_workbench_r8_schedule_library.py --baseline "$RUNNER_TEMP/r7-site" --candidate _site --evidence evidence/reused-load-schedules
+      - name: Three native engineering adapter families, canonical and solver parity
+        if: matrix.lane == 'native-batches'
+        run: python tests/replay_workbench_r8_native_batches.py --baseline "$RUNNER_TEMP/r7-site" --candidate _site --evidence evidence/native-batches
+      - name: Retain all R7 controls, routes, contexts, profiles and engineering outputs
+        if: matrix.lane == 'compatibility'
+        run: python tests/replay_workbench_r8_compatibility.py --baseline "$RUNNER_TEMP/r7-site" --candidate _site --evidence evidence/compatibility
+      - name: True native 100, 150 and 200 percent browser zoom
+        if: matrix.lane == 'compatibility' && always()
+        run: python tests/replay_workbench_r3_native_zoom.py --baseline "$RUNNER_TEMP/r7-site" --candidate _site --evidence evidence/native-zoom
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SteelSections-R8-${{ matrix.lane }}-evidence
+          path: evidence

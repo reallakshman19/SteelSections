@@ -1,5 +1,8 @@
 import {openReviewedLoadSchedule} from "./workbench-reviewed-load-schedule.mjs";
+import {mountSchedulePicker} from "./workbench-reviewed-schedule-library-ui.mjs";
+import {planJointConnection,geometryType,jointParams,usJointType} from "./workbench-joint-connection-plan.mjs";
 import {openContextDependencies} from "./workbench-context-dependencies.mjs";
+import {openNativeBatch} from "./workbench-reviewed-native-batch.mjs";
 import {openReviewedBatch} from "./workbench-reviewed-batch.mjs";
 import {mountSourceDraft,sourceField} from "./workbench-source-draft.mjs";
 import {mountStubSource,mountJointSource,mountRebarSource} from "./workbench-source-adapters.mjs";
@@ -57,7 +60,7 @@ import {mountStudyPanel} from "./workbench-study-panel.mjs";
 import {mountSupportApplicability} from "./support-applicability.mjs";
 import {supportStripContext} from "./support-local-strip.mjs";
 import { canvasSectionRows, resolveCanvasSection, exactCanvasTarget, axisEndpoint, checkVerticalBeamHint } from "./workbench-canvas-authoring.mjs";
-import { createCanvasSectionChoices, createSectionMenu } from "./workbench-selection-cache.mjs";
+import { createCanvasSectionChoices, createSectionMenu, createLatestMemberIndex, createMultiMemberCommandStrip } from "./workbench-selection-cache.mjs";
 import { createSupportTemplatePanel } from "./workbench-support-templates.mjs";
 import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
 import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
@@ -78,7 +81,7 @@ import { renderScheduleReport, canonicalWorkbenchJSON, workbenchSnapshotDigest }
 import { previewPhysicalStub,applyPhysicalStub,removePhysicalStub,PHYSICAL_STUB_BASIS } from "./workbench-physical-stub.mjs";
 import { renderJointContext, incidentJointEnds, jointMemberAxes, renderJointReleasePreview } from "./workbench-joint-editor.mjs";
 import { renderJointTemplates,jointTemplateBasis,sameJointTemplateBasis } from "./workbench-joint-templates.mjs";
-import { mountFaceGeometryCanvas, renderFaceDemand, renderBaseplateDetail, parsePlateOutline, validateEffectiveGeometry } from "./workbench-connection-detail.mjs";
+import { mountFaceGeometryCanvas, renderFaceDemand, renderBaseplateDetail, parsePlateOutline } from "./workbench-connection-detail.mjs";
 import { attachMember, attachmentHostOwner, ATTACHMENT_BASIS } from "./workbench-attachment.mjs";
 import { memberStation, createMemberLoad } from "./workbench-load-editor.mjs";
 import { ARRAY_SECTION_LIMIT, collectArraySections, arraySectionDetails } from "./array-section-picker.mjs";
@@ -304,6 +307,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </details>
   <details data-wb="physical-stub-box">
     <summary>Physical-offset stub · equivalent first-order actions</summary>
+    <button type="button" class="secondary" data-wb="review-native-stub">Review native engineering batch</button>
     <div data-wb="physical-stub-editor" class="wb-inspector"></div>
   </details>
   <details data-wb="support-templates-box">
@@ -364,14 +368,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div data-wb="arr-instances" class="saved-list" style="margin-top:.5rem"></div>
   </details>
   <details data-wb="sleeper-box"><summary>Sleeper endpoint restraints (local axes)</summary>
+    <button type="button" class="secondary" data-wb="review-native-sleeper">Review native engineering batch</button>
     <p class="muted">Left = P1; right = P2. Axial and torsion: rigid restraint at selected ends. Transverse: both simple pins or none. Legacy unspecified is not verified. Vertical support is unchanged; no hold-down or warping resistance implied.</p>
     <div data-wb="sleeper-create"></div><div data-wb="sleeper-selector"></div><div data-wb="sleeper-detail" class="wb-site-detail"></div><details><summary>Selected sleeper · dimensions and soil</summary><div data-wb="sleeper-site-inputs"></div></details><div data-wb="sleeper-restraints"></div><div data-wb="sleeper-rebar"></div><div data-wb="sleeper-transfer"></div>
   </details>
   <details data-wb="foundation-rebar-box"><summary>Foundation reinforcement and pedestal starter bars</summary>
+    <button type="button" class="secondary" data-wb="review-native-foundation">Review native engineering batch</button>
     <p class="muted">Blank groups remain unspecified. All dimensions mm. Bottom mat values are used for punching; starter bars define a symmetric perimeter layout. Development, links, shear and torsion still require separate assessment.</p>
     <div data-wb="trench-review"></div><div data-wb="trench-shell"></div><div data-wb="foundation-create"></div><div data-wb="foundation-selector"></div><div data-wb="foundation-detail" class="wb-site-detail"></div><details><summary>Selected foundation · dimensions and soil</summary><div data-wb="foundation-site-inputs"></div></details><div data-wb="foundation-rebar"></div>
   </details>
   <details data-wb="joint-box"><summary>Non-baseplate connection groups</summary>
+    <button type="button" class="secondary" data-wb="review-native-joint">Review native engineering batch</button>
     <p class="muted">Select a member end at an internal joint. Normal/u/v are successive right-handed axes in the end-local system (i: x/y/z; j: -x/y/-z). Coordinates and face offsets in mm. Enter only actual effective weld lines or bolt centres and documented capacities; no assumed geometry or stiffness.</p>
     <div class="wb-tools">
       <label>Member ID <input data-wb="joint-member" list="wb-joint-members"></label><datalist id="wb-joint-members"></datalist>
@@ -716,6 +723,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let clauseFocus=null,clauseFocusCounter=0,clauseInputSelection=[];
   let lastSolvedRevision = null;
   let catalogueTable = null;
+  const memberIndex = createLatestMemberIndex();
 
   const state = (msg) => {
     q("status").textContent = msg;
@@ -738,7 +746,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   function handleMultiSelect(ids) {
     const model = store.getModel();
-    const memberSet = new Set((model.members || []).map((m) => m.id));
+    const memberSet = memberIndex(model.members);
     const valid = [...new Set((ids || []).filter((id) => memberSet.has(id)))];
     if (!valid.length) { handleSelection(null); return; }
     if (valid.length === 1) { handleSelection(valid[0], "members"); return; }
@@ -868,6 +876,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   const toolbarSectionChoices = createCanvasSectionChoices();
   const quickSectionMenu = createSectionMenu("Quick assign section", "Section…", { pinCurrent: true });
   const braceSectionMenu = createSectionMenu("Brace section", "Brace section…");
+  const ordinaryMultiToolbar = createMultiMemberCommandStrip();
   function renderMiniToolbar() {
     const bar = q("mini-toolbar");
     if (!bar) return;
@@ -878,6 +887,32 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       return;
     }
     bar.hidden = false;
+    // The ordinary multi-member toolbar has invariant controls. Only its
+    // count, selected section, and exact action callbacks change. Preserve
+    // mounted command nodes to reduce subsequent layout/paint work. Bay tools
+    // deliberately use the existing render path with fresh bay inputs.
+    if (selectedKind === "members" && selectedIds.length > 1) {
+      const ids = selectedIds.slice(), index = memberIndex(model.members);
+      const primary = index.get(ids[0]);
+      const ports = new Set();
+      for (const id of ids) {
+        const member = index.get(id);
+        if (member) { ports.add(member.ni_port); ports.add(member.nj_port); }
+      }
+      if (primary && ports.size !== 4) {
+        const rows = toolbarSectionChoices(getSections(), model);
+        const secSel = quickSectionMenu(rows, primary.section || "");
+        const error = e => state(String(e.message || e));
+        secSel.onchange = () => { if (secSel.value) try { applySectionToMembers(secSel.value, ids); } catch (e) { error(e); } };
+        ordinaryMultiToolbar({ host: bar, sectionMenu: secSel, caption: `${ids.length} members`,
+          commands: [["Size ↓", () => stepMemberSize(-1, ids)], ["Size ↑", () => stepMemberSize(1, ids)],
+            ["Rot 90°", () => applyBatchRotate(90, ids)], ["Pin i", () => applyBatchRelease("pin-i", ids)],
+            ["Pin j", () => applyBatchRelease("pin-j", ids)], ["Pin both", () => applyBatchRelease("pin-both", ids)],
+            ["Fix both", () => applyBatchRelease("fix-both", ids)], ["Review batch", reviewMemberBatch]],
+          onSimilar: value => selectSimilarFor(primary.id, value), onError: error });
+        return;
+      }
+    }
     // Do not detach the large native section menu on every member pick.
     // Rebuild the small context commands around the still-mounted select.
     const retainedQuick=selectedKind==="members"?bar.querySelector('select[aria-label="Quick assign section"]'):null;
@@ -1118,7 +1153,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }});
   }
   q("related-records").onclick=()=>reviewRelated();
-  const reviewLoadSchedule=()=>openReviewedLoadSchedule({document,getModel:()=>store.getModel(),commit:commitContext,canEdit:()=>!jsonEdited,onStatus:state});
+  const scheduleOptions={document,getModel:()=>store.getModel(),commit:commitContext,canEdit:()=>!jsonEdited,onStatus:state};
+  const savedSchedulePicker=mountSchedulePicker({anchor:q("example").closest("label"),getModel:scheduleOptions.getModel,onStatus:state,
+    open:(savedName,storage)=>openReviewedLoadSchedule({...scheduleOptions,savedName,storage,onLibraryChange:()=>savedSchedulePicker.refresh()})});
+  store.subscribe(()=>savedSchedulePicker.refresh());
+  const reviewLoadSchedule=()=>openReviewedLoadSchedule({...scheduleOptions,onLibraryChange:()=>savedSchedulePicker.refresh()});
   q("review-load-schedule").onclick=reviewLoadSchedule;
   function menuForView({event, entity = null, owner = null}) {
     const items = [];
@@ -1894,9 +1933,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     );
   }
 
-  function commitContext(nextModel,reason){
+  function commitContext(nextModel,reason,options){
     if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
-    store.applyCanonicalEdit(nextModel,reason);
+    store.applyCanonicalEdit(nextModel,reason,options);
     hudBody.scrollTop=0;
     return true;
   }
@@ -2547,6 +2586,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     return {version:2,sections_sha256:sectionsDigest,code_basis:model.code_basis,grade:model.grade??"S275",port_id:port,
       port_offset_xyz_m:p.eccentric_offset_xyz_m??[0,0,0],port_kind:p.connection_kind??"welded_moment",port_spec:p.spec??"",members};
   }
+  for(const key of ["stub","joint","foundation","sleeper"])q("review-native-"+key).onclick=()=>openNativeBatch({
+    document,getModel:()=>store.getModel(),getSections:getReportSections,commit:commitContext,canEdit:()=>!jsonEdited,onStatus:state,
+    loadBearingCatalog,bearingContext
+  });
   function sameBearingBasis(a,b) {
     if (typeof a==="number"&&typeof b==="number") return Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8;
     if (a===b) return true;
@@ -2555,11 +2598,6 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   const bearingStale=(model,spec)=>spec?.type==="bolt"&&Array.isArray(spec.bearing_parts)&&spec.bearing_parts.length>0&&
     !sameBearingBasis(spec.bearing_context,bearingContext(model,spec.port_id));
-  const usJointType=type=>["us_longitudinal_fillet","us_single_bearing_bolt","us_eccentric_bearing_group","us_eccentric_fillet_group"].includes(type);
-  const geometryType=type=>["us_longitudinal_fillet","us_eccentric_fillet_group"].includes(type)?"weld":["us_single_bearing_bolt","us_eccentric_bearing_group"].includes(type)?"bolt":type;
-  const jointParams=(type,code)=>type==="us_eccentric_bearing_group"?[["diameter_mm","Bolt diameter mm (19.05 only)"],["ply1_t","Ply 1 thickness mm"],["ply1_fu","Ply 1 Fu MPa"],["ply2_t","Ply 2 thickness mm"],["ply2_fu","Ply 2 Fu MPa"],["ply2_umin","Ply 2 u min mm"],["ply2_umax","Ply 2 u max mm"],["ply2_vmin","Ply 2 v min mm"],["ply2_vmax","Ply 2 v max mm"]]:type==="us_eccentric_fillet_group"?[["leg_mm","Fillet leg mm"],["plate_thickness_mm","Thinnest plate mm"],["edge_plate_mm","Welded edge plate mm"],["electrode_mpa","Electrode FEXX MPa"]]:type==="us_longitudinal_fillet"?[["leg_mm","Fillet leg mm"],["plate_thickness_mm","Thinnest plate mm"],["edge_plate_mm","Welded edge plate mm"],["plate_fu_mpa","Common connected plate Fu MPa"],["electrode_mpa","Electrode FEXX MPa"]]:
-    type==="us_single_bearing_bolt"?[["diameter_mm","Bolt nominal diameter mm (3/4 in = 19.05)"]]:type==="bolt"?[["shear_capacity_kn","Bolt shear resistance kN"],["tension_capacity_kn","Bolt tension resistance kN"]]:
-    type==="weld"?[["throat_mm","Effective throat mm"],...(code==="EUROCODE_EN1993_EN1992"?[["fu_mpa","Weaker part fu MPa"],["beta_w","Beta w"],["gamma_m2","Gamma M2"]]:[["allowable_mpa","Project weld stress MPa"]])]:[];
   const outlineKeys=["joint-plate-umin","joint-plate-umax","joint-plate-vmin","joint-plate-vmax"];
   const jointOutline=()=>parsePlateOutline(outlineKeys.map(k=>q(k).value),q("joint-plate-reference").value);
   let jointGeometryCanvas=null,loadedJointSignature=null,jointDemandCase="";
@@ -2703,73 +2741,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("joint-apply").onclick=async()=>{
     try {
       if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
-      const model=store.getModel(),m=model.members.find(m=>m.id===q("joint-member").value.trim()),end=q("joint-end").value;
-      if(!m)throw Error("Select a valid member.");
-      const port=end==="i"?m.ni_port:m.nj_port;
-      if(model.supports.some(s=>s.port_id===port)||model.members.filter(v=>v.ni_port===port||v.nj_port===port).length<2)
-        throw Error("Select a non-baseplate internal joint.");
-      const type=q("joint-type").value,plane=q("joint-plane").value,reference=q("joint-reference").value.trim();
-      if(!type||!plane||!reference)throw Error("Specify type, plane and resistance reference.");
-      if(usJointType(type)!==(model.code_basis==="AISC360_ASCE7_ACI318"))throw Error("Select a connection check matching the current code profile.");
+      const model=store.getModel();
       if(stagedJointBasis){
         if(!sameJointTemplateBasis(stagedJointBasis,jointTemplateBasis(currentJointTemplateOptions())))throw Error("Staged geometry belongs to a changed face or section. Restage or discard it.");
         if(!q("joint-template-confirm").checked)throw Error("Review the candidate coordinates as actual effective weld/bolt geometry before applying.");
       }
-      const parse=(s,n)=>{const a=s.split(",").map(v=>v.trim());if(a.length!==n||a.some(v=>v===""||!Number.isFinite(Number(v))))throw Error("Enter "+n+" finite comma-separated numbers per row.");return a.map(Number);};
-      const prior=(model.design_opts?.joint_connection_checks??[]).find(s=>s?.member_id===m.id&&s?.end===end);
-      if((jointDraftChanged()||prior?.reconfirm_required)&&!q("joint-template-confirm").checked)throw Error("Review and confirm the actual effective geometry and face datum before applying.");
-      const offset=parse(q("joint-offset").value,3),outline=jointOutline();
-      const gt=geometryType(type),rows=validateEffectiveGeometry(q("joint-geometry").value.trim().split(/\r?\n/).map(v=>parse(v,gt==="weld"?4:2)),gt,outline);
-      const axis=[m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m],len=Math.hypot(...axis);
-      if(!len||!Number.isFinite(len))throw Error("Invalid member axis.");
-      const spec={member_id:m.id,end,port_id:port,section:m.section,axis_xyz:axis.map(v=>v/len),rotation_deg:Number(m.rotation_deg||0),
-        rotated_90:Boolean(m.rotated_90),code_basis:model.code_basis,type,plane,reference,offset_nuv_mm:offset};
-      spec[gt==="weld"?"segments_uv_mm":"bolts_uv_mm"]=rows;
-      if(outline){spec.detail_plate_bounds_uv_mm=outline.bounds;spec.detail_plate_reference=outline.reference;}
-      for(const [key] of jointParams(type,model.code_basis)) {
-        const raw=host.querySelector("[data-joint-param="+key+"]").value.trim(),v=Number(raw);
-        // Signed planar edge coordinates can be negative or zero. Retain the
-        // established explicit resistance refusal for all other numeric fields.
-        if(/^ply2_[uv](min|max)$/.test(key)){
-          if(!raw||!Number.isFinite(v))throw Error("Explicit finite signed plate boundary coordinates required.");
-        }else if(!raw||!Number.isFinite(v)||v<=0)throw Error("All declared resistance values must be positive.");
-        spec[key]=v;
-      }
-      if(usJointType(type)){
-        if(!q("joint-template-confirm").checked)throw Error("Confirm the declared force path, actual coordinates, material and detailing basis.");
-        if(type==="us_eccentric_bearing_group"||type==="us_eccentric_fillet_group"){
-          if(!outline)throw Error("Enter an actual physical plate rectangle and drawing reference.");
-          spec.sole_planar_path=true;spec.dimensional_basis="US_CUSTOMARY";
-          if(type==="us_eccentric_bearing_group"){
-            Object.assign(spec,{group:"120",threads:"N",shear_planes:1,hole_type:"STANDARD",firm_contact:true,service_deformation_considered:true,
-              plate_plies:[{reference:outline.reference,bounds_uv_mm:outline.bounds,thickness_mm:spec.ply1_t,fu_mpa:spec.ply1_fu},{reference:reference,bounds_uv_mm:[spec.ply2_umin,spec.ply2_umax,spec.ply2_vmin,spec.ply2_vmax],thickness_mm:spec.ply2_t,fu_mpa:spec.ply2_fu}]});
-            for(const k of Object.keys(spec))if(/^ply[12]_/.test(k))delete spec[k];
-          }
-        }else{spec.sole_concentric_path=true;
-        if(type==="us_longitudinal_fillet")spec.dimensional_basis="US_CUSTOMARY";
-        else Object.assign(spec,{group:"120",threads:"N",shear_planes:1});}
-        await loadBearingCatalog();
-        if(store.getModel()!==model)throw Error("Model changed while preparing connection context.");
-        spec.connection_context=bearingContext(model,port);
-        if(!spec.connection_context?.sections_sha256)throw Error("Connection context unavailable.");
-      }
-      if(type==="bolt"&&q("joint-bearing").value.trim()) {
-        spec.bearing_parts=q("joint-bearing").value.trim().split(/\r?\n/).map(row=>{
-          const [name,...vals]=row.split(",").map(x=>x.trim());
-          if(!name||vals.length!==4||vals.some(x=>x!==""&&(!Number.isFinite(Number(x))||Number(x)<=0)))throw Error("Bearing row needs part name and four signed capacity fields (positive or blank).");
-          return {name,...Object.fromEntries(["u_pos","u_neg","v_pos","v_neg"].map((k,i)=>[k,vals[i]===""?null:Number(vals[i])]))};
-        });
-        if(new Set(spec.bearing_parts.map(x=>x.name)).size!==spec.bearing_parts.length)throw Error("Bearing part names must be distinct.");
-        await loadBearingCatalog();
-        if(store.getModel()!==model||jsonEdited)throw Error("Model changed while checking the catalogue; review and apply again.");
-        spec.bearing_context=bearingContext(model,port);
-        if(!spec.bearing_context?.sections_sha256)throw Error("Connected-part bearing context unavailable; review the joint port.");
-      }
-      if(prior?.reconfirm_required&&!spec.connection_context){await loadBearingCatalog();if(store.getModel()!==model)throw Error("Model changed during connection review.");spec.connection_context=bearingContext(model,port);}
-      const copy=structuredClone(model);copy.design_opts ||= {};
-      copy.design_opts.joint_connection_checks=[...(Array.isArray(copy.design_opts.joint_connection_checks)?copy.design_opts.joint_connection_checks:[]).filter(s=>s?.member_id!==m.id||s?.end!==end),spec];
-      store.applyCanonicalEdit(copy,"joint_connection");q("status").textContent="Connection saved. Rerun analysis.";
-    } catch(e){q("status").textContent=String(e.message||e);}
+      const signature=jointSignature(),confirmed=q("joint-template-confirm").checked;
+      const result=await planJointConnection(model,{
+        memberId:q("joint-member").value.trim(),end:q("joint-end").value,type:q("joint-type").value,plane:q("joint-plane").value,
+        reference:q("joint-reference").value,offset:q("joint-offset").value,geometry:q("joint-geometry").value,
+        outlineValues:outlineKeys.map(k=>q(k).value),plateReference:q("joint-plate-reference").value,
+        parameters:Object.fromEntries([...q("joint-parameters").querySelectorAll("[data-joint-param]")].map(e=>[e.dataset.jointParam,e.value])),
+        bearing:q("joint-bearing").value,confirmed,requiresConfirmation:jointDraftChanged()
+      },{loadBearingCatalog,bearingContext,isCurrent:()=>store.getModel()===model&&!jsonEdited&&jointSignature()===signature&&q("joint-template-confirm").checked===confirmed});
+      store.applyCanonicalEdit(result.model,"joint_connection");q("status").textContent="Connection saved. Rerun analysis.";
+    }catch(e){q("status").textContent=String(e.message||e);}
   };
   q("joint-remove").onclick=()=>{
     if(jsonEdited){q("status").textContent="Apply or discard pending canonical JSON edits first.";return;}

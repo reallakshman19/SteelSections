@@ -6,7 +6,7 @@ import {reportedURMetric,criticalURRows,urPaintLayers,urResultLink,UR_STYLES,UR_
 import {normalizeLabelConfig,filterLabelLinks,placeOverlayLabels,layoutLoadCues} from "./workbench-overlay-config.mjs";
 import {modelOverlayLabels,overviewOverlayLabels,labelIdentity,labelCaption,compactLabelCaption} from "./workbench-overlay-links.mjs";
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
-import { selectedProjectedPath } from "./workbench-selection-cache.mjs";
+import { selectedProjectedPath, createLatestLoadIndex } from "./workbench-selection-cache.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
 import { memberHeatDatum, scopedMemberHeatDatum, heatFilterMatches, UR_STYLES as CLAUSE_UR_STYLES, placeHeatLabels, heatTitle } from "./workbench-utilization-overlay.mjs";
@@ -784,6 +784,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   let glyphs = [];
   let shownGlyphs = [];
   let shownGlyphSource = null;
+  const latestLoadIndex = createLatestLoadIndex();
   let loadCase = "";
   let showForceCues = true;
   let frame = 0;
@@ -862,6 +863,7 @@ export function createSpatialView(host, optsOrOnSelect) {
 
   function setGlyphs() {
     const next = glyphs.filter(g => pointMatchesSlice(g.xyz, sliceFilter));
+    const loadIndex = latestLoadIndex(currentModel?.interface_loads);
     if (selectedId && GLYPH_COLLECTIONS.includes(selectedKind)
         && !next.some(g => g.id === selectedId && g.kind === selectedKind)) {
       const picked = findSpatialEntity(currentModel, selectedId, selectedKind)?.entity;
@@ -873,8 +875,8 @@ export function createSpatialView(host, optsOrOnSelect) {
     // Keep explicitly selected member loads visible even when the overview
     // suppresses glyphs on dense scenes.
     if(selectedKind==="members" && selectedId) {
-      for(const ld of currentModel?.interface_loads||[]) {
-        if(ld.target_type!=="member"||ld.target_id!==selectedId||!finite3(ld.xyz_m)||!pointMatchesSlice(ld.xyz_m,sliceFilter)||next.some(g=>g.kind==="interface_loads"&&g.id===ld.id))continue;
+      for(const ld of loadIndex.byMember.get(selectedId) || []) {
+        if(!finite3(ld.xyz_m)||!pointMatchesSlice(ld.xyz_m,sliceFilter)||next.some(g=>g.kind==="interface_loads"&&g.id===ld.id))continue;
         if(next.length>=GLYPH_LIMIT)break;
         next.push({id:ld.id,kind:"interface_loads",xyz:ld.xyz_m});
       }
@@ -910,7 +912,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       }
       let cue=null;
       if(g.kind==="interface_loads"){
-        const load=currentModel?.interface_loads?.find(ld=>ld.id===g.id);
+        const load=loadIndex.byId.get(g.id);
         const link=el("line",{stroke:"#ad7915","stroke-dasharray":"3 3","stroke-width":"1.2"});
         const shaft=el("line",{stroke:"#a16207","stroke-width":"2.2","stroke-linecap":"round"});
         const head=el("polygon",{fill:"#a16207"});
@@ -1059,7 +1061,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       if(rel.j)drawPin(q[0]-ux*inset,q[1]-uy*inset,"j");
       if(count>=GLYPH_LIMIT*2)break;
     }
-    releaseLayer.replaceChildren(frag);
+    if(count||releaseLayer.childElementCount)releaseLayer.replaceChildren(frag);
   }
   function computeModelBounds3d(model){
     let min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],found=false;
@@ -1132,7 +1134,13 @@ export function createSpatialView(host, optsOrOnSelect) {
     supportPreviewLayer.setAttribute("transform",`translate(${sx.toFixed(1)},${py.toFixed(1)})`);
     supportPreviewLayer.setAttribute("visibility","visible");
   }
+  let triadYaw, triadPitch;
   function updateTriad(){
+    // Its fixed origin and direction vectors depend only on camera angles,
+    // not selection/pan/zoom. Avoid repeatedly moving the same four mounted
+    // nodes (and invalidating SVG ordering) on ordinary member picks.
+    if(triadYaw===yaw&&triadPitch===pitch)return;
+    triadYaw=yaw;triadPitch=pitch;
     const [ox,oy]=triadOrigin;
     const sorted=triadAxes.map((item)=>{
       const [px,py,pz]=projectPoint(item.vec,lastCamState.axes);
@@ -1470,7 +1478,9 @@ export function createSpatialView(host, optsOrOnSelect) {
        (baseCam.selectedId!==selectedId||baseCam.selectedKind!==selectedKind||baseCam.selectedMultiKey!==selectionKey)){
       const {selected}=selectedGeometryIndices();
       const chosen=selectedProjectedPath(baseCam.projectedSegments,packed.entityIdx,selected,packed.count>600);
-      viewportGroup.removeAttribute("transform");svg.setAttribute("shape-rendering","auto");paths[2].setAttribute("stroke-width","2.4");
+      if(viewportGroup.hasAttribute("transform"))viewportGroup.removeAttribute("transform");
+      if(svg.getAttribute("shape-rendering")!=="auto")svg.setAttribute("shape-rendering","auto");
+      if(paths[2].getAttribute("stroke-width")!=="2.4")paths[2].setAttribute("stroke-width","2.4");
       setPathData(paths[4],chosen.path);svg.dataset.coincidentPaintOmitted=String(baseCam.basePaintOmitted+chosen.omitted);
       Object.assign(baseCam,{selectedId,selectedKind,selectedMultiKey:selectionKey});
       updateOverlay();lastFrameMs=performance.now()-tDraw0;svg.setAttribute("data-last-frame-ms",String(lastFrameMs));svg.dataset.renderMs=String(lastFrameMs);

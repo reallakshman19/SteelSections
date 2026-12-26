@@ -5,7 +5,7 @@ import { parseSectionCatalogue } from "../web/db-catalog.mjs";
 import { caseSectionRows } from "../web/case-catalog.mjs";
 import { canvasSectionRows } from "../web/workbench-canvas-authoring.mjs";
 import { validatePublishedSupplement,validatePublishedSupplementR02,validateUSReference,reservedPublishedName } from "../web/published-supplement.mjs";
-import { createCanvasSectionChoices,memoizeCatalogueSources,selectedProjectedPath } from "../web/workbench-selection-cache.mjs";
+import { createCanvasSectionChoices,memoizeCatalogueSources,selectedProjectedPath,createLatestMemberIndex,createLatestLoadIndex } from "../web/workbench-selection-cache.mjs";
 import { cameraAxes,sceneLines,projectedScene } from "../web/workbench-spatial.mjs";
 
 const data=name=>readFileSync(new URL("../data/"+name,import.meta.url),"utf8");
@@ -106,4 +106,34 @@ test("selection-only paths preserve actual rack projection and exact coincident 
   assert.deepEqual(selectedProjectedPath(segments,entities,all,true),{path:allUnique.join(""),omitted:segments.length-allUnique.length});
   assert.deepEqual(selectedProjectedPath(segments,entities,new Set(),true),{path:"",omitted:0});
   assert.equal(lines.length,segments.length);
+});
+
+test("R8 exact member cache indexes actual rack records and invalidates on model replacement or undo",()=>{
+  const byId = createLatestMemberIndex();
+  const snapshot = byId(t1.members);
+  assert.strictEqual(snapshot, byId(t1.members));
+  for(const row of t1.members) assert.strictEqual(snapshot.get(row.id), row);
+  assert.equal(snapshot.has(t1.members[0].id+"-not-a-member"), false);
+  const replacement = byId(t3.members);
+  assert.notStrictEqual(snapshot, replacement);
+  assert.deepEqual([...replacement.keys()], t3.members.map(m=>m.id));
+  for(const row of t3.members) assert.strictEqual(replacement.get(row.id), row);
+  assert.deepEqual([...byId(t1.members).keys()], [...snapshot.keys()]);
+  const m=t1.members[0], duplicate={...m,section:"Another row"};
+  assert.strictEqual(byId([m,duplicate]).get(m.id),m); // matches prior find semantics
+});
+
+test("R8 current source load lookup preserves exact target, first matching ID and canonical source order",()=>{
+  const latest = createLatestLoadIndex();
+  for(const model of [t1,t3,t1]) {
+    const lookup=latest(model.interface_loads);
+    for(const member of model.members) {
+      assert.deepEqual(lookup.byMember.get(member.id)??[],model.interface_loads.filter(l=>l.target_type==="member"&&l.target_id===member.id));
+    }
+    for(const source of model.interface_loads) assert.strictEqual(lookup.byId.get(source.id),model.interface_loads.find(l=>l.id===source.id));
+    assert.strictEqual(latest(model.interface_loads).byMember,lookup.byMember);
+  }
+  const first=t1.interface_loads[0],second={...first,target_type:"node"};
+  assert.strictEqual(latest([first,second]).byId.get(first.id),first);
+  assert.equal(latest([]).byId.size,0);
 });

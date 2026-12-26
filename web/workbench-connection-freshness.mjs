@@ -24,15 +24,22 @@ export function staleConnections(before,after){
  return defs.filter(s=>s&&!(s.reconfirm_required===true)&&!equal(context(before,s.port_id),context(after,s.port_id))).map(s=>[s.member_id,s.end]);
 }
 export const RECONFIRM_REASON="Connected sections, geometry, joint datum, code or grade changed. Reconfirm actual physical resistance inputs.";
-export function markStaleConnections(before,after,reason){
+export function markStaleConnections(before,after,reason,reviewedConnectionEnds=[]){
  if(reason==="joint_connection")return 0; // editor requires explicit reconfirmation before writing a replacement.
  const keys=staleConnections(before,after);
+ // Only the exact explicitly reviewed replacement(s) from the native batch
+ // planner may clear a prior flag, and only while their context is unchanged.
+ // Untouched stale connections and any changed geometry/grade stay stale.
+ const reviewed=s=>reason==="reviewed_native_batch"&&Array.isArray(reviewedConnectionEnds)&&
+   reviewedConnectionEnds.some(v=>Array.isArray(v)&&v[0]===s.member_id&&v[1]===s.end)&&
+   s.reconfirm_required!==true&&!!s.connection_context?.sections_sha256&&
+   equal(context(before,s.port_id),context(after,s.port_id));
  const previous=before.design_opts?.joint_connection_checks;
  if(Array.isArray(previous))for(const s of previous)if(s?.reconfirm_required===true)keys.push([s.member_id,s.end]);
  if(!keys.length)return 0;
  let count=0;
  if(Array.isArray(after.design_opts?.joint_connection_checks))for(const s of after.design_opts.joint_connection_checks){
-   if(s&&keys.some(([m,e])=>s.member_id===m&&s.end===e)){
+   if(s&&keys.some(([m,e])=>s.member_id===m&&s.end===e)&&!reviewed(s)){
      s.reconfirm_required=true;
      s.reconfirm_reason=RECONFIRM_REASON;
      count++;
