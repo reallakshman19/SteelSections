@@ -45,4 +45,3 @@ try:
   assert not errors,errors
   (a.evidence/"receipt.json").write_text(json.dumps({"independent_quantities":len(controls),"actual_frame_solves":4,"actual_editor_edits":2,"source_controls":controls,"bolt_conservative_held":t["conservative_screen_ur"],"weld_ur_before":cw["ur"],"weld_ur_after":cwe["ur"],"signed_equilibrium":True,"unchanged_frame_reactions":True,"errors":errors},indent=2));b.close()
 finally:srv.shutdown()
-
