@@ -57,5 +57,3 @@ def stage_workbench(ir,basis,*,mapped=None):
     typed=ProjectModel.from_dict(model)
     validate_draft(typed)
     return model
-
-

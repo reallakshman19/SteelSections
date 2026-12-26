@@ -51,4 +51,3 @@ def test_5000member_30case_transport():
     assert all(row['id']==f'STAAD-M{i}' for i,row in enumerate(m['members'],1))
     assert m['metadata']['staad_import_draft']
     assert all('members' not in rec for row in m['metadata']['staad_source_mechanics'].values() for rec in row['constants'].values())
-

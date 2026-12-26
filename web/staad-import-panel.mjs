@@ -94,4 +94,3 @@ export function mountStaadImport(host,{trigger,getModel,preview,solve,benchmark,
  resultFile.onclick=()=>{if(result)download(d,"staad-source-elastic-results.json",result)};
  buttons();return {dialog};
 }
-

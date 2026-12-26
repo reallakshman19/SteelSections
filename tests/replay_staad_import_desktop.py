@@ -21,6 +21,11 @@ with sync_playwright() as pw:
     page=ctx.new_page();page.on('pageerror',lambda err:errors.append(str(err)))
     page.goto(f'http://127.0.0.1:{server.server_port}/web/index.html')
     page.wait_for_function("document.querySelector('#engine').textContent.includes('PyNite ready')",timeout=180000)
+    page.wait_for_function("navigator.serviceWorker.controller !== null",timeout=60000)
+    assert page.evaluate("async()=>{const c=await(await fetch('runtime-config.json')).json();return !!(await caches.match(new URL(c.bundleURL,location.href)));}")
+    ctx.set_offline(True)
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_function("document.querySelector('#engine').textContent.includes('PyNite ready')",timeout=180000)
     page.get_by_role('button',name='3D Workbench',exact=True).click()
     q=lambda k:page.locator(f'[data-wb="{k}"]')
     base=a.evidence/'initial-model.json'
@@ -102,4 +107,3 @@ with sync_playwright() as pw:
     browser.close()
 (a.evidence/'receipt.json').write_text(json.dumps({'rows':records,'errors':errors},indent=2))
 print(json.dumps({'rows':records,'errors':errors},indent=2))
-
