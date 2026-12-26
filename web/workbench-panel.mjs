@@ -550,6 +550,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   layoutButton.dataset.wb="layout-profile";layoutButton.title="Switch between standard and canvas-first working layouts";analysisActions.append(layoutButton);
   const displayDisclosure=mountDisplayDisclosure(q("view-tools"),[q("heat-svg"),q("heat-png"),q("slice-axis").closest("label"),q("slice-station"),q("load-case").closest("label"),q("show-grid").closest("label"),q("input-labels").closest("label"),q("show-flanges").closest("label")]);
   let compactLayout=false,paletteWasCollapsed=false;
+  // Preserve a single direct set of file controls, with the less frequent
+  // template conversion and STAAD export reachable together at tight widths.
+  const projectDisclosure=mountDisplayDisclosure(projectBar,[q("convert"),q("staad-open")],"Project tools");
+  const narrowProject=matchMedia("(max-width:1000px)");
+  const syncProjectDensity=()=>projectDisclosure.setCompact(narrowProject.matches);
+  narrowProject.addEventListener("change",syncProjectDensity);syncProjectDensity();
   const narrowDisplay=matchMedia("(max-width:1155px)");
   const syncDisplayDensity=()=>displayDisclosure.setCompact(compactLayout||narrowDisplay.matches,compactLayout?8:4);
   narrowDisplay.addEventListener("change",syncDisplayDensity);

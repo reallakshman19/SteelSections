@@ -177,3 +177,22 @@ body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:v
   #workbench-panel.wb-r3 .wb-overlay-main {gap:2px 4px}
   #workbench-panel.wb-r3 .wb-overlay-main select {max-width:132px}
 }
+
+/* Preserve the engine status, workspace navigation and project commands in
+   a tighter header at the measured 960px viewport; no hidden status badges. */
+@media(min-width:851px) and (max-width:1000px){
+  body:has(main.mode-workbench)>header {padding:4px 7px;gap:3px 6px}
+  body:has(main.mode-workbench)>header .app-brand{gap:4px}
+  body:has(main.mode-workbench)>header .app-brand h1{font-size:15px}
+  body:has(main.mode-workbench)>header .app-mark{width:24px;height:24px}
+  body:has(main.mode-workbench)>header .app-scope summary{padding:3px 4px}
+  body:has(main.mode-workbench)>header .workspace-modes{gap:3px}
+  body:has(main.mode-workbench)>header .workspace-modes button,
+  body:has(main.mode-workbench)>header .reference-catalogue-link{padding:4px 5px}
+  body:has(main.mode-workbench)>header .header-badges{gap:3px}
+  body:has(main.mode-workbench)>header .badge{font-size:10px;padding:2px 4px}
+  #workbench-panel.wb-r3 .wb-project-toolbar label.wb-example-control {
+    flex:1 1 170px;min-width:170px;grid-template-columns:auto minmax(38px,48px) minmax(67px,1fr)
+  }
+  #workbench-panel.wb-r3 .wb-compact-file{padding:3px 4px}
+}

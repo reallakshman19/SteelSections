@@ -80,10 +80,10 @@ export function lazyPanel(host,initialize){
 
 // Relocate the original controls, not copies. Restoring the standard profile
 // returns them to their exact document order and preserves their values.
-export function mountDisplayDisclosure(toolbar,nodes){
+export function mountDisplayDisclosure(toolbar,nodes,label="Display options"){
   const d=toolbar.ownerDocument,details=d.createElement("details");
   details.className="wb-display-disclosure";details.hidden=true;
-  const summary=d.createElement("summary");summary.textContent="Display options";
+  const summary=d.createElement("summary");summary.textContent=label;
   const content=d.createElement("div");content.className="wb-display-options";
   details.append(summary,content);toolbar.append(details);
   const anchors=nodes.map(node=>{const a=d.createComment("display return");node.before(a);return a;});

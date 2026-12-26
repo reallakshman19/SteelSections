@@ -179,6 +179,14 @@ def layout(browser,url,out):
         options.click()
         for k in ("heat-svg","heat-png","slice-axis","slice-station"):expect(q(k)).to_be_visible()
         options.click()
+      project=page.get_by_text("Project tools",exact=True)
+      if project.is_visible():
+        project.click()
+        for k in ("convert","staad-open"):expect(q(k)).to_be_visible()
+        project.click()
+        page.set_viewport_size({"width":1440,"height":900})
+        expect(q("convert")).to_be_visible();expect(q("staad-open")).to_be_visible()
+        assert json.loads(q("json").input_value())==source
       return rows
     finally:ctx.close()
 
