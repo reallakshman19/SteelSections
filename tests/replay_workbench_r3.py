@@ -62,7 +62,7 @@ def replay(browser,url,evidence,version):
         page.get_by_role("button",name="3D Workbench",exact=True).click()
         expect(q("canvas")).to_be_visible()
         report["first_canvas_ms"]=round((time.monotonic()-t)*1000)
-        report["routes"]=nav("").count() if False else page.locator("[data-hud]").evaluate_all("es=>es.map(e=>e.dataset.hud)")
+        report["routes"]=page.locator("[data-hud]").evaluate_all("es=>es.map(e=>e.dataset.hud)")
         report["chooser"]=q("example").locator("option").evaluate_all("es=>es.map(e=>e.value).filter(Boolean)")
         report["control_ids"]=page.locator("[data-wb]").evaluate_all("es=>Array.from(new Set(es.map(e=>e.dataset.wb))).sort()")
         load(EXAMPLES[2])
@@ -76,6 +76,8 @@ def replay(browser,url,evidence,version):
                 row["zoom_note"]="half-size viewport, not native zoom" if w==720 else "100% desktop viewport"
                 report["layouts"].append(row);page.screenshot(path=out/f"T3-{w}x{h}.png")
             page.set_viewport_size({"width":1440,"height":900});q("overlay-toggle").click()
+            page.screenshot(path=out/"T3-1440x900-normal.png")
+            report["normal_canvas"]=page.evaluate("()=>{let c=document.querySelector('[data-wb=canvas]').getBoundingClientRect(),w=document.querySelector('#workbench-panel').getBoundingClientRect();return {canvas:[c.width,c.height],workbench:[w.width,w.height],area_ratio:c.width*c.height/(w.width*w.height)}}")
             if version=="candidate":
                 over=[(r["viewport"],s) for r in report["layouts"] for s in r["surfaces"] if not s.get("hidden") and (s["scroll"]>s["width"]+2 or s["left"]<-2 or s["right"]>r["viewport"][0]+2)]
                 assert not over,over
@@ -83,6 +85,10 @@ def replay(browser,url,evidence,version):
         def routes():
             original=model()
             for key in report["routes"]:
+                if not nav(key).is_visible():
+                    stage=nav(key).get_attribute("data-workflow-group")
+                    page.locator(f'[data-ux-stage="{stage}"]').click()
+                if not nav(key).is_visible():page.get_by_role("button",name="All panels",exact=False).click()
                 nav(key).click();expect(q(key)).to_be_visible()
                 assert q(key).count()==1
                 q("dock-toggle").click();popup=page.locator(".wb-floating-panel").filter(has=q(key))
@@ -97,7 +103,7 @@ def replay(browser,url,evidence,version):
             report["route_popup_count"]=len(report["routes"])
         record("C1-routes-C3-popups",routes)
         def contexts():
-            load(EXAMPLES[2]);m=model()
+            load(EXAMPLES[2]);nav("inspector-box").click();m=model()
             seen=[]
             for kind in ["members","joint_ports","supports","interface_loads","foundations","sleepers"]:
                 rows=m.get(kind,[])
@@ -107,8 +113,14 @@ def replay(browser,url,evidence,version):
                 seen.append({"kind":kind,"id":rows[0]["id"],"menu":page.get_by_role("menu").inner_text()})
                 page.screenshot(path=out/f"menu-{kind}.png")
                 page.keyboard.press("Escape");assert model()==before
+            # The third industrial model has no sleepers; use the real T2 model.
+            load(EXAMPLES[1]);nav("inspector-box").click();m=model()
+            sleeper=m["sleepers"][0]["id"];select("sleepers",sleeper);before=model()
+            q("view-actions").click();expect(page.get_by_role("menu")).to_be_visible()
+            seen.append({"kind":"sleepers","id":sleeper,"menu":page.get_by_role("menu").inner_text()})
+            page.screenshot(path=out/"menu-sleepers.png");page.keyboard.press("Escape");assert model()==before
             report["contexts"]=seen
-            assert len(seen)>=4
+            assert len(seen)==6
         record("C2-context",contexts)
         if version=="candidate":
             def recovery():

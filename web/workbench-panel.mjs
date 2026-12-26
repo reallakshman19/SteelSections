@@ -455,12 +455,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let canvasFocused=false;
   function setCanvasFocus(value){canvasFocused=Boolean(value);host.classList.toggle("wb-canvas-focus",canvasFocused);canvasFocusButton.setAttribute("aria-pressed",String(canvasFocused));canvasFocusButton.textContent=canvasFocused?"Restore workspace":"Focus canvas";}
   canvasFocusButton.onclick=()=>setCanvasFocus(!canvasFocused);
+  for(const [id,short] of [["new-model","New model"],["convert","Convert template"],["staad-open","Export STAAD"]]){
+    const b=q(id);b.setAttribute("aria-label",b.textContent);b.title=b.textContent;b.textContent=short;
+  }
   projectBar.tabIndex=0;projectBar.setAttribute("aria-label","Project and analysis actions");
   function toolStrip(node,label){
     const wrap=document.createElement("div");wrap.className="wb-tool-strip";
     node.setAttribute("aria-label",label);wrap.append(node);return wrap;
   }
-  const projectBasisNode=q("project-basis");mountExampleSearch(q("example")); // Capture before toolStrip detaches the toolbar.
+  const projectBasisNode=q("project-basis");mountExampleSearch(q("example"));q("file").closest("label").classList.add("wb-compact-file"); // Capture before toolStrip detaches the toolbar.
   const projectStrip=toolStrip(projectBar,"project controls");projectStrip.classList.add("wb-project-strip");
   const projectContext=document.createElement("div");projectContext.className="wb-project-context";
   const projectStatus=document.createElement("span");projectStatus.dataset.wb="workspace-state";projectStatus.setAttribute("role","status");
@@ -3328,7 +3331,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   const replacement=createLatestRequest(()=>[store.getModel(),q("json").value,rev]);
   const recovery=createRecovery();
-  const recoveryButton=document.createElement("button");recoveryButton.type="button";recoveryButton.className="secondary";recoveryButton.textContent="Recover previous model";recoveryButton.hidden=true;projectBar.append(recoveryButton);
+  const recoveryButton=document.createElement("button");recoveryButton.type="button";recoveryButton.className="secondary";recoveryButton.textContent="Recover";recoveryButton.setAttribute("aria-label","Recover previous model");recoveryButton.title="Recover previous model and raw draft";recoveryButton.hidden=true;projectBar.append(recoveryButton);
   function checkpoint(){
     lockedLoadMember=null;
     recovery.save(store.getModel(),jsonEdited?q("json").value:null);

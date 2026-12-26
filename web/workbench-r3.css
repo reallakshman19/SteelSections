@@ -83,3 +83,50 @@ body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:v
   #workbench-panel.wb-r3 .wb-pinned-analysis{width:100%}
   #workbench-panel.wb-r3 .wb-pinned-analysis label{flex-wrap:wrap;white-space:normal}
 }
+
+/* Compact desktop command density, measured after the initial browser replay.
+   Keep every existing action live; no duplicated or inaccessible hidden buttons. */
+#workbench-panel.wb-r3 .wb-project-strip {padding:3px 5px;gap:3px 6px}
+#workbench-panel.wb-r3 .wb-project-context {flex:1 1 170px;max-width:320px}
+#workbench-panel.wb-r3 .wb-pinned-analysis {margin-left:auto;padding:0;gap:3px}
+#workbench-panel.wb-r3 .wb-project-toolbar {gap:3px;min-height:0;padding:2px 0}
+#workbench-panel.wb-r3 .wb-project-toolbar button,
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools button {
+  padding:4px 6px;font-size:11px;line-height:1.2
+}
+#workbench-panel.wb-r3 .wb-tools label,
+#workbench-panel.wb-r3 .wb-tools select,
+#workbench-panel.wb-r3 .wb-tools input {font-size:11px}
+#workbench-panel.wb-r3 .wb-project-toolbar label.wb-example-control {
+  display:grid;grid-template-columns:auto minmax(64px,88px) minmax(100px,1fr);
+  gap:4px;align-items:center;flex:1 1 280px;min-width:220px;max-width:450px;
+}
+#workbench-panel.wb-r3 .wb-example-control input,
+#workbench-panel.wb-r3 .wb-example-control select {width:100%;max-width:100%;min-width:0}
+#workbench-panel.wb-r3 .wb-compact-file {position:relative;display:inline-flex;align-items:center;padding:4px 7px;margin:0;font-weight:600;color:#174e7d;background:#e6eef7;border:1px solid #b9cddd;border-radius:4px;cursor:pointer;white-space:nowrap}
+#workbench-panel.wb-r3 .wb-compact-file:focus-within {outline:2px solid #2879a9;outline-offset:2px}
+#workbench-panel.wb-r3 .wb-compact-file input {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools {gap:3px 5px;margin:0;padding:2px 0;align-items:center}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label {display:inline-flex;flex-wrap:nowrap;flex-direction:row;white-space:nowrap;gap:4px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools select {padding:3px 4px;max-width:136px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools input {padding:3px 4px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label:has(input[type=checkbox]) {gap:3px;display:inline-flex;flex-direction:row;align-items:center;white-space:nowrap}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label input[type=checkbox] {width:auto!important;height:auto!important;margin:0;flex:none}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=plane] {max-width:135px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=view] {width:74px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=slice-axis] {max-width:84px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=slice-station] {max-width:95px}
+#workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=load-case] {max-width:80px}
+#workbench-panel.wb-r3 .wb-desktop-workspace:not(.wb-hud-wide):not(.wb-study-hud) {--hud-width:var(--ir-hud-manual,clamp(282px,21vw,335px));--ir-palette-width:112px}
+#workbench-panel.wb-r3 .wb-stage [data-wb=status] {height:27px;min-height:27px;max-height:27px;flex-basis:27px;padding:3px 5px}
+#workbench-panel.wb-r3 .wb-stage [data-wb=glyph-help] {max-height:26px;line-height:1.15;overflow:auto}
+#workbench-panel.wb-r3 .wb-directory-controls {margin:2px 0}
+#workbench-panel.wb-r3 .wb-workflow-nav button {font-size:10.5px;padding:3px 4px;min-height:24px}
+#workbench-panel.wb-r3 .wb-hud-nav button {font-size:11px;padding:3px 5px;min-height:22px}
+#workbench-panel.wb-r3 .wb-hud-nav {max-height:88px}
+@media(max-width:850px){
+  #workbench-panel.wb-r3 .wb-project-context {max-width:none}
+  #workbench-panel.wb-r3 .wb-project-toolbar label.wb-example-control {flex:1 1 100%;max-width:none}
+  #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label {max-width:100%}
+  #workbench-panel.wb-r3 .wb-pinned-analysis {margin-left:0}
+}
