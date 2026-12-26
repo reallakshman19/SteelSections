@@ -551,7 +551,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   openPalette.onclick=()=>{collapsePalette(false);q("palette-hide").focus();};
   const layoutButton=document.createElement("button");layoutButton.type="button";layoutButton.className="secondary";
   layoutButton.dataset.wb="layout-profile";layoutButton.title="Switch between standard and canvas-first working layouts";analysisActions.append(layoutButton);
-  const displayDisclosure=mountDisplayDisclosure(q("view-tools"),[q("slice-axis").closest("label"),q("slice-station"),q("load-case").closest("label"),q("show-grid").closest("label"),q("input-labels").closest("label"),q("show-flanges").closest("label")]);
+  const displayDisclosure=mountDisplayDisclosure(q("view-tools"),[q("heat-svg"),q("heat-png"),q("slice-axis").closest("label"),q("slice-station"),q("load-case").closest("label"),q("show-grid").closest("label"),q("input-labels").closest("label"),q("show-flanges").closest("label")]);
   let compactLayout=false,paletteWasCollapsed=false;
   function setLayoutProfile(compact,{remember=true}={}){
     if(compact!==compactLayout){

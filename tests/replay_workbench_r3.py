@@ -83,7 +83,7 @@ def replay(browser,url,evidence,version):
                 expect(q("layout-profile")).to_have_attribute("aria-pressed","true")
                 page.screenshot(path=out/"T3-1440x900-canvas-first.png")
                 report["canvas_first"]=page.evaluate("()=>{let c=document.querySelector('[data-wb=canvas]').getBoundingClientRect(),w=document.querySelector('#workbench-panel').getBoundingClientRect();return {canvas:[c.width,c.height],workbench:[w.width,w.height],area_ratio:c.width*c.height/(w.width*w.height)}}")
-                page.get_by_text("Display options",exact=True).click();expect(q("slice-axis")).to_be_visible();expect(q("load-case")).to_be_visible()
+                page.get_by_text("Display options",exact=True).click();expect(q("slice-axis")).to_be_visible();expect(q("load-case")).to_be_visible();expect(q("heat-svg")).to_be_visible();expect(q("heat-png")).to_be_visible()
                 q("layout-profile").click();expect(q("slice-axis")).to_be_visible();expect(q("palette-hide")).to_be_visible()
                 over=[(r["viewport"],s) for r in report["layouts"] for s in r["surfaces"] if not s.get("hidden") and (s["scroll"]>s["width"]+2 or s["left"]<-2 or s["right"]>r["viewport"][0]+2)]
                 assert not over,over

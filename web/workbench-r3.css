@@ -119,7 +119,7 @@ body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:v
 #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools [data-wb=load-case] {max-width:80px}
 #workbench-panel.wb-r3 .wb-desktop-workspace:not(.wb-hud-wide):not(.wb-study-hud) {--hud-width:var(--ir-hud-manual,clamp(282px,21vw,335px));--ir-palette-width:112px}
 #workbench-panel.wb-r3 .wb-stage [data-wb=status] {height:27px;min-height:27px;max-height:27px;flex-basis:27px;padding:3px 5px}
-#workbench-panel.wb-r3 .wb-stage [data-wb=glyph-help] {max-height:26px;line-height:1.15;overflow:auto}
+#workbench-panel.wb-r3 .wb-stage [data-wb=glyph-help] {max-height:18px;line-height:1.15;overflow:auto}
 #workbench-panel.wb-r3 .wb-directory-controls {margin:2px 0}
 #workbench-panel.wb-r3 .wb-workflow-nav button {font-size:10.5px;padding:3px 4px;min-height:24px}
 #workbench-panel.wb-r3 .wb-hud-nav button {font-size:11px;padding:3px 5px;min-height:22px}
@@ -141,3 +141,10 @@ body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:v
 #workbench-panel.wb-r3.wb-canvas-first .wb-hud {font-size:11px}
 #workbench-panel.wb-r3.wb-canvas-first .wb-desktop-workspace:not(.wb-hud-wide):not(.wb-study-hud) {--hud-width:var(--ir-hud-manual,282px)}
 #workbench-panel.wb-r3.wb-canvas-first .wb-stage [data-wb=glyph-help] {max-height:15px}
+
+/* Preserve the established selected-member canvas height without dropping
+   controls; the selection toolbar remains wrapped and keyboard accessible. */
+#workbench-panel.wb-r3 .wb-mini-toolbar:not([hidden]) {padding:2px 4px;margin:1px 0;gap:3px 4px}
+#workbench-panel.wb-r3 .wb-mini-toolbar button,
+#workbench-panel.wb-r3 .wb-mini-toolbar select,
+#workbench-panel.wb-r3 .wb-mini-toolbar input {padding:2px 4px;font-size:11px;line-height:1.2}
