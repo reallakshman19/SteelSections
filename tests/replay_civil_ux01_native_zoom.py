@@ -104,8 +104,21 @@ try:
                 assert all(x["scroll"]<=x["width"]+2 for x in dims["cells"]),dims
                 assert json.loads(q("json").input_value())==model
                 if dims["screen"][0] <= 1155:
-                    assert page.get_by_role("button",name="More view controls",exact=True).is_visible()
-                    assert page.get_by_role("button",name="More model tools",exact=True).is_visible()
+                    # R3 removes the old horizontal scroll arrows. Test the
+                    # replacement access contract, not the removed UI chrome.
+                    for selector in ('[data-wb="view-tools"]','.wb-hud-nav'):
+                        sizes=page.locator(selector).evaluate("e=>[e.clientWidth,e.scrollWidth]")
+                        assert sizes[1]<=sizes[0]+2,(selector,sizes)
+                    for key in ("view","fit","load-case","show-grid","plane"):
+                        assert q(key).is_visible(),key
+                    prior_grid=q("show-grid").is_checked()
+                    q("show-grid").set_checked(not prior_grid)
+                    q("show-grid").set_checked(prior_grid)
+                    search=page.get_by_role("searchbox",name="Search workbench tools")
+                    search.fill("point load")
+                    assert page.locator('[data-hud="member-loads-box"]').is_visible()
+                    search.fill("")
+                    assert json.loads(q("json").input_value())==model
                 page.screenshot(path=str(out/f"actual-chrome-zoom-{round(100*zoom)}.png"))
                 records.append({"requested":zoom,"browser_getZoom":actual,**dims})
                 print(json.dumps(records[-1]),flush=True)

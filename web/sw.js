@@ -1,7 +1,32 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v123-str123";
+const CACHE_VERSION = "steelsections-static-v132-str131";
 const SHELL_ASSETS = [
+  "./workbench-r3.css",
+  "./workbench-context-dependencies.mjs",
+  "./workbench-reviewed-load-plan.mjs",
+  "./workbench-reviewed-load-schedule.mjs",
+  "./workbench-reviewed-schedule-library.mjs",
+  "./workbench-reviewed-schedule-library-ui.mjs",
+  "./workbench-joint-connection-plan.mjs",
+  "./workbench-reviewed-native-batch.mjs",
+  "./workbench-reviewed-native-plan.mjs",
+  "./workbench-reviewed-native-library.mjs",
+  "./workbench-reviewed-native-library-ui.mjs",
+  "./workbench-native-batch-portable.mjs",
+  "./workbench-native-batch-portable-ui.mjs",
+  "./workbench-selection-cache.mjs",
+  "./workbench-source-library-ui.mjs",
+  "./workbench-source-library.mjs",
+  "./workbench-source-record-core.mjs",
+  "./workbench-feature-registry.mjs",
+  "./workbench-ui-shell.mjs",
+  "./workbench-quick-routes.mjs",
+  "./workbench-source-draft.mjs",
+  "./workbench-source-records.mjs",
+  "./workbench-reviewed-batch.mjs",
+  "./workbench-source-adapters.mjs",
+  "./workbench-member-selection.mjs",
   "./index.html",
   "./structframe-icon.svg",
   "./reference-catalogue.html",

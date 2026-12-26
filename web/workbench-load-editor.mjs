@@ -1,3 +1,4 @@
+import {mountSourceDraft,sourceField} from "./workbench-source-draft.mjs";
 // Explicit member actions over the canonical workbench-v2 model.
 // UI input uses local mm from an identified member end, global mm for offsets,
 // and signed global kN/kN·m actions. Persist only canonical ratio/metres.
@@ -393,6 +394,7 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     btn('Add member load',safe(() => { fresh(); buildForm('add'); })),
     btn('Repeat N equally spaced',safe(() => { fresh(); buildRepeatForm(); }))
   );
+  topActions.firstElementChild.dataset.openPointSource='true';
   box.append(title,help,bounds,filters,tableWrap,topActions,editor,status);
   editor.addEventListener('keydown',e=>{if(e.key==='Escape'&&editor.childElementCount){e.preventDefault();e.stopPropagation();onPreview(null);editor.replaceChildren();say('Draft cancelled; model unchanged.');topActions.querySelector('button')?.focus({preventScroll:true});}});
   host.replaceChildren(box);
@@ -636,13 +638,13 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
         inp.value = vals[comp] != null ? String(vals[comp]) : '';
         inp.addEventListener('input', () => emitPreview());
         matrixInputs[c][comp] = inp;
-        row.insertCell().append(inp);
+        const cellInput=row.insertCell();cellInput.dataset.component=comp+' ('+(comp.startsWith('F')?'kN':'kN·m')+')';cellInput.append(inp);
       }
     }
     matrixWrap.append(el(doc, 'p', 'Quick multi-case matrix (D/L/T/W/H · kN / kN·m · blank = unsupplied):', 'muted'), matrixTable);
 
     const actionList = el(doc,'div',undefined,'wb-load-case-list');
-    const entries = new Map();
+    const entries = new Map();let nextCaseIndex=1;
     const addCase = (caseName='', components={}) => {
       const group = el(doc,'fieldset',undefined,'wb-load-case');
       group.append(el(doc,'legend','Custom signed global case actions'));
@@ -654,7 +656,7 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
         comps[axis].addEventListener('input', () => emitPreview());
       }
       group.append(btn('Remove case',() => { entries.delete(group); group.remove(); emitPreview(); }));
-      entries.set(group,{caseInput,comps}); actionList.append(group);
+      entries.set(group,{caseInput,comps,sourceIndex:nextCaseIndex++}); actionList.append(group);
     };
     for (const [caseName,components] of Object.entries(d.actions_by_case || {})) {
       if (!MATRIX_CASES.includes(caseName)) addCase(caseName, components);
@@ -758,6 +760,25 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     editor.replaceChildren(el(doc,'h5',heading),fields,rail.wrap,presetsBar,preview,datumNote,actual,offsetBar,physicalPoint,
       el(doc,'p','Actions use global axes. Supply at least one signed component per case; use an explicit 0 when intentionally zero. Check that named cases appear in the intended combinations.','muted'),
       caseLabel,readout,matrixWrap,actionList,add,save,btn('Cancel',() => { onPreview(null); editor.replaceChildren(); }));
+    const sourceFields=()=>{
+      const schema={name:sourceField(name),from_end:sourceField(end),station_mm:sourceField(station,{kind:"number"}),
+        interface_kind:sourceField(kind),action_reference:sourceField(reference)};
+      if(mode!=="edit")schema.load_id=sourceField(id);
+      ecc.forEach((input,i)=>schema["ecc_"+"xyz"[i]+"_mm"]=sourceField(input,{kind:"number"}));
+      for(const [c,components] of Object.entries(matrixInputs))for(const [k,input] of Object.entries(components))
+        schema[c+"_"+k]=sourceField(input,{kind:"number",allowBlank:true});
+      [...entries.values()].forEach(({caseInput,comps,sourceIndex})=>{
+        const prefix="case_"+sourceIndex+"_";schema[prefix+"name"]=sourceField(caseInput);
+        for(const [k,input] of Object.entries(comps))schema[prefix+k]=sourceField(input,{kind:"number",allowBlank:true});
+      });
+      return schema;
+    };
+    mountSourceDraft(editor,{target:memberID+"/"+(mode==="edit"?originalID:mode+"-point"),fields:sourceFields,
+      isCurrent:()=>getModel()===model&&editor.isConnected,
+      recordContext:{model,feature:"member-point-load"},before:fields,
+      validate:staged=>{if(staged.entries.some(([k,v])=>k==="from_end"&&v!==end.value)&&!staged.entries.some(([k])=>k==="station_mm"))fail("Supply station_mm when changing measurement end.");},
+      onPopulate:()=>{previousEnd=end.value;show();showActual();rail.update();}});
+
   }
   function buildQuickForm(){
     const d=defaultDraft(),wrap=el(doc,"div",undefined,"wb-load-fields");
