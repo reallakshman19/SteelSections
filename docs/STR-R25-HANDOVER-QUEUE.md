@@ -9,3 +9,9 @@ Owner agreed 26 Dec 2026 04:57 Muscat. Development base #108 exact draft 6ee6f17
 - [ ] Integrate, exact current hosted CI and actual browser/receiver native, source-safe artifacts owner-only, Master Index and approval before merge/preview. R26 independent review follows handover qualification, 3 levels and 10 held-out falsifiers; no separate review/release action assumed today.
 
 Existing D06/D07/D08 already qualify basic geometry/UXMLZ transport and input scale. Focus evidence on newly available R17–R24 intelligence and downstream semantic use, not repeating already qualified functionality merely to report larger counts.
+
+## Integrated qualification checkpoint — 26 Dec 05:14 Muscat
+- R25A isolated 257be4b integrated as 55315f8 on revised #108 69c1add. R25BC isolated 61bf64b integrated as 7a37ca4. Both isolated actual engineering/browser controls are not yet integrated acceptance. Bump service worker cache from v122 to v123. No solver defaults changed.
+- R25D actual downstream baseline found incompatible structural-to-pipe mappings in PipeComponentData and 3D_Converters; neither receiver edited without separate approval. GLB structural geometry/coordinate edit and explicit historical typed source checks validated; provisional v2.1 source remains held. Baseline source-safe archive SHA recorded privately.
+- R25A source-field ledger now distinguishes truly present versus withheld/missing data; projected 4/64 native-member details remain partial. Final integrated browser, 5000 x 30 transfer and semantic reconstruction, and hosted gates outstanding.
+
