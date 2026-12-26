@@ -1,0 +1,52 @@
+name: R6 engineering source and reviewed batches
+on:
+  pull_request:
+    paths:
+      - 'web/workbench-*'
+      - 'web/sw.js'
+      - 'tests/replay_workbench_r6*.py'
+      - 'tests/test_workbench_source_draft.mjs'
+      - 'tests/test_workbench_reviewed_batch.mjs'
+      - '.github/workflows/workbench-r6-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  matched-authoring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test tests/test_workbench_source_draft.mjs tests/test_workbench_reviewed_batch.mjs
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - name: Build pinned R5 baseline and candidate without deployment
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/r5-base" 5c0834dc92843864e44f112427e016cbc5c96930
+          python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+          python "$RUNNER_TEMP/r5-base/scripts/build_pages.py" --runtime "$PWD/runtime" --wheels "$PWD/wheels" --out "$RUNNER_TEMP/r5-site"
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/candidate-sha.txt
+          git -C "$RUNNER_TEMP/r5-base" rev-parse HEAD > evidence/baseline-sha.txt
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Nine paired complete authoring and actual engineering solves
+        run: python tests/replay_workbench_r6.py --baseline "$RUNNER_TEMP/r5-site" --candidate _site --evidence evidence/authoring
+      - name: Reviewed batch and direct source contexts on real examples
+        if: always()
+        run: python tests/replay_workbench_r6_batch.py --site _site --evidence evidence/batch
+      - name: Connected model exact selection and batch custody
+        if: always()
+        run: PYTHONPATH=. python tests/replay_workbench_r5_large.py --site _site --evidence evidence/selection
+      - name: Ten paired real cold and warm starts and exact desktop layouts
+        if: always()
+        run: python tests/replay_workbench_r5_timing.py --baseline "$RUNNER_TEMP/r5-site" --candidate _site --evidence evidence/timing
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SteelSections-R6-end-to-end-browser-evidence
+          path: evidence

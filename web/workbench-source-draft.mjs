@@ -1,3 +1,4 @@
+import {mountSourceRecordActions} from "./workbench-source-records.mjs";
 // Source custody for existing engineering forms. Parsing and population are
 // deliberately separate from canonical edits and from engineering validation.
 const own=(o,k)=>Object.hasOwn(o,k);
@@ -48,9 +49,10 @@ export function sourceField(control,{allowBlank=false,kind=null}={}){
   kind??=control.type==="checkbox"?"boolean":control.tagName==="SELECT"?"choice":control.type==="number"?"number":"text";
   return {control,kind,allowBlank,choices:kind==="choice"?[...control.options].filter(o=>!o.disabled).map(o=>o.value):undefined};
 }
-export function populateSourceDraft(text,target,fields,isCurrent){
+export function populateSourceDraft(text,target,fields,isCurrent,validate=()=>{}){
   if(!isCurrent())throw Error("Model or target changed. Reopen the current editor and review the source again.");
   const staged=parseSourceDraft(text,target,fields);
+  validate(staged);
   for(const [key] of staged.entries){
     const control=fields[key].control;
     if(!control.isConnected||control.disabled||control.readOnly)throw Error("Field no longer editable: "+key);
@@ -62,11 +64,11 @@ export function populateSourceDraft(text,target,fields,isCurrent){
   }
   return staged;
 }
-export function mountSourceDraft(parent,{target,fields,isCurrent,onPopulate=()=>{},before=null}){
+export function mountSourceDraft(parent,{target,fields,isCurrent,onPopulate=()=>{},before=null,recordContext=null,validate=()=>{},description=null}){
   const doc=parent.ownerDocument,make=(tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
   const box=make("details");box.className="wb-source-draft";box.dataset.sourceDraft=target;
   box.append(make("summary","Paste source fields"));
-  const description=make("p","Paste two Excel columns (field and value). Target must match exactly. Omitted fields are unchanged; semicolons separate geometry rows. Review the existing draft before Apply.");
+  const guidance=make("p",description||"Paste two Excel columns (field and value). Target must match exactly. Omitted fields are unchanged; semicolons separate geometry rows. Review the existing draft before Apply.");
   const input=make("textarea");input.rows=4;input.setAttribute("aria-label","Source fields TSV");input.spellcheck=false;
   const example=make("pre","target\t"+target+"\nsource\t[optional document reference]\n"+Object.keys(fields).map(k=>k+"\t").join("\n"));
   example.className="wb-source-schema";const help=make("details");help.append(make("summary","Exact field keys / units in the form"),example);
@@ -75,7 +77,7 @@ export function mountSourceDraft(parent,{target,fields,isCurrent,onPopulate=()=>
   const clear=()=>{result.textContent="";};input.addEventListener("input",clear);
   populate.onclick=()=>{
     try{
-      const staged=populateSourceDraft(input.value,target,fields,isCurrent);
+      const staged=populateSourceDraft(input.value,target,fields,isCurrent,validate);
       onPopulate(staged);
       result.textContent=staged.entries.length+" explicit fields populated for "+target+(staged.source?" · "+staged.source:"")+". Draft only; review before applying.";
     }catch(e){result.textContent="REVIEW · "+(e.message||e);}
@@ -87,6 +89,7 @@ export function mountSourceDraft(parent,{target,fields,isCurrent,onPopulate=()=>
     };
     control.addEventListener("input",changed);control.addEventListener("change",changed);
   }
-  box.append(description,input,populate,result,help);
+  box.append(guidance,input,populate,result,help);
+  if(recordContext)mountSourceRecordActions(box,{...recordContext,target,input,result,isCurrent,parse:tsv=>{const staged=parseSourceDraft(tsv,target,fields);validate(staged);return staged;}});
   parent.insertBefore(box,before);return box;
 }

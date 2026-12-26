@@ -204,3 +204,12 @@ body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:v
 .wb-source-draft output,.wb-set-lookup output{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:.3rem}
 .wb-source-schema{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem;max-height:12rem;overflow:auto}
 .wb-set-lookup[open]{flex:1 1 100%}
+
+/* Reviewed operations are out of the model canvas and never widen tool strips. */
+.wb-reviewed-batch {position:fixed;inset:5vh 2vw auto auto;z-index:10000;width:min(640px,94vw);max-height:90vh;overflow:auto;box-sizing:border-box;padding:16px;border:1px solid #a7bacb;border-radius:8px;background:var(--wb-surface,#fff);color:var(--wb-text,#172b42);box-shadow:0 12px 40px #172b4240}
+.wb-reviewed-batch h3{margin:0 0 8px}
+.wb-reviewed-batch .wb-tools{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.wb-reviewed-batch input,.wb-reviewed-batch select,.wb-reviewed-batch button{max-width:100%;box-sizing:border-box}
+.wb-reviewed-batch table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
+.wb-reviewed-batch td,.wb-reviewed-batch th{overflow-wrap:anywhere;text-align:left;vertical-align:top;border-bottom:1px solid #cbd5e1;padding:5px}
+.wb-reviewed-batch output{display:block;overflow-wrap:anywhere}

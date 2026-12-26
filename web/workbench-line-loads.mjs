@@ -1,3 +1,4 @@
+import {mountSourceDraft,sourceField} from "./workbench-source-draft.mjs";
 // Canonical force-per-length records. The visual/editor layer never expands to point loads.
 const fail=m=>{throw Error(m)};
 const finite=x=>typeof x==="number"&&Number.isFinite(x);
@@ -107,6 +108,18 @@ export function renderLineLoadEditor(host,{model,member,getModel,onCommit,onStat
     };
     const number=inp=>{if(!inp.value.trim()||!finite(Number(inp.value)))fail("Enter every explicit finite intensity and station.");return Number(inp.value)};
     if(old)for(const [c,v] of Object.entries(old.actions_by_case))add(c,v);else add("D");
+    // Source schedule uses the currently displayed station units explicitly.
+    // Case row numbers refer to the visible native case groups, not inferred cases.
+    const fields={start:sourceField(from),end:sourceField(to),axes:sourceField(axes)};
+    if(!old)fields.line_id=sourceField(id);
+    entries.forEach((row,i)=>{const k="case_"+(i+1)+"_";fields[k+"name"]=sourceField(row.c);
+      for(const [j,axis] of ["x","y","z"].entries()){fields[k+"start_"+axis+"_kn_m"]=sourceField(row.start[j]);fields[k+"end_"+axis+"_kn_m"]=sourceField(row.end[j]);}});
+    mountSourceDraft(form,{target:member.id+"/"+(old?old.id:"new-line"),fields,
+      isCurrent:()=>getModel()===model&&form.isConnected,
+      recordContext:{model,feature:"native-line-load"},before:form.firstChild,
+      validate:()=>{if(stationUnit.value!=="mm")fail("Set station input units to mm before populating the source schedule.");},
+      onPopulate:update,
+      description:"Paste explicit start/end distances in mm and signed intensities in kN/m. Case numbers match the visible existing rows. Omitted fields remain unchanged."});
     form.append(cases,button("Add line case",()=>add()),button("Apply line load",()=>{
       const list=currentRows(),actions={};for(const row of entries){if(Object.hasOwn(actions,row.c.value))fail("Duplicate line case.");Object.defineProperty(actions,row.c.value,{value:{start_kn_m:row.start.map(number),end_kn_m:row.end.map(number)},enumerable:true})}
       const next={id:id.value,member_id:member.id,start_ratio:number(from)*scale/L,end_ratio:number(to)*scale/L,axes:axes.value,actions_by_case:actions};
@@ -114,5 +127,6 @@ export function renderLineLoadEditor(host,{model,member,getModel,onCommit,onStat
       commit(list,"Saved line "+id.value);
     }),button("Cancel line edit",()=>form.replaceChildren()));
   }
-  box.append(button("Add native line load",()=>edit()),form,status);host.append(box);
+  const open=button("Add native line load",()=>edit());open.dataset.openLineSource="true";
+  box.append(open,form,status);host.append(box);
 }

@@ -1,3 +1,5 @@
+import {openReviewedBatch} from "./workbench-reviewed-batch.mjs";
+import {mountSourceDraft,sourceField} from "./workbench-source-draft.mjs";
 import {mountStubSource,mountJointSource,mountRebarSource} from "./workbench-source-adapters.mjs";
 import {mountExactMemberSet} from "./workbench-member-selection.mjs";
 import {workflow,findFeatures,featureContext} from "./workbench-feature-registry.mjs";
@@ -773,6 +775,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     applySectionToMembers(nextRow.name, ids);
   }
 
+  function reviewMemberBatch(){
+    openReviewedBatch({document,getModel:()=>store.getModel(),
+      getIds:()=>selectedKind==="members"?(selectedIds.length?selectedIds.slice():selectedId?[selectedId]:[]):[],
+      select:ids=>handleMultiSelect(ids),commit:commitContext,canEdit:()=>!jsonEdited,onStatus:state});
+  }
+
   function applyBatchRelease(mode, explicitIds = null) {
     if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
     const ids = explicitIds ?? (selectedKind === "members" ? (selectedIds.length ? selectedIds : [selectedId]) : []);
@@ -889,7 +897,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         mkBtn("Pin i", () => applyBatchRelease("pin-i", ids)),
         mkBtn("Pin j", () => applyBatchRelease("pin-j", ids)),
         mkBtn("Pin both", () => applyBatchRelease("pin-both", ids)),
-        mkBtn("Fix both", () => applyBatchRelease("fix-both", ids))
+        mkBtn("Fix both", () => applyBatchRelease("fix-both", ids)),
+        mkBtn("Review batch", reviewMemberBatch)
       );
 
       if (ids.length === 1) {
@@ -1050,11 +1059,27 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     refreshContextEditors();
   }
 
+  function openContextSource(entity,route,selector,target,activation=null){
+    handleSelection(entity.id,entity.kind);showHud(route);
+    const root=q(selector);
+    if(activation){
+      if(lockedLoadMember&&lockedLoadMember!==entity.id){state("Load target locked to "+lockedLoadMember+". Follow selection or unlock before opening this source.");return;}
+      const button=root.querySelector(activation);if(button){const details=button.closest("details");if(details)details.open=true;button.click();}
+    }
+    const source=[...root.querySelectorAll("[data-source-draft]")].find(e=>e.dataset.sourceDraft===target);
+    if(source){source.open=true;source.querySelector("summary").focus({preventScroll:true});source.scrollIntoView({block:"nearest"});}
+    else state("Choose the exact engineering target and type in this editor, then paste source fields.");
+  }
+
   function menuForView({event, entity = null, owner = null}) {
     const items = [];
     if (entity) items.push({ label: "Select and inspect", action: () => handleSelection(entity.id, entity.kind) });
     if(entity?.kind==="members") items.push(
       {label:"Member loads",action:()=>{handleSelection(entity.id,entity.kind);showHud("member-loads-box");}},
+      {label:"Paste point load source",action:()=>openContextSource(entity,"member-loads-box","member-loads",entity.id+"/add-point","[data-open-point-source]")},
+      {label:"Paste native line load source",action:()=>openContextSource(entity,"member-loads-box","member-loads",entity.id+"/new-line","[data-open-line-source]")},
+      {label:"Paste physical stub source",action:()=>openContextSource(entity,"physical-stub-box","physical-stub-editor",entity.id)},
+      {label:"Paste weld / bolt source",action:()=>{handleSelection(entity.id,entity.kind);showHud("joint-box");q("joint-use-selected").click();const target=entity.id+"/"+q("joint-end").value+"/"+q("joint-type").value;const box=[...q("joint-box").querySelectorAll("[data-source-draft]")].find(e=>e.dataset.sourceDraft===target);if(box){box.open=true;box.scrollIntoView({block:"nearest"});}else state("Choose the explicit connection type and end before pasting source fields.");}},
       {label:"Attach member at station",action:()=>{handleSelection(entity.id,entity.kind);showHud("attach-box");}},
       {label:"Connections",action:()=>{handleSelection(entity.id,entity.kind);showHud("joint-context-box");}},
       {label:"Size ↑ (next heavier)",action:()=>{try{stepMemberSize(1,[entity.id]);}catch(e){state(String(e.message||e));}}},
@@ -1064,6 +1089,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       {label:"Split member at midspan",action:()=>{try{splitMemberQuick(entity.id,{mode:"midspan"});}catch(e){state(String(e.message||e));}}},
       {label:"Select all with same section",action:()=>selectSimilarFor(entity.id,"section")},
       {label:"Select all with same role",action:()=>selectSimilarFor(entity.id,"role")});
+    if(entity?.kind==="foundations")items.push({label:"Paste foundation reinforcement source",action:()=>openContextSource(entity,"foundation-rebar-box","foundation-rebar",entity.id)});
+    if(entity?.kind==="sleepers"&&store.getModel().sleepers.find(s=>s.id===entity.id)?.sleeper_type!=="pedestal_steel")
+      items.push({label:"Paste sleeper reinforcement source",action:()=>openContextSource(entity,"sleeper-box","sleeper-rebar",entity.id+"/reinforcement")});
     for(const route of featureContext(entity?.kind)){
       if(["member-loads-box","attach-box","joint-context-box"].includes(route)&&entity.kind==="members"||route==="joint-context-box"&&entity.kind==="joint_ports"||route==="inspector-box")continue;
       const feature=sections.find(([id])=>id===route);
@@ -1071,6 +1099,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
     if(entity?.kind==="members"&&selectedIds.includes(entity.id)&&selectedIds.length>1){
       const ids=selectedIds.slice();
+      items.push({label:"Review selected member batch",action:reviewMemberBatch});
       items.push({label:"Pin both ends • selected "+ids.length+" members",action:()=>{try{applyBatchRelease("pin-both",ids);}catch(e){state(e.message);}}});
     }
     if(entity?.kind==="joint_ports")items.push({label:"Joint connections",action:()=>{handleSelection(entity.id,entity.kind);showHud("joint-context-box");}});
@@ -2258,7 +2287,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const leadCase=addCase("D");const another=ui("button","Add raw case");another.type="button";another.className="secondary";another.onclick=()=>addCase();host.append(another);
     const update=()=>{for(const p of face)p.closest("label").hidden=faceMode.value!=="explicit";for(const p of point)p.closest("label").hidden=forceMode.value!=="measured";};
     faceMode.onchange=update;forceMode.onchange=update;update();
-    mountStubSource(host,{target:member.id,current:()=>store.getModel()===model&&!jsonEdited&&selectedKind==="members"&&selectedId===member.id,
+    mountStubSource(host,{model,target:member.id,current:()=>store.getModel()===model&&!jsonEdited&&selectedKind==="members"&&selectedId===member.id,
       controls:{station_mm:station,face_mode:faceMode,base_x_mm:face[0],base_y_mm:face[1],base_z_mm:face[2],axis,major_axis:majorAxis,
         height_mm:height,section,force_mode:forceMode,force_x_mm:point[0],force_y_mm:point[1],force_z_mm:point[2],load_id:id,exclude_self_weight:own},
       caseControls:leadCase,update:()=>{update();preview.replaceChildren();},before:form});
@@ -2532,7 +2561,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       plate_umin_mm:q(outlineKeys[0]),plate_umax_mm:q(outlineKeys[1]),plate_vmin_mm:q(outlineKeys[2]),plate_vmax_mm:q(outlineKeys[3]),plate_reference:q("joint-plate-reference")};
     if(type==="bolt")fields.bearing=q("joint-bearing");
     const parameters=Object.fromEntries([...box.querySelectorAll("[data-joint-param]")].map(e=>[e.dataset.jointParam,e]));
-    mountJointSource(parent,{target:member+"/"+end+"/"+type,current:()=>store.getModel()===model&&!jsonEdited&&q("joint-member").value.trim()===member&&q("joint-end").value===end&&q("joint-type").value===type,
+    mountJointSource(parent,{model,target:member+"/"+end+"/"+type,current:()=>store.getModel()===model&&!jsonEdited&&q("joint-member").value.trim()===member&&q("joint-end").value===end&&q("joint-type").value===type,
       controls:fields,parameters,update:()=>{renderJointGeometryControls();markJointDraft();refreshJointTemplates();}});
     const source=parent.querySelector(":scope > .wb-source-draft");
     if(source)parent.insertBefore(source,q("joint-demand"));
@@ -2777,7 +2806,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const build=()=>{if(jsonEdited||store.getModel()!==model)throw Error("Model changed; review the selected foundation again.");if(Object.values(groups).some(g=>Object.values(g).some(v=>v.validity.badInput)))throw Error("Correct invalid numeric entry; not an explicit blank.");return patchFoundationRebar(model,f.id,values());};
       const refreshDraft=()=>{if(activeHudKey==="foundation-rebar-box"&&siteChoice.foundation===f.id)siteDraftFor("foundation",f.id,build);};
       panel.addEventListener("input",e=>{if(e.target.closest(".wb-source-draft"))return;refreshDraft();});
-      mountRebarSource(panel,{target:f.id,current:()=>store.getModel()===model&&!jsonEdited&&siteChoice.foundation===f.id,groups,update:refreshDraft,before:panel.children[1]});
+      mountRebarSource(panel,{model,target:f.id,current:()=>store.getModel()===model&&!jsonEdited&&siteChoice.foundation===f.id,groups,update:refreshDraft,before:panel.children[1]});
       const btn=ui("button","Apply reinforcement");btn.type="button";btn.dataset.foundation=f.id;
       btn.onclick=()=>{try{commitContext(build(),"foundation_rebar");state("Reinforcement updated; rerun analysis and review development.");}catch(e){state(e.message||String(e));}};
       panel.append(btn);box.append(panel);
@@ -2820,6 +2849,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }box.append(row);
     }
     const build=()=>{if(jsonEdited||store.getModel()!==model)throw Error("Selected sleeper changed; review inputs again.");if(Object.values(fields).some(g=>Object.values(g).some(v=>v.validity.badInput)))throw Error("Correct invalid numeric entry; not an explicit blank.");return patchSleeperFaces(model,id,Object.fromEntries([...edits].map(face=>[face,Object.fromEntries(Object.entries(fields[face]).map(([k,v])=>[k,v.value]))])));};
+    const sourceFields=Object.fromEntries(Object.entries(fields).flatMap(([face,group])=>Object.entries(group)
+      .map(([k,v])=>[face+"_"+k,sourceField(v,{allowBlank:true})])));
+    mountSourceDraft(box,{target:id+"/reinforcement",fields:sourceFields,
+      isCurrent:()=>!jsonEdited&&store.getModel()===model&&siteChoice.sleeper===id,
+      recordContext:{model,feature:"sleeper-reinforcement"},before:box.children[2],
+      onPopulate:staged=>{for(const [key] of staged.entries)for(const face of sleeperFaces)if(key.startsWith(face+"_"))edits.add(face);siteDraftFor("sleeper",id,build);}});
     const apply=ui("button","Apply RC face reinforcement");apply.type="button";apply.onclick=()=>{try{if(!edits.size){state("No face changes.");return;}commitContext(build(),"sleeper_rebar");state("RC reinforcement saved; rerun analysis and review coverage.");}catch(e){state(e.message||String(e));}};box.append(apply);
   }
 
