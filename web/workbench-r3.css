@@ -130,3 +130,14 @@ body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:v
   #workbench-panel.wb-r3 .wb-stage>.wb-tool-strip .wb-tools label {max-width:100%}
   #workbench-panel.wb-r3 .wb-pinned-analysis {margin-left:0}
 }
+/* Optional canvas-first profile: selected by the engineer, stored only as a
+   display preference. Secondary view controls remain live in a disclosure. */
+#workbench-panel.wb-r3 .wb-display-disclosure:not([hidden]) {position:relative;flex:0 1 auto;margin:0;padding:0;border:0}
+#workbench-panel.wb-r3 .wb-display-disclosure summary {cursor:pointer;list-style:none;color:#174e7d;background:#e6eef7;border:1px solid #b9cddd;border-radius:4px;padding:4px 6px;font-size:11px;font-weight:700;white-space:nowrap}
+#workbench-panel.wb-r3 .wb-display-disclosure summary::after {content:" ▾"}
+#workbench-panel.wb-r3 .wb-display-disclosure[open] {flex:1 1 100%}
+#workbench-panel.wb-r3 .wb-display-options {display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:5px;background:#edf4fb;border:1px solid #c8d9e8;border-radius:4px}
+#workbench-panel.wb-r3 .wb-display-options>* {min-width:0;max-width:100%}
+#workbench-panel.wb-r3.wb-canvas-first .wb-hud {font-size:11px}
+#workbench-panel.wb-r3.wb-canvas-first .wb-desktop-workspace:not(.wb-hud-wide):not(.wb-study-hud) {--hud-width:var(--ir-hud-manual,282px)}
+#workbench-panel.wb-r3.wb-canvas-first .wb-stage [data-wb=glyph-help] {max-height:15px}

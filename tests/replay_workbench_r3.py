@@ -79,6 +79,12 @@ def replay(browser,url,evidence,version):
             page.screenshot(path=out/"T3-1440x900-normal.png")
             report["normal_canvas"]=page.evaluate("()=>{let c=document.querySelector('[data-wb=canvas]').getBoundingClientRect(),w=document.querySelector('#workbench-panel').getBoundingClientRect();return {canvas:[c.width,c.height],workbench:[w.width,w.height],area_ratio:c.width*c.height/(w.width*w.height)}}")
             if version=="candidate":
+                q("layout-profile").click()
+                expect(q("layout-profile")).to_have_attribute("aria-pressed","true")
+                page.screenshot(path=out/"T3-1440x900-canvas-first.png")
+                report["canvas_first"]=page.evaluate("()=>{let c=document.querySelector('[data-wb=canvas]').getBoundingClientRect(),w=document.querySelector('#workbench-panel').getBoundingClientRect();return {canvas:[c.width,c.height],workbench:[w.width,w.height],area_ratio:c.width*c.height/(w.width*w.height)}}")
+                page.get_by_text("Display options",exact=True).click();expect(q("slice-axis")).to_be_visible();expect(q("load-case")).to_be_visible()
+                q("layout-profile").click();expect(q("slice-axis")).to_be_visible();expect(q("palette-hide")).to_be_visible()
                 over=[(r["viewport"],s) for r in report["layouts"] for s in r["surfaces"] if not s.get("hidden") and (s["scroll"]>s["width"]+2 or s["left"]<-2 or s["right"]>r["viewport"][0]+2)]
                 assert not over,over
         record("C1-layout",layout)
@@ -136,7 +142,8 @@ def replay(browser,url,evidence,version):
                 expect(page.get_by_role("menu")).to_contain_text("selected")
                 assert q("selection").inner_text()==prior and model()==before
                 seen.append({"kind":"multi-selection","selection":prior});page.screenshot(path=out/"menu-multi-selection.png");page.keyboard.press("Escape")
-                q("canvas").click(position={"x":8,"y":8})
+                q("view-actions").click();page.get_by_role("menuitem",name="Clear selection").click()
+                expect(q("selection")).to_contain_text("Select an analytical member")
                 q("view-actions").click();expect(page.get_by_role("menu",name="Workbench view actions")).to_be_visible()
                 seen.append({"kind":"empty-canvas"});page.screenshot(path=out/"menu-empty-canvas.png");page.keyboard.press("Escape")
             report["contexts"]=seen
@@ -149,8 +156,9 @@ def replay(browser,url,evidence,version):
                 assert model()==old
                 # Existing repository example, exact raw model text in untouched draft.
                 nav("local-box").click();q("json-box").locator("summary").click() if not q("json-box").evaluate("e=>e.open") else None
-                raw=q("json").input_value()+"\n "
-                q("json").fill(raw);load(EXAMPLES[1]);page.get_by_role("button",name="Recover previous model",exact=True).click()
+                raw=q("json").input_value()+" "
+                q("json").press("Control+End");q("json").press("Space");assert q("json").input_value()==raw
+                load(EXAMPLES[1]);page.get_by_role("button",name="Recover previous model",exact=True).click()
                 assert q("json").input_value()==raw
                 load(EXAMPLES[0])
             record("C3-recovery",recovery)

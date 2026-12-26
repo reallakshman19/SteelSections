@@ -1,5 +1,5 @@
 import {workflow,findFeatures,featureContext} from "./workbench-feature-registry.mjs";
-import {mountToolDirectory, mountExampleSearch, createLatestRequest, createRecovery, lazyPanel} from "./workbench-ui-shell.mjs";
+import {mountToolDirectory, mountExampleSearch, createLatestRequest, createRecovery, lazyPanel, mountDisplayDisclosure} from "./workbench-ui-shell.mjs";
 import {renderSleeperTransfer} from "./sleeper-reaction-transfer.mjs";
 import {mountTrenchReview} from "./trench-review.mjs";
 import {mountWorkbenchExchange} from './uxml/workbench-exchange-panel.mjs';
@@ -549,6 +549,23 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function collapsePalette(collapsed){workspace.classList.toggle("wb-palette-hidden",collapsed);openPalette.hidden=!collapsed;q("palette-hide").setAttribute("aria-expanded",String(!collapsed));}
   q("palette-hide").onclick=()=>{collapsePalette(true);openPalette.focus();};
   openPalette.onclick=()=>{collapsePalette(false);q("palette-hide").focus();};
+  const layoutButton=document.createElement("button");layoutButton.type="button";layoutButton.className="secondary";
+  layoutButton.dataset.wb="layout-profile";layoutButton.title="Switch between standard and canvas-first working layouts";analysisActions.append(layoutButton);
+  const displayDisclosure=mountDisplayDisclosure(q("view-tools"),[q("slice-axis").closest("label"),q("slice-station"),q("load-case").closest("label"),q("show-grid").closest("label"),q("input-labels").closest("label"),q("show-flanges").closest("label")]);
+  let compactLayout=false,paletteWasCollapsed=false;
+  function setLayoutProfile(compact,{remember=true}={}){
+    if(compact!==compactLayout){
+      if(compact){paletteWasCollapsed=workspace.classList.contains("wb-palette-hidden");collapsePalette(true);}
+      else collapsePalette(paletteWasCollapsed);
+      compactLayout=compact;displayDisclosure.setCompact(compact);
+    }
+    host.classList.toggle("wb-canvas-first",compactLayout);
+    layoutButton.setAttribute("aria-pressed",String(compactLayout));layoutButton.textContent=compactLayout?"Standard layout":"Canvas-first";
+    if(remember)try{localStorage.setItem("steelsections-workbench-layout-r3",compactLayout?"canvas-first":"standard");}catch{}
+  }
+  let preferredLayout=false;try{preferredLayout=localStorage.getItem("steelsections-workbench-layout-r3")==="canvas-first";}catch{}
+  setLayoutProfile(preferredLayout,{remember:false});
+  layoutButton.onclick=()=>setLayoutProfile(!compactLayout);
   // Workflow stages route to the *same* single inspector controls. All
   // existing tools remain keyboard-accessible in a searchable vertical directory; no model data or analysis policy lives in this presentation layer.
   const sections=workflow.flatMap(([,,items])=>items);
@@ -1051,6 +1068,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(entity?.kind==="joint_ports"&&!store.getModel().supports.some(s=>s.port_id===entity.id))
       items.push({label:"Add fixed support at this explicit port",action:()=>{try{if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");const sup=store.addSupportAt(entity.id);handleSelection(sup.id,"supports");state("Fixed restraint attached at "+entity.id+"; edit restraint DOFs in inspector.");}catch(e){state(e.message||String(e));}}});
 
+    if(selectedId)items.push({label:"Clear selection",action:()=>handleSelection(null)});
     items.push({ label: "Fit viewports", action: () => q("fit").click() },
       { label: "Select tool", action: () => changeTool("select") },
       { label: "Add member tool", action: () => changeTool("add-member") },
