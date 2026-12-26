@@ -662,7 +662,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   const moreNav=document.createElement("button");moreNav.type="button";moreNav.className="secondary wb-quick-nav-toggle";moreNav.textContent="All panels ▸";moreNav.onclick=()=>{hud.classList.remove("wb-quick-card");syncToolArrows();};nav.append(moreNav);
   mountStructuralExchange(q("uxml-preview"),{getModel:()=>store.getModel(),onApplyDraft:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before replacing the workbench.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_geometry_draft");state("UXML geometry draft imported — structural mechanics unresolved; analysis held.");}});
-  const currentExchange=mountWorkbenchExchange(q("uxml-current"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before exchange.");return canonicalSnapshot();},getSections,getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null,onRestore:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_analysis_inputs");state("Editable analytical inputs restored; local solve required.");}});
+  const currentExchange=mountWorkbenchExchange(q("uxml-current"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before exchange.");return canonicalSnapshot();},getSections,getStudies:()=>{if(jsonEdited)return [];const model=canonicalSnapshot(),rows=[];if(shearReceipt&&shearReceipt.token===rev){try{if(shearReceipt.config===JSON.stringify(shearOptions()))rows.push({model:shearReceipt.model,receipt:shearReceipt.reply,options:JSON.parse(shearReceipt.config)});}catch{}}for(const study of trenchReview?.getExchangeStudies()??[])rows.push({...study,model});return rows;},getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null,onRestore:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"uxml_analysis_inputs");state("Editable analytical inputs restored; local solve required.");}});
   mountCivilHandover(q("uxml-civil"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before civil reporting.");return canonicalSnapshot();},getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null});
   const steelHandover=mountSteelHandover(q("uxml-steel"),{getModel:()=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits before steel reporting.");return canonicalSnapshot();},getSections:getReportSections,getBoundResult:()=>!jsonEdited&&currentResult&&currentResultModel&&lastSolvedRevision===rev?{model:currentResultModel,payload:currentResult}:null});
   showHud("inspector-box");
@@ -3581,7 +3581,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       });
       if(token!==rev||epoch!==shearEpoch||config!==JSON.stringify(shearOptions())||jsonEdited){invalidateShear("Model or options changed; run again.");return;}
       if(reply.schema==="steel-sections/spatial-stability-preflight/v1"&&!reply.solved&&!reply.engineering_qualified){
-        shearReceipt={reply,token,config};
+        shearReceipt={reply,token,config,model:m};
         q("shear-status").textContent=reply.status+" · INITIAL STABILITY PREFLIGHT · not solved · legacy unchanged";
         const fmt=v=>v.elastic_load_factor?.toFixed(6)??v.status;
         q("shear-summary").textContent=[reply.basis,
@@ -3595,7 +3595,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         state("Initial stability diagnostic returned. No displacement or design result.");return;
       }
       if(reply.schema==="steel-sections/modal-spectrum-candidate/v1"&&reply.status==="REVIEW_ONLY"){
-        shearReceipt={reply,token,config};
+        shearReceipt={reply,token,config,model:m};
         q("shear-status").textContent="REVIEW ONLY · "+reply.spectrum_qualification+" · "+reply.modes.length+" modes · legacy unchanged";
         q("shear-summary").textContent=[reply.scope,"Total mass: "+reply.mass.total_kg.toFixed(3)+" kg · mesh "+reply.mass.mesh_nodes,
           ...(reply.mass.station_mass_records||[]).map(r=>r.id+" · "+r.member_id+" @ "+(100*r.station_ratio).toFixed(3)+"% = "+r.mass_kg.toFixed(3)+" kg · "+r.source),
@@ -3615,7 +3615,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         state("Modal/spectrum comparison returned. Legacy analysis unchanged.");return;
       }
       if(!["steel-sections/shear-frame-candidate/v1","steel-sections/shear-frame-candidate/v2"].includes(reply.schema)||reply.status!=="REVIEW_ONLY")throw Error("Invalid comparison response");
-      shearReceipt={reply,token,config};
+      shearReceipt={reply,token,config,model:m};
       const ds=Object.entries(reply.node_displacements_m_rad),spatial=reply.schema.endsWith("/v2"),n=spatial?3:2;
       ds.sort((a,b)=>Math.hypot(...b[1].slice(0,n))-Math.hypot(...a[1].slice(0,n)));
       const vmax=ds[0];

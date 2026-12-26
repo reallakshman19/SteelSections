@@ -41,7 +41,12 @@ export async function v21ToV1Rich(d){
    const extension={stableKey,...keep(c,componentFields),sourceComponentId:c.id,sourceMetadata:omit(c,['id','pipelineRef','anchorIds','portIds','segmentIds']),sourceAnchors:(anchorByOwner.get(c.id)??[]).map(a=>omit(a,['point'])),sourcePorts:(portByOwner.get(c.id)??[]).map(p=>clone(p)),sourceSegments:(segmentByOwner.get(c.id)??[]).map(s=>clone(s))};
    out.Components.push({id:c.id,sourceRefs:[{format:'UXML-V2.1',componentId:c.id}],type:baseType,normalizedType:baseType,pipelineRef:c.pipelineRef,lineKey:'',refNo:'',seqNo:'',name:c.id,bore:null,branchBore:null,boreUnit:'MM',sizeRaw:'',skey:'',ca:{},rawAttributes:attrs,normalized:{type:baseType,subtype:'',nps:'',dn:'',schedule:'',classRating:'',facing:'',endType:'',supportKind:''},derived:{bore:null,outletBore:null,branchBore:null,sourceAnchorRolesExplicit:true,engineeringGeometry:{},engineeringAttributes:clone(attrs),[componentCarrier]:extension},anchorIds:clone(c.anchorIds),portIds:clone(c.portIds),segmentIds:clone(c.segmentIds),supportId:'',confidence:c.confidence??'EXACT_SOURCE',diagnostics:[]});
  }
- const ext=Object.fromEntries(extSections.map(k=>[k,clone(d[k])]));
+ const ext=Object.fromEntries([...extSections,...['MtoSnapshot','LossContract'].filter(k=>Object.hasOwn(d,k))].map(k=>[k,clone(d[k])]));
+ // A consumer can retain a v1 analysis header after converting or editing native
+ // drawing fields; it is historical custody, never a new editable frame source.
+ delete out.Header.steelSectionsAnalysisExchange;
+ if(d.LossContract)out.LossContract=clone(d.LossContract);
+ if(d.MtoSnapshot)out.LossContract.push({kind:'HISTORICAL_CONSUMER_MTO',severity:'WARNING',message:'Consumer MtoSnapshot retained as historical drawing metadata; not current quantities.'});
  out.Header[carrier]={version,sourceSchema:V21,sourceProfile:d.profile,sourceHeader:clone(d.Header),sourceUnits:clone(d.Units),sourceAxes:clone(d.Header.axes),sourceAdapter:clone(d.Adapter),sourcePipelines:clone(d.Pipelines),drawingSections:ext,geometryDigest:await sha(fingerprintRecord(out)),structuralGeometryDigest:await sha(fingerprintRecord(out,true)),resultState:'EXTERNAL_UNVERIFIED',scope:'STRUCTURAL_DRAWING_AND_REFERENCE'};
  // Structural support records are not encoded as piping restraints.
  out.Header[carrier].transportNotice='Structural support and connection records retained in Header; not pipe support definitions.';
@@ -59,7 +64,7 @@ export async function restoreUneditedV21(d){
  const c=d.Header[carrier],freshness=await inspectRichFreshness(d);
  if(freshness.state!=='MATCHED_GEOMETRY')return {document:null,freshness,canExportV1:true};
  const Header=clone(c.sourceHeader??d.Header);delete Header[carrier];Header.axes=clone(c.sourceAxes);
- for(const [key,value] of Object.entries(Header)){if(key!=='axes'&&canonical(d.Header[key])!==canonical(value))return {document:null,freshness:{...freshness,state:'STALE_HEADER',reason:'Source header changed; review explicit metadata correspondence'},canExportV1:true};}
+ for(const [key,value] of Object.entries(Header)){if(key!=='axes'&&key!=='steelSectionsAnalysisExchange'&&canonical(d.Header[key])!==canonical(value))return {document:null,freshness:{...freshness,state:'STALE_HEADER',reason:'Source header changed; review explicit metadata correspondence'},canExportV1:true};}
  for(const [key,value] of Object.entries(c.sourceUnits??{})){if(canonical(d.Units[key])!==canonical(value))return {document:null,freshness:{...freshness,state:'STALE_UNITS',reason:'Source unit changed; review coordinate and value basis'},canExportV1:true};}
  const componentsById=new Map(d.Components.map(b=>[b.id,b])),portByOwner=groupBy(d.Ports,'componentId'),segmentByOwner=groupBy(d.Segments,'componentId'),pipelinesById=new Map((c.sourcePipelines??[]).map(p=>[p.id,p]));
  const out={schemaVersion:V21,profile:c.sourceProfile,Header,Units:clone(c.sourceUnits??d.Units),Adapter:clone(c.sourceAdapter),

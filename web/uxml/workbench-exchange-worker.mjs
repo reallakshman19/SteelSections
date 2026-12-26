@@ -20,8 +20,8 @@ export async function runExchangeTask(request){
  if(request.kind==='decode-container')return readUxmlContainer(request.file);
  if(request.kind==='gzip-source'){const bytes=await gzipUxml(request.xml);if(await sha256Bytes(await gunzipUxml(bytes))!==await sha256Bytes(request.xml))throw Error('Gzip byte verification failed');return {bytes};}
  if(request.kind!=='export')throw Error('Unknown structural exchange task');
- const {model,sections,bound}=request,data=await buildWorkbenchRichUxml(model,sections,bound),xml=writeStructuralXml(data.document,{compactAttributes:true});
- const check=await restoreWorkbenchRichUxml(parseStructuralXml(xml));if(check.state!=='EXACT_INPUT_RESTORED')throw Error('Self-check failed: '+check.state);
+ const {model,sections,bound}=request,data=await buildWorkbenchRichUxml(model,sections,bound,{studies:request.studies??[]}),xml=writeStructuralXml(data.document,{compactAttributes:true});
+ const check=await restoreWorkbenchRichUxml(parseStructuralXml(xml));if(check.state!=='EXACT_INPUT_RESTORED'||check.historicalIntegrity?.state==='HISTORICAL_METADATA_INCONSISTENT')throw Error('Self-check failed: '+check.state+' '+(check.historicalIntegrity?.issues??[]).join('; '));
  const drawing=await buildNativeDrawingExchange(data.document,model.metadata?.uxml_exchange_source);
  // Dense GA is neither readable nor a complete production drawing; don't
  // withhold the engineering exchange because of a presentation budget.

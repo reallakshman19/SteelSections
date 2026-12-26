@@ -8,6 +8,8 @@ import {jointMemberAxes} from '../workbench-joint-editor.mjs';
 import {inspectRawWorkbench} from '../workbench-raw-contract.mjs';
 import {v21ToV1Rich} from './structural-compat.mjs';
 import {buildCivilHandover} from './structural-civil.mjs';
+import {appendEngineeringMetadata,inspectEngineeringMetadata,engineeringDigest,nativeResultContract} from './engineering-result-metadata.mjs';
+import {buildSteelHandover} from './structural-steel.mjs';
 const carrier='steelSectionsAnalysisExchange',memberCarrier='steelSectionsPhysicalMember';
 const finite=Number.isFinite,vec=x=>Array.isArray(x)&&x.length===3&&x.every(finite);
 const sub=(a,b)=>a.map((x,i)=>x-b[i]),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),norm=a=>Math.hypot(...a);
@@ -20,9 +22,9 @@ const sha=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256
 const omit=(o,keys)=>Object.fromEntries(Object.entries(o).filter(([k])=>!keys.includes(k)));
 const fail=m=>{throw Error('Workbench UXML: '+m)};
 const bytes=o=>new TextEncoder().encode(JSON.stringify(o)).byteLength;
-function geometrySignature(doc){
+function geometrySignature(doc,version=1){
  const a=new Map(doc.Anchors.map(r=>[r.id,r]));
- return {coordinates:doc.Units.coordinates,axes:doc.Header.axes.stored,steel:doc.Components.filter(c=>structuralScope(c)==='STEEL').map(c=>({id:c.id,mark:raw(c,'STEEL-MARK'),section:raw(c,'STEEL-SECTION'),grade:raw(c,'MATERIAL'),roll:raw(c,'STEEL-ROLL-DEG'),insertion:raw(c,'STEEL-INSERTION-POINT'),anchors:c.anchorIds.map(id=>({id,role:a.get(id)?.role,point:a.get(id)?.point}))})).sort((a,b)=>a.id.localeCompare(b.id))};
+ return {coordinates:doc.Units.coordinates,axes:doc.Header.axes.stored,steel:doc.Components.filter(c=>structuralScope(c)==='STEEL').map(c=>({id:c.id,mark:raw(c,'STEEL-MARK'),section:raw(c,'STEEL-SECTION'),grade:raw(c,'MATERIAL'),roll:raw(c,'STEEL-ROLL-DEG'),insertion:raw(c,'STEEL-INSERTION-POINT'),...(version===2?{sourceFrame:c.derived?.[memberCarrier]?.localFrame??null,declaredFrame:c.localFrame??null,declaredSection:c.sectionRef??null,declaredMaterial:c.material??null,derivedEngineeringIdentity:Object.fromEntries(['STEEL-MARK','STEEL-SECTION','MATERIAL','STEEL-ROLL-DEG','STEEL-INSERTION-POINT'].map(k=>[k,c.derived?.engineeringAttributes?.[k]??null]))}:{}),anchors:c.anchorIds.map(id=>({id,role:a.get(id)?.role,point:a.get(id)?.point}))})).sort((a,b)=>a.id.localeCompare(b.id))};
 }
 function consumerRoll(axis,desiredUp){
  // Exact pinned GLB-PCF steelFrame zero-reference convention, right-handed
@@ -51,14 +53,14 @@ function groups(model,schedule,diagnostics){
  return out;
 }
 async function resolvedBound(model,bound){return matchingWorkbenchResult(model,bound)}
-export async function buildWorkbenchRichUxml(model,sectionRows=[],bound=null,{includeResults=true,detailBudgetBytes=8*1024*1024}={}){
+export async function buildWorkbenchRichUxml(model,sectionRows=[],bound=null,{includeResults=true,detailBudgetBytes=8*1024*1024,studies=[]}={}){
  if(!Array.isArray(model?.members)||!model.members.length)fail('no structural members');
  if(inspectRawWorkbench(model).length)fail('raw canonical model invalid; retain native draft JSON');
  if(!finite(detailBudgetBytes)||detailBudgetBytes<0||detailBudgetBytes>32*1024*1024)fail('result coverage budget invalid');
  const schedule=buildWorkbenchSchedules(model,sectionRows),diagnostics=[],pieces=groups(model,schedule,diagnostics),payload=includeResults?await resolvedBound(model,bound):null;
- const result=payload?.result,bySection=new Map(sectionRows.map(r=>[r.name,r])),custom=new Map((model.custom_sections??[]).map(r=>[r.name,r]));
+ const result=payload?.result,authority=nativeResultContract(payload)?'CURRENT_SOURCE_BOUND':result?'SOURCE_RESULT_CONTRACT_UNVERIFIED':'NOT_RUN_OR_STALE',bySection=new Map(sectionRows.map(r=>[r.name,r])),custom=new Map((model.custom_sections??[]).map(r=>[r.name,r]));
  const doc={schemaVersion:V1,profile:'UXML-TOPOLOGY-FULL',Header:{projectId:model.project_id,modelId:model.project_id,createdBy:'SteelSections',purpose:'structural-geometry-and-analysis-exchange',axes:{version:'uxml-axes/1',stored:{id:'PSI116_XYZ_MM',up:'+Z',unit:'mm'},source:{format:'SteelSections workbench-v2',up:'+Y',map:'X,-Z,Y'}}},Units:{coordinates:'MM',bore:'MM',length:'MM',weight:'KG',pressure:'kPa',temperature:'C',rotation:'DEGREES',force:'kN',moment:'kN-m'},Adapter:{schema:'piping-adapter/v1',idNamespace:'SteelSections'},Sources:[],Mappings:[],Pipelines:[],Components:[],Anchors:[],Ports:[],Segments:[],Supports:[],TopologyHints:[],RayEvidence:[],LossContract:[],Diagnostics:[]};
- let budget=detailBudgetBytes;const scope={includedMemberDetails:0,withheldMemberDetails:0,clauseRegistry:'NOT_RUN',civil:'NOT_RUN'};
+ let budget=detailBudgetBytes;const scope={includedMemberDetails:0,withheldMemberDetails:0,unavailableMemberDetails:0,sourceCompleteMemberDetails:0,includedCompleteMemberDetails:0,clauseRegistry:'NOT_RUN',civil:'NOT_RUN'};
  const attach=(o)=>{const n=bytes(o);if(n>budget)return false;budget-=n;return true};
  const sectionDefinitions=new Map(),definitions=[];
  for(const g of pieces){
@@ -75,11 +77,21 @@ export async function buildWorkbenchRichUxml(model,sectionRows=[],bound=null,{in
    const attrs={MATERIAL:model.grade,'STEEL-SECTION':m.section,'STEEL-CATALOGUE':r.source??'UNRESOLVED','STEEL-ROLL-DEG':roll,'STEEL-INSERTION-POINT':'CENTROID','STEEL-MARK':mark,ORIENTATION:Math.abs(g.a[0]-g.b[0])<1e-9&&Math.abs(g.a[2]-g.b[2])<1e-9?'VERTICAL':Math.abs(g.a[1]-g.b[1])<1e-9?'HORIZONTAL':'INCLINED','PIPELINE-REFERENCE':'STEEL',SOURCE:'SteelSections'};
    const anchorIds=[id+':a1',id+':a2'],portIds=[id+':STEEL-MEMBER_END_1',id+':STEEL-MEMBER_END_2'],segmentIds=[id+':SEG'];
    const localFrame=axis&&major&&up?{memberAxis:axis,majorAxis:major,webPlaneAxis:up,rollDeg:roll,insertionPoint:'CENTROID',axisParityChecked:roll!==null&&!m.rotated_90}:null;
-   const extension={quantityBasis:{workpointLengthM:norm(sub(b,a))/1000,massPerM:r.massPerM??null,estimatedRolledMassKg:r.massPerM!=null?norm(sub(b,a))/1000*r.massPerM:null,cutLengthStatus:'NOT_PROVIDED'},physicalMemberKey:g.id,mark,sourceSegments:g.segments.map(s=>structuredClone(s)),workpointLengthMm:norm(sub(b,a)),cutLengthMm:null,localFrame,geometryAuthority:'ANALYTICAL_REFERENCE_AXIS',legacyPropertySwap:!!m.rotated_90,resultState:result?'CURRENT_SOURCE_BOUND':'NOT_RUN_OR_STALE'};
+   const extension={quantityBasis:{workpointLengthM:norm(sub(b,a))/1000,massPerM:r.massPerM??null,estimatedRolledMassKg:r.massPerM!=null?norm(sub(b,a))/1000*r.massPerM:null,cutLengthStatus:'NOT_PROVIDED'},physicalMemberKey:g.id,mark,sourceSegments:g.segments.map(s=>structuredClone(s)),workpointLengthMm:norm(sub(b,a)),cutLengthMm:null,localFrame,geometryAuthority:'ANALYTICAL_REFERENCE_AXIS',legacyPropertySwap:!!m.rotated_90,resultState:authority};
    if(result){
      if(Object.keys(result.coupled_sleeper_studies??{}).length)extension.resultBasis='RIGID_REFERENCE_ONLY_COUPLED_STUDY';
      const details=g.segments.map(s=>({id:s.id,member:result.members?.[s.id]??null,steelCheck:result.steel_design?.members?.[s.id]??null,endActions:Object.fromEntries(Object.entries(result.member_local_end_actions??{}).filter(([,rows])=>Array.isArray(rows?.[s.id])).map(([id,rows])=>[id,rows[s.id]]))}));
-     if(attach(details)){extension.memberResults=details;scope.includedMemberDetails+=details.length}else{scope.withheldMemberDetails+=details.length;extension.resultState='DETAIL_BUDGET_WITHHELD';}
+     const available=details.filter(x=>x.member!==null||x.steelCheck!==null||Object.keys(x.endActions).length);
+     const unavailable=details.filter(x=>!available.includes(x)).map(x=>x.id);scope.unavailableMemberDetails+=unavailable.length;
+     const named=['ULS','SLS'].flatMap(group=>Object.keys(result.combination_factors?.[group]??{}));
+     const availability=details.map(x=>{const member=Object.hasOwn(result.members??{},x.id)?x.member===null?'EXPLICIT_NULL':'REPORTED':'NOT_REPORTED',steel=Object.hasOwn(result.steel_design?.members??{},x.id)?x.steelCheck===null?'EXPLICIT_NULL':'REPORTED':'NOT_REPORTED';
+       const endCases=named.map(combo=>{const v=result.member_local_end_actions?.[combo]?.[x.id];return {combo,state:!Object.hasOwn(result.member_local_end_actions?.[combo]??{},x.id)?'NOT_REPORTED':v===null?'EXPLICIT_NULL':Array.isArray(v)&&v.length===12&&v.every(finite)?'SIGNED_12_COMPONENTS_REPORTED':'REPORTED_INCOMPLETE'};});
+       return {memberId:x.id,member,steelCheck:steel,endCases,completeSourceRecords:member==='REPORTED'&&steel==='REPORTED'&&named.length>0&&new Set(named).size===named.length&&endCases.every(c=>c.state==='SIGNED_12_COMPONENTS_REPORTED')};});
+     const complete=availability.filter(x=>x.completeSourceRecords).length;scope.sourceCompleteMemberDetails+=complete;
+     extension.memberResultCoverage={sourceAvailable:available.length,unavailableMemberIds:unavailable,withheldMemberIds:[],sourceComplete:complete,availability};
+     if(available.length&&attach(available)){extension.memberResults=available;scope.includedMemberDetails+=available.length;scope.includedCompleteMemberDetails+=complete;if(unavailable.length)extension.resultState='PARTIAL_MEMBER_RESULT_SOURCE';}
+     else if(available.length){scope.withheldMemberDetails+=available.length;extension.memberResultCoverage.withheldMemberIds=available.map(x=>x.id);extension.resultState='DETAIL_BUDGET_WITHHELD';}
+     else extension.resultState='MEMBER_RESULTS_UNAVAILABLE';
    }
    doc.Components.push({id,type:'STEEL-MEMBER',normalizedType:'STEEL-MEMBER',pipelineRef:'STEEL',lineKey:'',refNo:'',seqNo:'',name:mark,bore:null,branchBore:null,boreUnit:'MM',sizeRaw:'',skey:'',ca:{},sourceRefs:[{format:'SteelSections',componentId:g.id}],rawAttributes:attrs,normalized:{type:'STEEL-MEMBER'},derived:{sourceAnchorRolesExplicit:true,engineeringAttributes:structuredClone(attrs),engineeringGeometry:{},[memberCarrier]:extension},anchorIds,portIds,segmentIds,supportId:'',confidence:'EXPLICIT_ENGINEERING',diagnostics:[]});
    for(let i=0;i<2;i++){doc.Anchors.push({id:anchorIds[i],componentId:id,role:'EP'+(i+1),point:point([a,b][i]),sourceField:'workpoint',confidence:'EXPLICIT_ENGINEERING',derivationMethod:'WORKBENCH_PHYSICAL_SPAN',diagnostics:[]});doc.Ports.push({id:portIds[i],componentId:id,anchorId:anchorIds[i],role:'STEEL-MEMBER_END_'+(i+1),bore:null,connectsTo:'ENDPOINT',maxDegree:1,diagnostics:[]})}
@@ -104,30 +116,40 @@ export async function buildWorkbenchRichUxml(model,sectionRows=[],bound=null,{in
    }catch(e){diagnostics.push({code:'REFERENCE_REVIEW',message:e.message});}
  }
  const inputs=structuredClone(omit(model,['members']));
- const run=result?{state:'CURRENT_SOURCE_BOUND',inputSha256:payload.input_sha256,hashes:payload.hashes??null,method:result.analysis_method??null,settings:result.analysis_settings??null,frameStatus:result.frame_analysis_status??null,designStatus:result.analysis_status??null,equilibrium:result.equilibrium_by_combo??null,caseCoverage:result.load_case_coverage??null,combinationFactors:result.combination_factors??null,endActionBasis:result.member_end_action_basis??null,materialStiffnessBasis:result.material_stiffness_basis??null,deflectionStatus:result.deflection_status??null}: {state:'NOT_RUN_OR_STALE'};
+ const run=result?{state:authority,inputSha256:payload.input_sha256,hashes:payload.hashes??null,method:result.analysis_method??null,settings:result.analysis_settings??null,frameStatus:result.frame_analysis_status??null,designStatus:result.analysis_status??null,equilibrium:result.equilibrium_by_combo??null,caseCoverage:result.load_case_coverage??null,combinationFactors:result.combination_factors??null,endActionBasis:result.member_end_action_basis??null,materialStiffnessBasis:result.material_stiffness_basis??null,deflectionStatus:result.deflection_status??null}: {state:'NOT_RUN_OR_STALE'};
  if(result){
    if(Object.keys(result.coupled_sleeper_studies??{}).length){run.resultBasis='RIGID_REFERENCE_ONLY_COUPLED_STUDY';run.coupledStudyStatus='REVIEW_ONLY_NOT_CODE_QUALIFICATION';if(attach(result.coupled_sleeper_studies)){run.coupledSleeperStudies=result.coupled_sleeper_studies;scope.coupledSleeperStudies='INCLUDED'}else scope.coupledSleeperStudies='DETAIL_BUDGET_WITHHELD';}
    if(payload.clause_registry&&attach(payload.clause_registry)){run.clauseRegistry=payload.clause_registry;scope.clauseRegistry='INCLUDED'}else scope.clauseRegistry='WITHHELD_OR_UNAVAILABLE';
    if(result.component_design&&attach(result.component_design))run.componentDesign=result.component_design;
    if(result.physical_span_serviceability&&attach(result.physical_span_serviceability))run.physicalSpanServiceability=result.physical_span_serviceability;
-   const civil=buildCivilHandover(model,bound);if(attach(civil)){run.civilHandover=civil;scope.civil='INCLUDED'}else scope.civil='DETAIL_BUDGET_WITHHELD';
+   const civil=buildCivilHandover(model,authority==='CURRENT_SOURCE_BOUND'?bound:null);if(attach(civil)){run.civilHandover=civil;scope.civil='INCLUDED'}else scope.civil='DETAIL_BUDGET_WITHHELD';
    if(result.node_displacements_all&&attach(result.node_displacements_all))run.nodeDisplacements=result.node_displacements_all;
  }
- const extension={version:'steel-sections/workbench-analysis-v1',inputModelDigest:await sha(model),geometryDigest:await sha(geometrySignature(doc)),inputs,inputMemberOrder:model.members.map(m=>m.id),sectionDefinitions:definitions,run,coverage:scope,physicalToAnalytical:pieces.map(g=>({physicalId:g.id,memberIds:g.segments.map(m=>m.id)})),quantitySchedule:schedule.takeoff.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v??null]))),drawingAuthority:'ANALYTICAL_REFERENCE_AXIS_ONLY',resultHistoryPolicy:'Imported results always external; local re-solve required',diagnostics};
+ const extension={version:'steel-sections/workbench-analysis-v1',inputModelDigest:await sha(model),geometryDigestVersion:2,geometryDigest:await sha(geometrySignature(doc,2)),inputs,inputMemberOrder:model.members.map(m=>m.id),sectionDefinitions:definitions,run,coverage:scope,physicalToAnalytical:pieces.map(g=>({physicalId:g.id,memberIds:g.segments.map(m=>m.id)})),quantitySchedule:schedule.takeoff.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v??null]))),drawingAuthority:'ANALYTICAL_REFERENCE_AXIS_ONLY',resultHistoryPolicy:'Imported results always external; local re-solve required',diagnostics};
+ await appendEngineeringMetadata({doc,extension,model,payload,attach,studies:includeResults?studies:[]});
+ if(result){
+   const steel=JSON.parse(JSON.stringify(buildSteelHandover(model,sectionRows,authority==='CURRENT_SOURCE_BOUND'?bound:null,{modelDigest:extension.inputModelDigest,sectionSourceDigest:run.engineeringMetadata.sectionDefinitionsDigest}),(_,v)=>v===undefined?null:v));
+   if(attach(steel)){run.steelHandover=steel;scope.steel='INCLUDED'}else scope.steel='DETAIL_BUDGET_WITHHELD';
+ }else scope.steel='NOT_RUN_OR_STALE';
+ run.engineeringMetadata.handover=[];for(const [key,coverage] of [['civilHandover',scope.civil],['steelHandover',scope.steel]])run.engineeringMetadata.handover.push({key,state:coverage,semanticSha256:Object.hasOwn(run,key)?await engineeringDigest(run[key]):null});
+ run.engineeringMetadataDigest=await engineeringDigest(run.engineeringMetadata);
+ if(scope.engineeringMetadata.withheldFields||scope.engineeringMetadata.heldStudies||scope.steel==='DETAIL_BUDGET_WITHHELD')doc.LossContract.push({kind:'ENGINEERING_METADATA_SCOPE',severity:'WARNING',message:'See per-field and per-study engineering metadata ledger for withheld, stale, or unavailable historical receipts. Restore exact editable inputs only.'});
  doc.Header[carrier]=extension;
  // Source reference-only geometry is carried in the historical typed source model,
  // not silently projected as a load-bearing current model. Alert about export scope.
  if(model.metadata?.uxml_reference_ids?.length&&!diagnostics.some(d=>d.code==='REFERENCE_GEOMETRY_ONLY'))doc.LossContract.push({kind:'REFERENCE_SCOPE',severity:'WARNING',message:'Reference-only objects retained in source custody; not exported as current steel geometry.',ids:cloneIds(model.metadata.uxml_reference_ids)});
+ doc.Header.recipientApplicability={structural:'STRUCTURAL_GEOMETRY_AND_HISTORICAL_ANALYSIS_ONLY',piping:'NOT_FOR_PIPING_ONLY_RECEIVERS',warning:'Legacy v1 carrier is a structural geometry exchange; piping-only readers may misclassify steel. Native v2.1 remains a structural drawing contract. No downstream engineering-result interpretation assumed.'};
  doc.LossContract.push({kind:'DRAWING_QUALIFICATION',severity:'WARNING',message:'Analytical workpoint geometry, no approved physical cut or fabrication detail; native v2.1 publication requires explicit complete drawing contract.'});
  const v=inspectStructuralDocument(doc);if(!v.geometryValid)fail(v.issues.filter(x=>x.severity==='ERROR').map(x=>x.message).join('; '));
- return {document:doc,receipt:{modelDigest:extension.inputModelDigest,geometryDigest:extension.geometryDigest,physicalPieces:pieces.length,analyticalSegments:model.members.length,state:run.state,coverage:scope,diagnostics,sourceBoundResult:!!result}};
+ return {document:doc,receipt:{modelDigest:extension.inputModelDigest,geometryDigest:extension.geometryDigest,physicalPieces:pieces.length,analyticalSegments:model.members.length,state:run.state,coverage:scope,diagnostics,sourceBoundResult:authority==='CURRENT_SOURCE_BOUND'}};
 }
 const cloneIds=x=>[...x].map(String);
 export async function restoreWorkbenchRichUxml(doc){
  const exchange=doc.Header?.[carrier];
  if(!exchange||exchange.version!=='steel-sections/workbench-analysis-v1')return {model:null,state:'NOT_PRESENT'};
+ if(doc.schemaVersion!==V1)return {model:null,state:'NATIVE_DRAWING_REQUIRES_RECONCILIATION',historicalResult:exchange.run?.state??null,localSolveRequired:true,historicalIntegrity:{state:'HISTORICAL_DRAWING_ONLY',issues:['Native v2.1 consumer drawing and any inherited v1 analysis header are not an exact current editable frame binding.']}};
  if(!inspectStructuralDocument(doc).geometryValid)return {model:null,state:'INVALID_GEOMETRY'};
- if(await sha(geometrySignature(doc))!==exchange.geometryDigest)return {model:null,state:'STALE_GEOMETRY',historicalResult:exchange.run?.state??null};
+ if(![1,2].includes(exchange.geometryDigestVersion??1)||await sha(geometrySignature(doc,exchange.geometryDigestVersion??1))!==exchange.geometryDigest)return {model:null,state:'STALE_GEOMETRY',historicalResult:exchange.run?.state??null};
  const segments=doc.Components.flatMap(c=>c.derived?.[memberCarrier]?.sourceSegments??[]);
  const byId=new Map(segments.map(s=>[s.id,s]));
  const order=exchange.physicalToAnalytical.flatMap(x=>x.memberIds);
@@ -137,5 +159,6 @@ export async function restoreWorkbenchRichUxml(doc){
  if(seq.length!==segments.length||new Set(seq).size!==seq.length||seq.some(id=>!byId.has(id)))return {model:null,state:'INVALID_SEGMENT_MAPPING'};
  const model={...structuredClone(exchange.inputs),members:seq.map(id=>structuredClone(byId.get(id)))};
  if(await sha(model)!==exchange.inputModelDigest||inspectRawWorkbench(model).length)return {model:null,state:'INPUT_DIGEST_MISMATCH'};
- return {model,state:'EXACT_INPUT_RESTORED',historicalResult:exchange.run?.state??null,localSolveRequired:true};
+ let historicalIntegrity;try{historicalIntegrity=await inspectEngineeringMetadata(doc,exchange);}catch(e){historicalIntegrity={state:'HISTORICAL_METADATA_INCONSISTENT',issues:[String(e.message||e)],localSolveRequired:true};}
+ return {model,state:'EXACT_INPUT_RESTORED',historicalResult:exchange.run?.state??null,historicalIntegrity,localSolveRequired:true};
 }

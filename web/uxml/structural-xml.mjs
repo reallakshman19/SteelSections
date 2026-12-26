@@ -2,9 +2,10 @@
 // Decode JSON records exactly once. A bounded transport limit is not a solver limit.
 export const V1='uxml-topology-v1',V21='uxml-topology-v2.1';
 const V1_ORDER=['Header','Units','Adapter','Sources','Mappings','Pipelines','Components','Anchors','Ports','Segments','Supports','TopologyHints','RayEvidence','LossContract','Diagnostics'];
-const V21_ORDER=['Header','Units','Adapter','GridSystem','SectionCatalog','Pipelines','Components','Anchors','Ports','Segments','Nodes','ConnectionTemplates','Connections','Supports','DrawingContract','HoldLedger'];
-const OBJECTS=new Set(['Header','Units','Adapter','GridSystem','DrawingContract']);
+const V21_ORDER=['Header','Units','Adapter','GridSystem','SectionCatalog','Pipelines','Components','Anchors','Ports','Segments','Nodes','ConnectionTemplates','Connections','Supports','DrawingContract','HoldLedger','MtoSnapshot','LossContract'];
+const OBJECTS=new Set(['Header','Units','Adapter','GridSystem','DrawingContract','MtoSnapshot']);
 export const UXML_LIMITS=Object.freeze({maxBytes:64*1024*1024,maxRecords:500000});
+const OPTIONAL_V21=new Set(['MtoSnapshot','LossContract']);
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fail=m=>{throw new Error('UXML: '+m)};
 const XML_CHARS=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u;
@@ -62,6 +63,15 @@ function jsonData(a){
   if(!record(v))fail('JSON record must be an object');
   return v;
 }
+const MTO_KEYS=['grossSteelKg','rolledSteelKg','plateSteelKg','structuralBolts','declaredLinearWeldM'];
+export function validateConsumerHistoricalExtension(name,value){
+ if(name==='MtoSnapshot'){
+  if(!record(value)||Object.keys(value).sort().join('|')!==[...MTO_KEYS].sort().join('|')||MTO_KEYS.some(k=>typeof value[k]!=='number'||!Number.isFinite(value[k])||value[k]<0)||(value.structuralBolts!==Math.trunc(value.structuralBolts)))fail('invalid typed historical MtoSnapshot (no current steel quantity authority)');
+ }else if(name==='LossContract'){
+  if(!Array.isArray(value)||value.some(v=>!record(v)||Object.keys(v).some(k=>!['kind','severity','message','id','ids'].includes(k))||!['kind','severity','message'].every(k=>typeof v[k]==='string'&&v[k].trim())||!['WARNING','HOLD','ERROR','INFO'].includes(v.severity)||(Object.hasOwn(v,'id')&&typeof v.id!=='string')||(Object.hasOwn(v,'ids')&&(!Array.isArray(v.ids)||v.ids.some(id=>typeof id!=='string')))))fail('invalid typed historical consumer LossContract');
+ }else fail('unsupported consumer extension');
+ return value;
+}
 function orderFor(version){if(version===V1)return V1_ORDER;if(version===V21)return V21_ORDER;fail('unsupported schemaVersion '+version)}
 function profileOK(v,p){return v===V1?p==='UXML-TOPOLOGY-FULL':p==='UXML-STRUCTURAL-CAD-FULL'||p==='UXML-TOPOLOGY-FULL'}
 export function parseStructuralXml(text,{maxBytes=UXML_LIMITS.maxBytes,maxRecords=UXML_LIMITS.maxRecords}={}){
@@ -70,7 +80,20 @@ export function parseStructuralXml(text,{maxBytes=UXML_LIMITS.maxBytes,maxRecord
   if(/<!\s*(?:DOCTYPE|ENTITY)/i.test(text)||XML_CHARS.test(text))fail('DTD/entities or illegal XML characters are not accepted');
   let root=null,section=null,ended=false,last=-1,n=0,position=0,declared=false;
   const seen=new Set(),doc=Object.create(null);
-  const tag=/<\/?[A-Za-z_][\w:.-]*(?:[^<>"']|"[^"]*"|'[^']*')*>/y;
+  // A repeated-alternation regex over multi-megabyte JSON attributes
+  // exhausts the JS regexp stack. Scan exactly one XML tag in O(n), with
+  // quote tracking, while preserving the attribute-only grammar below.
+  function scanTag(start){
+    if(text[start]!=='<')fail('malformed or unsupported markup');
+    let quote=null;
+    for(let i=start+1;i<text.length;i++){
+      const ch=text[i];if(quote){if(ch===quote)quote=null;continue;}
+      if(ch==='"'||ch==="'"){quote=ch;continue;}
+      if(ch==='<')fail('malformed or unsupported markup');
+      if(ch==='>')return i+1;
+    }
+    fail('unterminated XML tag');
+  }
   text=text.replace(/^\uFEFF/,'');
   while(position<text.length){
     while(position<text.length&&/\s/u.test(text[position]))position++;
@@ -83,11 +106,10 @@ export function parseStructuralXml(text,{maxBytes=UXML_LIMITS.maxBytes,maxRecord
       const end=text.indexOf('-->',position+4);if(end<0||text.slice(position+4,end).includes('--'))fail('invalid comment');
       position=end+3;continue;
     }
-    tag.lastIndex=position;const tok=tag.exec(text);if(!tok)fail('malformed or unsupported markup');
-    position=tag.lastIndex;
-    const m=/^<(\/?)([A-Za-z_][\w:.-]*)([\s\S]*?)>$/u.exec(tok[0]);
-    const close=!!m[1],name=m[2],self=!close&&/\/\s*$/u.test(m[3]);
-    const tail=self?m[3].replace(/\/\s*$/u,''):m[3];
+    const end=scanTag(position),head=/^<(\/?)([A-Za-z_][\w:.-]*)/u.exec(text.slice(position,end));if(!head)fail('malformed or unsupported markup');
+    const body=text.slice(position+head[0].length,end-1);position=end;
+    const close=!!head[1],name=head[2],self=!close&&/\/\s*$/u.test(body);
+    const tail=self?body.replace(/\/\s*$/u,''):body;
     if(close){
       if(tail.trim())fail('closing tag has attributes');
       if(section===name){section=null;continue;}
@@ -114,10 +136,12 @@ export function parseStructuralXml(text,{maxBytes=UXML_LIMITS.maxBytes,maxRecord
   if(!root||!ended||section)fail('incomplete UXML document');
   for(const name of root){
     if(!seen.has(name)){
+      if(doc.schemaVersion===V21&&OPTIONAL_V21.has(name))continue;
       if(doc.schemaVersion===V21||['Header','Units','Adapter','Pipelines','Components','Anchors','Ports','Segments'].includes(name))fail('missing section '+name);
       doc[name]=[];
     }
   }
+  if(doc.schemaVersion===V21)for(const k of OPTIONAL_V21)if(Object.hasOwn(doc,k))validateConsumerHistoricalExtension(k,doc[k]);
   return doc;
 }
 export function writeStructuralXml(doc,{compactAttributes=false}={}){
@@ -128,6 +152,7 @@ export function writeStructuralXml(doc,{compactAttributes=false}={}){
   const data=v=>{if(!record(v))fail('JSON record must be an object');const raw=stringify(v);return compactAttributes?raw.replace(/[&<>'\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,c=>{if(XML_CHARS.test(c))fail('illegal XML character');return ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&apos;'})[c]}):escapeXml(raw);};
   let lines=[`<UXML schemaVersion="${doc.schemaVersion}" profile="${doc.profile}">`];
   for(const k of order){
+    if(doc.schemaVersion===V21&&OPTIONAL_V21.has(k)){if(!Object.hasOwn(doc,k))continue;validateConsumerHistoricalExtension(k,doc[k]);}
     if(OBJECTS.has(k))lines.push(`  <${k} data=${quote}${data(doc[k])}${quote}/>`);
     else{if(!Array.isArray(doc[k]))fail('missing collection '+k);lines.push(`  <${k}>`);for(const v of doc[k])lines.push(`    <Item data=${quote}${data(v)}${quote}/>`);lines.push(`  </${k}>`);}
   }
