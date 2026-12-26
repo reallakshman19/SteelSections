@@ -83,8 +83,21 @@ def check_layout(j,evidence):
 
 def browser_falsifiers(ctx,url,out):
     out.mkdir(parents=True,exist_ok=True);page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    checks=[];receipt={'checks':checks,'page_errors':errors,'passed':False}
+    try:
+        exercise_falsifiers(page,url,out,checks,errors)
+        receipt['passed']=len(checks)>=12 and not errors
+    except Exception as e:
+        receipt.update(error=str(e),trace=traceback.format_exc())
+        try:page.screenshot(path=out/'failed.png')
+        except Exception as image_error:receipt['screenshot_error']=str(image_error)
+    finally:
+        (out/'receipt.json').write_text(json.dumps(receipt,indent=2));page.close()
+    return receipt
+
+def exercise_falsifiers(page,url,out,checks,errors):
     j=Journey(page,url,out,'falsifiers',0,WORKFLOWS[0]);m=j.go();ops=make_schedule(m,WORKFLOWS[0]);tsv=group_tsv(m,ops)
-    name='Reviewed '+WORKFLOWS[0];key=key_for(m,name);original=storage_get(page,key);r=json.loads(original);checks=[]
+    name='Reviewed '+WORKFLOWS[0];key=key_for(m,name);original=storage_get(page,key);r=json.loads(original)
     def verify(label,expected):
         assert j.raw()==expected,label
         checks.append(label)
@@ -145,9 +158,16 @@ def browser_falsifiers(ctx,url,out):
     j.q('undo').click();verify('remapped group undo restores original canonical model',m)
     j.q('redo').click();verify('remapped group redo restores exact reviewed result',after)
     j.q('undo').click();verify('original model recovered for matched journey',m)
-    d=saved(j,m,name,tsv);d.get_by_label('Reviewed load schedule TSV').fill(tsv+'\n')
+    d=saved(j,m,name,tsv);source=d.get_by_label('Reviewed load schedule TSV')
+    source.fill(tsv+'\n')
     expect(apply(d)).to_be_disabled();expect(output(d)).to_contain_text('detached')
-    verify('manual source edits detach saved origin and invalidate Apply',m);close(d)
+    verify('manual source edits detach saved origin and invalidate Apply',m)
+    source.fill(tsv+'\n\n')
+    expect(apply(d)).to_be_disabled();expect(output(d)).to_contain_text('detached')
+    verify('further textarea input retains explicit detached warning and prevents Apply',m)
+    d.get_by_role('button',name='Review load schedule',exact=True).click()
+    expect(apply(d)).to_be_enabled();expect(output(d)).to_contain_text('Separate detached draft reviewed')
+    verify('separate edited draft requires fresh exact review before Apply',m);close(d)
     check_layout(j,out);checks.append('project toolbar retains no horizontal command overflow with saved picker at five desktop sizes')
     j.q('example').select_option(EXAMPLES[1]);expect(j.q('status')).to_contain_text('Loaded industrial prototype '+EXAMPLES[1])
     expect(j.q('saved-load-schedule')).to_be_hidden();assert j.raw()['project_id']!=m['project_id']
@@ -155,11 +175,9 @@ def browser_falsifiers(ctx,url,out):
     j.q('example').select_option(EXAMPLES[0]);expect(j.q('status')).to_contain_text('Loaded industrial prototype '+EXAMPLES[0])
     expect(j.q('saved-load-schedule')).to_be_visible();assert name in j.q('saved-load-schedule').locator('option').evaluate_all('es=>es.map(e=>e.value)')
     assert not errors,errors
-    (out/'receipt.json').write_text(json.dumps({'checks':checks,'page_errors':errors,'passed':len(checks)>=12},indent=2))
-    page.close();return checks
 
 def replay(browser,url,out,version,ui_only):
-    rows=[];preps=[];falsifiers=[];ctx=browser.new_context(viewport={'width':1440,'height':900},accept_downloads=True)
+    rows=[];preps=[];ctx=browser.new_context(viewport={'width':1440,'height':900},accept_downloads=True)
     try:
         for i,example in enumerate(EXAMPLES[:3]):
             for kind in WORKFLOWS:
@@ -168,8 +186,6 @@ def replay(browser,url,out,version,ui_only):
                 try:
                     if version=='candidate':
                         preps.append(prepare(ctx,url,dest/'preparation',i,kind))
-                        if i==0 and kind==WORKFLOWS[0]:
-                            falsifiers=browser_falsifiers(ctx,url,out/'falsifiers')
                     page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
                     j=Journey(page,url,dest,version,i,kind);start=time.monotonic();row['actions']=j.actions
                     m=j.go();ops=make_schedule(m,kind);tsv=group_tsv(m,ops)
@@ -191,13 +207,46 @@ def replay(browser,url,out,version,ui_only):
                       revisions_added=applied['revision']-m['revision'],input_sha256=payload['input_sha256'] if payload else None,
                       count=count,seconds=time.monotonic()-start)
                 except Exception as e:
-                    row.update(passed=False,error=str(e),trace=traceback.format_exc(),count=len(row.get('actions',[])))
+                    # Incomplete attempts are not zero- or partial-action successes.
+                    row.update(passed=False,error=str(e),trace=traceback.format_exc(),count=None,
+                               attempted_actions=len(row.get('actions',[])))
                     if page:page.screenshot(path=dest/'failed.png')
                 row['page_errors']=errors;(dest/'receipt.json').write_text(json.dumps(row,indent=2));rows.append(row)
                 if page:page.close()
                 print(version,example,kind,row['passed'],row['count'],row.get('error',''),flush=True)
     finally:ctx.close()
-    return rows,preps,falsifiers
+    return rows,preps
+
+def separate_falsifiers(browser,url,out):
+    # Adversarial tests use their own browser context and genuine saved draft
+    # preparation. Neither a failed assertion nor corrupted localStorage can
+    # abort or contaminate any measured candidate journey.
+    ctx=browser.new_context(viewport={'width':1440,'height':900},accept_downloads=True)
+    out.mkdir(parents=True,exist_ok=True)
+    try:
+        preparation=prepare(ctx,url,out/'preparation',0,WORKFLOWS[0])
+        receipt=browser_falsifiers(ctx,url,out)
+        receipt['preparation']=preparation
+    except Exception as e:
+        receipt={'checks':[],'passed':False,'error':str(e),'trace':traceback.format_exc()}
+    finally:ctx.close()
+    (out/'receipt.json').write_text(json.dumps(receipt,indent=2))
+    return receipt
+
+def action_summary(comparisons):
+    complete=[x for x in comparisons if x['baseline'] is not None and x['candidate'] is not None]
+    matched_baseline=sum(x['baseline'] for x in complete)
+    matched_candidate=sum(x['candidate'] for x in complete)
+    matched_reduction=100*(matched_baseline-matched_candidate)/matched_baseline if matched_baseline else None
+    all_complete=len(comparisons)==9 and len(complete)==9
+    return {'baseline_actions':matched_baseline if all_complete else None,
+       'candidate_actions':matched_candidate if all_complete else None,
+       'reduction_pct':matched_reduction if all_complete else None,
+       'completed_pairs':len(complete),
+       'paired_completed_baseline_actions':matched_baseline if complete else None,
+       'paired_completed_candidate_actions':matched_candidate if complete else None,
+       'paired_completed_reduction_pct':matched_reduction}
+
 def main():
     ap=argparse.ArgumentParser()
     for k in ('baseline','candidate','evidence'):ap.add_argument('--'+k,type=Path,required=True)
@@ -205,8 +254,10 @@ def main():
     a=ap.parse_args();a.evidence.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as pw,serve(a.baseline) as b,serve(a.candidate) as c:
         browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-dev-shm-usage'])
-        old,_,_=replay(browser,b,a.evidence/'baseline','baseline',a.ui_only)
-        new,prep,falsifiers=replay(browser,c,a.evidence/'candidate','candidate',a.ui_only)
+        old,_=replay(browser,b,a.evidence/'baseline','baseline',a.ui_only)
+        new,prep=replay(browser,c,a.evidence/'candidate','candidate',a.ui_only)
+        falsifier_report=separate_falsifiers(browser,c,a.evidence/'candidate'/'falsifiers')
+        falsifiers=falsifier_report['checks']
         browser.close()
     comparisons=[]
     for x,y in zip(old,new):
@@ -223,19 +274,25 @@ def main():
             row.update(parity=parity)
             row['pass']=all(parity.values()) and x['source_digest']==y['source_digest'] and x['applied_digest']==y['applied_digest'] and x['revisions_added']==y['revisions_added']==1
         comparisons.append(row)
-    btotal=sum(x['count'] for x in old);ctotal=sum(x['count'] for x in new)
-    reduction=100*(btotal-ctotal)/btotal if btotal else 0
+    summary=action_summary(comparisons)
+    btotal,ctotal,reduction=(summary[k] for k in ('baseline_actions','candidate_actions','reduction_pct'))
     receipt={'mode':'ui-only; no solver or download' if a.ui_only else 'actual browser end-to-end including solve and download',
        'baseline':old,'candidate':new,'preparation':prep,'comparisons':comparisons,'falsifiers':falsifiers,
-       'baseline_actions':btotal,'candidate_actions':ctotal,'reduction_pct':reduction,
+       'falsifier_report':falsifier_report,**summary,
        'one_time_preparation_actions':sum(x['one_time_actions'] for x in prep),
        'incremental_save_actions':sum(x['incremental_save_actions'] for x in prep),
-       'passed':len(comparisons)==9 and all(x['pass'] for x in comparisons) and reduction>=20 and len(falsifiers)>=12 and len(prep)==9 and (a.ui_only or (btotal==81 and ctotal<=64))}
+       'passed':len(comparisons)==9 and all(x['pass'] for x in comparisons) and reduction is not None and reduction>=20 and falsifier_report['passed'] and len(falsifiers)>=12 and len(prep)==9 and (a.ui_only or (btotal==81 and ctotal<=64))}
     (a.evidence/'receipt.json').write_text(json.dumps(receipt,indent=2))
     with (a.evidence/'action-benchmark.csv').open('w') as f:
         w=csv.writer(f);w.writerow(['model','workflow','baseline_actions','candidate_actions','reduction_pct','parity','measured_mode'])
-        for x in comparisons:w.writerow([x['model'],x['kind'],x['baseline'],x['candidate'],100*(x['baseline']-x['candidate'])/x['baseline'] if x['baseline'] else '',x['pass'],receipt['mode']])
+        for x in comparisons:
+            w.writerow([x['model'],x['kind'],x['baseline'],x['candidate'],
+               100*(x['baseline']-x['candidate'])/x['baseline'] if x['baseline'] and x['candidate'] is not None else '',
+               x['pass'],receipt['mode']])
         w.writerow(['TOTAL','',btotal,ctotal,reduction,receipt['passed'],receipt['mode']])
+        if summary['completed_pairs']<9:
+            w.writerow(['COMPLETED PAIRS ONLY',summary['completed_pairs'],summary['paired_completed_baseline_actions'],
+              summary['paired_completed_candidate_actions'],summary['paired_completed_reduction_pct'],False,receipt['mode']])
     print(json.dumps({k:v for k,v in receipt.items() if k not in ('baseline','candidate','preparation')},indent=2),flush=True)
     assert receipt['passed'],'Matched reuse workflow or engineering parity objective not attained'
 if __name__=='__main__':main()

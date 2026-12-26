@@ -3,6 +3,15 @@ import {reviewedLoadHeader,stageReviewedLoadSchedule,assertReviewedLoadSchedule,
 import {readSavedSchedule,writeSavedSchedule,makeSavedSchedule,previewSavedSchedule,scheduleRecordKey,deleteSavedSchedule,retainedTargetMapping} from './workbench-reviewed-schedule-library.mjs';
 import {browserScheduleStorage,renderScheduleRemapping,renderScheduleCustody} from './workbench-reviewed-schedule-library-ui.mjs';
 
+// Keep custody visible over successive textarea input events; a fresh saved
+// record resets the flag, not a subsequent keystroke in the detached draft.
+export function reviewedLoadDraftInputNotice(previouslyDetached,attachedSavedRecord){
+  const detached=!!previouslyDetached||!!attachedSavedRecord;
+  return {detached,message:detached
+    ?'Manually edited draft, detached from the saved record. Review its current source and exact targets.'
+    :'Review exact targets before applying.'};
+}
+
 // The reviewed schedule lives in the existing member-load workflow and never
 // replaces either single-record editor or the legacy new-point bulk register.
 export function openReviewedLoadSchedule({document:doc,getModel,commit,canEdit,onStatus,savedName=null,storage=browserScheduleStorage(doc),onLibraryChange=()=>{}}){
@@ -21,7 +30,7 @@ export function openReviewedLoadSchedule({document:doc,getModel,commit,canEdit,o
     el('p','Use the native editor to remove individual components or cases, and the dedicated import/environmental tools to edit source-linked generated actions.'));
   const tableHost=el('div'),status=el('output');status.setAttribute('aria-live','polite');
   const savedContext=el('div'),remapHost=el('div');
-  let staged=null,activeSaved=null,reviewOrigin=null,remapPending=false,epoch=0;
+  let staged=null,activeSaved=null,reviewOrigin=null,remapPending=false,detachedDraft=false,epoch=0;
   const apply=el('button','Apply reviewed load schedule');apply.type='button';apply.disabled=true;
   const download=el('button','Download reviewed load schedule');download.type='button';download.className='secondary';download.disabled=true;
   const save=el('button','Save reviewed schedule');save.type='button';save.className='secondary';save.disabled=true;
@@ -36,9 +45,9 @@ export function openReviewedLoadSchedule({document:doc,getModel,commit,canEdit,o
   const invalidate=()=>{epoch++;staged=null;reviewOrigin=null;apply.disabled=true;download.disabled=true;save.disabled=true;tableHost.replaceChildren();status.textContent='Review exact targets before applying.';};
   const detach=()=>{activeSaved=null;savedContext.replaceChildren();remapHost.replaceChildren();remapPending=false;};
   input.addEventListener('input',()=>{
-    const detached=!!activeSaved;
-    detach();invalidate();
-    if(detached)status.textContent='Manually edited draft, detached from the saved record. Review its current source and exact targets.';
+    const notice=reviewedLoadDraftInputNotice(detachedDraft,activeSaved);
+    detachedDraft=notice.detached;detach();invalidate();
+    status.textContent=notice.message;
   });
   const attempt=async fn=>{try{await fn();}catch(e){status.textContent='REVIEW · '+(e.message||e);}};
   const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=()=>attempt(fn);return b;};
@@ -63,7 +72,7 @@ export function openReviewedLoadSchedule({document:doc,getModel,commit,canEdit,o
     }
     apply.disabled=false;download.disabled=false;save.disabled=!storage;
     status.textContent=staged.changes.length+' exact loads reviewed · source: '+staged.source+'. Preview only; no canonical changes.'+
-      (reuse?(reuse.modelStatus==='stale'?' REVIEW · saved model revision/hash is stale; inspect current exact preview.':' Saved record matches the current canonical model.'):'')+
+      (reuse?(reuse.modelStatus==='stale'?' REVIEW · saved model revision/hash is stale; inspect current exact preview.':' Saved record matches the current canonical model.'):(detachedDraft?' Separate detached draft reviewed on the current model.':''))+
       (staged.uncombined.length?' Cases not included in a nonzero combination: '+staged.uncombined.join(', ')+'. Review combinations.':'');
   };
   const assertEditable=()=>{if(!canEdit())throw Error('Apply or discard pending canonical JSON edits first.');};
@@ -87,7 +96,7 @@ export function openReviewedLoadSchedule({document:doc,getModel,commit,canEdit,o
   };
   const showSavedRecord=loaded=>{
     activeSaved={...loaded,mapping:retainedTargetMapping(loaded.record)};
-    remapPending=false;savedInput.value=loaded.record.name;
+    remapPending=false;detachedDraft=false;savedInput.value=loaded.record.name;
     const caption=el('p','Opened saved reviewed draft: '+loaded.record.name+' · source model revision '+loaded.record.model_revision+' · '+loaded.record.source);
     const remove=button('Delete this saved draft',()=>{
       deleteSavedSchedule(storage,activeSaved.key,activeSaved.raw);detach();invalidate();onLibraryChange();

@@ -5,6 +5,7 @@ import {createHash,webcrypto} from 'node:crypto';
 import {canonicalRecordJSON} from '../web/workbench-source-record-core.mjs';
 import {stageReviewedLoadSchedule} from '../web/workbench-reviewed-load-plan.mjs';
 import {makeSavedSchedule,validateSavedSchedule,previewSavedSchedule,retainedTargetMapping,scheduleRecordKey,savedScheduleNames,readSavedSchedule,writeSavedSchedule,deleteSavedSchedule} from '../web/workbench-reviewed-schedule-library.mjs';
+import {reviewedLoadDraftInputNotice} from '../web/workbench-reviewed-load-schedule.mjs';
 globalThis.crypto??=webcrypto;
 const fixture=name=>JSON.parse(readFileSync(new URL('../data/examples/'+name+'.json',import.meta.url)));
 const fixtureT2=()=>fixture('T2_Mixed_Sleeper_Corridor_EC3');
@@ -147,4 +148,14 @@ test('concurrent storage changes and authorization callbacks prevent stale write
   await assert.rejects(()=>writeSavedSchedule(s,r,{replace:true,expectedPrior:s.getItem(key),assertCurrent:()=>{throw Error('authorization changed');}}),/authorization changed/);
   assert.equal(s.getItem(key),prior+' ');
   deleteSavedSchedule(s,key,s.getItem(key));assert.deepEqual(savedScheduleNames(s,m.project_id),[]);
+});
+
+test('successive textarea input events retain detached-source custody after active saved record is cleared',()=>{
+  const first=reviewedLoadDraftInputNotice(false,{name:'saved draft'});
+  assert.equal(first.detached,true);assert.match(first.message,/detached/);
+  const second=reviewedLoadDraftInputNotice(first.detached,null);
+  const third=reviewedLoadDraftInputNotice(second.detached,null);
+  assert.deepEqual([second,third],[first,first]);
+  assert.equal(reviewedLoadDraftInputNotice(false,null).detached,false);
+  assert.equal(reviewedLoadDraftInputNotice(false,null).message,'Review exact targets before applying.');
 });
