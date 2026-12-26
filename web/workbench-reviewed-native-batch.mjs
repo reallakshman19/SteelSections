@@ -1,177 +1,19 @@
-// Reviewed multi-target edits using the native individual-domain planners.
-// The JSON is an explicit schedule, not a new engineering authority.
-import {applyPhysicalStub} from "./workbench-physical-stub.mjs";
-import {patchFoundationRebar,patchSleeperFaces,matKeys,topKeys,starterKeys,sleeperFaces} from "./workbench-site-detail.mjs";
-import {createWorkbenchStore} from "./workbench-store.mjs";
-import {planJointConnection,jointParams} from "./workbench-joint-connection-plan.mjs";
-
+// UI for exact native engineering preview; the domain planner remains shared.
+import {stageNativeBatch,assertNativeBatch} from "./workbench-reviewed-native-plan.mjs";
+import {jointParams} from "./workbench-joint-connection-plan.mjs";
+import {readSavedNativeBatch,makeSavedNativeBatch,writeSavedNativeBatch,deleteSavedNativeBatch,nativeBatchRecordKey,nativeRecordOrigin,previewSavedNativeBatch} from "./workbench-reviewed-native-library.mjs";
+import {browserNativeBatchStorage,renderNativeBatchCustody} from "./workbench-reviewed-native-library-ui.mjs";
+import {mountNativeBatchPortable} from "./workbench-native-batch-portable-ui.mjs";
+export {parseUniqueJSON,parseNativeBatch,nativeBatchSectionBasis,stageNativeBatch,assertNativeBatch} from "./workbench-reviewed-native-plan.mjs";
 const fail=m=>{throw Error(m);};
-const plain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
-const exact=(x,required,optional=[],label="Record")=>{
-  if(!plain(x))fail(label+" must be an object.");
-  for(const k of required)if(!Object.hasOwn(x,k))fail(label+" missing explicit "+k+".");
-  for(const k of Object.keys(x))if(!required.includes(k)&&!optional.includes(k))fail(label+" unknown field "+k+".");
-};
-const str=(x,name)=>{if(typeof x!=="string"||!x.trim()||x!==x.trim())fail("Enter explicit "+name+".");return x;};
-const num=(v,label,nullable=false)=>{if(nullable&&v===null)return v;if(!Number.isFinite(v))fail(label+" requires a finite number"+(nullable?" or explicit null.":"."));return v;};
-const arr=(x,n,label)=>{if(!Array.isArray(x)||x.length!==n)fail(label+" requires "+n+" entries.");return x.map((v,i)=>num(v,label+" "+(i+1)));};
-const unique=(a,id,label)=>{const found=(a??[]).filter(x=>x.id===id);if(found.length!==1)fail("Select one exact "+label+" "+id+".");return found[0];};
-const axes=["+X","-X","+Y","-Y","+Z","-Z"];
-const choose=(x,allowed,label)=>{if(!allowed.includes(x))fail("Choose explicit "+label+".");return x;};
-const familyTypes=["joint-connection","physical-stub","foundation-reinforcement","sleeper-reinforcement"];
-const pick=(record,keys,label)=>{
-  exact(record,keys,[],label);
-  return Object.fromEntries(keys.map(k=>[k,num(record[k],label+" "+k,true)]));
-};
-
-// Reject duplicate JSON object keys before using the parsed values. JSON.parse
-// otherwise silently replaces earlier engineering terms with later ones.
-export function parseNativeBatch(raw,model){
-  let schedule;try{schedule=JSON.parse(raw);}catch(e){fail("Invalid schedule JSON: "+e.message);}
-  const tokens=raw.match(/"(?:[^"\\]|\\.)*"|[{}\[\]:,]/g)??[],stack=[];
-  tokens.forEach((t,i)=>{
-    if(t==="{")stack.push(new Set());
-    else if(t==="[")stack.push(null);
-    else if(t==="}"||t==="]")stack.pop();
-    else if(t[0]==='"'&&tokens[i+1]===":"&&stack.at(-1)){
-      const key=JSON.parse(t),used=stack.at(-1);
-      if(used.has(key))fail("Duplicate source field "+key+".");
-      used.add(key);
-    }
-  });
-  exact(schedule,["project","source","operations"],[],"Schedule");
-  if(str(schedule.project,"project ID")!==model.project_id)fail("Schedule does not match this exact project.");
-  str(schedule.source,"document or schedule reference");
-  if(!Array.isArray(schedule.operations)||!schedule.operations.length)fail("Enter at least one explicit operation.");
-  return schedule;
-}
-function jointDraft(model,op){
-  exact(op,["family","member_id","end","type","plane","reference","offset_nuv_mm","geometry_uv_mm","parameters"],["plate_bounds_uv_mm","plate_reference","bearing_rows"],"Connection record");
-  const memberId=str(op.member_id,"member ID"),end=choose(op.end,["i","j"],"member end"),type=str(op.type,"connection check type");
-  unique(model.members,memberId,"member");
-  const plane=choose(op.plane,["x","y","z"],"face plane"),reference=str(op.reference,"connection resistance reference");
-  const offset=arr(op.offset_nuv_mm,3,"Offset n/u/v (mm)");
-  if(!Array.isArray(op.geometry_uv_mm)||!op.geometry_uv_mm.length)fail("Actual effective geometry rows required.");
-  const n=["weld","us_longitudinal_fillet","us_eccentric_fillet_group"].includes(type)?4:2;
-  const geometry=op.geometry_uv_mm.map(x=>arr(x,n,"Effective geometry (mm)"));
-  const keys=jointParams(type,model.code_basis).map(([k])=>k);
-  exact(op.parameters,keys,[],"Connection resistance parameters");
-  const parameters=Object.fromEntries(keys.map(k=>[k,num(op.parameters[k],k)]));
-  const hasOutline=Object.hasOwn(op,"plate_bounds_uv_mm")||Object.hasOwn(op,"plate_reference");
-  const outlineValues=hasOutline?arr(op.plate_bounds_uv_mm,4,"Plate u/v bounds (mm)"):null;
-  const plateReference=hasOutline?str(op.plate_reference,"documented plate outline reference"):"";
-  let bearing="";
-  if(Object.hasOwn(op,"bearing_rows")){
-    if(type!=="bolt"||!Array.isArray(op.bearing_rows)||!op.bearing_rows.length)fail("Bearing rows require explicit bolt group and actual part values.");
-    bearing=op.bearing_rows.map(row=>{
-      if(!Array.isArray(row)||row.length!==5)fail("Bearing row requires part name and four signed capacity fields (kN or null).");
-      const name=str(row[0],"bearing part name");
-      if(/[,\r\n]/.test(name))fail("Bearing part name must not contain coordinate separators.");
-      return [name,...row.slice(1).map(v=>num(v,"Bearing capacity (kN)",true)??"")].join(",");
-    }).join("\n");
-  }
-  return {memberId,end,type,plane,reference,offset,geometry,outlineValues,plateReference,parameters,bearing,
-    // The domain plan is staged read-only. The explicit UI confirmation is
-    // enforced independently at the only canonical commit boundary.
-    confirmed:true};
-}
-function stubDraft(model,op,sections){
-  exact(op,["family","host_member_id","load_id","station_mm","face_mode","axis","major_axis","height_mm","section","force_mode","exclude_self_weight","actions_by_case"],["base_xyz_mm","force_xyz_mm"],"Physical stub record");
-  const hostId=str(op.host_member_id,"host member ID"),loadId=str(op.load_id,"equivalent load ID");
-  unique(model.members,hostId,"member");
-  const faceMode=choose(op.face_mode,["top_flange_center","explicit"],"base face datum"),forceMode=choose(op.force_mode,["tip","measured"],"force location datum");
-  if(Object.hasOwn(op,"base_xyz_mm")!==(faceMode==="explicit"))fail("Measured base requires explicit base_xyz_mm; verified flange mode does not use XYZ overrides.");
-  if(Object.hasOwn(op,"force_xyz_mm")!==(forceMode==="measured"))fail("Measured force requires explicit force_xyz_mm; tip mode does not use XYZ overrides.");
-  if(op.exclude_self_weight!==true)fail("Explicitly confirm excluded stub self-weight.");
-  if(!plain(op.actions_by_case)||!Object.keys(op.actions_by_case).length)fail("Enter named raw signed action cases.");
-  const actionsByCase=Object.fromEntries(Object.entries(op.actions_by_case).map(([k,v])=>{
-    str(k,"raw load case name");
-    exact(v,[],["FX","FY","FZ","MX","MY","MZ"],"Signed global action case "+k);
-    if(!Object.keys(v).length)fail("Enter at least one explicit signed action in "+k+".");
-    return [k,Object.fromEntries(Object.entries(v).map(([a,b])=>[a,num(b,a+" in kN or kN·m")]))];
-  }));
-  return {hostId,loadId,stationMm:num(op.station_mm,"Station from i (mm)"),faceMode,
-    facePointMm:faceMode==="explicit"?arr(op.base_xyz_mm,3,"Measured base XYZ (mm)"):undefined,
-    axis:choose(op.axis,axes,"signed stub axis"),majorAxis:choose(op.major_axis,axes,"signed major axis"),
-    heightMm:num(op.height_mm,"Height (mm)"),section:str(op.section,"exact stub section designation"),sections,
-    tipPointMm:forceMode==="measured"?arr(op.force_xyz_mm,3,"Measured force XYZ (mm)"):undefined,
-    selfWeightMode:"excluded",actionsByCase};
-}
-function rebarDraft(model,op,sleeper){
-  const name=sleeper?"faces":"groups";
-  exact(op,["family","target_id",name],[],sleeper?"Sleeper reinforcement record":"Foundation reinforcement record");
-  const id=str(op.target_id,"reinforcement owner ID"),before=unique(sleeper?model.sleepers:model.foundations,id,sleeper?"sleeper":"foundation");
-  const allowed=sleeper?Object.fromEntries(sleeperFaces.map(f=>[f,["bar_mm","count","cover_mm"]])):{bottom:matKeys,top:topKeys,starter:starterKeys};
-  exact(op[name],[],Object.keys(allowed),"Reinforcement "+name);
-  if(!Object.keys(op[name]).length)fail("Name at least one explicit reinforcement "+(sleeper?"face":"group")+".");
-  const draft=Object.fromEntries(Object.entries(op[name]).map(([k,v])=>[k,pick(v,allowed[k],k)]));
-  const result=sleeper?patchSleeperFaces(model,id,draft):patchFoundationRebar(model,id,draft);
-  return {result,before:before.rebar_layout??null,after:unique(sleeper?result.sleepers:result.foundations,id,"reinforcement owner").rebar_layout??null,id};
-}
-const undoTarget=(family,id)=>JSON.stringify([family,id]);
-// Reuse the catalogue identity only for sections that are actually involved.
-export function nativeBatchSectionBasis(model,schedule,sections){
-  const names=new Set();
-  for(const op of schedule.operations)if(op.family==="physical-stub"){
-    names.add(op.section);names.add(model.members.find(m=>m.id===op.host_member_id)?.section);
-  }
-  return JSON.stringify((sections??[]).filter(r=>names.has(r.name)));
-}
-/** No store access. Planners update a private draft only; a failed operation
- * cannot write an earlier successful record to the canonical project. */
-export async function stageNativeBatch(model,raw,{sections,loadBearingCatalog,bearingContext,isCurrent=()=>true}={}){
-  const schedule=parseNativeBatch(raw,model),seen=new Set(),changes=[];
-  let latest=model;
-  for(const [index,op] of schedule.operations.entries()){
-    try{
-      if(!isCurrent())fail("Model changed while staging batch.");
-      if(!plain(op)||!familyTypes.includes(op.family))fail("Choose a supported native operation family.");
-      let key,target,before,after,result;
-      if(op.family==="joint-connection"){
-        const d=jointDraft(latest,op);
-        key=undoTarget(op.family,[d.memberId,d.end]);target=d.memberId+" / "+d.end;
-        if(seen.has(key))fail("Repeated exact connection end in one review.");
-        const out=await planJointConnection(latest,d,{loadBearingCatalog,bearingContext,isCurrent});
-        result=out.model;before=out.prior??null;after=out.spec;
-      }else if(op.family==="physical-stub"){
-        const d=stubDraft(latest,op,sections);
-        key=undoTarget(op.family,d.loadId);target=d.hostId+" / "+d.loadId+" / station "+d.stationMm+" mm";
-        if(seen.has(key))fail("Repeated exact stub ID in one review.");
-        const out=applyPhysicalStub(latest,d);result=out.model;before=null;after={equivalent_load:out.load,physical_stub:out.receipt};
-      }else{
-        key=undoTarget(op.family,op.target_id);
-        if(seen.has(key))fail("Repeated exact reinforcement owner in one review; combine its explicit groups/faces into one row.");
-        const out=rebarDraft(latest,op,op.family==="sleeper-reinforcement");
-        result=out.result;before=out.before;after=out.after;target=out.id;
-      }
-      seen.add(key);latest=result;changes.push({family:op.family,target,before,after});
-    }catch(e){fail("Operation "+(index+1)+" · "+e.message);}
-  }
-  if(!isCurrent())fail("Model changed; review current schedule again.");
-  const reviewedConnectionEnds=changes.filter(x=>x.family==="joint-connection").map(x=>[x.after.member_id,x.after.end]);
-  const options={reviewedConnectionEnds},guard=createWorkbenchStore(model);
-  guard.applyCanonicalEdit(latest,"reviewed_native_batch",options);
-  // Exact scoped review must survive the same guard as final Apply.
-  for(const row of changes.filter(x=>x.family==="joint-connection")){
-    const stored=guard.getModel().design_opts.joint_connection_checks.find(x=>x.member_id===row.after.member_id&&x.end===row.after.end);
-    if(JSON.stringify(stored)!==JSON.stringify(row.after))fail("Connection custody changed during guarded preview; review its current context.");
-  }
-  return {base:model,raw,source:schedule.source,schedule,sectionBasis:nativeBatchSectionBasis(model,schedule,sections),model:latest,changes,options};
-}
-export function assertNativeBatch(stage,{model,raw,sections,canEdit,confirmed}){
-  if(!stage||stage.base!==model||stage.raw!==raw||!canEdit||nativeBatchSectionBasis(model,stage.schedule,sections)!==stage.sectionBasis)
-    fail("Model, schedule or catalogue changed since preview. Review again; no changes applied.");
-  if(!confirmed)fail("Confirm the actual coordinates, capacities, source, target IDs and before/proposed scope first.");
-  return stage;
-}
-
 const schemaGuide=`JSON fields: project (exact current project ID), source (actual document/schedule reference), operations (array of records).
 Connection: family "joint-connection", member_id, end ("i"/"j"), type, plane ("x"/"y"/"z"), reference, offset_nuv_mm [n,u,v], geometry_uv_mm ([u,v] bolts or [u1,v1,u2,v2] welds), parameters (exact native resistance keys for chosen type/code). Optional plate_bounds_uv_mm [umin,umax,vmin,vmax] AND plate_reference; optional bolt bearing_rows [[part,u+,u-,v+,v-]] in kN (null=unspecified).
 Physical stub: family "physical-stub", host_member_id, load_id, station_mm from i, face_mode ("top_flange_center"/"explicit"), optional base_xyz_mm only for explicit, axis, major_axis (signed +/-X/Y/Z), height_mm, section (exact sourced designation), force_mode ("tip"/"measured"), optional force_xyz_mm only for measured, exclude_self_weight true, actions_by_case object of named signed global FX/FY/FZ (kN), MX/MY/MZ (kN·m).
 Foundation: family "foundation-reinforcement", target_id, groups object with bottom (bar_x_mm,spacing_x_mm,bar_z_mm,spacing_z_mm), top (top_bar_x_mm,top_spacing_x_mm,top_bar_z_mm,top_spacing_z_mm), starter (count,diameter_mm,cover_mm,link_mm). Each included group must contain all four fields; all null clears; omitted group retained.
 Sleeper: family "sleeper-reinforcement", target_id, faces object with bottom/top/side_positive/side_negative; included face requires bar_mm,count,cover_mm (all null clears; cover_mm null = existing declared sleeper cover; omitted face retained).
 No implicit ID remapping or application; exact numeric values, no unit conversions. Native engineering restrictions still apply. Review all rows then confirm once before Apply. No inferred connection resistance, stability, reinforcement development or stub stiffness.`;
-export function openNativeBatch({document:doc,getModel,getSections,commit,canEdit,onStatus,loadBearingCatalog,bearingContext}){
+export function openNativeBatch({document:doc,getModel,getSections,commit,canEdit,onStatus,loadBearingCatalog,bearingContext,
+  initialSavedName=null,storage=browserNativeBatchStorage(doc),onLibraryChange=()=>{}}){
   doc.querySelector("[data-native-batch]")?.remove();
   const make=(tag,label)=>{const e=doc.createElement(tag);if(label!==undefined)e.textContent=label;return e;};
   const dialog=make("dialog");dialog.dataset.nativeBatch="true";dialog.className="wb-reviewed-batch";dialog.style.width="min(1040px,94vw)";
@@ -185,20 +27,37 @@ export function openNativeBatch({document:doc,getModel,getSections,commit,canEdi
   const label=make("label","Native engineering schedule JSON "),input=make("textarea");label.style.display="block";
   input.rows=9;input.spellcheck=false;input.style.width="100%";input.setAttribute("aria-label","Native engineering schedule JSON");label.append(input);
   const status=make("output");status.setAttribute("aria-live","polite");status.dataset.nativeBatchStatus="";
-  const table=make("div"),confirm=make("input");confirm.type="checkbox";confirm.setAttribute("aria-label","Confirm native batch engineering review");
+  const table=make("div"),savedContext=make("div"),portableHost=make("div"),confirm=make("input");
+  confirm.type="checkbox";confirm.setAttribute("aria-label","Confirm native batch engineering review");
   const confirmLabel=make("label"," I reviewed every actual target, source, dimensions, face/station, signed action and capacity; apply this exact group.");
   confirmLabel.prepend(confirm);
-  let staged=null,working=false;
-  function invalidate(){staged=null;confirm.checked=false;table.replaceChildren();status.textContent="Review this exact source and target schedule before applying.";}
-  input.addEventListener("input",invalidate);
-  const button=(name,fn)=>{const b=make("button",name);b.type="button";b.onclick=async()=>{if(working)return;working=true;try{await fn();}catch(e){status.textContent="REVIEW · "+(e.message||e);}finally{working=false;}};return b;};
-  const tools=make("div");tools.className="wb-tools";
-  tools.append(button("Review native batch",async()=>{
-    invalidate();if(!canEdit())fail("Review pending canonical JSON edits first.");
-    const model=getModel(),raw=input.value;
-    const isCurrent=()=>getModel()===model&&input.value===raw&&canEdit();
-    staged=await stageNativeBatch(model,raw,{sections:getSections(),loadBearingCatalog,bearingContext,isCurrent});
-    if(!isCurrent()){invalidate();fail("Model or schedule changed; review again.");}
+  const savedName=make("input");savedName.setAttribute("aria-label","Saved native batch name");
+  const nameLabel=make("label","Saved native batch name ");nameLabel.append(savedName);
+  const replace=make("input");replace.type="checkbox";replace.setAttribute("aria-label","Explicitly replace same native batch name");
+  const replaceLabel=make("label"," Explicitly replace same native batch name");replaceLabel.prepend(replace);
+  const library=make("details");library.append(make("summary","Save reviewed native batch for reuse"),
+    make("p","Project-local named draft only. A saved batch is not a confirmed engineering edit; reopen on the current model for a new review."),
+    nameLabel,replaceLabel);library.hidden=!storage;
+  let staged=null,working=false,epoch=0,activeSaved=null,detachedDraft=false,portableUI=null;
+  function invalidate(){
+    epoch++;staged=null;confirm.checked=false;table.replaceChildren();status.textContent="Review this exact source and target schedule before applying.";
+  }
+  const detachSaved=()=>{activeSaved=null;savedContext.replaceChildren();};
+  input.addEventListener("input",()=>{
+    detachedDraft=detachedDraft||!!activeSaved||!!portableUI?.hadArtifact();
+    detachSaved();portableUI?.detach();invalidate();
+    if(detachedDraft)status.textContent="Source edited · detached separate draft; saved record and original portable bytes unchanged. Review again.";
+  });
+  const button=(name,fn)=>{const b=make("button",name);b.type="button";b.onclick=async()=>{
+    if(working)return;working=true;try{await fn();}catch(e){status.textContent="REVIEW · "+(e.message||e);}finally{working=false;}
+  };return b;};
+  const requireEditable=()=>{if(!canEdit())fail("Review pending canonical JSON edits first.");};
+  const current=(forApply=false)=>{
+    if(activeSaved&&storage.getItem(activeSaved.key)!==activeSaved.raw)fail("Saved native record changed since preview. Reopen it or explicitly edit a separate draft.");
+    return assertNativeBatch(staged,{model:getModel(),raw:input.value,sections:getSections(),canEdit:canEdit(),confirmed:!forApply||confirm.checked});
+  };
+  const drawReview=(plan,reuse=null)=>{
+    staged=plan;
     const t=make("table"),head=t.createTHead().insertRow(),body=t.createTBody();
     for(const h of ["Family","Exact target","Before","Proposed"])head.append(make("th",h));
     for(const r of staged.changes){
@@ -220,14 +79,79 @@ export function openNativeBatch({document:doc,getModel,getSections,commit,canEdi
         const d=make("details");d.append(make("summary",text),pre(value));cell.append(pre(synopsis),d);
       }
     }
-    table.append(t);status.textContent="Reviewed "+staged.changes.length+" operations · "+staged.source+" · Preview only; canonical model unchanged.";
-  }),button("Apply reviewed native batch",()=>{
-    const s=assertNativeBatch(staged,{model:getModel(),raw:input.value,sections:getSections(),canEdit:canEdit(),confirmed:confirm.checked});
+    table.append(t);
+    if(reuse)table.append(renderNativeBatchCustody(doc,activeSaved.record,getModel(),reuse));
+    status.textContent="Reviewed "+staged.changes.length+" operations · "+staged.source+" · Preview only; canonical model unchanged."+
+      (reuse?(reuse.modelStatus==="stale"?" REVIEW · saved revision/hash is stale. Inspect current exact preview.":" Saved record matches the current canonical model."):(detachedDraft?" Separate detached draft reviewed on the current model.":""));
+  };
+  const review=async()=>{
+    invalidate();requireEditable();
+    const token=epoch,model=getModel(),raw=input.value,loaded=activeSaved;
+    const isCurrent=()=>dialog.isConnected&&epoch===token&&getModel()===model&&input.value===raw&&canEdit()&&
+      (!loaded||storage.getItem(loaded.key)===loaded.raw);
+    if(!isCurrent())fail("Model, schedule or saved record changed; review again.");
+    const options={sections:getSections(),loadBearingCatalog,bearingContext,isCurrent};
+    const reuse=loaded?await previewSavedNativeBatch(loaded.record,model,options):null;
+    const plan=reuse?.stage??await stageNativeBatch(model,raw,options);
+    if(!isCurrent()){invalidate();fail("Model, schedule or saved record changed; review again.");}
+    drawReview(plan,reuse);
+  };
+  const showSaved=loaded=>{
+    activeSaved=loaded;detachedDraft=false;savedName.value=loaded.record.name;replace.checked=false;
+    const caption=make("p","Opened saved native draft: "+loaded.record.name+" · source model revision "+loaded.record.model_revision+" · "+loaded.record.source);
+    const remove=button("Delete this saved native batch",()=>{
+      deleteSavedNativeBatch(storage,activeSaved.key,activeSaved.raw);detachSaved();invalidate();detachedDraft=true;
+      onLibraryChange();status.textContent="Saved draft deleted. Source text remains a separate draft; review again.";
+    });
+    savedContext.replaceChildren(caption,remove);
+  };
+  const openSaved=async name=>{
+    invalidate();requireEditable();const token=epoch,model=getModel();
+    if(!storage)fail("Local native batch library unavailable; paste an exact schedule directly.");
+    const loaded=await readSavedNativeBatch(storage,model.project_id,name);
+    if(!dialog.isConnected||epoch!==token)return;
+    if(getModel()!==model||!canEdit())fail("Current model changed while opening saved native batch. Choose again.");
+    showSaved(loaded);input.value=loaded.record.raw;
+    await portableUI?.restore(loaded.record.portable);
+    if(!dialog.isConnected||epoch!==token||getModel()!==model||storage.getItem(loaded.key)!==loaded.raw)
+      fail("Model, schedule or saved record changed while opening. Review again.");
+    await review();
+  };
+  library.append(button("Save reviewed native batch",async()=>{
+    if(!storage)fail("Local native batch library unavailable.");
+    const s=current(),name=savedName.value,replaceRequested=replace.checked,key=nativeBatchRecordKey(s.schedule.project,name);
+    const prior=storage.getItem(key),artifact=portableUI?.artifact()??null,loaded=activeSaved;
+    const record=await makeSavedNativeBatch(s,{model:getModel(),raw:input.value,sections:getSections(),canEdit:canEdit(),
+      name,portable:artifact,origin:loaded?nativeRecordOrigin(loaded.record):null});
+    await writeSavedNativeBatch(storage,record,{replace:replaceRequested,expectedPrior:prior,assertCurrent:()=>{
+      if(current()!==s||savedName.value!==name||replace.checked!==replaceRequested||!dialog.isConnected||
+        JSON.stringify(portableUI?.artifact()??null)!==JSON.stringify(artifact))
+        fail("Reviewed source, model, portable artifact or save choice changed. Review again.");
+    }});
+    onLibraryChange();replace.checked=false;
+    if(activeSaved?.key===key){
+      showSaved({record,key,raw:storage.getItem(key)});await review();
+    }
+    status.textContent="Saved reviewed native draft "+name+" · no canonical changes. Choose this exact name on the project toolbar to reuse it.";
+  }));
+  portableUI=mountNativeBatchPortable(portableHost,{
+    getModel,input,onImportAttempt:invalidate,onImport:receipt=>{
+      detachedDraft=detachedDraft||!!activeSaved;detachSaved();invalidate();input.value=receipt.raw;
+      status.textContent="Imported exact portable source draft. Review native targets before applying."+(detachedDraft?" Saved named draft unchanged.":"");
+    },
+    canExport:()=>{try{current();return true;}catch{return false;}},
+    onStatus:text=>{status.textContent=text;}
+  });
+  const tools=make("div");tools.className="wb-tools";
+  tools.append(button("Review native batch",review),button("Apply reviewed native batch",()=>{
+    const s=current(true);
     commit(s.model,"reviewed_native_batch",s.options);onStatus("Applied "+s.changes.length+" reviewed native operations in one canonical revision; rerun analysis.");dialog.close();
   }),button("Download reviewed source JSON",()=>{
-    if(!staged||staged.raw!==input.value)fail("Review the exact source before downloading.");
-    const url=URL.createObjectURL(new Blob([staged.raw],{type:"application/json"})),a=make("a");a.href=url;a.download="reviewed-native-source.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const s=current();
+    const url=URL.createObjectURL(new Blob([s.raw],{type:"application/json"})),a=make("a");a.href=url;a.download="reviewed-native-source.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }),button("Close",()=>dialog.close()));
-  dialog.append(title,project,help,label,tools,table,confirmLabel,status);
-  dialog.addEventListener("close",()=>dialog.remove());doc.body.append(dialog);dialog.show();return dialog;
+  dialog.append(title,project,help,label,savedContext,portableHost,tools,table,confirmLabel,library,status);
+  dialog.addEventListener("close",()=>dialog.remove());doc.body.append(dialog);dialog.show();
+  if(initialSavedName)openSaved(initialSavedName).catch(e=>{status.textContent="REVIEW · "+(e.message||e);});
+  return dialog;
 }

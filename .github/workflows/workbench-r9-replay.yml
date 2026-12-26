@@ -1,0 +1,102 @@
+name: R9 selection RCA, reusable native engineering and portable schedules
+on:
+  pull_request:
+    paths:
+      - 'web/workbench-*'
+      - 'web/app.mjs'
+      - 'web/sw.js'
+      - 'tests/replay_workbench_r9*.py'
+      - 'tests/test_workbench_*.mjs'
+      - '.github/workflows/workbench-r9-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  selection:
+    name: Trusted R9 selection trial ${{ matrix.trial }} (0 = pinned R8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - name: Build candidate with exact pinned runtime
+        if: matrix.trial != 0
+        run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+      - name: Build exact R8 comparator with same runtime
+        if: matrix.trial == 0
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/r8-base" 4540085df978606e34bc10992611d8eec871c2ae
+          python "$RUNNER_TEMP/r8-base/scripts/build_pages.py" --runtime "$PWD/runtime" --wheels "$PWD/wheels" --out _site
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Unchanged scored trusted clicks (24 each of three engineering racks)
+        continue-on-error: ${{ matrix.trial == 0 }}
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/harness-sha.txt
+          if [ "${{ matrix.trial }}" = 0 ]; then git -C "$RUNNER_TEMP/r8-base" rev-parse HEAD > evidence/served-sha.txt; else git rev-parse HEAD > evidence/served-sha.txt; fi
+          PYTHONPATH=. python tests/replay_workbench_r9_latency.py --site _site --evidence evidence/selection
+      - name: Exact target, reopened context, pending and undo custody
+        if: matrix.trial == 1 && always()
+        run: python tests/replay_workbench_r7_selection_cache.py --site _site --evidence evidence/selection-context
+      - name: Separate unscored status/getter, rendering and scheduling diagnostic trace
+        if: (matrix.trial == 0 || matrix.trial == 3) && always()
+        run: PYTHONPATH=. python tests/replay_workbench_r9_latency.py --site _site --evidence evidence/diagnostic --diagnostic
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SteelSections-R9-selection-trial-${{ matrix.trial }}
+          path: evidence
+  engineering:
+    name: R9 actual static-browser ${{ matrix.lane }} replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [native-library, portable-native, compatibility]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test tests/test_workbench*.mjs
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - name: Build exact candidate and R8 comparator without deployment
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/r8-base" 4540085df978606e34bc10992611d8eec871c2ae
+          python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+          python "$RUNNER_TEMP/r8-base/scripts/build_pages.py" --runtime "$PWD/runtime" --wheels "$PWD/wheels" --out "$RUNNER_TEMP/r8-site"
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/candidate-sha.txt
+          git -C "$RUNNER_TEMP/r8-base" rev-parse HEAD > evidence/baseline-sha.txt
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Reusable native batches (nine same-schedule jobs, real Solve and Download)
+        if: matrix.lane == 'native-library'
+        run: python tests/replay_workbench_r9_native_library.py --baseline "$RUNNER_TEMP/r8-site" --candidate _site --evidence evidence/native-library
+      - name: Explicit CSV, TSV and JSON native engineering round-trips with solver parity
+        if: matrix.lane == 'portable-native'
+        run: python tests/replay_workbench_r9_native_portable.py --baseline "$RUNNER_TEMP/r8-site" --candidate _site --evidence evidence/portable-native
+      - name: Existing controls, routes, layouts, offline, and real engineering parity
+        if: matrix.lane == 'compatibility'
+        run: python tests/replay_workbench_r9_compatibility.py --baseline "$RUNNER_TEMP/r8-site" --candidate _site --evidence evidence/compatibility
+      - name: True native 100, 150 and 200 percent browser zoom
+        if: matrix.lane == 'compatibility' && always()
+        run: python tests/replay_workbench_r3_native_zoom.py --baseline "$RUNNER_TEMP/r8-site" --candidate _site --evidence evidence/native-zoom
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SteelSections-R9-${{ matrix.lane }}-evidence
+          path: evidence

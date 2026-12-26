@@ -3,6 +3,7 @@ import {mountSchedulePicker} from "./workbench-reviewed-schedule-library-ui.mjs"
 import {planJointConnection,geometryType,jointParams,usJointType} from "./workbench-joint-connection-plan.mjs";
 import {openContextDependencies} from "./workbench-context-dependencies.mjs";
 import {openNativeBatch} from "./workbench-reviewed-native-batch.mjs";
+import {mountNativeBatchPicker} from "./workbench-reviewed-native-library-ui.mjs";
 import {openReviewedBatch} from "./workbench-reviewed-batch.mjs";
 import {mountSourceDraft,sourceField} from "./workbench-source-draft.mjs";
 import {mountStubSource,mountJointSource,mountRebarSource} from "./workbench-source-adapters.mjs";
@@ -2445,9 +2446,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     pendingAttachPick=null;
   }
   function refreshContextEditors(){
-    const model=store.getModel();q("project-basis").textContent=codeBasisDisplay(model.code_basis)+" · "+(model.grade||"Grade unspecified");
-    q("project-basis").title=q("project-basis").textContent+" · Project "+(model.project_id&&model.project_id!=="null"?model.project_id:"Workbench");
-    projectContext.title=q("project-basis").textContent+" · "+projectStatus.textContent;
+    const model=store.getModel(),basis=codeBasisDisplay(model.code_basis)+" · "+(model.grade||"Grade unspecified");
+    const basisTitle=basis+" · Project "+(model.project_id&&model.project_id!=="null"?model.project_id:"Workbench"),contextTitle=basis+" · "+projectStatus.textContent;
+    // A selection must not replace the identical live project-basis text node
+    // or rewrite unchanged tooltip attributes; model/status changes still refresh.
+    if(projectBasisNode.textContent!==basis)projectBasisNode.textContent=basis;
+    if(projectBasisNode.title!==basisTitle)projectBasisNode.title=basisTitle;
+    if(projectContext.title!==contextTitle)projectContext.title=contextTitle;
     if(activeHudKey==="member-loads-box"||popups.has("member-loads-box"))refreshMemberLoadContext(model);
     if(activeHudKey==="attach-box"||popups.has("attach-box"))refreshAttachContext(model);
     buildExactMemberEditor(model);
@@ -2586,9 +2591,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     return {version:2,sections_sha256:sectionsDigest,code_basis:model.code_basis,grade:model.grade??"S275",port_id:port,
       port_offset_xyz_m:p.eccentric_offset_xyz_m??[0,0,0],port_kind:p.connection_kind??"welded_moment",port_spec:p.spec??"",members};
   }
+  const nativeOptions={document,getModel:()=>store.getModel(),getSections:getReportSections,commit:commitContext,
+    canEdit:()=>!jsonEdited,onStatus:state,loadBearingCatalog,bearingContext};
+  const nativePicker=mountNativeBatchPicker({anchor:q("example").closest("label"),getModel:nativeOptions.getModel,onStatus:state,
+    open:(name,storage)=>openNativeBatch({...nativeOptions,initialSavedName:name,storage,onLibraryChange:()=>nativePicker.refresh()})});
+  store.subscribe(()=>nativePicker.refreshForProject());
   for(const key of ["stub","joint","foundation","sleeper"])q("review-native-"+key).onclick=()=>openNativeBatch({
-    document,getModel:()=>store.getModel(),getSections:getReportSections,commit:commitContext,canEdit:()=>!jsonEdited,onStatus:state,
-    loadBearingCatalog,bearingContext
+    ...nativeOptions,storage:nativePicker.storage,onLibraryChange:()=>nativePicker.refresh()
   });
   function sameBearingBasis(a,b) {
     if (typeof a==="number"&&typeof b==="number") return Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8;
