@@ -12,7 +12,9 @@ p=argparse.ArgumentParser();p.add_argument('--site',type=Path,required=True);p.a
 a.evidence.mkdir(parents=True,exist_ok=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
-server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=a.site.resolve()))
+class LocalServer(http.server.ThreadingHTTPServer):
+    request_queue_size=256
+server=LocalServer(('127.0.0.1',0),functools.partial(Quiet,directory=a.site.resolve()))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 errors=[];records=[]
 with sync_playwright() as pw:
@@ -89,12 +91,14 @@ with sync_playwright() as pw:
     dlg.get_by_role('button',name='Close',exact=True).click()
     # Transport performance is a generated scale control, not a structural validation.
     from test_staad_import_workbench import transport_fixture
+    page.set_viewport_size({'width':720,'height':500}) # desktop 200%-equivalent CSS width, not native zoom
     scale_path=a.evidence/'transport-5000-30.std';scale_path.write_text(transport_fixture(),encoding='utf-8')
     q('staad-import-open').click();dlg=page.get_by_role('dialog',name='Import STAAD source')
     dlg.get_by_label('STAAD input file').set_input_files(scale_path)
     import time
     t=time.perf_counter();dlg.get_by_role('button',name='Preview source').click()
     expect(dlg.get_by_role('status')).to_contain_text('Source review required',timeout=180000)
+    assert dlg.evaluate('(e)=>e.scrollWidth<=e.clientWidth+2')
     elapsed=time.perf_counter()-t
     with page.expect_download() as ev:dlg.get_by_role('button',name='Download validation JSON').click()
     scale_receipt=a.evidence/'transport-5000-30.json';ev.value.save_as(scale_receipt)

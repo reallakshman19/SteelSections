@@ -115,3 +115,16 @@ def test_unsupported_commands_are_not_numeric_geometry():
 def test_lexical_failures_are_atomic():
     for s in ('STAAD SPACE\nUNIT METER KN -','STAAD SPACE\n\x00','STAAD SPACE\nLOAD 1 TITLE "unterminated'):
         with pytest.raises(SourceError):list(statements(s))
+
+def test_cumulative_selection_budget_stops_expansion(monkeypatch):
+    import core.staad_import as si
+    monkeypatch.setattr(si,'MAX_TOTAL_SELECTIONS',3)
+    p=si.parse_staad(SOURCE)
+    assert p['parse_status']=='REVIEW'
+    assert any('Cumulative expanded entity budget' in x['reason'] for x in p['issues'])
+
+def test_comments_count_against_logical_record_limit(monkeypatch):
+    import core.staad_import as si
+    monkeypatch.setattr(si,'MAX_RECORDS',2)
+    with pytest.raises(SourceError,match='budget exceeded'):
+        si.parse_staad('*a\n*b\n*c\n')

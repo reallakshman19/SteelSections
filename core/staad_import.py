@@ -17,6 +17,7 @@ SCHEMA = 'steel-sections/staad-source-ir/v1'
 MAX_BYTES = 16 * 1024 * 1024
 MAX_RECORDS = 350_000
 MAX_LIST = 100_000
+MAX_TOTAL_SELECTIONS = 500_000
 MAX_ID = 2_147_483_647
 NUM = re.compile(r'^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$')
 INT = re.compile(r'^\d+$')
@@ -77,6 +78,8 @@ def statements(text: str) -> Iterable[Statement]:
         line = raw.strip()
         if not line: continue
         if line.startswith('*'):
+            count += 1
+            if count > MAX_RECORDS: raise SourceError('Logical statement budget exceeded')
             yield Statement(number, number, raw, (), True); continue
         if len(raw) > 65536: raise SourceError(f'Physical line {number} too long')
         if not pending: start = number
@@ -145,6 +148,7 @@ def parse_staad(text: str) -> dict:
           'releases': [], 'supports': {}, 'load_cases': {}, 'combinations': {},
           'analysis': [], 'finished': False}
     units = {}; state = None; case = None; group_kind = None; table_region = None
+    expanded_count=0
     def issue(rec, msg, disposition='unsupported'):
         rec['disposition'] = disposition
         ir['issues'].append({'record_id': rec['id'], 'line_start': rec['line_start'],
@@ -153,10 +157,16 @@ def parse_staad(text: str) -> dict:
         if not units: raise SourceError('Numeric engineering input without a qualified UNIT statement')
         return units['length_m'], units['force_kn']
     def select(t,kind):
+        nonlocal expanded_count
+        if expanded_count>=MAX_TOTAL_SELECTIONS:raise SourceError('Cumulative expanded entity budget exceeded')
         roster=ir['nodes'] if kind=='joint' else ir['members']
         if not roster: raise SourceError('Entity assignments require explicit geometry first')
         groups={k:v['ids'] for k,v in ir['groups'].items() if v['kind']==kind}
-        return expand_ids(t,universe=roster,groups=groups)
+        result=expand_ids(t,universe=roster,groups=groups)
+        expanded_count+=len(result)
+        if expanded_count>MAX_TOTAL_SELECTIONS:
+            raise SourceError('Cumulative expanded entity budget exceeded')
+        return result
     def add_assignment(dst, ids, value, record):
         if any(i in dst for i in ids): raise SourceError('Repeated assignment needs explicit reconciliation; prior assignment preserved')
         for i in ids: dst[i]={**value,'record_id':record['id']}
@@ -214,7 +224,7 @@ def parse_staad(text: str) -> dict:
             if k=='SELFWEIGHT':
                 target=source_case();l,f=require_units()
                 if len(t)<3 or t[1] not in ('X','Y','Z'):raise SourceError('Unsupported SELFWEIGHT direction')
-                factor=numeric(t[2]);ids=select(t[4:] if len(t)>3 and t[3]=='LIST' else t[3:],'member') if len(t)>3 else list(ir['members'])
+                factor=numeric(t[2]);ids=select(t[4:] if len(t)>3 and t[3]=='LIST' else t[3:],'member') if len(t)>3 else select(['ALL'],'member')
                 target['selfweight'].append({'axis':t[1],'factor':factor,'members':ids,'record_id':r});state='load';continue
             if t[:2]==['PERFORM','ANALYSIS']:
                 if t[2:] not in ([],['PRINT','STATICS','CHECK'],['PRINT','ALL']):issue(rec,'Nonqualified PERFORM ANALYSIS options')
@@ -223,10 +233,12 @@ def parse_staad(text: str) -> dict:
             if k in ('PDELTA','PUSHOVER','CHANGE','CHECK','SELECT','PARAMETER','DEFINE','ELEMENT','FLOOR','AREA','WIND','SEISMIC','SPECTRUM','CUT','MEMBER','LOAD','SET') and not INT.fullmatch(k) and not (state=='constants' and k=='MATERIAL'):
                 issue(rec,f'Unsupported command or section: {stmt.text}');state='unsupported';continue
             if state=='nodes':
+                if len(ir['nodes'])>=MAX_LIST:raise SourceError('Explicit node budget exceeded')
                 l,_=require_units()
                 if len(t)!=4:raise SourceError('Expected explicit node ID and three coordinates (generated coordinates not inferred)')
                 i=ident(t[0]);xyz=[numeric(x)*l for x in t[1:]];add_assignment(ir['nodes'],[i],{'xyz_source_m':xyz},rec)
             elif state=='members':
+                if len(ir['members'])>=MAX_LIST:raise SourceError('Explicit member budget exceeded')
                 if len(t)!=3:raise SourceError('Expected explicit member ID and two endpoint node IDs')
                 i,a,b=map(ident,t)
                 if a==b or a not in ir['nodes'] or b not in ir['nodes']:raise SourceError('Invalid or undefined member endpoints')
