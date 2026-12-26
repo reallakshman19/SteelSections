@@ -24,4 +24,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-native.lock
-      - run: python -m pytest tests/test_staad_import.py -q
+      - run: python -m pytest tests/test_staad_import.py tests/test_staad_import_mapping.py -q
+
