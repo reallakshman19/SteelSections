@@ -21,25 +21,33 @@ function viewSpec(doc,members){
  const configured=(doc.DrawingContract?.sheets??[]).flatMap(s=>s.views??[]).filter(v=>['PLAN','ELEVATION'].includes(v.kind));
  if(configured.length)return configured;
  const zs=[...new Set(members.filter(m=>near(m.startMm[2],m.endMm[2])).map(m=>m.startMm[2]))].sort((a,b)=>b-a);
- return [...(zs.length?zs:[Math.max(...members.flatMap(m=>[m.startMm[2],m.endMm[2]]))]).slice(0,2).map((z,i)=>({viewId:'P'+(i+1),kind:'PLAN',levelZMm:z,scale:'AUTO'})),{viewId:'E1',kind:'ELEVATION',planeAxis:'Y',planeMm:Math.min(...members.flatMap(m=>[m.startMm[1],m.endMm[1]])),scale:'AUTO'},{viewId:'E2',kind:'ELEVATION',planeAxis:'X',planeMm:Math.max(...members.flatMap(m=>[m.startMm[0],m.endMm[0]])),scale:'AUTO'}];
+ return [...(zs.length?zs:[Math.max(...members.flatMap(m=>[m.startMm[2],m.endMm[2]]))]).map((z,i)=>({viewId:'P'+(i+1),kind:'PLAN',levelZMm:z,scale:'AUTO'})),{viewId:'E1',kind:'ELEVATION',planeAxis:'Y',planeMm:Math.min(...members.flatMap(m=>[m.startMm[1],m.endMm[1]])),scale:'AUTO'},{viewId:'E2',kind:'ELEVATION',planeAxis:'X',planeMm:Math.max(...members.flatMap(m=>[m.startMm[0],m.endMm[0]])),scale:'AUTO'}];
 }
 const line=(x,y,X,Y,cls='m')=>`<line x1="${f(x)}" y1="${f(y)}" x2="${f(X)}" y2="${f(Y)}" class="${cls}"/>`;
 const label=(x,y,t,cls='t',anchor='start')=>`<text x="${f(x)}" y="${f(y)}" class="${cls}" text-anchor="${anchor}">${esc(t)}</text>`;
 const box=(x,y,w,h,cls='proxy')=>`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" class="${cls}"/>`;
 function dim(x,y,X,Y,value){return line(x,y,X,Y,'dim')+line(x-.8,y+.8,x+.8,y-.8,'dim')+line(X-.8,Y+.8,X+.8,Y-.8,'dim')+label((x+X)/2+(near(x,X)?-2:0),(y+Y)/2-1,value,'small','middle')}
-export function buildSourceGA(source,{maxViews=4}={}){
+export function buildSourceGA(source,{maxViews=12}={}){
  const review=inspectStructuralDocument(source);if(!review.geometryValid||!review.members.length)throw Error('Valid selected steel geometry required for GA');
  const members=review.members,secs=new Map((source.SectionCatalog??[]).map(s=>[s.sectionId,s])),anchorById=new Map(source.Anchors.map(a=>[a.id,a.point])),refSet=new Set(review.referenceIds);
  const referenceLines=source.Components.filter(c=>refSet.has(c.id)).flatMap(c=>{const pts=c.anchorIds.map(id=>anchorById.get(id)).filter(Boolean);return pts.length===2?[{mark:c.draftingRole?.memberMark??c.rawAttributes?.['STEEL-MARK']??c.id,start:[pts[0].x,pts[0].y,pts[0].z],end:[pts[1].x,pts[1].y,pts[1].z]}]:[];});
- const views=viewSpec(source,members).slice(0,maxViews);
+ const allViews=viewSpec(source,members),limit=Math.max(1,Math.min(24,Number.isInteger(maxViews)?maxViews:12)),views=allViews.slice(0,limit),pageCount=Math.max(1,Math.ceil(views.length/4));
  const grid=source.GridSystem,levels=grid?.levels??[],gx=grid?.xGrids??[],gy=grid?.yGrids??[];
  const xvals=members.flatMap(m=>[m.startMm[0],m.endMm[0]]),yvals=members.flatMap(m=>[m.startMm[1],m.endMm[1]]),zvals=members.flatMap(m=>[m.startMm[2],m.endMm[2]]);
  const xmin=Math.min(...xvals),xmax=Math.max(...xvals),ymin=Math.min(...yvals),ymax=Math.max(...yvals),zmin=Math.min(...zvals),zmax=Math.max(...zvals);
- const out=[`<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297"><style>text{font-family:Arial,sans-serif;fill:#193249}.title{font-size:5px;font-weight:bold}.head{font-size:3.1px;font-weight:bold}.t{font-size:2.5px}.small{font-size:2.1px}.hold{fill:#a64917;font-size:2.5px;font-weight:bold}.m{stroke:#253e55;stroke-width:.55;fill:none}.grid{stroke:#9eacb7;stroke-width:.2;stroke-dasharray:2 1}.dim{stroke:#647481;stroke-width:.25;fill:none}.ref{stroke:#82754a;stroke-width:.35;stroke-dasharray:2 1;fill:none}.proxy{stroke:#253e55;stroke-width:.35;fill:#e4edf5}</style><rect x="2" y="2" width="416" height="293" fill="white" stroke="#35495c" stroke-width=".5"/>`,
+ const out=[`<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="${297*pageCount}mm" viewBox="0 0 420 ${297*pageCount}"><style>text{font-family:Arial,sans-serif;fill:#193249}.title{font-size:5px;font-weight:bold}.head{font-size:3.1px;font-weight:bold}.t{font-size:2.5px}.small{font-size:2.1px}.hold{fill:#a64917;font-size:2.5px;font-weight:bold}.m{stroke:#253e55;stroke-width:.55;fill:none}.grid{stroke:#9eacb7;stroke-width:.2;stroke-dasharray:2 1}.dim{stroke:#647481;stroke-width:.25;fill:none}.ref{stroke:#82754a;stroke-width:.35;stroke-dasharray:2 1;fill:none}.proxy{stroke:#253e55;stroke-width:.35;fill:#e4edf5}</style>`];
+ const pageHeader=()=>[`<rect x="2" y="2" width="416" height="293" fill="white" stroke="#35495c" stroke-width=".5"/>`,
  label(9,10,(source.Header?.projectId||'STRUCTURAL MODEL')+' — SOURCE GA','title'),label(411,10,'GEOMETRY DRAFT / NOT FOR CONSTRUCTION','hold','end'),label(9,15,'Source snapshots • workpoint projection • analysis NOT RUN • physical contours only where qualified','small')];
  const receipts=[];
+ const footer=page=>{
+   out.push(line(207,18,207,252,'dim'),line(6,133,414,133,'dim'),line(6,253,414,253,'dim'),label(9,260,'HOLDS / DRAWING BASIS','head'));
+   const sourceHolds=(source.HoldLedger??[]).filter(h=>h.status!=='RESOLVED');for(let i=0;i<Math.min(5,sourceHolds.length);i++)out.push(label(9,266+i*4,sourceHolds[i].holdId+' '+String(sourceHolds[i].description??'Unresolved source hold').slice(0,160),'small'));
+   if(!sourceHolds.length)out.push(label(9,266,'No authoritative structural fixity, loads, or analysis approval supplied. Resolve source geometry and design inputs.','hold'));
+   out.push(label(9,288,Math.max(0,allViews.length-views.length)+' optional views withheld; '+Math.max(0,sourceHolds.length-5)+' additional source holds in receipt.','small'),label(411,291,'SHT-01 | '+page+' / '+pageCount+' | source projection | DRAFT','small','end'),'</g>');
+ };
  views.forEach((v,i)=>{
-   const col=i%2,row=Math.floor(i/2),x0=col*207+9,y0=row*115+23;
+   if(i%4===0){if(i>0)footer(i/4);out.push('<g transform="translate(0 '+(Math.floor(i/4)*297)+')">',...pageHeader());}
+   const col=i%2,row=Math.floor(i%4/2),x0=col*207+9,y0=row*115+23;
    let used=[],draw='',name=v.kind,vertical=false,hmin,hmax,vmin,vmax,P,gridSpec=[],planZ=null,planeAxis=null,planeValue=null;
    if(v.kind==='PLAN'){
      let level=levels.find(l=>l.id===v.levelId);const z=v.levelZMm??level?.nominalZMm;
@@ -66,12 +74,21 @@ export function buildSourceGA(source,{maxViews=4}={}){
      const a=xy(m.startMm),b=xy(m.endMm),s=secs.get(m.section);
      // Distinct physical mark per source piece; section proxy only where declared.
      if(!vertical&&near(a[0],b[0])&&near(a[1],b[1])){
-       const dd=Number.isFinite(s?.D_mm)?s.D_mm/denom:2,ww=Number.isFinite(s?.B_mm)?s.B_mm/denom:2;
-       draw+=box(a[0]-dd/2,a[1]-ww/2,dd,ww)+label(a[0]+dd/2+1,a[1]-2,m.mark,'small');
+       const major=unit(m.localFrame?.majorAxis),web=unit(m.localFrame?.webPlaneAxis);
+       if(s?.profileShape==='I_SECTION'&&m.insertionPoint==='CENTROID'&&major&&web&&Number.isFinite(s.D_mm)&&Number.isFinite(s.B_mm)){
+         const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,w])=>P(m.startMm[0]+u*s.B_mm/2*major[0]+w*s.D_mm/2*web[0],m.startMm[1]+u*s.B_mm/2*major[1]+w*s.D_mm/2*web[1]));
+         draw+='<polygon class="proxy" points="'+corners.map(p=>p.map(f).join(',')).join(' ')+'"/>'+label(a[0]+2,a[1]-2,m.mark,'small');
+       }else draw+='<circle cx="'+f(a[0])+'" cy="'+f(a[1])+'" r="1" fill="#253e55"/>'+label(a[0]+2,a[1]-2,m.mark+' WP','small');
      }else{
        draw+=line(...a,...b,'m')+label((a[0]+b[0])/2+(near(a[0],b[0])?2:0),(a[1]+b[1])/2-1,m.mark,'small',near(a[0],b[0])?'start':'middle');
        if(vertical&&near(m.startMm[2],m.endMm[2])){const tos=sourceTOS(m,s);if(tos!==null)draw+=label(Math.max(a[0],b[0])+2,Math.min(a[1],b[1])-2,'TOS '+f(tos),'small');}
        if(vertical&&near(a[0],b[0])){const support=(source.Supports??[]).find(x=>x.componentId===m.id);if(support)draw+=label(a[0]+2,Math.max(a[1],b[1])-1,support.detailRef+' HOLD','hold');}
+     }
+   }
+   for(const support of source.Supports??[]){const p=support.anchorPointMm;if(!p||![p.x,p.y,p.z].every(Number.isFinite))continue;
+     if(!vertical&&near(p.z,planZ)||vertical&&near(planeAxis==='Y'?p.y:p.x,planeValue)){
+       const q=vertical?P(planeAxis==='Y'?p.x:p.y,p.z):P(p.x,p.y);
+       draw+=box(q[0]-1,q[1]-1,2,2)+label(q[0]+2,q[1]+3,support.detailRef??support.id,'small');
      }
    }
    if(!vertical&&near(planZ,zmax))for(const ref of referenceLines){const a=P(ref.start[0],ref.start[1]),b=P(ref.end[0],ref.end[1]);draw+=line(...a,...b,'ref')+label((a[0]+b[0])/2+(near(a[0],b[0])?-3:0),(a[1]+b[1])/2+3,ref.mark+' REF','small',near(a[0],b[0])?'end':'middle');}
@@ -81,9 +98,6 @@ export function buildSourceGA(source,{maxViews=4}={}){
    if(!vertical&&receipts.at(-1).derivedMaxTosMm!==null)draw+=label(X,Y+h+13,'Derived max source TOS '+f(receipts.at(-1).derivedMaxTosMm)+' mm (HOLD if source provisional)','small');
    out.push(draw);
  });
- out.push(line(207,18,207,252,'dim'),line(6,133,414,133,'dim'),line(6,253,414,253,'dim'),label(9,260,'HOLDS / DRAWING BASIS','head'));
- const sourceHolds=(source.HoldLedger??[]).filter(h=>h.status!=='RESOLVED');for(let i=0;i<Math.min(6,sourceHolds.length);i++)out.push(label(9,266+i*4,sourceHolds[i].holdId+' '+String(sourceHolds[i].description??'Unresolved source hold').slice(0,160),'small'));
- if(!sourceHolds.length)out.push(label(9,266,'No authoritative structural fixity, loads, or analysis approval supplied. Resolve source geometry and design inputs.','hold'));
- out.push(label(411,291,'SHT-01 | source projection | DRAFT','small','end'),'</svg>');
- return {svg:out.join(''),receipt:{schema:'steel-sections/ga-source-draft-v1',sourceSchema:source.schemaVersion,sourceOnly:true,analysis:'NOT_RUN',physicalMarks:members.length,referenceCount:review.referenceIds.length,views:receipts,withheldViews:Math.max(0,viewSpec(source,members).length-maxViews),issues:review.issues}};
+ footer(pageCount);out.push('</svg>');
+ return {svg:out.join(''),receipt:{schema:'steel-sections/ga-source-draft-v1',sourceSchema:source.schemaVersion,sourceOnly:true,analysis:'NOT_RUN',physicalMarks:members.length,referenceCount:review.referenceIds.length,views:receipts,pageCount,sourceHolds:source.HoldLedger??[],withheldViews:Math.max(0,allViews.length-views.length),issues:review.issues}};
 }

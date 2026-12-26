@@ -13,7 +13,7 @@ export function mountPackageAttachments(host,{task,download,prefix='uxmlPackage'
   for(const e of entries){const o=el(d,'option',e.label+' · '+(e.bytes/1024).toFixed(1)+' KB');o.value=e.path;select.append(o)}
   button.disabled=!entries.length;status.textContent='Model verification: '+(verified.includes(m.model)?'SHA-256 verified':'not checked');
  }
- button.onclick=async()=>{const token=epoch,path=select.value,f=file;if(!f||!path||button.disabled)return;button.disabled=true;status.textContent='Verifying selected attachment…';try{const r=await task({kind:'read-attachment',file:f,path});if(token!==epoch)return;download(r.item.path.split('/').at(-1),r.bytes,'application/octet-stream');status.textContent='SHA-256 verified. Downloaded historical attachment: '+r.item.label;}catch(e){if(token===epoch)status.textContent='Attachment held: '+e.message;}finally{if(token===epoch)button.disabled=false;}};
+ button.onclick=async()=>{const token=epoch,path=select.value,f=file;if(!f||!path||button.disabled)return;button.disabled=true;status.textContent='Verifying selected attachment…';try{const r=await task({kind:'read-attachment',file:f,path});if(token!==epoch)return;download(r.item.path.split('/').at(-1),r.bytes,'application/octet-stream');status.textContent='SHA-256 verified. '+(r.semanticVerification==='MODEL_INDEX_SEMANTIC_SHA256_VERIFIED'?'Model-index semantic digest verified. ':'')+'Downloaded historical attachment: '+r.item.label;}catch(e){if(token===epoch)status.textContent='Attachment held: '+e.message;}finally{if(token===epoch)button.disabled=false;}};
  return {clear,setPackage};
 }
 export function runOneExchangeTask(request){

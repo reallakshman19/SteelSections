@@ -1,4 +1,4 @@
-import {V1,V21} from './structural-xml.mjs';
+import {V1,V21,validateConsumerHistoricalExtension} from './structural-xml.mjs';
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 const vec=x=>Array.isArray(x)&&x.length===3&&x.every(finite);
@@ -34,6 +34,8 @@ export function inspectStructuralDocument(doc,{geometryToleranceMm=1e-6}={}){
   }
   if(![V1,V21].includes(doc?.schemaVersion))error('VERSION','Unknown UXML version');
   const modern=doc?.schemaVersion===V21;
+  if(modern&&Object.hasOwn(doc,'MtoSnapshot')){try{validateConsumerHistoricalExtension('MtoSnapshot',doc.MtoSnapshot);hold('HISTORICAL_CONSUMER_MTO','Consumer-returned MtoSnapshot has no verified quantity basis, source identity, or current procurement authority. Recalculate from actual source geometry.');}catch(e){error('HISTORICAL_CONSUMER_MTO_INVALID',e.message);}}
+  if(modern&&Object.hasOwn(doc,'LossContract')){try{validateConsumerHistoricalExtension('LossContract',doc.LossContract);for(const row of doc.LossContract)hold('HISTORICAL_CONSUMER_LOSS',row.kind+': '+row.message,row.id??null);}catch(e){error('HISTORICAL_CONSUMER_LOSS_INVALID',e.message);}}
   const axes=doc?.Header?.axes;
   if(!axes){
     hold('AXES_MISSING','Legacy file has no declared coordinate basis; confirm before engineering use');

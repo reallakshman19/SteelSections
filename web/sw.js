@@ -1,6 +1,6 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v122-str122";
+const CACHE_VERSION = "steelsections-static-v123-str123";
 const SHELL_ASSETS = [
   "./index.html",
   "./structframe-icon.svg",
@@ -148,8 +148,10 @@ const SHELL_ASSETS = [
   "./uxml/structural-civil.mjs",
   "./uxml/structural-civil-panel.mjs",
   "./uxml/structural-steel.mjs",
+  "./uxml/structural-quantity.mjs",
   "./uxml/structural-steel-panel.mjs",
   "./uxml/workbench-exchange.mjs",
+  "./uxml/engineering-result-metadata.mjs",
   "./uxml/workbench-exchange-panel.mjs",
   "./uxml/workbench-native-drawing.mjs",
   "./uxml/structural-datum-panel.mjs",
