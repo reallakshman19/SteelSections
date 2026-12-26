@@ -81,6 +81,9 @@ def bearing_bolt(action,*,diameter_mm,group,threads,shear_planes,method,confirme
 
 def joint_limits(spec,actions):
     """Native face action adapter, not an alternative solver."""
+    if spec.get("type") in ("us_eccentric_bearing_group","us_eccentric_fillet_group"):
+        if not isinstance(spec.get("reference"),str) or not spec["reference"].strip():raise ValueError("Explicit physical reference required")
+        return (eccentric_bearing_group if spec["type"]=="us_eccentric_bearing_group" else eccentric_fillet_group)(actions,spec)
     if spec.get("sole_concentric_path") is not True or not isinstance(spec.get("reference"),str) or not spec["reference"].strip():
         raise ValueError("Declare and reference sole concentric connection load path")
     common={"method":"LRFD","confirmed":True}
@@ -115,6 +118,14 @@ def source_control(case_id,method):
     case=next((c for c in doc["cases"] if c["id"]==case_id),None)
     if case is None or method not in case["expected"]:raise ValueError("Unknown source control/method")
     v=case["input"];expected=case["expected"][method];kip=4.4482216152605
+    if case["kind"].startswith("ECCENTRIC_"):
+        r=(eccentric_bearing_group if case["kind"]=="ECCENTRIC_BOLT" else eccentric_fillet_group)(v["actions"],v["spec"])
+        group=r["elastic_group"];rows=r["clause_checks"]
+        if case["kind"]=="ECCENTRIC_BOLT":
+            values={"J_mm2":group["J_mm2"],"peak_shear_kn":max(b["shear_kn"] for b in group["bolts"]),"bolt_available_kn":rows["US.J3.GROUP.SHEAR"]["available_kn"],"bearing_available_kn":rows["US.J3.GROUP.BEARING"]["available_kn"],"tearout_available_lower_bound_kn":rows["US.J3.GROUP.TEAROUT"]["available_kn"]}
+        else:
+            values={k:group[k] if k in group else rows["US.J2.GROUP.WELD"]["steps"][k] for k in expected}
+        return {"case_id":case_id,"method":method,"method_class":"ELASTIC_GROUP_AND_CODE_FORMULA_SCREEN","source":"AISC 360-22 equations, independent synthetic hand controls (not published project benchmark)","source_record":R22_SOURCE,"current":r,"comparison":[{"quantity":k,"expected":val,"actual":values[k],"error_pct":100*abs(values[k]/val-1)} for k,val in expected.items()],"engineering_qualified":False}
     if case["kind"]=="WELD":
         rows=fillet_longitudinal([0,0,expected["demand_kip"]*kip,0,0,0],leg_mm=v["leg_in"]*INCH,length_mm=v["length_in"]*INCH,
             plate_thickness_mm=v["plate_in"]*INCH,edge_plate_mm=v["edge_in"]*INCH,plate_fu_mpa=v["fu_ksi"]*KSI,electrode_mpa=v["electrode_ksi"]*KSI,
@@ -128,3 +139,125 @@ def source_control(case_id,method):
                  "error_pct":100*abs(rows[cid]["available_kn"]/kip/value-1)} for cid,value in targets.items()]
     return {"case_id":case_id,"method":method,"method_class":"CODE_FORMULA_SCREEN","source":doc["source"],"source_url":doc["source_url"],
             "current":rows,"comparison":comparison,"engineering_qualified":False}
+# R22: bounded planar paths; generic elastic distribution is reused only for demand.
+R22_SOURCE={"edition":"AISC 360-22","spec_sha256":"c729ca85fe1d196177dd002631c009a12d80023e79ad3b3ba7c7fb353a6f744a","errata_sha256":["b2c8a9db622f583ebff013be1d1b4ffd3b992f7c7344d6cb815991ed400a1be6","d53ff5cc753cfcf6af70fd10355895b0120074527946f997084482fb626732e6"]}
+R22_BOLT_SCOPE="Elastic in-plane bearing-type path, two explicit contacting flat steel plies, Group 120 N 3/4 inch standard holes, service deformation considered; isolated bolt shear and local plate bearing/tearout only. No full connection, prying, normal force, slip, block/net section, plate bending, fatigue or fabrication approval."
+R22_WELD_SCOPE="Isolated in-plane elastic fillet weld group; conservative kds=1, equal legs, continuous effective lines, L/w 4 to 100. Parent plates, load transfer, fatigue, opening, fabrication and full joint not qualified."
+
+def _r22_action(action,spec):
+    a=_actions(action)
+    if spec.get("sole_planar_path") is not True or spec.get("dimensional_basis")!="US_CUSTOMARY":
+        raise ValueError("Confirm sole planar load path and US-customary dimensional basis")
+    if max(abs(a[i]) for i in (0,4,5))>1e-7:
+        raise ValueError("Normal/bending/contact/prying outside R22 planar scope")
+    return a
+
+def _r22_rect(bounds):
+    if not isinstance(bounds,list) or len(bounds)!=4 or any(type(x) not in (int,float) or not math.isfinite(x) for x in bounds) or bounds[1]<=bounds[0] or bounds[3]<=bounds[2]:
+        raise ValueError("Explicit physical rectangular plate bounds [umin,umax,vmin,vmax] required")
+    return bounds
+
+def _r22_distances(p,bounds):
+    return [p[0]-bounds[0],bounds[1]-p[0],p[1]-bounds[2],bounds[3]-p[1]]
+
+def _r22_row(clause,demand,capacity,scope,steps,**more):
+    return {**_check(clause,demand,capacity,scope,steps),**more}
+
+def _r22_result(checks,spec,basis,**more):
+    rows=list(checks.values())
+    return {"status":"FAIL" if any(r["status"]=="FAIL" for r in rows) else "NOT_EVALUATED" if any(r["status"]=="NOT_EVALUATED" for r in rows) else "REVIEW","ur":max((r["ur"] for r in rows if r.get("ur") is not None),default=None),
+            "clause_checks":checks,"declared_inputs":{k:v for k,v in spec.items() if k not in ("connection_context","axis_xyz","member_id","port_id","section","end","rotation_deg","rotated_90","code_basis","plane","offset_nuv_mm")},"basis":basis,"engineering_qualified":False,"source_record":R22_SOURCE,**more}
+
+def _r22_ligament(p,force,points,bounds,h):
+    edge=_r22_distances(p,bounds)
+    nearest=min([min(edge)-h/2]+[math.dist(p,q)-h for q in points if q!=p])
+    if math.hypot(*force)<=1e-10:return None,"ZERO_FORCE"
+    # Exact axis path only when no off-row forward hole intersects the longitudinal ligament strip.
+    axis=0 if abs(force[1])<=1e-10 else 1 if abs(force[0])<=1e-10 else None
+    if axis is not None:
+        sign=1 if force[axis]>0 else -1
+        forward=[q for q in points if sign*(q[axis]-p[axis])>1e-9]
+        if all(abs(q[1-axis]-p[1-axis])<=1e-9 or abs(q[1-axis]-p[1-axis])>=h for q in forward):
+            lc=min([edge[2*axis+(1 if sign>0 else 0)]-h/2]+[sign*(q[axis]-p[axis])-h for q in forward if abs(q[1-axis]-p[1-axis])<=1e-9])
+            return lc,"EXACT_AXIS"
+    return nearest,"CONSERVATIVE_ALL_DIRECTIONS"
+
+def eccentric_bearing_group(action,spec):
+    from core.workbench_joint_connections import bolt_group
+    a=_r22_action(action,spec)
+    if spec.get("group")!="120" or spec.get("threads")!="N" or spec.get("shear_planes")!=1 or spec.get("hole_type")!="STANDARD" or spec.get("service_deformation_considered") is not True or spec.get("firm_contact") is not True:
+        raise ValueError("Explicit standard holes, one Group 120 N shear plane, firm two-ply contact and service hole deformation consideration required")
+    d=_positive(spec.get("diameter_mm"));h=13/16*INCH
+    if abs(d-.75*INCH)>1e-8:raise ValueError("Only 3/4 inch standard holes qualified")
+    raw=spec.get("bolts_uv_mm")
+    if not isinstance(raw,list) or not 2<=len(raw)<=200 or any(not isinstance(p,list) or len(p)!=2 or any(type(x) not in (int,float) or not math.isfinite(x) for x in p) for p in raw):raise ValueError("2–200 explicit bolt coordinates required")
+    points=[tuple(p) for p in raw]
+    distances=[math.dist(p,q) for i,p in enumerate(points) for q in points[i+1:]]
+    if min(distances)<8*d/3-1e-9 or min(distances)-h<d-1e-9:raise ValueError("J3.4 minimum center spacing or clear hole distance not met")
+    if max(distances)>38*INCH:raise ValueError("Pattern longer than reviewed short-connection scope; Table J3.2(c) reduction held")
+    plies=spec.get("plate_plies")
+    if not isinstance(plies,list) or len(plies)!=2:raise ValueError("Two actual distinct connected plate plies required")
+    if any(not isinstance(p,dict) or not isinstance(p.get("reference"),str) or not p["reference"].strip() for p in plies):raise ValueError("Both plate plies require a physical reference")
+    if spec.get("detail_plate_bounds_uv_mm")!=plies[0].get("bounds_uv_mm") or spec.get("detail_plate_reference")!=plies[0].get("reference"):
+        raise ValueError("Displayed ply 1 geometry must match actual declared physical plate")
+    plate_records=[]
+    for ply in plies:
+        b=_r22_rect(ply.get("bounds_uv_mm"));t=_positive(ply.get("thickness_mm"));fu=_positive(ply.get("fu_mpa"))
+        if any(min(_r22_distances(p,b))<INCH-1e-9 for p in points):raise ValueError("J3.5 minimum standard-hole edge distance outside reviewed table; special exception held")
+        if any(min(_r22_distances(p,b))>min(12*t,6*INCH)+1e-9 for p in points):raise ValueError("J3.6 maximum nearest edge distance exceeded")
+        plate_records.append((b,t,fu))
+    # The generic mechanical group evaluates signed elastic forces; project capacity UR is not reused.
+    area=math.pi*d*d/4; cap=.75*54*KSI*area/1000
+    group=bolt_group(a,raw,cap,1.)
+    if group["equilibrium_status"]!="PASS":raise ValueError("Elastic bolt group equilibrium not verified")
+    bolts=group["bolts"];peak=max(bolts,key=lambda b:b["shear_kn"])
+    checks={"US.J3.GROUP.SHEAR":_r22_row("J3-1 / Table J3.2",peak["shear_kn"],cap,R22_BOLT_SCOPE,{"bolt_area_mm2":area,"J_mm2":group["J_mm2"],"governing_u_mm":peak["uv_mm"][0],"governing_v_mm":peak["uv_mm"][1]})}
+    bearing=[];tearout=[]
+    for i,(b,t,fu) in enumerate(plate_records):
+        part=[]
+        for point,bolt in zip(points,bolts):
+            force=[x*(1 if i==0 else -1) for x in bolt["shear_uv_kn"]];demand=bolt["shear_kn"];bc=.75*2.4*d*t*fu/1000
+            lc,kind=_r22_ligament(point,force,points,b,h)
+            tc=.75*1.2*lc*t*fu/1000 if lc is not None else None
+            steps={"ply_index":i+1,"u_mm":point[0],"v_mm":point[1],"force_u_kn":force[0],"force_v_kn":force[1],"plate_t_mm":t,"plate_fu_mpa":fu}
+            br=_r22_row("J3-6a",demand,bc,R22_BOLT_SCOPE,steps)
+            tr=_r22_row("J3-6c",demand,tc,R22_BOLT_SCOPE,{**steps,"lc_mm":lc},ligament_basis=kind) if tc is not None else {"clause":"J3-6c","status":"REVIEW","ur":None,"demand_kn":0.,"available_kn":None,"steps":steps,"scope":R22_BOLT_SCOPE,"ligament_basis":kind,"engineering_qualified":False}
+            if kind=="CONSERVATIVE_ALL_DIRECTIONS" and tr["status"]=="FAIL":
+                tr.update(status="NOT_EVALUATED",conservative_screen_ur=tr["ur"],ur=None,reason="Conservative lower-bound capacity exceeded; actual directional tearout not established")
+            elif kind=="CONSERVATIVE_ALL_DIRECTIONS":
+                tr.update(conservative_screen_ur=tr["ur"],ur=None,reason="Lower-bound capacity satisfies screen; exact directional resistance held")
+            bearing.append(br);tearout.append(tr);part.append({"uv_mm":list(point),"signed_force_uv_kn":force,"bearing":br,"tearout":tr})
+        plies_record={"reference":plies[i]["reference"],"bounds_uv_mm":b,"thickness_mm":t,"fu_mpa":fu,"bolts":part}
+        plate_records[i]=plies_record
+    checks["US.J3.GROUP.BEARING"]=max(bearing,key=lambda r:r["ur"])
+    checks["US.J3.GROUP.TEAROUT"]=max(tearout,key=lambda r:(r["status"]=="FAIL",r["status"]=="NOT_EVALUATED",r.get("ur") or r.get("conservative_screen_ur") or 0.))
+    return _r22_result(checks,spec,R22_BOLT_SCOPE,elastic_group={"bolts":bolts,"centroid_uv_mm":group["centroid_uv_mm"],"J_mm2":group["J_mm2"],"shear_equilibrium_residual_kn_knm":group["shear_equilibrium_residual_kn_knm"]},plate_plies=plate_records,fit={"clauses":"J3.3 / J3.4 / J3.5 / J3.6 nearest edge","nominal_hole_mm":h,"minimum_spacing_mm":min(distances),"required_spacing_mm":8*d/3,"minimum_clear_hole_spacing_mm":min(distances)-h,"minimum_center_to_edge_mm":min(min(_r22_distances(p,b["bounds_uv_mm"])) for p in points for b in plate_records),"required_standard_edge_mm":INCH,"status":"BOUNDED_FIT_ACCEPTED"},
+        held=["J3.6 longitudinal maximum spacing: corrosion/contact length and axis not qualified","J4 block/net section and plate yielding","Prying, slip, fatigue, weld/plate deformation and full connection"])
+
+def eccentric_fillet_group(action,spec):
+    from core.workbench_joint_connections import weld_group
+    a=_r22_action(action,spec)
+    w,t,edge,exx=map(_positive,(spec.get("leg_mm"),spec.get("plate_thickness_mm"),spec.get("edge_plate_mm"),spec.get("electrode_mpa")))
+    if edge<t:raise ValueError("Thinnest joined plate cannot exceed welded edge plate")
+    minimum=INCH*(1/8 if t<=INCH/4 else 3/16 if t<=INCH/2 else 1/4 if t<=INCH*3/4 else 5/16)
+    maximum=edge if edge<INCH/4 else edge-INCH/16
+    if not minimum-1e-9<=w<=maximum+1e-9:raise ValueError("Fillet leg outside Table J2.4 / J2.2b fit")
+    b=_r22_rect(spec.get("detail_plate_bounds_uv_mm"))
+    if not spec.get("detail_plate_reference"):raise ValueError("Actual welded plate rectangle reference required")
+    lines=spec.get("segments_uv_mm")
+    if not isinstance(lines,list) or not lines:raise ValueError("Explicit continuous effective weld lines required")
+    for l in lines:
+        if not isinstance(l,list) or len(l)!=4 or any(type(x) not in (int,float) or not math.isfinite(x) for x in l):raise ValueError("Invalid weld line")
+        p,q=l[:2],l[2:];length=math.dist(p,q)
+        if not 4*w-1e-9<=length<=100*w+1e-9:raise ValueError("Effective weld length outside 4 to 100 legs; short or long end-loaded path held")
+        if min(_r22_distances(p,b)+_r22_distances(q,b))< -1e-9 or not any(abs(x)<1e-8 and abs(y)<1e-8 for x,y in zip(_r22_distances(p,b),_r22_distances(q,b))):
+            raise ValueError("Effective line must lie on an actual declared rectangular plate edge")
+    available=.75*.6*exx
+    group=weld_group(a,lines,w/math.sqrt(2),available)
+    if group["equilibrium_status"]!="PASS":raise ValueError("Elastic weld group equilibrium not verified")
+    critical=max(group["endpoints"],key=lambda r:r["resultant_mpa"])
+    # Equivalent force = peak elastic traction times total throat area (same ratio); explicit stress also retained.
+    area=group["area_mm2"]
+    row=_r22_row("J2-4 / Table J2.5",critical["resultant_mpa"]*area/1000,available*area/1000,R22_WELD_SCOPE,
+        {"area_mm2":area,"J_mm4":group["J_mm4"],"peak_mpa":critical["resultant_mpa"],"available_mpa":available,"governing_u_mm":critical["uv_mm"][0],"governing_v_mm":critical["uv_mm"][1],"kds":1.})
+    return _r22_result({"US.J2.GROUP.WELD":row},spec,R22_WELD_SCOPE,elastic_group={k:v for k,v in group.items() if k not in ("ur","status","basis")},held=["J4 connected plate and base metal failure","Lap length/termination/deformation and actual welding process","Full joint, opening and fatigue"])

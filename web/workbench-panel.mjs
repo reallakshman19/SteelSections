@@ -376,7 +376,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <span data-wb="joint-bound" class="muted"></span>
     </div>
     <div class="wb-tools">
-      <label>Type <select data-wb="joint-type"><option value="">Select</option><option value="weld">Fillet weld group</option><option value="bolt">Bolt group</option><option value="us_longitudinal_fillet">AISC J2 · two longitudinal fillets</option><option value="us_single_bearing_bolt">AISC J3 · single Group 120 N bolt</option></select></label>
+      <label>Type <select data-wb="joint-type"><option value="">Select</option><option value="weld">Fillet weld group</option><option value="bolt">Bolt group</option><option value="us_longitudinal_fillet">AISC J2 · two longitudinal fillets</option><option value="us_single_bearing_bolt">AISC J3 · single Group 120 N bolt</option><option value="us_eccentric_bearing_group">AISC J3 · eccentric planar bolt group</option><option value="us_eccentric_fillet_group">AISC J2 · eccentric planar weld group</option></select></label>
       <label>Plane normal <select data-wb="joint-plane"><option value="">Select</option><option value="x">End face x</option><option value="y">Side y</option><option value="z">Side z</option></select></label>
       <label>Offset n,u,v (mm) <input data-wb="joint-offset" placeholder="e.g. 0,0,0"></label>
       <label>Resistance reference <input data-wb="joint-reference"></label>
@@ -393,7 +393,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       </div>
     </details>
     <div data-wb="joint-templates"></div>
-    <div data-wb="joint-template-review" hidden><label><input type="checkbox" data-wb="joint-template-confirm"> I reviewed the actual effective geometry, declared outline and face datum; resistance values have a documented basis. For AISC J2/J3 I confirm the sole concentric load path and stated weld or bolt conditions.</label><button type="button" data-wb="joint-template-discard" class="secondary">Discard staged geometry</button></div>
+    <div data-wb="joint-template-review" hidden><label><input type="checkbox" data-wb="joint-template-confirm"> I reviewed the actual effective geometry, declared outline and face datum; resistance values have a documented basis. For AISC J2/J3 I confirm the selected sole load path, actual connection conditions and material references.</label><button type="button" data-wb="joint-template-discard" class="secondary">Discard staged geometry</button></div>
     <div data-wb="joint-geometry-table"></div>
     <details><summary>Advanced: geometry coordinate text</summary><label data-wb="joint-geometry-label">Effective geometry rows<textarea data-wb="joint-geometry" rows="4" placeholder="Each line: u1,v1,u2,v2 (weld) or u,v (bolt)"></textarea></label></details>
     <div data-wb="joint-parameters" class="wb-tools"></div>
@@ -2118,6 +2118,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const r23Reference=ui("button","ASCE directional rack reference");r23Reference.type="button";r23Reference.title="Load synthetic actual signed X/Z, separate accidental torque and explicit service register";
     r23Reference.onclick=async()=>{if(!window.confirm("Load synthetic R23 directional reference as current draft? Preview/apply exact factors separately. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R23_ASCE_orthogonal_rack.json",import.meta.url));if(!res.ok)throw Error("Benchmark unavailable");load(await res.json(),"Draft model loaded; R23 synthetic directional rack. Preview/apply separately before solve.");}catch(err){state(err.message);}};
     benchmarkNav.append(r23Reference);
+    for(const [label,file] of [["R22 eccentric bolt reference","R22_eccentric_bolt.json"],["R22 eccentric weld reference","R22_eccentric_weld.json"]]){
+      const btn=ui("button",label);btn.type="button";btn.onclick=async()=>{if(!window.confirm("Load independent synthetic planar connection reference? No analysis is run."))return;try{const r=await fetch(new URL("../data/examples/"+file,import.meta.url));if(!r.ok)throw Error("Benchmark unavailable");load(await r.json(),"Draft model loaded; R22 planar connection reference, solve separately.");}catch(err){state(err.message);}};benchmarkNav.append(btn);
+    }
     host.append(benchmarkNav);
     const captureProject=()=>[store.getModel(),jsonEdited?q("json").value:null];
     const projectUnchanged=stamp=>{const now=captureProject();return now[0]===stamp[0]&&now[1]===stamp[1];};
@@ -2416,9 +2419,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   const bearingStale=(model,spec)=>spec?.type==="bolt"&&Array.isArray(spec.bearing_parts)&&spec.bearing_parts.length>0&&
     !sameBearingBasis(spec.bearing_context,bearingContext(model,spec.port_id));
-  const usJointType=type=>["us_longitudinal_fillet","us_single_bearing_bolt"].includes(type);
-  const geometryType=type=>type==="us_longitudinal_fillet"?"weld":type==="us_single_bearing_bolt"?"bolt":type;
-  const jointParams=(type,code)=>type==="us_longitudinal_fillet"?[["leg_mm","Fillet leg mm"],["plate_thickness_mm","Thinnest plate mm"],["edge_plate_mm","Welded edge plate mm"],["plate_fu_mpa","Common connected plate Fu MPa"],["electrode_mpa","Electrode FEXX MPa"]]:
+  const usJointType=type=>["us_longitudinal_fillet","us_single_bearing_bolt","us_eccentric_bearing_group","us_eccentric_fillet_group"].includes(type);
+  const geometryType=type=>["us_longitudinal_fillet","us_eccentric_fillet_group"].includes(type)?"weld":["us_single_bearing_bolt","us_eccentric_bearing_group"].includes(type)?"bolt":type;
+  const jointParams=(type,code)=>type==="us_eccentric_bearing_group"?[["diameter_mm","Bolt diameter mm (19.05 only)"],["ply1_t","Ply 1 thickness mm"],["ply1_fu","Ply 1 Fu MPa"],["ply2_t","Ply 2 thickness mm"],["ply2_fu","Ply 2 Fu MPa"],["ply2_umin","Ply 2 u min mm"],["ply2_umax","Ply 2 u max mm"],["ply2_vmin","Ply 2 v min mm"],["ply2_vmax","Ply 2 v max mm"]]:type==="us_eccentric_fillet_group"?[["leg_mm","Fillet leg mm"],["plate_thickness_mm","Thinnest plate mm"],["edge_plate_mm","Welded edge plate mm"],["electrode_mpa","Electrode FEXX MPa"]]:type==="us_longitudinal_fillet"?[["leg_mm","Fillet leg mm"],["plate_thickness_mm","Thinnest plate mm"],["edge_plate_mm","Welded edge plate mm"],["plate_fu_mpa","Common connected plate Fu MPa"],["electrode_mpa","Electrode FEXX MPa"]]:
     type==="us_single_bearing_bolt"?[["diameter_mm","Bolt nominal diameter mm (3/4 in = 19.05)"]]:type==="bolt"?[["shear_capacity_kn","Bolt shear resistance kN"],["tension_capacity_kn","Bolt tension resistance kN"]]:
     type==="weld"?[["throat_mm","Effective throat mm"],...(code==="EUROCODE_EN1993_EN1992"?[["fu_mpa","Weaker part fu MPa"],["beta_w","Beta w"],["gamma_m2","Gamma M2"]]:[["allowable_mpa","Project weld stress MPa"]])]:[];
   const outlineKeys=["joint-plate-umin","joint-plate-umax","joint-plate-vmin","joint-plate-vmax"];
@@ -2468,14 +2471,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("joint-bearing-wrap").hidden=q("joint-type").value!=="bolt";
     q("joint-bearing").value=(Array.isArray(spec.bearing_parts)?spec.bearing_parts:[]).map(p=>[p.name,p.u_pos??"",p.u_neg??"",p.v_pos??"",p.v_neg??""].join(",")).join("\n");
     if(usJointType(q("joint-type").value)){
-      const info=document.createElement("p");info.textContent=q("joint-type").value==="us_longitudinal_fillet"?
+      const info=document.createElement("p");info.textContent=q("joint-type").value==="us_eccentric_bearing_group"?
+        "Two explicit flat contacting plies. Primary plate outline is ply 1, independent ply 2 outline below; standard 3/4 inch Group120 N, one plane, deformation considered. Confirm actual sole planar load path and both plate references. No slip, prying, block/net section or full joint.":
+        q("joint-type").value==="us_eccentric_fillet_group"?"Continuous equal-leg effective lines on declared plate perimeter; in-plane eccentric elastic group, kds=1. Base plate resistance and fabrication held.":
+        q("joint-type").value==="us_longitudinal_fillet"?
         "AISC 360-22 J2. Two equal longitudinal lines parallel to v and centred on face datum. US-customary dimensional thresholds; connected plates share the declared Fu. No eccentricity, fatigue, full joint or plate design.":
         "AISC 360-22 J3. Exactly one bolt at (0,0), Group 120, thread condition N, one shear plane, 3/4 inch. No prying, bearing, tearout, slip or full joint design.";
       box.append(info);
     }
     for(const [key,label] of jointParams(q("joint-type").value,store.getModel().code_basis)) {
       const wrap=document.createElement("label");wrap.textContent=label+" ";
-      const i=document.createElement("input");i.type="number";i.min="0";i.step="any";i.dataset.jointParam=key;i.setAttribute("aria-label",label);i.addEventListener("input",markJointDraft);i.style.width="90px";i.value=spec[key]??"";
+      const i=document.createElement("input");i.type="number";if(!/^ply2_[uv](min|max)$/.test(key))i.min="0";i.step="any";i.dataset.jointParam=key;i.setAttribute("aria-label",label);i.addEventListener("input",markJointDraft);i.style.width="90px";i.value=spec[key]??(key==="ply1_t"?spec.plate_plies?.[0]?.thickness_mm:key==="ply1_fu"?spec.plate_plies?.[0]?.fu_mpa:key==="ply2_t"?spec.plate_plies?.[1]?.thickness_mm:key==="ply2_fu"?spec.plate_plies?.[1]?.fu_mpa:/^ply2_[uv](min|max)$/.test(key)?spec.plate_plies?.[1]?.bounds_uv_mm?.[["ply2_umin","ply2_umax","ply2_vmin","ply2_vmax"].indexOf(key)]:null)??"";
       wrap.append(i);box.append(wrap);
     }
   }
@@ -2571,14 +2577,22 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(outline){spec.detail_plate_bounds_uv_mm=outline.bounds;spec.detail_plate_reference=outline.reference;}
       for(const [key] of jointParams(type,model.code_basis)) {
         const raw=host.querySelector("[data-joint-param="+key+"]").value.trim(),v=Number(raw);
-        if(!raw||!Number.isFinite(v)||v<=0)throw Error("All declared resistance values must be positive.");
+        if(!raw||!Number.isFinite(v)||(!/^ply2_[uv](min|max)$/.test(key)&&v<=0))throw Error("Explicit finite dimensions and positive resistance values required.");
         spec[key]=v;
       }
       if(usJointType(type)){
-        if(!q("joint-template-confirm").checked)throw Error("Confirm the sole concentric force path, actual coordinates, material and detailing basis.");
-        spec.sole_concentric_path=true;
+        if(!q("joint-template-confirm").checked)throw Error("Confirm the declared force path, actual coordinates, material and detailing basis.");
+        if(type==="us_eccentric_bearing_group"||type==="us_eccentric_fillet_group"){
+          if(!outline)throw Error("Enter an actual physical plate rectangle and drawing reference.");
+          spec.sole_planar_path=true;spec.dimensional_basis="US_CUSTOMARY";
+          if(type==="us_eccentric_bearing_group"){
+            Object.assign(spec,{group:"120",threads:"N",shear_planes:1,hole_type:"STANDARD",firm_contact:true,service_deformation_considered:true,
+              plate_plies:[{reference:outline.reference,bounds_uv_mm:outline.bounds,thickness_mm:spec.ply1_t,fu_mpa:spec.ply1_fu},{reference:reference,bounds_uv_mm:[spec.ply2_umin,spec.ply2_umax,spec.ply2_vmin,spec.ply2_vmax],thickness_mm:spec.ply2_t,fu_mpa:spec.ply2_fu}]});
+            for(const k of Object.keys(spec))if(/^ply[12]_/.test(k))delete spec[k];
+          }
+        }else{spec.sole_concentric_path=true;
         if(type==="us_longitudinal_fillet")spec.dimensional_basis="US_CUSTOMARY";
-        else Object.assign(spec,{group:"120",threads:"N",shear_planes:1});
+        else Object.assign(spec,{group:"120",threads:"N",shear_planes:1});}
         await loadBearingCatalog();
         if(store.getModel()!==model)throw Error("Model changed while preparing connection context.");
         spec.connection_context=bearingContext(model,port);
