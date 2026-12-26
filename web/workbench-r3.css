@@ -148,3 +148,9 @@ body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:v
 #workbench-panel.wb-r3 .wb-mini-toolbar button,
 #workbench-panel.wb-r3 .wb-mini-toolbar select,
 #workbench-panel.wb-r3 .wb-mini-toolbar input {padding:2px 4px;font-size:11px;line-height:1.2}
+
+/* The inspector is independently resizable; axis diagrams and exact
+   direction-cosine tables need actual pane width, not viewport breakpoints. */
+#workbench-panel.wb-r3 .wb-joint-axis-layout {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))
+}
