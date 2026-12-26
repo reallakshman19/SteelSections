@@ -57,6 +57,13 @@ export function mountBentleyBenchmarkPanel(host,{call,onLoad,captureProject=()=>
   }catch(e){status.textContent=e.message||String(e);}finally{pending=null;}})();return pending;
  };
  select.onchange=render;panel.ontoggle=()=>{if(panel.open)load();};
- panel.openBenchmark=(caseId)=>{focus=caseId;panel.open=true;load();};
+ // Navigation must target the actual control after asynchronous catalogue layout,
+ // not the variable-height benchmark button rail. Repeated opens supersede prior
+ // requests, and a hidden/detached panel must not steal scroll or focus.
+ let navigationEpoch=0;
+ panel.openBenchmark=(caseId)=>{const token=++navigationEpoch;focus=caseId;panel.open=true;const before=document.activeElement;
+  return load().then(()=>{if(token!==navigationEpoch||!panel.isConnected||!panel.open||!select.getClientRects().length)return;
+   if(document.activeElement!==before&&!panel.contains(document.activeElement))return;
+   select.scrollIntoView({block:"nearest",inline:"nearest"});select.focus({preventScroll:true});});};
  return panel;
 }

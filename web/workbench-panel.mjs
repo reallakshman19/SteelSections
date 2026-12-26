@@ -451,7 +451,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   benchmarkButton.title="Engineering benchmark library";benchmarkButton.setAttribute("aria-label","Open benchmark library");
   benchmarkButton.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 21V5h14v16H5Z M8 15l3-3 3 2 3-5 M8 18h9 M9 3h6v4H9Z"/></svg><span>Benchmarks</span>';
   analysisActions.append(q("solve"),q("cancel"),methodLabel,benchmarkButton,canvasFocusButton);
-  benchmarkButton.onclick=()=>{showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");if(panel){panel.openBenchmark();const heading=panel.querySelector("summary");const nav=q("project-settings").querySelector("[data-benchmark-nav]")||heading;nav?.scrollIntoView({block:"start",inline:"nearest"});heading?.focus({preventScroll:true});}};
+  benchmarkButton.onclick=()=>{showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");if(panel){const heading=panel.querySelector("summary");heading?.scrollIntoView({block:"start",inline:"nearest"});heading?.focus({preventScroll:true});panel.openBenchmark();}};
   let canvasFocused=false;
   function setCanvasFocus(value){canvasFocused=Boolean(value);host.classList.toggle("wb-canvas-focus",canvasFocused);canvasFocusButton.setAttribute("aria-pressed",String(canvasFocused));canvasFocusButton.textContent=canvasFocused?"Restore workspace":"Focus canvas";}
   canvasFocusButton.onclick=()=>setCanvasFocus(!canvasFocused);
@@ -2090,7 +2090,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
-    const benchmarkNav=ui("div");benchmarkNav.className="wb-tools";benchmarkNav.dataset.benchmarkNav="true";
+    const benchmarkNav=ui("div");benchmarkNav.className="wb-tools wb-benchmark-nav";benchmarkNav.dataset.benchmarkNav="true";benchmarkNav.setAttribute("aria-label","Benchmark shortcuts");
     for(const [label,selector] of [["Bentley references","[data-bentley-register]"],["Industrial references","[data-industrial-register]"],["Independent industrial qualification","[data-industrial-qualification]"]]){
       const b=ui("button",label);b.type="button";b.onclick=()=>{const target=host.querySelector(selector);target?.openBenchmark();target?.querySelector("summary")?.scrollIntoView({block:"start",inline:"nearest"});};benchmarkNav.append(b);
     }
