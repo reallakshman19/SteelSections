@@ -574,9 +574,11 @@ def build_clause_registry(model,result,legacy_trace,d2_trace,identity):
                         unit="mm" if k.endswith("_mm") else "MPa" if k.endswith("_mpa") else "—"
                         ids.append(make_input(mid,"JOINT_DECLARATION",k,k.replace("_"," "),v,unit,"PROJECT_DECLARED",cname,conn.get("reference"),entity_kind="member_end"))
                     steps=[step(k,k.replace("_"," "),v,"—",*ids) for k,v in row.get("steps",{}).items() if _finite(v)]
-                    steps.append(step("resistance","Available isolated resistance",row["available_kn"],"kN",*ids))
+                    unit="MPa" if "demand_mpa" in row else "kN"
+                    demand=row.get("demand_mpa",row.get("demand_kn"));available=row.get("available_mpa",row.get("available_kn"))
+                    steps.append(step("resistance","Available isolated resistance",available,unit,*ids))
                     steps.append(step("ratio","Demand / available resistance",row.get("ur",row.get("diagnostic_ur")),"1",*ids))
-                    emit(mid,cname,cid,entity_kind="member_end",status=row["status"],applicability="IN_SCOPE",ur=row.get("ur"),demand={"value":row["demand_kn"],"unit":"kN"},resistance={"value":row["available_kn"],"unit":"kN"},input_ids=ids,steps=steps,clause=row["clause"],reason=row.get("reason") or row["scope"],source={"class":"PROJECT_DECLARED_AISC_CHAPTER_J","reference":conn.get("reference"),"joint_balance":c.get("joint_balance"),"source_record":c.get("source_record")})
+                    emit(mid,cname,cid,entity_kind="member_end",status=row["status"],applicability="IN_SCOPE",ur=row.get("ur"),demand={"value":demand,"unit":unit},resistance={"value":available,"unit":unit},input_ids=ids,steps=steps,clause=row["clause"],reason=row.get("reason") or row["scope"],source={"class":"PROJECT_DECLARED_AISC_CHAPTER_J","reference":conn.get("reference"),"joint_balance":c.get("joint_balance"),"source_record":c.get("source_record")})
                     if row.get("conservative_screen_ur") is not None:
                         receipts[-1].update(conservative_screen_ur=row["conservative_screen_ur"],ratio_kind="CONSERVATIVE_CAPACITY_BOUND_NOT_EXACT",ligament_basis=row.get("ligament_basis"))
                     if row.get("diagnostic_ur") is not None:

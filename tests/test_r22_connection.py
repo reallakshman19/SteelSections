@@ -56,5 +56,6 @@ def test_actual_model_and_stale(name,check):
     assert c["status"]=="REVIEW" and c["joint_balance"]["status"]=="PASS" and r["equilibrium_by_combo"]["G2-ULS"]["status"]=="PASS"
     row=next(v for v in x["clause_registry"]["receipts"] if v["check_id"]==check and v["entity_kind"]=="member_end")
     assert row["utilization"]==pytest.approx(c["clause_checks"][check]["ur"])
+    if name=="weld":assert row["demand"]["unit"]=="MPa" and row["resistance"]["unit"]=="MPa"
     raw["members"][0]["rotation_deg"]=30
     assert solve()["result"]["component_design"]["joint_connections"]["checks"][0]["status"]=="NOT_EVALUATED"

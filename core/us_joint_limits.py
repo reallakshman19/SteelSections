@@ -256,8 +256,9 @@ def eccentric_fillet_group(action,spec):
     group=weld_group(a,lines,w/math.sqrt(2),available)
     if group["equilibrium_status"]!="PASS":raise ValueError("Elastic weld group equilibrium not verified")
     critical=max(group["endpoints"],key=lambda r:r["resultant_mpa"])
-    # Equivalent force = peak elastic traction times total throat area (same ratio); explicit stress also retained.
+    # Governing elastic throat traction is a stress, not an applied group force.
     area=group["area_mm2"]
-    row=_r22_row("J2-4 / Table J2.5",critical["resultant_mpa"]*area/1000,available*area/1000,R22_WELD_SCOPE,
+    row=_r22_row("J2-4 / Table J2.5",critical["resultant_mpa"],available,R22_WELD_SCOPE,
         {"area_mm2":area,"J_mm4":group["J_mm4"],"peak_mpa":critical["resultant_mpa"],"available_mpa":available,"governing_u_mm":critical["uv_mm"][0],"governing_v_mm":critical["uv_mm"][1],"kds":1.})
+    row["demand_mpa"]=row.pop("demand_kn");row["available_mpa"]=row.pop("available_kn")
     return _r22_result({"US.J2.GROUP.WELD":row},spec,R22_WELD_SCOPE,elastic_group={k:v for k,v in group.items() if k not in ("ur","status","basis")},held=["J4 connected plate and base metal failure","Lap length/termination/deformation and actual welding process","Full joint, opening and fatigue"])
