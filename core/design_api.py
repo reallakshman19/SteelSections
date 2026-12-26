@@ -266,6 +266,38 @@ def design_json(payload):
                 solve_modal_3d if opt.get("method")==MODAL_3D else
                 solve_spatial_shear if opt.get("method") in METHODS else solve_shear_frame)
         return json.dumps(_to_native_scalars(solver(obj["workbench"],opt)),allow_nan=False)
+    if command == "workbench_staad_import_benchmark":
+        from core.bentley_benchmark_register import model_download
+        from core.staad_export import export_staad
+        case_id=obj["case_id"]
+        if case_id not in {"B5-01","B5-02","B5-03","B5-04","B5-05"}:
+            raise ValueError("Unknown STAAD import benchmark")
+        opts={"precision":"engineering"}
+        if case_id=="B5-01":opts["source_method"]="linear_snapshot"
+        reply=export_staad(json.loads(model_download(case_id)["model_json"]),opts)
+        return json.dumps({"schema":"steel-sections/staad-import-benchmark/v1","std_text":reply["std_text"],
+            "std_sha256":reply["mapping"]["std_sha256"],"basis":"PUBLIC_MODEL_LINEAR_EXPORT_NOT_NATIVE_STAAD_RESULT"},allow_nan=False)
+    if command == "workbench_staad_import_preview":
+        from core.staad_import import parse_staad
+        from core.staad_import_actions import map_actions
+        from core.staad_import_workbench import stage_workbench
+        source = parse_staad(obj["source_text"])
+        mapped = map_actions(source, BS_SECTIONS)
+        model = None
+        draft_error = None
+        try:
+            model = stage_workbench(source, obj.get("basis"), mapped=mapped)
+        except ValueError as exc:
+            draft_error = str(exc)
+        return json.dumps(_to_native_scalars({"schema":"steel-sections/staad-import-preview/v1",
+            "source":source,"mapped":mapped,"draft":model,"draft_error":draft_error}),allow_nan=False)
+    if command == "workbench_staad_import_solve":
+        from core.staad_import import parse_staad
+        from core.staad_import_solver import solve_source
+        source = parse_staad(obj["source_text"])
+        if obj.get("source_sha256") != source["source_sha256"]:
+            raise ValueError("Source digest changed; preview first")
+        return json.dumps(_to_native_scalars(solve_source(source)),allow_nan=False)
     if command == "workbench_staad_export":
         from core.staad_export import export_staad
         return json.dumps(_to_native_scalars(export_staad(obj["workbench"], obj.get("options"))),allow_nan=False)
