@@ -1,3 +1,5 @@
+import {openReviewedLoadSchedule} from "./workbench-reviewed-load-schedule.mjs";
+import {openContextDependencies} from "./workbench-context-dependencies.mjs";
 import {openReviewedBatch} from "./workbench-reviewed-batch.mjs";
 import {mountSourceDraft,sourceField} from "./workbench-source-draft.mjs";
 import {mountStubSource,mountJointSource,mountRebarSource} from "./workbench-source-adapters.mjs";
@@ -55,6 +57,7 @@ import {mountStudyPanel} from "./workbench-study-panel.mjs";
 import {mountSupportApplicability} from "./support-applicability.mjs";
 import {supportStripContext} from "./support-local-strip.mjs";
 import { canvasSectionRows, resolveCanvasSection, exactCanvasTarget, axisEndpoint, checkVerticalBeamHint } from "./workbench-canvas-authoring.mjs";
+import { createCanvasSectionChoices, createSectionMenu } from "./workbench-selection-cache.mjs";
 import { createSupportTemplatePanel } from "./workbench-support-templates.mjs";
 import { createSpatialView, findSpatialEntity } from "./workbench-spatial.mjs";
 import { openContextMenu, closeContextMenu } from "./context-menu.mjs";
@@ -265,6 +268,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   <details data-wb="inspector-box">
     <summary>Entity Inspector &amp; 6-DOF Releases</summary>
     <div data-wb="inspector" class="wb-inspector">No entity selected.</div>
+    <button type="button" data-wb="related-records" class="secondary">Review related engineering records</button>
   </details>
   <details data-wb="settings-box">
     <summary>Project settings and load combinations</summary>
@@ -289,6 +293,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   </details>
   <details data-wb="member-loads-box">
     <summary>Member loads · add, duplicate, edit</summary>
+    <button type="button" data-wb="review-load-schedule" class="secondary">Review multi-target load schedule</button>
     <div data-wb="member-loads" class="wb-inspector">Select a member to author loads.</div>
   </details>
   <details data-wb="generic-shape-box"><summary>Repository quick shape · exact geometry</summary><div data-wb="generic-shape-editor" class="wb-inspector">Choose a shape from the library.</div></details>
@@ -528,6 +533,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(!open){existing?.close();return;}
     if(existing){existing.focus();return;}
     const box=q(key);if(!box||box.parentElement!==hudBody)return;
+    if(key!==activeHudKey){
+      if(key==="member-loads-box")refreshMemberLoadContext(store.getModel());
+      if(key==="attach-box")refreshAttachContext(store.getModel());
+      if(key==="joint-context-box")renderJointCurrent();
+    }
     const nodes=[box];if(key==="local-box"&&q("json-box")?.parentElement===hudBody)nodes.push(q("json-box"));
     const anchors=nodes.map(node=>{const anchor=document.createComment("popup return "+node.dataset.wb);node.before(anchor);return anchor;});
     const popup=createFloatingPanel(host,{key,offset:popups.size*24,automatic,onRaise:panel=>panel.style.zIndex=String(++windowZ),onReturn:()=>{
@@ -630,6 +640,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const p=geometryPreviews.get(key),spec=p?.model===store.getModel()&&!jsonEdited?p.spec:null;
       view.setGeometryPreview(spec);view2.setGeometryPreview(spec);
     }
+    // Member-bound editors follow the current selection when opened. Hidden
+    // editors are not rebuilt on each canvas pick; floating windows continue
+    // to refresh because they are visible independent of the active dock.
+    if(priorHudKey!==key&&key==="member-loads-box")refreshMemberLoadContext(store.getModel());
+    if(priorHudKey!==key&&key==="attach-box")refreshAttachContext(store.getModel());
     if(priorHudKey==="member-loads-box"||key==="member-loads-box"){
       const spec=key==="member-loads-box"?memberLoadPreviewSpec:null;
       view.setGhostLoad(spec);if(secondaryEnabled)view2.setGhostLoad(spec);
@@ -850,6 +865,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     state(`${pattern} applied (${r.memberIds.join(", ")}). ${r.warnings.join(" ")}`);
   }
 
+  const toolbarSectionChoices = createCanvasSectionChoices();
+  const quickSectionMenu = createSectionMenu("Quick assign section", "Section…", { pinCurrent: true });
+  const braceSectionMenu = createSectionMenu("Brace section", "Brace section…");
   function renderMiniToolbar() {
     const bar = q("mini-toolbar");
     if (!bar) return;
@@ -879,14 +897,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       badge.textContent = ids.length > 1 ? `${ids.length} members` : `${primary.id} · ${primary.section}`;
       bar.append(badge);
 
-      const secSel = document.createElement("select");
-      secSel.setAttribute("aria-label", "Quick assign section");
-      const rows = canvasSectionRows(getSections(), model).filter((r) => !r.conflict);
-      secSel.append(new Option(primary.section || "Section…", primary.section || ""));
-      for (const r of rows) {
-        if (r.name !== primary.section) secSel.append(new Option(r.name, r.name));
-      }
-      secSel.value = primary.section || "";
+      const rows = toolbarSectionChoices(getSections(), model);
+      const secSel = quickSectionMenu(rows, primary.section || "");
       secSel.onchange = () => { if (secSel.value) try { applySectionToMembers(secSel.value, ids); } catch (e) { state(String(e.message || e)); } };
       bar.append(secSel);
 
@@ -933,9 +945,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           if (mm) { bayPorts.add(mm.ni_port); bayPorts.add(mm.nj_port); }
         }
         if (bayPorts.size === 4) {
-          const braceSection=document.createElement("select");braceSection.setAttribute("aria-label","Brace section");braceSection.append(new Option("Brace section…",""));
-          for(const row of rows)braceSection.append(new Option(row.name,row.name));
-          if(rows.some(row=>row.name===q("draw-section").value))braceSection.value=q("draw-section").value;
+          const braceSection=braceSectionMenu(rows,q("draw-section").value);
           const ends=document.createElement("select");ends.setAttribute("aria-label","Brace bending-end intent");
           ends.append(new Option("Brace ends: bending pins (Ry/Rz)","pin"),new Option("Brace ends: rigid bending","rigid"));
           const knee=document.createElement("input");knee.type="number";knee.min="50";knee.step="any";knee.placeholder="Knee mm";knee.setAttribute("aria-label","Knee offset from corner (mm)");knee.style.width="80px";
@@ -1088,11 +1098,31 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     else state("Choose the exact engineering target and type in this editor, then paste source fields.");
   }
 
+  function reviewRelated(kind=selectedKind,id=selectedId){
+    if(!kind||!id){state("Select an exact engineering entity first.");return;}
+    openContextDependencies({document,getModel:()=>store.getModel(),kind,id,
+      getState:()=>({revision:store.getModel().revision??null,resultState:jsonEdited?"RAW DRAFT":
+        currentResult&&currentResultModel&&lastSolvedRevision===rev?"SOLVED":lastSolvedRevision!==null?"STALE":"UNSOLVED"}),
+      onOpen:target=>{
+        handleSelection(target.id,target.kind);showHud(target.route);
+        if(target.envTab)q("env-"+target.envTab+"-tab").click();
+        if(target.lineId){
+          if(lockedLoadMember&&lockedLoadMember!==target.id){state("Load target locked to "+lockedLoadMember+". Follow selection to open "+target.lineId+".");return;}
+          const button=[...q("member-loads").querySelectorAll("button")].find(b=>b.textContent==="Edit line "+target.lineId);
+          if(button){const details=button.closest("details");if(details)details.open=true;button.click();}
+        }
+      }});
+  }
+  q("related-records").onclick=()=>reviewRelated();
+  const reviewLoadSchedule=()=>openReviewedLoadSchedule({document,getModel:()=>store.getModel(),commit:commitContext,canEdit:()=>!jsonEdited,onStatus:state});
+  q("review-load-schedule").onclick=reviewLoadSchedule;
   function menuForView({event, entity = null, owner = null}) {
     const items = [];
-    if (entity) items.push({ label: "Select and inspect", action: () => handleSelection(entity.id, entity.kind) });
+    if (entity) items.push({ label: "Select and inspect", action: () => handleSelection(entity.id, entity.kind) },
+      {label:"Review related engineering records",action:()=>reviewRelated(entity.kind,entity.id)});
     if(entity?.kind==="members") items.push(
       {label:"Member loads",action:()=>{handleSelection(entity.id,entity.kind);showHud("member-loads-box");}},
+      {label:"Review multi-target load schedule",action:reviewLoadSchedule},
       {label:"Paste point load source",action:()=>openContextSource(entity,"member-loads-box","member-loads",entity.id+"/add-point","[data-open-point-source]")},
       {label:"Paste native line load source",action:()=>openContextSource(entity,"member-loads-box","member-loads",entity.id+"/new-line","[data-open-line-source]")},
       {label:"Paste physical stub source",action:()=>openContextSource(entity,"physical-stub-box","physical-stub-editor",entity.id)},
@@ -1887,7 +1917,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   function syncExactMemberSection(){
     const editor=exactMemberEditor;
     if(!editor)return;
-    const rows=canvasSectionRows(getSections(),store.getModel());
+    editor.catalogue=getSections();
+    const rows=canvasSectionRows(editor.catalogue,store.getModel());
     const requested=editor.follow.checked?q("draw-section").value:editor.overrideName;
     const row=rows.find(r=>r.name===requested);
     const options=[new Option("Select exact section",""),...rows.map(r=>{
@@ -1902,8 +1933,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   function buildExactMemberEditor(model){
     if(exactMemberEditor){
+      const modelChanged=exactMemberEditor.model!==model;
+      if(!modelChanged&&exactMemberEditor.catalogue===getSections())return;
       exactMemberEditor.model=model;
-      for(const ep of exactMemberEditor.endpoints)ep.list.replaceChildren(...model.joint_ports.slice(0,200).map(p=>new Option(p.xyz_m.map(x=>Number((x*exactMemberEditor.scale()).toPrecision(9))).join(",")+" "+exactMemberEditor.units.value,p.id)));
+      if(modelChanged)for(const ep of exactMemberEditor.endpoints)ep.list.replaceChildren(...model.joint_ports.slice(0,200).map(p=>new Option(p.xyz_m.map(x=>Number((x*exactMemberEditor.scale()).toPrecision(9))).join(",")+" "+exactMemberEditor.units.value,p.id)));
       syncExactMemberSection();
       return;
     }
@@ -2294,20 +2327,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const id=inputField(form,"Equivalent load ID",{value:"PH-STUB-"+seq});
     const ownLabel=ui("label","Explicitly exclude stub self-weight (enter separate actions if required)"),own=ui("input");own.type="checkbox";ownLabel.prepend(own);host.append(ownLabel);
     const cases=ui("div");cases.className="wb-physical-cases";host.append(cases);
+    let rawCaseIndex=0;
     const addCase=(key="")=>{
-      const fs=ui("fieldset");fs.append(ui("legend","Raw signed global actions"));
+      const fs=ui("fieldset");fs.rawCaseIndex=++rawCaseIndex;fs.append(ui("legend","Raw signed global actions"));
       const row=ui("div");row.className="wb-entity-fields";const name=inputField(row,"Physical stub case",{value:key});
       const action=Object.fromEntries(["FX","FY","FZ","MX","MY","MZ"].map(k=>[k,inputField(row,k+" ("+(k[0]==="F"?"kN":"kN·m")+")",{type:"number"})]));
       fs.append(row);const rm=ui("button","Remove raw case");rm.type="button";rm.className="secondary";rm.onclick=()=>fs.remove();fs.append(rm);
-      fs.readCase=()=>{const key=name.value.trim();if(!key)throw Error("Enter a named raw case.");const data={};for(const [k,c] of Object.entries(action))if(c.value.trim()!=="")data[k]=finiteInput(c,k);if(!Object.keys(data).length)throw Error("Enter at least one explicit signed action in "+key+".");return [key,data];};cases.append(fs);return {case:name,...action};
+      fs.readCase=()=>{const key=name.value.trim();if(!key)throw Error("Enter a named raw case.");const data={};for(const [k,c] of Object.entries(action))if(c.value.trim()!=="")data[k]=finiteInput(c,k);if(!Object.keys(data).length)throw Error("Enter at least one explicit signed action in "+key+".");return [key,data];};fs.sourceFields={case:name,...action};cases.append(fs);return fs.sourceFields;
     };
-    const leadCase=addCase("D");const another=ui("button","Add raw case");another.type="button";another.className="secondary";another.onclick=()=>addCase();host.append(another);
+    addCase("D");const another=ui("button","Add raw case");another.type="button";another.className="secondary";another.onclick=()=>addCase();host.append(another);
     const update=()=>{for(const p of face)p.closest("label").hidden=faceMode.value!=="explicit";for(const p of point)p.closest("label").hidden=forceMode.value!=="measured";};
     faceMode.onchange=update;forceMode.onchange=update;update();
     mountStubSource(host,{model,target:member.id,current:()=>store.getModel()===model&&!jsonEdited&&selectedKind==="members"&&selectedId===member.id,
       controls:{station_mm:station,face_mode:faceMode,base_x_mm:face[0],base_y_mm:face[1],base_z_mm:face[2],axis,major_axis:majorAxis,
         height_mm:height,section,force_mode:forceMode,force_x_mm:point[0],force_y_mm:point[1],force_z_mm:point[2],load_id:id,exclude_self_weight:own},
-      caseControls:leadCase,update:()=>{update();preview.replaceChildren();},before:form});
+      caseControls:()=>Object.fromEntries([...cases.children].flatMap(fs=>Object.entries(fs.sourceFields).map(([k,v])=>[fs.rawCaseIndex===1?k:"case_"+fs.rawCaseIndex+"_"+k,v]))),update:()=>{update();preview.replaceChildren();},before:form});
     const preview=ui("div");preview.className="wb-health-issue";host.append(preview);
     for(const el of [form,cases,own]){el.addEventListener("input",()=>preview.replaceChildren());el.addEventListener("change",()=>preview.replaceChildren());}
     const opts=()=>{if(store.getModel()!==model)throw Error("Model changed; reselect the host before applying.");
@@ -2323,17 +2357,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const apply=ui("button","Apply physical stub equivalent load");apply.type="button";apply.onclick=()=>{try{const r=applyPhysicalStub(model,opts());commitContext(r.model,"physical_stub_equivalent");state("Applied "+r.load.id+" equivalent force and moment; no FE stub stiffness added. Re-run linear analysis.");}catch(e){state(e.message||String(e));}};
     host.append(show,apply);
   }
-  let loadEditorBinding=null, projectSettingsModel=null, lockedLoadMember=null;
+  let loadEditorBinding=null, attachEditorBinding=null, projectSettingsModel=null, lockedLoadMember=null;
   const loadBindingRow=ui("div");loadBindingRow.className="wb-load-binding";
   const loadBindingLabel=ui("span","Follow canvas selection"),loadBindingButton=ui("button","Lock load target");loadBindingButton.type="button";loadBindingButton.className="secondary";
   loadBindingRow.append(loadBindingLabel,loadBindingButton);q("member-loads").before(loadBindingRow);
   loadBindingButton.onclick=()=>{lockedLoadMember=lockedLoadMember?null:loadEditorBinding?.id||null;refreshContextEditors();};
   const siteBindings=new Map();
-  function refreshContextEditors(){
-    const snapshot=store.getModel();q("project-basis").textContent=codeBasisDisplay(snapshot.code_basis)+" · "+(snapshot.grade||"Grade unspecified");
-    q("project-basis").title=q("project-basis").textContent+" · Project "+(snapshot.project_id&&snapshot.project_id!=="null"?snapshot.project_id:"Workbench");
-    projectContext.title=q("project-basis").textContent+" · "+projectStatus.textContent;
-    const model=snapshot, member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
+  function refreshMemberLoadContext(model){
+    const member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
     // Members own named station loads; for a selected load its existing
     // inspector still shows the record, and the member load list is accessible.
     const loaded=selectedKind==="interface_loads"?model.interface_loads.find(l=>l.id===selectedId&&l.target_type==="member"):null;
@@ -2344,9 +2375,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     loadBindingLabel.textContent=lockedLoadMember?"Locked load target: "+lockedLoadMember:"Follow canvas selection";
     loadBindingButton.textContent=lockedLoadMember?"Follow selection":"Lock load target";
     loadBindingButton.disabled=!loadMember&&!lockedLoadMember;
-    const sameLoad=loadEditorBinding?.model===model&&loadEditorBinding?.id===loadMember?.id&&loadEditorBinding?.scope===loadScope&&!pendingLoadPick;
+    const catalogue=getSections();
+    const sameLoad=loadEditorBinding?.model===model&&loadEditorBinding?.catalogue===catalogue&&loadEditorBinding?.id===loadMember?.id&&loadEditorBinding?.scope===loadScope&&!pendingLoadPick;
     if(!sameLoad){
-    loadEditorBinding={model,id:loadMember?.id,scope:loadScope};
+    loadEditorBinding={model,catalogue,id:loadMember?.id,scope:loadScope};
     if(!loadMember||!renderMemberLoadEditor(q("member-loads"),{
       model,member:loadMember,initialStationMm:pendingLoadPick?.memberId===loadMember?.id?pendingLoadPick.stationMm:undefined,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,
       onSelect:id=>handleSelection(id,"interface_loads"),
@@ -2359,7 +2391,22 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(loadMember){renderLineLoadEditor(q("member-loads"),{model,member:loadMember,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});renderTributaryAreaLoads(q("member-loads"),{model,memberIds,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});}
     }
     pendingLoadPick=null;
-    buildAttachEditor(model,member);pendingAttachPick=null;
+  }
+  function refreshAttachContext(model){
+    const member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
+    const catalogue=getSections();
+    if(attachEditorBinding?.model!==model||attachEditorBinding?.id!==member?.id||attachEditorBinding?.catalogue!==catalogue||pendingAttachPick){
+      buildAttachEditor(model,member);
+      attachEditorBinding={model,id:member?.id,catalogue};
+    }
+    pendingAttachPick=null;
+  }
+  function refreshContextEditors(){
+    const model=store.getModel();q("project-basis").textContent=codeBasisDisplay(model.code_basis)+" · "+(model.grade||"Grade unspecified");
+    q("project-basis").title=q("project-basis").textContent+" · Project "+(model.project_id&&model.project_id!=="null"?model.project_id:"Workbench");
+    projectContext.title=q("project-basis").textContent+" · "+projectStatus.textContent;
+    if(activeHudKey==="member-loads-box"||popups.has("member-loads-box"))refreshMemberLoadContext(model);
+    if(activeHudKey==="attach-box"||popups.has("attach-box"))refreshAttachContext(model);
     buildExactMemberEditor(model);
     if(projectSettingsModel!==model){renderProjectSettings(model);projectSettingsModel=model;}
     if(activeHudKey==="health-box")renderHealthCurrent();
@@ -2368,7 +2415,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(activeHudKey==="schedule-report-box")renderReportCurrent();
     if(activeHudKey==="foundation-rebar-box")renderSiteContext("foundation");
     if(activeHudKey==="sleeper-box")renderSiteContext("sleeper");
-    renderJointCurrent();
+    if(activeHudKey==="joint-context-box"||popups.has("joint-context-box"))renderJointCurrent();
   }
   function renderJointCurrent(){
     const model=store.getModel();
@@ -2390,6 +2437,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         q("entity-id").value=memberId;q("entity-kind").value="members";
         view.selectId(memberId,"members");if(secondaryEnabled)view2.selectId(memberId,"members");
         updateSelectionText();renderInspector();
+        if(activeHudKey==="member-loads-box"||popups.has("member-loads-box"))refreshMemberLoadContext(store.getModel());
+        if(activeHudKey==="attach-box"||popups.has("attach-box"))refreshAttachContext(store.getModel());
         if(portId!==port)renderJointCurrent();
       },
       onFurtherAssessment:(memberId,end)=>{
@@ -4265,6 +4314,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(value&&!names.includes(value))names.unshift(value);
       list.replaceChildren(...names.slice(0,120).map(name=>new Option(name,name)));
     }
+    if(selectedKind==="members"&&selectedId)renderMiniToolbar();
   }
   q("section-catalogue-box").addEventListener("toggle",()=>{if(q("section-catalogue-box").open)refreshSectionCatalogue();});
   q("aisc-source-file").onchange=async()=>{

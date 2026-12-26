@@ -638,13 +638,13 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
         inp.value = vals[comp] != null ? String(vals[comp]) : '';
         inp.addEventListener('input', () => emitPreview());
         matrixInputs[c][comp] = inp;
-        row.insertCell().append(inp);
+        const cellInput=row.insertCell();cellInput.dataset.component=comp+' ('+(comp.startsWith('F')?'kN':'kN·m')+')';cellInput.append(inp);
       }
     }
     matrixWrap.append(el(doc, 'p', 'Quick multi-case matrix (D/L/T/W/H · kN / kN·m · blank = unsupplied):', 'muted'), matrixTable);
 
     const actionList = el(doc,'div',undefined,'wb-load-case-list');
-    const entries = new Map();
+    const entries = new Map();let nextCaseIndex=1;
     const addCase = (caseName='', components={}) => {
       const group = el(doc,'fieldset',undefined,'wb-load-case');
       group.append(el(doc,'legend','Custom signed global case actions'));
@@ -656,7 +656,7 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
         comps[axis].addEventListener('input', () => emitPreview());
       }
       group.append(btn('Remove case',() => { entries.delete(group); group.remove(); emitPreview(); }));
-      entries.set(group,{caseInput,comps}); actionList.append(group);
+      entries.set(group,{caseInput,comps,sourceIndex:nextCaseIndex++}); actionList.append(group);
     };
     for (const [caseName,components] of Object.entries(d.actions_by_case || {})) {
       if (!MATRIX_CASES.includes(caseName)) addCase(caseName, components);
@@ -760,12 +760,19 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     editor.replaceChildren(el(doc,'h5',heading),fields,rail.wrap,presetsBar,preview,datumNote,actual,offsetBar,physicalPoint,
       el(doc,'p','Actions use global axes. Supply at least one signed component per case; use an explicit 0 when intentionally zero. Check that named cases appear in the intended combinations.','muted'),
       caseLabel,readout,matrixWrap,actionList,add,save,btn('Cancel',() => { onPreview(null); editor.replaceChildren(); }));
-    const sourceFields={name:sourceField(name),from_end:sourceField(end),station_mm:sourceField(station,{kind:"number"}),
-      interface_kind:sourceField(kind),action_reference:sourceField(reference)};
-    if(mode!=="edit")sourceFields.load_id=sourceField(id);
-    ecc.forEach((input,i)=>sourceFields["ecc_"+"xyz"[i]+"_mm"]=sourceField(input,{kind:"number"}));
-    for(const [c,components] of Object.entries(matrixInputs))for(const [k,input] of Object.entries(components))
-      sourceFields[c+"_"+k]=sourceField(input,{kind:"number",allowBlank:true});
+    const sourceFields=()=>{
+      const schema={name:sourceField(name),from_end:sourceField(end),station_mm:sourceField(station,{kind:"number"}),
+        interface_kind:sourceField(kind),action_reference:sourceField(reference)};
+      if(mode!=="edit")schema.load_id=sourceField(id);
+      ecc.forEach((input,i)=>schema["ecc_"+"xyz"[i]+"_mm"]=sourceField(input,{kind:"number"}));
+      for(const [c,components] of Object.entries(matrixInputs))for(const [k,input] of Object.entries(components))
+        schema[c+"_"+k]=sourceField(input,{kind:"number",allowBlank:true});
+      [...entries.values()].forEach(({caseInput,comps,sourceIndex})=>{
+        const prefix="case_"+sourceIndex+"_";schema[prefix+"name"]=sourceField(caseInput);
+        for(const [k,input] of Object.entries(comps))schema[prefix+k]=sourceField(input,{kind:"number",allowBlank:true});
+      });
+      return schema;
+    };
     mountSourceDraft(editor,{target:memberID+"/"+(mode==="edit"?originalID:mode+"-point"),fields:sourceFields,
       isCurrent:()=>getModel()===model&&editor.isConnected,
       recordContext:{model,feature:"member-point-load"},before:fields,

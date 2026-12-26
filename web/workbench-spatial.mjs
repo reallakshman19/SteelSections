@@ -782,6 +782,7 @@ export function createSpatialView(host, optsOrOnSelect) {
   let selectedIds = new Set();
   let glyphs = [];
   let shownGlyphs = [];
+  let shownGlyphSource = null;
   let loadCase = "";
   let showForceCues = true;
   let frame = 0;
@@ -877,6 +878,14 @@ export function createSpatialView(host, optsOrOnSelect) {
         next.push({id:ld.id,kind:"interface_loads",xyz:ld.xyz_m});
       }
     }
+    // Selection commonly changes neither the admitted glyph inventory nor its
+    // canonical geometry. Keep those nodes mounted; updateOverlay still
+    // recomputes visibility, highlight, force cues, and screen hit points.
+    // setModel/setSlice replace glyphs, invalidating even unchanged IDs.
+    if (shownGlyphSource === glyphs && next.length === shownGlyphs.length &&
+        next.every((g, i) => g.id === shownGlyphs[i].id && g.kind === shownGlyphs[i].kind &&
+          g.xyz.every((v, j) => v === shownGlyphs[i].xyz[j]))) return;
+    shownGlyphSource = glyphs;
     const frag = document.createDocumentFragment();
     const supportMap = new Map((currentModel?.supports || []).map((s) => [s.id, s]));
     shownGlyphs = next.map(g => {
