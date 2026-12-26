@@ -34,7 +34,10 @@ jobs:
           git -C "$RUNNER_TEMP/r5-base" rev-parse HEAD > evidence/baseline-sha.txt
       - run: python -m pip install playwright==1.62.0
       - run: python -m playwright install --with-deps chromium
+      - name: Original component overlay focus and exact signed member ends
+        run: CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" python tests/replay_svg_component_overlay.py --site _site --evidence evidence/original-component-overlay
       - name: Nine paired complete authoring and actual engineering solves
+        if: always()
         run: python tests/replay_workbench_r6.py --baseline "$RUNNER_TEMP/r5-site" --candidate _site --evidence evidence/authoring
       - name: Reviewed batch and direct source contexts on real examples
         if: always()

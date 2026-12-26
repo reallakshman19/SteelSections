@@ -897,9 +897,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         mkBtn("Pin i", () => applyBatchRelease("pin-i", ids)),
         mkBtn("Pin j", () => applyBatchRelease("pin-j", ids)),
         mkBtn("Pin both", () => applyBatchRelease("pin-both", ids)),
-        mkBtn("Fix both", () => applyBatchRelease("fix-both", ids)),
-        mkBtn("Review batch", reviewMemberBatch)
+        mkBtn("Fix both", () => applyBatchRelease("fix-both", ids))
       );
+      if (ids.length > 1) bar.append(mkBtn("Review batch", reviewMemberBatch));
 
       if (ids.length === 1) {
         bar.append(mkBtn("+ Load", () => { handleSelection(primary.id, "members"); showHud("member-loads-box"); }));
@@ -1037,7 +1037,24 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
   }
   function hoverInputLabel(target){
-    if(q("input-labels").checked){highlightLabelControl(target);view.setLabelHighlight(target);view2.setLabelHighlight(target);}
+    if(!q("input-labels").checked)return;
+    // An activated result source owns the keyboard focus. SVG labels can be
+    // rebuilt or move under the pointer as the selected member toolbar changes.
+    // A transient blur/pointerleave must not erase the focused exact source.
+    if(activeHudKey==="results-box"){
+      const focus=document.activeElement,component=q("component-source"),signed=q("signed-source"),ur=q("ur-source");
+      if(focus===component&&!component.hidden){
+        const row=currentComponentRow(component.dataset.componentKey);
+        if(row)target=componentLink(row).target;
+      }else if(focus===signed&&!signed.hidden){
+        const row=currentSignedRow(signed.dataset.signedKey),entity=row&&signedEntity(row);
+        if(entity)target=signedSourceLink(entity,row).target;
+      }else if(focus===ur&&!ur.hidden){
+        const row=currentURRow(selectedId),m=store.getModel().members.find(v=>v.id===selectedId);
+        if(row&&m)target=urResultLink(m,row).target;
+      }
+    }
+    highlightLabelControl(target);view.setLabelHighlight(target);view2.setLabelHighlight(target);
   }
   function handleSelection(id, kind = null) {
     const actual = findSpatialEntity(store.getModel(), id, kind);
