@@ -2578,7 +2578,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(outline){spec.detail_plate_bounds_uv_mm=outline.bounds;spec.detail_plate_reference=outline.reference;}
       for(const [key] of jointParams(type,model.code_basis)) {
         const raw=host.querySelector("[data-joint-param="+key+"]").value.trim(),v=Number(raw);
-        if(!raw||!Number.isFinite(v)||(!/^ply2_[uv](min|max)$/.test(key)&&v<=0))throw Error("Explicit finite dimensions and positive resistance values required.");
+        // Signed planar edge coordinates can be negative or zero. Retain the
+        // established explicit resistance refusal for all other numeric fields.
+        if(/^ply2_[uv](min|max)$/.test(key)){
+          if(!raw||!Number.isFinite(v))throw Error("Explicit finite signed plate boundary coordinates required.");
+        }else if(!raw||!Number.isFinite(v)||v<=0)throw Error("All declared resistance values must be positive.");
         spec[key]=v;
       }
       if(usJointType(type)){
