@@ -72,6 +72,14 @@ def us_basis_gaps(model):
             # The native environmental contract separately enforces the exact required group,
             # source reconciliation, unity strength factor, and forbidden opposite group.
             required={case:{"ULS","SLS"} for case in active}
+            directional=model.design_opts.get("us_asce_seismic_receipt")
+            if isinstance(directional,dict) and directional.get("schema")=="steel-sections/asce-orthogonal-lrfd/1":
+                from core.us_asce_directional import assess_applied_directional
+                assessment=assess_applied_directional(model,directional)
+                if assessment.get("directional_status")=="EXACT_SOURCE_BOUND_ORTHOGONAL_FACTOR_REPLAY":
+                    for case in assessment["service_review"]["strength_only_cases"]:
+                        if case in required:required[case]={"ULS"}
+                else:gaps.append("US_R23_DIRECTIONAL_STALE: review exact source, action geometry, factors and separate service register again; "+assessment.get("reason","unqualified"))
             if any(model.metadata.get(k) for k in ("environmental_wind_receipts","environmental_seismic_receipts","environmental_external_receipts")):
                 from dataclasses import asdict
                 from core.environmental_wind_contract import environmental_wind_errors

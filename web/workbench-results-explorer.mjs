@@ -547,7 +547,7 @@ export function renderResultsExplorer(host,{
     s.clause.relatedOnly=false;
     if(!found)onStatus("No verified dependency for this field in the current result.");
   }
-  renderClauseExplorer(clauseHost,{registry:clauseEnvelope?.clause_registry,identity:clauseEnvelope?.input_sha256,selectedId:clauseEntityId,selectedKind:clauseEntityKind,state:s.clause,onSelect,onSelection:onClauseSelection,onBenchmark:onClauseBenchmark});
+  renderClauseExplorer(clauseHost,{registry:clauseEnvelope?.clause_registry,identity:clauseEnvelope?.input_sha256,asceResult:result,selectedId:clauseEntityId,selectedKind:clauseEntityKind,state:s.clause,onSelect,onSelection:onClauseSelection,onBenchmark:onClauseBenchmark});
   if(clauseEntityKind==="member_end"){const back=text("button","Show member clauses");back.type="button";back.onclick=()=>{delete s.clause.jointClauseScope;s.clause.selection=null;repeat();};clauseHost.prepend(back);}
   pieces.splice(3,0,clauseHost);
   host.replaceChildren(...pieces);

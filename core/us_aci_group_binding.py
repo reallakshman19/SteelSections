@@ -60,7 +60,7 @@ def nonseismic_case_provenance(model,case_id,manual_roles=None,manual_reference=
     active={k:v for k,v in factors.items() if v!=0}
     if not active:raise ValueError("No nonzero case actions for static-only ACI scope")
     # Existing guards remain conservative safeguards, not positive proof.
-    if "E" in active or case_id.startswith(("ASCE22-EQ-","ASCE22-EM-")):
+    if "E" in active or case_id.startswith(("ASCE22-EQ-","ASCE22-EM-","ASCE22-ORTH-")):
         raise ValueError("Known seismic action case outside static-only ACI breakout scope")
     declared=[k for k in ("us_asce_basic_receipt","us_asce_seismic_receipt") if k in model.design_opts]
     if len(declared)>1:raise ValueError("Contradictory ASCE factor provenance; static-only ACI scope not established")

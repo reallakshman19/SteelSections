@@ -95,6 +95,9 @@ def design_json(payload):
     if command=="us_asce_seismic_generate":
         from core.us_asce_seismic import generate_seismic_strength
         return json.dumps(generate_seismic_strength(**obj["input"]),allow_nan=False)
+    if command=="us_asce_directional_generate":
+        from core.us_asce_directional import generate_project_directional
+        return json.dumps(generate_project_directional(obj["model"],obj["input"]),allow_nan=False)
     if command=="us_asce_basic_generate":
         from core.us_asce_combinations import generate_basic_strength
         return json.dumps(generate_basic_strength(**obj["input"]),allow_nan=False)
