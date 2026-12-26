@@ -196,3 +196,11 @@ body:has(main.mode-workbench)>header .workspace-modes {flex-wrap:wrap;overflow:v
   }
   #workbench-panel.wb-r3 .wb-compact-file{padding:3px 4px}
 }
+
+/* Explicit source entry is opt-in, with no permanent command-strip width. */
+.wb-source-draft,.wb-set-lookup{min-width:0;max-width:100%;margin:.35rem 0}
+.wb-source-draft>summary,.wb-set-lookup>summary{font-weight:600;color:var(--wb-accent,#174b70);cursor:pointer}
+.wb-source-draft textarea,.wb-set-lookup textarea{display:block;width:100%;min-width:0;box-sizing:border-box;font:inherit;resize:vertical}
+.wb-source-draft output,.wb-set-lookup output{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:.3rem}
+.wb-source-schema{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem;max-height:12rem;overflow:auto}
+.wb-set-lookup[open]{flex:1 1 100%}

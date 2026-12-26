@@ -1,0 +1,45 @@
+name: R5 matched end-to-end authoring
+on:
+  pull_request:
+    paths:
+      - 'web/workbench-*'
+      - 'web/sw.js'
+      - 'tests/replay_workbench_r5*.py'
+      - 'tests/test_workbench_source_draft.mjs'
+      - '.github/workflows/workbench-r5-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  matched-authoring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test tests/test_workbench_source_draft.mjs
+      - run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - name: Build pinned R4 baseline and candidate without deployment
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/r4-base" 20317bc76c629159f7dc7d44961c824c47d26b47
+          python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+          python "$RUNNER_TEMP/r4-base/scripts/build_pages.py" --runtime "$PWD/runtime" --wheels "$PWD/wheels" --out "$RUNNER_TEMP/r4-site"
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/candidate-sha.txt
+          git -C "$RUNNER_TEMP/r4-base" rev-parse HEAD > evidence/baseline-sha.txt
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Nine paired complete authoring and actual engineering solves
+        run: python tests/replay_workbench_r5.py --baseline "$RUNNER_TEMP/r4-site" --candidate _site --evidence evidence/authoring
+      - name: Connected model exact selection and batch custody
+        if: always()
+        run: PYTHONPATH=. python tests/replay_workbench_r5_large.py --site _site --evidence evidence/selection
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SteelSections-R5-end-to-end-browser-evidence
+          path: evidence

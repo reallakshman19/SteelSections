@@ -1,3 +1,5 @@
+import {mountStubSource,mountJointSource,mountRebarSource} from "./workbench-source-adapters.mjs";
+import {mountExactMemberSet} from "./workbench-member-selection.mjs";
 import {workflow,findFeatures,featureContext} from "./workbench-feature-registry.mjs";
 import {mountToolDirectory, mountExampleSearch, createLatestRequest, createRecovery, lazyPanel, mountDisplayDisclosure} from "./workbench-ui-shell.mjs";
 import {renderSleeperTransfer} from "./sleeper-reaction-transfer.mjs";
@@ -2251,12 +2253,17 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const row=ui("div");row.className="wb-entity-fields";const name=inputField(row,"Physical stub case",{value:key});
       const action=Object.fromEntries(["FX","FY","FZ","MX","MY","MZ"].map(k=>[k,inputField(row,k+" ("+(k[0]==="F"?"kN":"kN·m")+")",{type:"number"})]));
       fs.append(row);const rm=ui("button","Remove raw case");rm.type="button";rm.className="secondary";rm.onclick=()=>fs.remove();fs.append(rm);
-      fs.readCase=()=>{const key=name.value.trim();if(!key)throw Error("Enter a named raw case.");const data={};for(const [k,c] of Object.entries(action))if(c.value.trim()!=="")data[k]=finiteInput(c,k);if(!Object.keys(data).length)throw Error("Enter at least one explicit signed action in "+key+".");return [key,data];};cases.append(fs);
+      fs.readCase=()=>{const key=name.value.trim();if(!key)throw Error("Enter a named raw case.");const data={};for(const [k,c] of Object.entries(action))if(c.value.trim()!=="")data[k]=finiteInput(c,k);if(!Object.keys(data).length)throw Error("Enter at least one explicit signed action in "+key+".");return [key,data];};cases.append(fs);return {case:name,...action};
     };
-    addCase("D");const another=ui("button","Add raw case");another.type="button";another.className="secondary";another.onclick=()=>addCase();host.append(another);
+    const leadCase=addCase("D");const another=ui("button","Add raw case");another.type="button";another.className="secondary";another.onclick=()=>addCase();host.append(another);
     const update=()=>{for(const p of face)p.closest("label").hidden=faceMode.value!=="explicit";for(const p of point)p.closest("label").hidden=forceMode.value!=="measured";};
     faceMode.onchange=update;forceMode.onchange=update;update();
+    mountStubSource(host,{target:member.id,current:()=>store.getModel()===model&&!jsonEdited&&selectedKind==="members"&&selectedId===member.id,
+      controls:{station_mm:station,face_mode:faceMode,base_x_mm:face[0],base_y_mm:face[1],base_z_mm:face[2],axis,major_axis:majorAxis,
+        height_mm:height,section,force_mode:forceMode,force_x_mm:point[0],force_y_mm:point[1],force_z_mm:point[2],load_id:id,exclude_self_weight:own},
+      caseControls:leadCase,update:()=>{update();preview.replaceChildren();},before:form});
     const preview=ui("div");preview.className="wb-health-issue";host.append(preview);
+    for(const el of [form,cases,own]){el.addEventListener("input",()=>preview.replaceChildren());el.addEventListener("change",()=>preview.replaceChildren());}
     const opts=()=>{if(store.getModel()!==model)throw Error("Model changed; reselect the host before applying.");
       const actionsByCase=Object.create(null);for(const fs of cases.children){const [name,terms]=fs.readCase();if(Object.hasOwn(actionsByCase,name))throw Error("Duplicate raw case "+name+".");actionsByCase[name]=terms;}
       return {hostId:member.id,stationMm:finiteInput(station,"host station"),faceMode:faceMode.value,facePointMm:faceMode.value==="explicit"?face.map((x,i)=>finiteInput(x,"base "+"XYZ"[i])):undefined,
@@ -2515,6 +2522,20 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       const i=document.createElement("input");i.type="number";if(!/^ply2_[uv](min|max)$/.test(key))i.min="0";i.step="any";i.dataset.jointParam=key;i.setAttribute("aria-label",label);i.addEventListener("input",markJointDraft);i.style.width="90px";i.value=spec[key]??(key==="ply1_t"?spec.plate_plies?.[0]?.thickness_mm:key==="ply1_fu"?spec.plate_plies?.[0]?.fu_mpa:key==="ply2_t"?spec.plate_plies?.[1]?.thickness_mm:key==="ply2_fu"?spec.plate_plies?.[1]?.fu_mpa:/^ply2_[uv](min|max)$/.test(key)?spec.plate_plies?.[1]?.bounds_uv_mm?.[["ply2_umin","ply2_umax","ply2_vmin","ply2_vmax"].indexOf(key)]:null)??"";
       wrap.append(i);box.append(wrap);
     }
+    refreshJointSource();
+  }
+  function refreshJointSource(){
+    const box=q("joint-parameters"),model=store.getModel(),member=q("joint-member").value.trim(),end=q("joint-end").value,type=q("joint-type").value;
+    const parent=box.parentElement;parent.querySelector(":scope > .wb-source-draft")?.remove();
+    if(!type||!model.members.some(m=>m.id===member))return;
+    const fields={plane:q("joint-plane"),offset_nuv_mm:q("joint-offset"),reference:q("joint-reference"),geometry:q("joint-geometry"),
+      plate_umin_mm:q(outlineKeys[0]),plate_umax_mm:q(outlineKeys[1]),plate_vmin_mm:q(outlineKeys[2]),plate_vmax_mm:q(outlineKeys[3]),plate_reference:q("joint-plate-reference")};
+    if(type==="bolt")fields.bearing=q("joint-bearing");
+    const parameters=Object.fromEntries([...box.querySelectorAll("[data-joint-param]")].map(e=>[e.dataset.jointParam,e]));
+    mountJointSource(parent,{target:member+"/"+end+"/"+type,current:()=>store.getModel()===model&&!jsonEdited&&q("joint-member").value.trim()===member&&q("joint-end").value===end&&q("joint-type").value===type,
+      controls:fields,parameters,update:()=>{renderJointGeometryControls();markJointDraft();refreshJointTemplates();}});
+    const source=parent.querySelector(":scope > .wb-source-draft");
+    if(source)parent.insertBefore(source,q("joint-demand"));
   }
   function refreshJointList(model) {
     const datalist=host.querySelector("#wb-joint-members");
@@ -2754,7 +2775,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }
       const values=()=>Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,Object.fromEntries(Object.entries(v).map(([a,b])=>[a,b.value]))]));
       const build=()=>{if(jsonEdited||store.getModel()!==model)throw Error("Model changed; review the selected foundation again.");if(Object.values(groups).some(g=>Object.values(g).some(v=>v.validity.badInput)))throw Error("Correct invalid numeric entry; not an explicit blank.");return patchFoundationRebar(model,f.id,values());};
-      panel.addEventListener("input",()=>{if(activeHudKey==="foundation-rebar-box"&&siteChoice.foundation===f.id)siteDraftFor("foundation",f.id,build);});
+      const refreshDraft=()=>{if(activeHudKey==="foundation-rebar-box"&&siteChoice.foundation===f.id)siteDraftFor("foundation",f.id,build);};
+      panel.addEventListener("input",e=>{if(e.target.closest(".wb-source-draft"))return;refreshDraft();});
+      mountRebarSource(panel,{target:f.id,current:()=>store.getModel()===model&&!jsonEdited&&siteChoice.foundation===f.id,groups,update:refreshDraft,before:panel.children[1]});
       const btn=ui("button","Apply reinforcement");btn.type="button";btn.dataset.foundation=f.id;
       btn.onclick=()=>{try{commitContext(build(),"foundation_rebar");state("Reinforcement updated; rerun analysis and review development.");}catch(e){state(e.message||String(e));}};
       panel.append(btn);box.append(panel);
@@ -3866,6 +3889,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     menuForView({event,owner:q("view-actions")});
   };
   q("find-entity").onclick = selectExactId;
+  mountExactMemberSet(q("find-entity").parentElement,{getModel:()=>store.getModel(),onSelect:handleMultiSelect,onStatus:state});
   q("entity-id").onkeydown = e => {
     if (e.key === "Enter") { e.preventDefault(); selectExactId(); }
   };
