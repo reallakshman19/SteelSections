@@ -25,6 +25,10 @@ for fn in ('R19_coupled_stability.json','R22_eccentric_bolt.json','R23_ASCE_orth
   from test_r23_asce_directional import applied,generate_project_directional
   m=applied(m,generate_project_directional(m,m['metadata']['r23_directional_draft']))
  frames.append({'model':m,'payload':json.loads(solve_json(json.dumps(m)))})
+from test_us_h3_combined import model as h3model,bind_combined
+from test_us_demand_integrity import paired_model
+low=h3model(40);bind_combined(low);bad=paired_model(True)
+for m in (low,bad):frames.append({'model':m,'payload':json.loads(solve_json(json.dumps(m)))})
 print(json.dumps({'model':model,'payload':json.loads(solve_json(json.dumps(model))),'studies':[{'model':model,'receipt':r,'options':q} for r,q in [(modal,options),(shell,shell['inputs']),(w,w['inputs'])]],'frames':frames},allow_nan=False))
 `],{encoding:'utf8',maxBuffer:64*1024*1024}));
 const stable=v=>JSON.stringify(v,(_,q)=>q&&typeof q==='object'&&!Array.isArray(q)?Object.fromEntries(Object.keys(q).sort().map(k=>[k,q[k]])):q);
@@ -40,6 +44,8 @@ test('actual native source frame fields all accounted; exact signed values and s
   assert.equal(a.receipt.coverage.includedMemberDetails,f.model.members.length);assert.equal(a.receipt.coverage.unavailableMemberDetails,0);
  }
 });
+
+test('actual signed lower-bound witness and nonnumeric unbalanced failure retain exact semantics',async()=>{const low=native.frames.at(-2),bad=native.frames.at(-1);const d=round((await buildWorkbenchRichUxml(low.model,[],bound(low))).document),a=h(d).run.clauseRegistry.receipts.find(x=>x.check_id==='US.H3C');assert.equal(a.ratio_kind,'SAMPLED_LOWER_BOUND');const raw=d.Components.flatMap(c=>c.derived.steelSectionsPhysicalMember.memberResults)[0].steelCheck.additional_member_case_checks['G2-ULS'].H3C;assert.equal(raw['Gov. UR is lower bound'],true);assert.ok(raw.enclosure.upper_bound_ur>=raw.enclosure.lower_bound_ur);const b=round((await buildWorkbenchRichUxml(bad.model,[],bound(bad))).document),row=h(b).run.clauseRegistry.receipts.find(x=>x.check_id==='US.H1'&&x.combo_id==='UNBALANCED');assert.equal(row.utilization,null);assert.equal(row.status,'FAIL');assert.ok(row.diagnostic_utilization>0);assert.equal(row.demand_integrity_status,'PHYSICAL_EQUILIBRIUM_FAIL');});
 
 test('actual modal/RC shell and nonnumeric R17 witness losslessly transported; separate unsigned and benchmark-only classes',async()=>{const a=await runExchangeTask({kind:'export',model:native.model,sections:[],bound:bound(native),studies:native.studies});assert.equal(a.receipt.coverage.engineeringMetadata.includedStudies,3);assert.equal(gunzipSync(a.gzip).toString('utf8'),a.xml);const d=parseStructuralXml(a.xml),run=h(d).run,meta=run.engineeringMetadata;
  for(const row of meta.studies){const orig=native.studies.find(s=>s.receipt.schema===row.schema);assert.equal(row.receiptDigest,sha(orig.receipt));equal(run.independentStudies[row.id].receipt,orig.receipt);equal(run.independentStudies[row.id].options,orig.options);}
