@@ -83,13 +83,13 @@ def test_exact_source_benchmark_catalogue_no_cross_code_claims():
     import hashlib
     all_groups=benchmark_groups("US_DEVELOPMENT")
     groups=[g for g in all_groups if g["validation_status"]=="LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN"]
-    assert sum(g["method_control_count"] for g in groups)==86
-    assert sum(g["source_case_count"] for g in groups)==53
+    assert sum(g["method_control_count"] for g in groups)==88
+    assert sum(g["source_case_count"] for g in groups)==55
     for g in groups:
         f=BASE.parents[1]/"data"/g["dataset"]
         assert hashlib.sha256(f.read_bytes()).hexdigest()==g["dataset_sha256"]
         assert g["validation_status"]=="LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN"
-        assert all(c["methods"]==(["STATIC_STRENGTH_DIAGNOSTIC"] if g["group_id"]=="aci-breakout" else ["SOURCE_PRODUCT_LIMIT_DIAGNOSTIC"] if g["group_id"]=="aci-product" else ["SOURCE_GROUP_LRFD"] if g["group_id"]=="aci-esr-group" else ["PRESSURE_DIAGNOSTIC"] if g["group_id"]=="asce-wind" else ["LRFD","ASD"]) for c in g["controls"])
+        assert all(c["methods"]==(["STATIC_STRENGTH_DIAGNOSTIC"] if g["group_id"]=="aci-breakout" else ["SOURCE_PRODUCT_LIMIT_DIAGNOSTIC"] if g["group_id"]=="aci-product" else ["SOURCE_GROUP_LRFD"] if g["group_id"]=="aci-esr-group" else ["PRESSURE_DIAGNOSTIC"] if g["group_id"]=="asce-wind" else ["LRFD"] if c["case_id"].startswith("R22-") else ["LRFD","ASD"]) for c in g["controls"])
     assert groups[0]["linked_check_ids"]==["US.D2.YIELD","US.D2.RUPTURE"]
     historical=[g for g in all_groups if g["validation_status"]=="HISTORICAL_PUBLIC_COMPARISON_NOT_CURRENT_RUN"]
     assert len(historical)==4 and sum(g["method_control_count"] for g in historical)==7

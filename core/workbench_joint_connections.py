@@ -322,6 +322,8 @@ def assess_joint_connections(model,fe,ends,uls,*,p_delta=False,physical_equilibr
                         cr.update(diagnostic_ur=cr.get("ur"),ur=None,status="FAIL" if cr["status"]=="FAIL" else "NOT_EVALUATED",demand_integrity=eq)
                         for row in cr["clause_checks"].values():
                             row.update(diagnostic_ur=row.get("ur"),ur=None,status="FAIL" if row["status"]=="FAIL" else "NOT_EVALUATED")
+                            if row.get("conservative_screen_ur") is not None:
+                                row["diagnostic_conservative_screen_ur"]=row.pop("conservative_screen_ur")
             statuses=[c["status"] for c in record["cases"].values()]
             record["status"]="FAIL" if "FAIL" in statuses else "NOT_EVALUATED" if not statuses or "NOT_EVALUATED" in statuses else "REVIEW"
         except (ValueError,KeyError,TypeError,np.linalg.LinAlgError) as e:record["reason"]=str(e)

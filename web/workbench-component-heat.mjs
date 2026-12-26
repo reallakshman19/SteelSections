@@ -73,9 +73,11 @@ export function componentHeatData(model,result,scope,{combo="",metric="governing
     const entityId=group[0]?.entity_id??JSON.stringify([m.id,end]);
     const rows=group.filter(x=>x.check_id===cid),valid=rows.filter(x=>x.evaluation==="EVALUATED"&&finite(x.utilization));
     const peak=valid.reduce((a,b)=>!a||b.utilization>a.utilization?b:a,null),diag=rows.filter(x=>finite(x.diagnostic_utilization)).reduce((a,b)=>!a||b.diagnostic_utilization>a.diagnostic_utilization?b:a,null);
+    const bound=rows.filter(x=>finite(x.conservative_screen_ur)).reduce((a,b)=>!a||b.conservative_screen_ur>a.conservative_screen_ur?b:a,null);
+    const picked=peak??diag??bound;
     const ownFail=rows.some(x=>x.status==="FAIL"),other=group.find(x=>x.check_id!==cid&&x.status==="FAIL");
-    const item=datum({id:m.id+" / "+end,kind:"joint_end",selectId:m.id,end,code,scope:"Isolated AISC Chapter J limit state; not whole joint",source:(peak??diag)?"clause_registry.receipts["+(peak??diag).receipt_id+"]":"clause_registry.receipts",status:ownFail?"FAIL":peak?"REVIEW":"NOT_EVALUATED",ratio:peak?.utilization,combo:(peak??diag)?.combo_id,lower:valid.length<names.length&&!!peak,warning:(peak??diag)?.reason??"No assessed source-declared connection path.",knownFail:!!other,scopeStatus:ownFail?"FAIL":peak?"REVIEW":"NOT_EVALUATED",anchor:memberPoint(m,end)});
-    item.entityId=entityId;item.receiptId=(peak??diag)?.receipt_id??null;if(!peak&&diag){item.rawRatio=diag.diagnostic_utilization;item.label=ownFail?"DIAG FAIL":"N/E diag";}item.otherFailureReceiptId=other?.receipt_id??null;item.otherFailureLabel=other?.clause??null;all.push(item);continue;
+    const item=datum({id:m.id+" / "+end,kind:"joint_end",selectId:m.id,end,code,scope:"Isolated AISC Chapter J limit state; not whole joint",source:picked?"clause_registry.receipts["+picked.receipt_id+"]":"clause_registry.receipts",status:ownFail?"FAIL":peak?"REVIEW":"NOT_EVALUATED",ratio:peak?.utilization,combo:picked?.combo_id,lower:valid.length<names.length&&!!peak,warning:picked?.reason??"No assessed source-declared connection path.",knownFail:!!other,scopeStatus:ownFail?"FAIL":peak?"REVIEW":"NOT_EVALUATED",anchor:memberPoint(m,end)});
+    item.entityId=entityId;item.receiptId=picked?.receipt_id??null;if(!peak&&!diag&&bound){item.label="BOUND · N/E";item.rawRatio=null;}if(!peak&&diag){item.rawRatio=diag.diagnostic_utilization;item.label=ownFail?"DIAG FAIL":"N/E diag";}item.otherFailureReceiptId=other?.receipt_id??null;item.otherFailureLabel=other?.clause??null;all.push(item);continue;
    }
    const q=selectMax(r?.cases,named(ul),v=>v?.ur,v=>textStatus(v?.status));
    all.push(datum({id:m.id+" / "+end,kind:"joint_end",selectId:m.id,end,code,scope:"Isolated explicit internal member-end connection check",source:"component_design.joint_connections.checks/"+m.id+"/"+end,
@@ -111,6 +113,8 @@ export function componentHeatData(model,result,scope,{combo="",metric="governing
    const r=own(c.sleepers,s.id),names=named(metric==="bearing"||metric==="sliding"?sl:ul),cases=r?.cases;
    if(metric.startsWith("clause:")){
     const group=(registry?.receipts??[]).filter(x=>x.entity_kind==="sleepers"&&x.entity_id===s.id&&names.includes(x.combo_id)),cid=metric.slice(7),rows=group.filter(x=>x.check_id===cid),peak=rows.filter(x=>x.evaluation==="EVALUATED"&&finite(x.utilization)).reduce((a,b)=>!a||b.utilization>a.utilization?b:a,null);
+    const bound=rows.filter(x=>finite(x.conservative_screen_ur)).reduce((a,b)=>!a||b.conservative_screen_ur>a.conservative_screen_ur?b:a,null);
+    const picked=peak??diag??bound;
     const ownFail=rows.some(x=>x.status==="FAIL"),other=group.find(x=>x.check_id!==cid&&x.status==="FAIL");
     const item=datum({id:s.id,kind:"sleepers",code,scope:"Isolated ACI simple-span RC sleeper only",source:peak?"clause_registry.receipts["+peak.receipt_id+"]":"clause_registry.receipts",status:ownFail?"FAIL":peak?"REVIEW":"NOT_EVALUATED",ratio:peak?.utilization,combo:peak?.combo_id,warning:peak?.reason??r?.reason??"Source declaration not assessed.",knownFail:!!other,scopeStatus:ownFail?"FAIL":peak?"REVIEW":"NOT_EVALUATED"});
     item.receiptId=peak?.receipt_id??null;item.otherFailureReceiptId=other?.receipt_id??null;item.otherFailureLabel=other?.clause??null;all.push(item);continue;

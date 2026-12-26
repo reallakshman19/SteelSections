@@ -383,7 +383,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     </div>
     <div data-wb="joint-demand"></div>
     <details data-wb="joint-plate-outline"><summary>Documented plate outline (optional)</summary>
-      <p class="muted">Actual plate edges relative to the selected face force origin. Display only; no edge, spacing, plate or web resistance inferred.</p>
+      <p class="muted" data-wb="joint-plate-scope">Actual plate edges relative to the selected face force origin. Display only; no edge, spacing, plate or web resistance inferred.</p>
       <div class="wb-entity-fields">
         <label>u minimum (mm)<input type="number" step="any" data-wb="joint-plate-umin"></label>
         <label>u maximum (mm)<input type="number" step="any" data-wb="joint-plate-umax"></label>
@@ -2468,6 +2468,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("joint-geometry").addEventListener("input",()=>{renderJointGeometryControls();markJointDraft();});
   function renderJointParams(spec={}) {
     const box=q("joint-parameters");box.replaceChildren();
+    q("joint-plate-scope").textContent=["us_eccentric_bearing_group","us_eccentric_fillet_group"].includes(q("joint-type").value)?"Required actual R22 plate edges and separate physical reference: capacity and geometry check use these declared bounds. For bolts this is ply 1; ply 2 is independently declared below. No fabrication approval.":"Actual plate edges relative to the selected face force origin. Display only; no edge, spacing, plate or web resistance inferred.";
     q("joint-bearing-wrap").hidden=q("joint-type").value!=="bolt";
     q("joint-bearing").value=(Array.isArray(spec.bearing_parts)?spec.bearing_parts:[]).map(p=>[p.name,p.u_pos??"",p.u_neg??"",p.v_pos??"",p.v_neg??""].join(",")).join("\n");
     if(usJointType(q("joint-type").value)){
