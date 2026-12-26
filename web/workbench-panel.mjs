@@ -878,7 +878,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       return;
     }
     bar.hidden = false;
-    bar.replaceChildren();
+    // Do not detach the large native section menu on every member pick.
+    // Rebuild the small context commands around the still-mounted select.
+    const retainedQuick=selectedKind==="members"?bar.querySelector('select[aria-label="Quick assign section"]'):null;
+    if(retainedQuick){for(const child of Array.from(bar.children))if(child!==retainedQuick)child.remove();}
+    else bar.replaceChildren();
     const mkBtn = (label, fn, cls = "secondary") => {
       const b = document.createElement("button");
       b.type = "button";
@@ -891,16 +895,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (selectedKind === "members") {
       const ids = selectedIds.length ? selectedIds : [selectedId];
       const primary = (model.members || []).find((m) => m.id === ids[0]);
-      if (!primary) { bar.hidden = true; return; }
+      if (!primary) { bar.hidden = true; bar.replaceChildren(); return; }
       const badge = document.createElement("strong");
       badge.className = "wb-mini-badge";
       badge.textContent = ids.length > 1 ? `${ids.length} members` : `${primary.id} · ${primary.section}`;
-      bar.append(badge);
+      bar.insertBefore(badge,retainedQuick);
 
       const rows = toolbarSectionChoices(getSections(), model);
       const secSel = quickSectionMenu(rows, primary.section || "");
       secSel.onchange = () => { if (secSel.value) try { applySectionToMembers(secSel.value, ids); } catch (e) { state(String(e.message || e)); } };
-      bar.append(secSel);
+      if(secSel.parentNode!==bar)bar.append(secSel);
 
       bar.append(
         mkBtn("Size ↓", () => stepMemberSize(-1, ids)),
@@ -3040,10 +3044,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       box.textContent = "No entity selected.";
       return;
     }
-    if (inspectorMember?.id === m.id && inspectorMember.ni_port === m.ni_port &&
-        inspectorMember.nj_port === m.nj_port && q("edit-sec")) {
-      // Keep the Inspector controls and datalist mounted when the selected
-      // member is unchanged. Only the displayed values need to follow Undo.
+    if (inspectorMember && q("edit-sec") && q("inspector-member-title")) {
+      // Same member-form schema for all members. Retarget it without replacing
+      // large suggestion lists or creating new event handlers on each pick.
+      q("inspector-member-title").textContent=m.id;
+      q("inspector-member-ends").textContent=` (${m.ni_port} → ${m.nj_port})`;
       q("overlay-member-id").value=m.id;
       q("overlay-member-length").value=String(Math.hypot(m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m));
       q("edit-sec").value = m.section;
@@ -3074,7 +3079,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     box.innerHTML = `
       <div class="wb-overlay-model-reference"><label>Member ID (read only) <input data-wb="overlay-member-id" readonly value="${escapeHtml(m.id)}"></label><label>Centreline length (m; derived) <input data-wb="overlay-member-length" readonly value="${Math.hypot(m.xj_m-m.xi_m,m.yj_m-m.yi_m,m.zj_m-m.zi_m)}"></label></div>
       <div class="wb-tools" style="margin:.25rem 0">
-        <strong>${escapeHtml(m.id)}</strong> (${escapeHtml(m.ni_port)} → ${escapeHtml(m.nj_port)})
+        <strong data-wb="inspector-member-title">${escapeHtml(m.id)}</strong><span data-wb="inspector-member-ends"> (${escapeHtml(m.ni_port)} → ${escapeHtml(m.nj_port)})</span>
         <label>Section <input data-wb="edit-sec" list="wb-sec-list" value="${escapeHtml(m.section)}"></label>
         <button type="button" data-wb="insp-size-down" class="secondary" title="Next lighter section in family">Size ↓</button>
         <button type="button" data-wb="insp-size-up" class="secondary" title="Next heavier section in family">Size ↑</button>
@@ -3097,12 +3102,16 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const secLabel=secInput?.closest("label");
     if(secLabel){const b=traceInputLabel("Trace section","MODEL","section");secLabel.after(b);}
     renderD2BindingInspector(box,model,m);syncInspectorClauseHighlights();
-    q("insp-size-down").onclick = () => { try { stepMemberSize(-1, [m.id]); } catch (e) { state(String(e.message || e)); } };
-    q("insp-size-up").onclick = () => { try { stepMemberSize(1, [m.id]); } catch (e) { state(String(e.message || e)); } };
+    const inspectorTarget=()=>{
+      if(selectedKind!=="members"||!inspectorMember||inspectorMember.id!==selectedId)throw Error("Select the current member first.");
+      return inspectorMember.id;
+    };
+    q("insp-size-down").onclick = () => { try { stepMemberSize(-1, [inspectorTarget()]); } catch (e) { state(String(e.message || e)); } };
+    q("insp-size-up").onclick = () => { try { stepMemberSize(1, [inspectorTarget()]); } catch (e) { state(String(e.message || e)); } };
     q("apply-edit").onclick = () => {
       try {
         if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
-        const current=store.getModel().members.find(member=>member.id===m.id);
+        const target=inspectorTarget(),current=store.getModel().members.find(member=>member.id===target);
         if(!current)throw Error("Member no longer exists.");
         const ri = [...(current.releases_i||[false,false,false,false,false,false])];
         const rj = [...(current.releases_j||[false,false,false,false,false,false])];
@@ -3135,7 +3144,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };
     q("delete-selected").onclick = () => {
       if (jsonEdited) { state("Apply or discard pending canonical JSON edits first."); return; }
-      try{store.deleteEntity(m.id);handleSelection(null);state(`Deleted member ${m.id}; re-solve required.`);}
+      try{const target=inspectorTarget();store.deleteEntity(target);handleSelection(null);state(`Deleted member ${target}; re-solve required.`);}
       catch(e){state(String(e.message||e));}
     };
   }

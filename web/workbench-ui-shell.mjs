@@ -35,7 +35,13 @@ export function mountToolDirectory(nav,search){
   return {refresh,
     selectGroup(id){group=id;manualGroup=true;filter.value="";refresh();},
     setActive(id,key){group=id;active=key;refresh();if(!filter.value)nav.scrollTop=0;},
-    setContext(nextKind,nextCount){if(kind===nextKind&&count===nextCount)return;kind=nextKind;count=nextCount;manualGroup=false;refresh();if(!filter.value)nav.scrollTop=0;}
+    setContext(nextKind,nextCount){
+      if(kind===nextKind&&count===nextCount)return;
+      const priorRoute=kind==="members"&&count>1?"multi":kind,nextRoute=nextKind==="members"&&nextCount>1?"multi":nextKind;
+      const refreshNeeded=priorRoute!==nextRoute||manualGroup;
+      kind=nextKind;count=nextCount;manualGroup=false;
+      if(refreshNeeded){refresh();if(!filter.value)nav.scrollTop=0;}
+    }
   };
 }
 export function mountExampleSearch(select){

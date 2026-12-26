@@ -216,9 +216,14 @@ function tryModelSnapshot() {
 }
 
 const EMPTY_US_REFERENCE_ROWS=[];
+let usEligibilityModel=null,usEligible=false;
 function selectedUSReferenceRows(){
   const current=workbenchPanel?.getStore()?.getModel();
-  return current?.code_basis==="AISC360_ASCE7_ACI318"||[...(current?.members??[]),...(current?.sleepers??[])].some(x=>usReferenceName(x.section))?usReferenceRows:EMPTY_US_REFERENCE_ROWS;
+  if(current!==usEligibilityModel){
+    usEligibilityModel=current;
+    usEligible=!!(current?.code_basis==="AISC360_ASCE7_ACI318"||current?.members?.some(x=>usReferenceName(x.section))||current?.sleepers?.some(x=>usReferenceName(x.section)));
+  }
+  return usEligible?usReferenceRows:EMPTY_US_REFERENCE_ROWS;
 }
 const globalCatalogueRows=memoizeCatalogueSources((base,published,pilot,us,custom)=>
   caseSectionRows([...base,...published,...pilot,...us],custom.filter(c=>!reservedPublishedName(c.name)),[]));

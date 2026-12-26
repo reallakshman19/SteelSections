@@ -6,6 +6,7 @@ import {reportedURMetric,criticalURRows,urPaintLayers,urResultLink,UR_STYLES,UR_
 import {normalizeLabelConfig,filterLabelLinks,placeOverlayLabels,layoutLoadCues} from "./workbench-overlay-config.mjs";
 import {modelOverlayLabels,overviewOverlayLabels,labelIdentity,labelCaption,compactLabelCaption} from "./workbench-overlay-links.mjs";
 import { snapCanvasPlane, chooseProjectedPort, applyAxisLock, formatDrawDelta, findMemberMidpointAndPerpSnaps } from "./workbench-canvas-authoring.mjs";
+import { selectedProjectedPath } from "./workbench-selection-cache.mjs";
 // Orthographic XYZ projection, batched 5-layer SVG paths, stable picking, workplane raycast & 5k+ optimization.
 import { nodeTranslation, solvedReactions, utilizationFor, UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
 import { memberHeatDatum, scopedMemberHeatDatum, heatFilterMatches, UR_STYLES as CLAUSE_UR_STYLES, placeHeatLabels, heatTitle } from "./workbench-utilization-overlay.mjs";
@@ -927,10 +928,12 @@ export function createSpatialView(host, optsOrOnSelect) {
   }
 
   function updateNativeLineLoads(){
-    lineLoadLayer.replaceChildren();
+    if(lineLoadLayer.childElementCount)lineLoadLayer.replaceChildren();
     if(!showForceCues||!loadCase)return;
+    const activeLoads=(currentModel?.member_line_loads??[]).filter(l=>l.actions_by_case?.[loadCase]);
+    if(!activeLoads.length){lineLoadLayer.setAttribute("data-case-count","0");lineLoadLayer.setAttribute("data-shown","0");return;}
     const members=new Map((currentModel?.members??[]).map(m=>[m.id,m]));
-    const records=(currentModel?.member_line_loads??[]).filter(l=>l.actions_by_case?.[loadCase]&&members.has(l.member_id)).sort((a,b)=>Number(b.member_id===selectedId)-Number(a.member_id===selectedId));
+    const records=activeLoads.filter(l=>members.has(l.member_id)).sort((a,b)=>Number(b.member_id===selectedId)-Number(a.member_id===selectedId));
     const maxIntensity=Math.max(1e-12,...records.flatMap(l=>[Math.hypot(...l.actions_by_case[loadCase].start_kn_m),Math.hypot(...l.actions_by_case[loadCase].end_kn_m)]));
     const frag=document.createDocumentFragment();let shown=0,labels=[];
     for(const l of records.slice(0,180)){
@@ -1032,11 +1035,11 @@ export function createSpatialView(host, optsOrOnSelect) {
   }
   function updateReleaseMarkers(){
     const frag=document.createDocumentFragment();
-    const members=currentModel?.members||[];
     const allowAll=packed.count<=1200;
+    const selected=selectedKind==="members"?currentModel?.members?.find(m=>m.id===selectedId):null;
+    const members=allowAll?currentModel?.members||[]:selected?[selected]:[];
     let count=0;
     for(const m of members){
-      if(!allowAll&&!(selectedKind==="members"&&selectedId===m.id))continue;
       const rel=memberReleaseEnds(m);
       if(!rel.i&&!rel.j)continue;
       const a=[m.xi_m,m.yi_m,m.zi_m],b=[m.xj_m,m.yj_m,m.zj_m];
@@ -1432,6 +1435,16 @@ export function createSpatialView(host, optsOrOnSelect) {
     }
   }
 
+  function selectedGeometryIndices(){
+    const primary=selectedId&&selectedKind?packed.idToIdx.get(entityKey(selectedKind,selectedId))??-1:
+      selectedId?packed.idList.indexOf(selectedId):-1;
+    const selected=new Set();if(primary>=0)selected.add(primary);
+    if(selectedKind==="members"&&selectedIds.size>1)for(const id of selectedIds){
+      const index=packed.idToIdx.get(entityKey("members",id));if(index!==undefined)selected.add(index);
+    }
+    return {primary,selected};
+  }
+  function setPathData(path,value){if(path.getAttribute("d")!==value)path.setAttribute("d",value);}
   function draw(precise = false) {
     const tDraw0 = performance.now();
     if (precise && frame) cancelAnimationFrame(frame);
@@ -1445,6 +1458,24 @@ export function createSpatialView(host, optsOrOnSelect) {
     const cx = (lo0 + hi0) * 0.5;
     const cy = (lo1 + hi1) * 0.5;
     lastCamState = { axes, s, cx, cy, pan: [pan[0], pan[1]] };
+    const selectionKey=[...selectedIds].join(",");
+
+    // A member selection at the identical camera cannot change base steel
+    // geometry, clipping or pick buffers. Retain full-precision path strings
+    // and update only the selection layer; never reuse a coarse gesture or a
+    // projection where changing selection can reveal simplified box edges.
+    if(!precise&&!interacting&&!resultOverlay&&baseCam?.projectedSegments&&
+       !baseCam.selectionAffectsGeometry&&baseCam.yaw===yaw&&baseCam.pitch===pitch&&
+       baseCam.sliceRev===sliceRev&&baseCam.zoom===zoom&&baseCam.pan[0]===pan[0]&&baseCam.pan[1]===pan[1]&&
+       (baseCam.selectedId!==selectedId||baseCam.selectedKind!==selectedKind||baseCam.selectedMultiKey!==selectionKey)){
+      const {selected}=selectedGeometryIndices();
+      const chosen=selectedProjectedPath(baseCam.projectedSegments,packed.entityIdx,selected,packed.count>600);
+      viewportGroup.removeAttribute("transform");svg.setAttribute("shape-rendering","auto");paths[2].setAttribute("stroke-width","2.4");
+      setPathData(paths[4],chosen.path);svg.dataset.coincidentPaintOmitted=String(baseCam.basePaintOmitted+chosen.omitted);
+      Object.assign(baseCam,{selectedId,selectedKind,selectedMultiKey:selectionKey});
+      updateOverlay();lastFrameMs=performance.now()-tDraw0;svg.setAttribute("data-last-frame-ms",String(lastFrameMs));svg.dataset.renderMs=String(lastFrameMs);
+      return;
+    }
 
     // A transform is valid only when the cached paths contain every segment.
     // A clipped or simplified cache cannot reveal newly entering geometry.
@@ -1457,7 +1488,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       baseCam.sliceRev === sliceRev &&
       baseCam.selectedId === selectedId &&
       baseCam.selectedKind === selectedKind &&
-      baseCam.selectedMultiKey === [...selectedIds].join(",") &&
+      baseCam.selectedMultiKey === selectionKey &&
       zoom / baseCam.zoom >= 0.6 &&
       zoom / baseCam.zoom <= 1.65
     ) {
@@ -1487,16 +1518,7 @@ export function createSpatialView(host, optsOrOnSelect) {
     const entityIdx = packed.entityIdx;
     const idList = packed.idList;
     const screenBuf = packed.screenBuf;
-    const selectedIdx = selectedId && selectedKind ? packed.idToIdx.get(entityKey(selectedKind, selectedId)) ?? -1 :
-      selectedId ? idList.indexOf(selectedId) : -1;
-    const selectedIdxSet = new Set();
-    if (selectedIdx >= 0) selectedIdxSet.add(selectedIdx);
-    if (selectedKind === "members" && selectedIds.size > 1) {
-      for (const mid of selectedIds) {
-        const idx = packed.idToIdx.get(entityKey("members", mid));
-        if (idx !== undefined) selectedIdxSet.add(idx);
-      }
-    }
+    const {primary:selectedIdx,selected:selectedIdxSet}=selectedGeometryIndices();
 
     const d0 = [];
     const d1 = [];
@@ -1508,16 +1530,18 @@ export function createSpatialView(host, optsOrOnSelect) {
     const heatComponentsDrawn=new Set();
     const useQuantized = interacting && !precise && n > 600;
     const overviewSimplify = n > 1200;
+    const projectedSegments=!resultOverlay&&!useQuantized?new Array(n):null;
+    let selectionAffectsGeometry=false;
     // Orthographic rack views can project hundreds of physical members onto
     // exactly the same screen segment. Repainting coincident SVG subpaths
     // with the same style adds no information but can stall Chromium paint.
     // Never change packed entities, selection/picking buffers or source rows;
     // deduplicate only visually identical primitives within a paint layer.
-    const painted=n>600?new Map():null;let duplicatePaint=0;
+    const painted=n>600?new Map():null;let duplicatePaint=0,duplicateSelectionPaint=0;
     const paint=(bucket,segment)=>{
       if(!painted){bucket.push(segment);return;}
       let seen=painted.get(bucket);if(!seen){seen=new Set();painted.set(bucket,seen);}
-      if(seen.has(segment)){duplicatePaint++;return;}
+      if(seen.has(segment)){duplicatePaint++;if(bucket===d4)duplicateSelectionPaint++;return;}
       seen.add(segment);bucket.push(segment);
     };
 
@@ -1525,7 +1549,8 @@ export function createSpatialView(host, optsOrOnSelect) {
     for (let i = 0; i < n; i++) {
       const k = kinds[i];
       const ei = entityIdx[i];
-      if (overviewSimplify && k <= 1 && !primary[i] && ei !== selectedIdx && boxRadius[i] * s < 5.0) {
+      if(overviewSimplify&&k<=1&&!primary[i]&&boxRadius[i]*s<5.0)selectionAffectsGeometry=true;
+      if (selectionAffectsGeometry&&k<=1&&!primary[i]&&ei!==selectedIdx&&boxRadius[i]*s<5.0) {
         completeGeometry = false;
         screenBuf[i * 4] = -99999;
         continue;
@@ -1549,6 +1574,7 @@ export function createSpatialView(host, optsOrOnSelect) {
       const seg = useQuantized
         ? `M${Math.round(sx1)},${Math.round(sy1)}L${Math.round(sx2)},${Math.round(sy2)}`
         : `M${sx1.toFixed(1)},${sy1.toFixed(1)}L${sx2.toFixed(1)},${sy2.toFixed(1)}`;
+      if(projectedSegments)projectedSegments[i]=seg;
       if (k === 0) paint(d0,seg);
       else if (k === 1) paint(d1,seg);
       else if (k === 2) paint(d2,seg);
@@ -1644,12 +1670,10 @@ export function createSpatialView(host, optsOrOnSelect) {
     }
     if(rpaths)for(const [k,path]of Object.entries(resultPaths))path.setAttribute("d",rpaths[k].join(""));
     svg.dataset.coincidentPaintOmitted=String(duplicatePaint);
-    paths[0].setAttribute("d", d0.join(""));
-    paths[1].setAttribute("d", d1.join(""));
-    paths[2].setAttribute("d", d2.join(""));
-    paths[3].setAttribute("d", d3.join(""));
-    paths[4].setAttribute("d", d4.join(""));
-    baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], completeGeometry, sliceRev, selectedId, selectedKind, selectedMultiKey: [...selectedIds].join(",") };
+    setPathData(paths[0],d0.join(""));setPathData(paths[1],d1.join(""));setPathData(paths[2],d2.join(""));
+    setPathData(paths[3],d3.join(""));setPathData(paths[4],d4.join(""));
+    baseCam = { yaw, pitch, zoom, pan: [pan[0], pan[1]], completeGeometry, sliceRev, selectedId, selectedKind, selectedMultiKey: selectionKey,
+      projectedSegments,selectionAffectsGeometry,basePaintOmitted:duplicatePaint-duplicateSelectionPaint };
     updateOverlay();
     lastFrameMs = performance.now() - tDraw0;svg.setAttribute("data-last-frame-ms",String(lastFrameMs));svg.dataset.renderMs=String(lastFrameMs);
   }

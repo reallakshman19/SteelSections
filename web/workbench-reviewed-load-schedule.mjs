@@ -19,7 +19,7 @@ export function openReviewedLoadSchedule({document:doc,getModel,commit,canEdit,o
   const tableHost=el('div'),status=el('output');status.setAttribute('aria-live','polite');
   let staged=null;
   const apply=el('button','Apply reviewed load schedule');apply.type='button';apply.disabled=true;
-  const download=el('button','Download reviewed load schedule');download.type='button';download.disabled=true;
+  const download=el('button','Download reviewed load schedule');download.type='button';download.className='secondary';download.disabled=true;
   const invalidate=()=>{staged=null;apply.disabled=true;download.disabled=true;tableHost.replaceChildren();status.textContent='Review exact targets before applying.';};
   input.addEventListener('input',invalidate);
   const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=()=>{try{fn();}catch(e){status.textContent='REVIEW · '+(e.message||e);}};return b;};
@@ -33,7 +33,7 @@ export function openReviewedLoadSchedule({document:doc,getModel,commit,canEdit,o
     const body=table.createTBody();
     for(const r of staged.changes){
       const row=body.insertRow();row.dataset.reviewedLoadId=r.id;
-      row.insertCell().textContent=r.operation+' '+r.kind+' · '+r.memberId+' / '+r.id;
+      const target=row.insertCell();target.style.whiteSpace='pre-wrap';target.textContent=r.operation+' '+r.kind+'\n'+r.memberId+'\n'+r.id;
       for(const record of [r.before,r.after]){const cell=row.insertCell();cell.style.whiteSpace='pre-wrap';cell.textContent=describeReviewedLoad(staged.base,r,record);}
     }
     tableHost.append(table);apply.disabled=false;download.disabled=false;

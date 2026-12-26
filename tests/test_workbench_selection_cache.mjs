@@ -5,7 +5,8 @@ import { parseSectionCatalogue } from "../web/db-catalog.mjs";
 import { caseSectionRows } from "../web/case-catalog.mjs";
 import { canvasSectionRows } from "../web/workbench-canvas-authoring.mjs";
 import { validatePublishedSupplement,validatePublishedSupplementR02,validateUSReference,reservedPublishedName } from "../web/published-supplement.mjs";
-import { createCanvasSectionChoices,memoizeCatalogueSources } from "../web/workbench-selection-cache.mjs";
+import { createCanvasSectionChoices,memoizeCatalogueSources,selectedProjectedPath } from "../web/workbench-selection-cache.mjs";
+import { cameraAxes,sceneLines,projectedScene } from "../web/workbench-spatial.mjs";
 
 const data=name=>readFileSync(new URL("../data/"+name,import.meta.url),"utf8");
 const fixture=name=>JSON.parse(data(name));
@@ -88,4 +89,21 @@ test("same canonical model sees new catalogue rows and never invents absent entr
   assert.deepEqual(later,canvasSectionRows(combined,t3).filter(r=>!r.conflict));
   assert.ok(us.every(r=>later.some(q=>q.name===r.name&&q.supplement_sha256===r.supplement_sha256)));
   assert.ok(!later.some(r=>r.name==="Non-existent R7 section"));
+});
+
+test("selection-only paths preserve actual rack projection and exact coincident entity identities",()=>{
+  const members=t1.members;
+  const indices=new Map(members.map((m,i)=>[m.id,i]));
+  const lines=projectedScene(sceneLines(t1).filter(l=>indices.has(l.id)),cameraAxes(0,0),900,520);
+  const segments=lines.map(l=>`M${l.a[0].toFixed(1)},${l.a[1].toFixed(1)}L${l.b[0].toFixed(1)},${l.b[1].toFixed(1)}`);
+  const entities=lines.map(l=>indices.get(l.id));
+  const selected=new Set([1,3,8,15,20]);
+  const expected=segments.filter((_,i)=>selected.has(entities[i]));
+  assert.equal(selectedProjectedPath(segments,entities,selected,false).path,expected.join(""));
+  const unique=[...new Set(expected)];
+  assert.deepEqual(selectedProjectedPath(segments,entities,selected,true),{path:unique.join(""),omitted:expected.length-unique.length});
+  const all=new Set(entities),allUnique=[...new Set(segments)];assert.ok(allUnique.length<segments.length);
+  assert.deepEqual(selectedProjectedPath(segments,entities,all,true),{path:allUnique.join(""),omitted:segments.length-allUnique.length});
+  assert.deepEqual(selectedProjectedPath(segments,entities,new Set(),true),{path:"",omitted:0});
+  assert.equal(lines.length,segments.length);
 });

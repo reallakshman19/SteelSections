@@ -152,6 +152,7 @@ def candidate(j,m,ops):
     j.click(d.get_by_role('button',name='Review load schedule',exact=True),'Review all exact targets')
     expect(d.locator('output')).to_contain_text('3 exact loads reviewed')
     assert d.locator('tbody tr').count()==3
+    assert d.locator('tbody td').evaluate_all('cells=>cells.every(c=>c.scrollWidth<=c.clientWidth+2)'), 'Reviewed exact IDs overlap adjacent cells'
     assert [r.get_attribute('data-reviewed-load-id') for r in d.locator('tbody tr').all()]==[o['load_id'] for o in ops]
     assert j.raw()==m
     if j.index==0 and j.kind==WORKFLOWS[0]:candidate_falsifiers(j,d,m,ops,tsv)

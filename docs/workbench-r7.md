@@ -20,7 +20,12 @@ event dispatch. Three independent Chromium jobs each use the connected
 retains every latency and verifies the exact changed member set, non-target
 custody and undo; each size in each trial has a p95 target below 50 ms.
 Separate engineering mutation/solver wall times are not mixed into the
-selection latency distribution.
+selection latency distribution. The timing replay preserves exact canonical text
+equality in the browser after each timed click (instead of repeatedly
+transporting a 1.8–17.8 MB textarea over CDP during frame scheduling); canonical
+JSON is still fully parsed at load, mutation and undo checkpoints. The original
+failed receipts are retained. A fourth independent comparison job runs the same
+instrumented harness on pinned R6; it is not a candidate acceptance gate.
 
 ## 2. Portable source schedules
 

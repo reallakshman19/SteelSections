@@ -28,11 +28,35 @@ def main():
         inp=box.get_by_label("Exact member IDs (one per line)");btn=box.get_by_role("button",name="Select exact member set")
         # The listener is instrumentation only; the real event is Playwright's
         # native pointer click and the actual application selects from its store.
-        page.evaluate("""()=>{window.r5Timings=[];document.addEventListener('click',e=>{
-          if(!e.target.closest('[data-member-set-select]'))return;
-          const t=performance.now(),trusted=e.isTrusted;
-          requestAnimationFrame(()=>window.r5Timings.push({ms:performance.now()-t,trusted}));
-        },true)}""")
+        # Compare the entire unchanged canonical textarea in the page after
+        # every click. A 1002-node generated model is ~17.75 MB formatted JSON;
+        # copying it through CDP and Python 24 times perturbs browser memory
+        # and GC while providing no extra correctness assurance. Exact string
+        # equality is stronger than a hash; retain full JSON checks at all
+        # mutation/invalid-selection checkpoints. The p95 clock is unchanged.
+        page.evaluate("""()=>{
+          window.r5Timings=[];window.r5LongTasks=[];
+          window.r5OriginalCanonicalText=document.querySelector('[data-wb=json]').value;
+          const drawMs=()=>Number(document.querySelector('[data-wb=canvas] svg')?.dataset.renderMs||0);
+          let pending=null;
+          if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes.includes('longtask')){
+            window.r5Observer=new PerformanceObserver(list=>window.r5LongTasks.push(...list.getEntries().map(e=>({start_ms:e.startTime,duration_ms:e.duration,name:e.name}))));
+            window.r5Observer.observe({type:'longtask'});
+          }
+          document.addEventListener('click',e=>{
+            if(!e.target.closest('[data-member-set-select]'))return;
+            const t=performance.now(),trusted=e.isTrusted;
+            const sample={click_at_ms:t,trusted,previous_draw_ms:drawMs()};pending=sample;
+            requestAnimationFrame(()=>{
+              sample.frame_at_ms=performance.now();sample.ms=sample.frame_at_ms-t;
+              sample.draw_at_frame_ms=drawMs();window.r5Timings.push(sample);
+              requestAnimationFrame(()=>{sample.following_draw_ms=drawMs();});
+            });
+          },true);
+          window.addEventListener('click',e=>{
+            if(pending&&e.target.closest('[data-member-set-select]')){pending.capture_to_bubble_ms=performance.now()-pending.click_at_ms;pending=null;}
+          });
+        }""")
         def choose(identifiers):
             if not box.evaluate("e=>e.open"):box.locator("summary").click()
             inp.fill("\n".join(identifiers));btn.click()
@@ -40,10 +64,13 @@ def main():
           n=(2,5,12,20)[i%4];offset=(i*13)%(len(ids)-n);chosen=ids[offset:offset+n]
           choose(chosen)
           expect(q("selection")).to_contain_text(f"Selected {n} members")
-          assert raw()==original
+          assert page.evaluate("()=>document.querySelector('[data-wb=json]').value===window.r5OriginalCanonicalText"),"Canonical text changed during selection"
           page.wait_for_function("n=>window.r5Timings.length>=n",arg=i+1)
         times=page.evaluate("window.r5Timings");assert len(times)==24 and all(x["trusted"] for x in times)
-        (dest/"selection-timing-raw.json").write_text(json.dumps({"nodes":frames*6,"samples":times,"p95_ms":p95([x["ms"] for x in times])},indent=2))
+        longtasks=page.evaluate("""()=>{if(window.r5Observer)window.r5LongTasks.push(...window.r5Observer.takeRecords().map(e=>({start_ms:e.startTime,duration_ms:e.duration,name:e.name})));return window.r5LongTasks}""")
+        assert raw()==original
+        (dest/"selection-timing-raw.json").write_text(json.dumps({"nodes":frames*6,"samples":times,"p95_ms":p95([x["ms"] for x in times]),"longtasks":longtasks,
+          "canonical_validation":"Exact full string equality after every pick; raw parsed equality at checkpoints; no sample omission"},indent=2))
         # Verify exact, noncontiguous target identity through the real batch
         # rotation itself, not just the displayed count.
         target=ids[3::max(2,len(ids)//13)][:10];choose(target)
@@ -77,7 +104,8 @@ def main():
         q("undo").click();assert raw()==original
         assert not errors,errors
         row={"nodes":len(model["joint_ports"]),"members":len(ids),"24_trusted_selection_timings":times,"selection_p95_ms":p95([x["ms"] for x in times]),
-              "batch_rotation_ms_browser_wall":batch_ms,"target_ids":target,"changed_ids":changed,"invalid_selection_preserved":True,"generated_wind_freshness_protected":True,"undo_exact":True,"page_errors":errors}
+              "batch_rotation_ms_browser_wall":batch_ms,"target_ids":target,"changed_ids":changed,"invalid_selection_preserved":True,"generated_wind_freshness_protected":True,"undo_exact":True,"page_errors":errors,
+              "selection_canonical_text_equality":True,"longtask_count_during_selection_window":len(longtasks)}
         (dest/"receipt.json").write_text(json.dumps(row,indent=2));rows.append(row);print(json.dumps(row),flush=True);ctx.close()
       b.close()
     (a.evidence/"receipt.json").write_text(json.dumps(rows,indent=2))

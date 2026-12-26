@@ -32,6 +32,7 @@ def replay(page,url,out,report):
     pick(a);expect(quick).to_have_value(a["section"])
     names=all_options(quick);assert len(names)>70 and names[0]==a["section"]
     quick.evaluate("e=>{window.r7Quick=e;window.r7Options=Array.from(e.options)}")
+    q("edit-sec").evaluate("e=>{window.r7InspectorInput=e;window.r7InspectorOptions=e.list}")
     port=q("canvas").locator(f'[data-entity-kind="joint_ports"][data-entity-id={json.dumps(a["ni_port"])}]')
     port.evaluate("e=>window.r7Glyph=e")
     pick(b);expect(quick).to_have_value(b["section"])
@@ -39,6 +40,8 @@ def replay(page,url,out,report):
     assert set(all_options(quick))==set(names) and all_options(quick)[0]==b["section"]
     assert quick.evaluate("e=>Array.from(e.options).slice(1).every((o,i,a)=>!i||a[i-1].value.localeCompare(o.value)<=0)")
     assert port.evaluate("e=>e===window.r7Glyph")
+    assert q("edit-sec").evaluate("e=>e===window.r7InspectorInput&&e.list===window.r7InspectorOptions")
+    expect(q("overlay-member-id")).to_have_value(b["id"])
     checked_model(t1);passed("C1 retained option and glyph identities; exact current-first inventory")
 
     # Native assignment must target the current selection, not a previous
@@ -49,6 +52,11 @@ def replay(page,url,out,report):
     assert {m["id"] for m,n in zip(t1["members"],changed["members"]) if m["section"]!=n["section"]}==expected
     for key in ("joint_ports","supports","interface_loads","load_combinations"):assert changed[key]==t1[key]
     q("undo").click();checked_model(t1);passed("C2 reused section menu retargets exact span and Undo restores model")
+    pick(a);pick(b);rotation=(b.get("rotation_deg",0)+15)%360
+    q("edit-rot").fill(str(rotation));q("apply-edit").click();expect(q("status")).to_contain_text("Updated "+b["id"])
+    changed=raw();assert {m["id"] for m,n in zip(t1["members"],changed["members"]) if m!=n}=={b["id"]}
+    assert next(m for m in changed["members"] if m["id"]==b["id"])["rotation_deg"]==rotation
+    q("undo").click();checked_model(t1);passed("C2b reused inspector applies only the newly selected exact member")
 
     # A load register not mounted during the pick catches up on route entry;
     # a draft ghost cannot remain when navigating to a different member.

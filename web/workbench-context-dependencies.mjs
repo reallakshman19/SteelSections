@@ -88,7 +88,7 @@ export function openContextDependencies({document:doc,getModel,getState,kind,id,
   function render(){
     const model=getModel(),state=getState(),r=reviewContextDependencies(model,kind,id,state);
     dialog.dataset.resultState=r.resultState;
-    content.replaceChildren(el("h4",`${LABEL[kind]??kind} · ${id}`),el("p",`Revision ${r.revision??model.revision??"?"} · ${r.resultState} · ${r.detail??""}`));
+    content.replaceChildren(el("h4",`${LABEL[kind]??kind} · ${id}`),el("p",`Canonical revision ${r.revision??model.revision??"?"} · ${r.resultState} · ${r.detail??""}`));
     if(r.resultState==="SOLVED")content.append(el("p","Analysis is bound to this revision; this is not a design approval."));
     for(const note of r.warnings){const p=el("p",note);p.className="wb-health-issue";p.setAttribute("role","status");content.append(p);}
     const list=el("ul");list.className="wb-dependency-list";
