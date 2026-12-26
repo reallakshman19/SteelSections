@@ -99,15 +99,17 @@ def map_actions(ir,catalogue=None):
         result_combos[cid]={'kind':'RESULT_COMBINATION','title':c['title'],'source_factors':raw,'action_factors':factors}
     if not cases:hold('No explicit primary load cases')
     if len(cases)+len(result_combos)>500:hold('Source case budget exceeded')
+    if (len(ports)+len(mechanics))*(len(cases)+len(result_combos))>120000:hold('Source elastic result record budget exceeded; geometry and load draft remain available')
     draft['source_cases']={str(k):v for k,v in cases.items()}
     draft['result_combinations']={str(k):v for k,v in result_combos.items()}
     draft['source_elastic_ready']=not holds
     draft['source_elastic_method']='LINEAR_3D_EULER_BERNOULLI_PYNITE'
     return draft
 
-def action_resultant(draft,row):
+def action_resultant(draft,row,nodes=None):
     """Signed global force and moment about canonical origin, exact line integral."""
-    nodes={p['provenance']['source_node_id']:np.array(p['xyz_m']) for p in draft['geometry']['joint_ports']}
+    if nodes is None:
+        nodes={p['provenance']['source_node_id']:np.array(p['xyz_m']) for p in draft['geometry']['joint_ports']}
     if row['kind']=='JOINT':
         f=np.array(row['force_kn']); return np.r_[f,np.array(row['moment_knm'])+np.cross(nodes[row['node']],f)]
     m=draft['mechanics'][str(row['member'])]; a,b=(nodes[n] for n in m['source_nodes'])

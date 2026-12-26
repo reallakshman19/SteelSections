@@ -69,6 +69,16 @@ def property_candidates(props,catalogue,rel_tol=1e-7):
                                'match':'ELASTIC_PROPERTIES_ONLY'})
     return result
 
+def table_candidates(property_record,catalogue):
+    """Exact designation suggestion only; vendor table edition is not established."""
+    tokens=property_record.get('tokens',[])
+    if property_record.get('kind')!='TABLE' or len(tokens)<2 or tokens[0].upper()!='ST':
+        return []
+    normalize=lambda v: ''.join(str(v).split()).casefold()
+    name=normalize(' '.join(tokens[1:]))
+    return [{'section':key,'source':sec.source,'match':'DESIGNATION_ONLY_REQUIRES_SOURCE_TABLE_EDITION'}
+            for key,sec in sorted(catalogue.items()) if normalize(key)==name]
+
 def map_geometry(ir,catalogue=None):
     if ir.get('schema')!=SCHEMA: raise SourceError('Not a STAAD source IR')
     catalogue=catalogue or {}
@@ -96,7 +106,7 @@ def map_geometry(ir,catalogue=None):
         key=(r['member'],r['end'])
         if key in releases: hold('Repeated end release requires review',r['member'],r['record_id'])
         else: releases[key]=r
-    graph=[]; mechanics={}
+    graph=[]; mechanics={}; candidate_cache={}
     for i,m in members.items():
         a,b=xyz[m['i']],xyz[m['j']]; c=constant_map[i]
         pc=props.get(i,{})
@@ -123,7 +133,9 @@ def map_geometry(ir,catalogue=None):
             mat['G']=mat['E']/(2*(1+mat['POISSON'])); mat['G_basis']='DERIVED_FROM_SOURCE_E_NU'
         if 'G' not in mat: hold('Missing source shear modulus or E/nu pair',i)
         if 'MATERIAL' in c: hold('Named material requires qualified source mapping',i,c['MATERIAL']['record_id'])
-        candidates=property_candidates(p,catalogue)
+        signature=tuple(sorted(p.items()))
+        if signature not in candidate_cache:candidate_cache[signature]=property_candidates(p,catalogue)
+        candidates=candidate_cache[signature] if pc.get('kind')=='PRIS' else table_candidates(pc,catalogue)
         gap('Catalogue/design grade and section identity require explicit confirmation',i)
         d=np.asarray(b)-a; L=float(np.linalg.norm(d))
         role='column' if L and abs(d[1])/L>1-1e-8 else 'beam' if L and abs(d[1])/L<1e-8 else 'brace'
@@ -138,7 +150,7 @@ def map_geometry(ir,catalogue=None):
                                     'role_basis':'GEOMETRIC_SUGGESTION_ONLY','section_candidates':candidates}})
         mechanics[str(i)]={'member_id':i,'source_nodes':[m['i'],m['j']],'length_m':L,
                            'axes_rows_canonical':None if R is None else R.tolist(),'properties_si':p,
-                           'material_si':mat,'constants':c,'source_property':pc,
+                           'material_si':mat,'constants':{k:{a:b for a,b in rec.items() if a!='members'} for k,rec in c.items()},'source_property':pc,
                            'release_start':ri,'release_end':rj}
     sp=[]
     perm=[0,1,2,3,4,5] if ir['up_axis']=='Y' else [0,2,1,3,5,4]

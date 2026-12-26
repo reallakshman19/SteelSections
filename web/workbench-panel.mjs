@@ -1,3 +1,4 @@
+import {mountStaadImport} from "./staad-import-panel.mjs";
 import {renderSleeperTransfer} from "./sleeper-reaction-transfer.mjs";
 import {mountTrenchReview} from "./trench-review.mjs";
 import {mountWorkbenchExchange} from './uxml/workbench-exchange-panel.mjs';
@@ -134,6 +135,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <button type="button" data-wb="solve">Solve workbench</button>
     <button type="button" data-wb="cancel" class="secondary">Cancel</button>
     <button type="button" data-wb="save">Export JSON</button>
+    <button type="button" data-wb="staad-import-open" class="secondary">Import STAAD (.std)</button>
     <button type="button" data-wb="staad-open" class="secondary">Export STAAD (.std)</button>
     <span class="wb-project-basis" data-wb="project-basis" role="status"></span>
     <button type="button" data-wb="undo" class="secondary" disabled>Undo</button>
@@ -450,7 +452,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   benchmarkButton.type="button";benchmarkButton.className="secondary wb-benchmark-icon";benchmarkButton.dataset.wb="benchmark-icon";
   benchmarkButton.title="Engineering benchmark library";benchmarkButton.setAttribute("aria-label","Open benchmark library");
   benchmarkButton.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 21V5h14v16H5Z M8 15l3-3 3 2 3-5 M8 18h9 M9 3h6v4H9Z"/></svg><span>Benchmarks</span>';
-  analysisActions.append(q("solve"),q("cancel"),methodLabel,benchmarkButton,canvasFocusButton);
+  analysisActions.append(q("solve"),q("cancel"),methodLabel,benchmarkButton,canvasFocusButton,q("staad-import-open"));
   benchmarkButton.onclick=()=>{showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");if(panel){const heading=panel.querySelector("summary");heading?.scrollIntoView({block:"start",inline:"nearest"});heading?.focus({preventScroll:true});panel.openBenchmark();}};
   let canvasFocused=false;
   function setCanvasFocus(value){canvasFocused=Boolean(value);host.classList.toggle("wb-canvas-focus",canvasFocused);canvasFocusButton.setAttribute("aria-pressed",String(canvasFocused));canvasFocusButton.textContent=canvasFocused?"Restore workspace":"Focus canvas";}
@@ -3224,7 +3226,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   let jsonDirty = false;
   let jsonEdited = false;
   function refreshWorkspaceState(){
-    const model=store.getModel(),status=jsonEdited?"RAW DRAFT":(inspectRawWorkbench(model).length||model.metadata?.uxml_geometry_draft||model.joint_ports?.some(p=>p.connection_kind==="uxml_unresolved"))?"INPUT HOLD":currentResult&&currentResultModel&&lastSolvedRevision===rev?"SOLVED":lastSolvedRevision!==null?"STALE":"UNSOLVED";
+    const model=store.getModel(),status=jsonEdited?"RAW DRAFT":(inspectRawWorkbench(model).length||model.metadata?.staad_import_draft||model.metadata?.uxml_geometry_draft||model.joint_ports?.some(p=>p.connection_kind==="uxml_unresolved"))?"INPUT HOLD":currentResult&&currentResultModel&&lastSolvedRevision===rev?"SOLVED":lastSolvedRevision!==null?"STALE":"UNSOLVED";
     const outcome=status==="SOLVED"?(workbenchResultBody(currentResult)?.analysis_status??"REVIEW"):null;
     const diagnostic=status==="SOLVED"&&loadCoverageNotice(workbenchResultBody(currentResult)?.load_case_coverage);
     projectStatus.textContent=status+(outcome?" · "+outcome:"")+(diagnostic?" · LOAD BASIS HOLD":"")+" · r"+(model.revision??"?");
@@ -3455,6 +3457,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     try{
     const m = canonicalSnapshot();
     assertRawWorkbench(m);
+    if(m.metadata?.staad_import_draft)throw Error("STAAD import draft: use source elastic review; project design admission held.");
     if(m.metadata?.uxml_geometry_draft||m.joint_ports?.some(p=>p.connection_kind==="uxml_unresolved"))throw Error("UXML geometry draft: structural intent unresolved; review connections, supports, loads and material basis before analysis.");
     const windIssues=environmentalWindIssues(m,{requireCombinations:true});if(windIssues.length)throw Error(windIssues[0].detail);
     const seismicIssues=environmentalSeismicIssues(m,{requireCombinations:true});if(seismicIssues.length)throw Error(seismicIssues[0].detail);
@@ -3704,6 +3707,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("staad-download").disabled=q("staad-map").disabled=!allowed;
     q("staad-results").disabled=!allowed||!matchingResult();
   }
+  mountStaadImport(host,{trigger:q("staad-import-open"),getModel:()=>store.getModel(),
+    benchmark:async(case_id)=>{if(jsonEdited||workbenchSolving||shearBusy||studyPanel?.isRunning()||staadBusy)throw Error("Finish current edits or analysis before benchmark preview.");await start();return call("design",{payload:{command:"workbench_staad_import_benchmark",case_id}});},
+    preview:async(source_text,basis,progress)=>{if(jsonEdited||workbenchSolving||shearBusy||studyPanel?.isRunning()||staadBusy)throw Error("Finish current edits or analysis before preview.");await start();return call("design",{payload:{command:"workbench_staad_import_preview",source_text,basis}},progress);},
+    solve:async(source_text,source_sha256,progress)=>{if(workbenchSolving||shearBusy||studyPanel?.isRunning()||staadBusy)throw Error("Finish current analysis first.");await start();return call("design",{payload:{command:"workbench_staad_import_solve",source_text,source_sha256}},progress);},
+    onApply:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);store.applyCanonicalEdit(model,"staad_import_draft");state("STAAD source draft imported; design analysis held.");}});
   q("staad-open").onclick=()=>{if(activeHudKey!=="staad-panel")staadReturnHud=activeHudKey;showHud("staad-panel");invalidateStaad();};
   q("staad-close").onclick=()=>{invalidateStaad();showHud(staadReturnHud);};
   for(const name of ["staad-scope","staad-method","staad-springs","staad-precision","staad-print"])

@@ -1,0 +1,15 @@
+
+/* SI-04 local import modal: bounded, resizable, no horizontal command strip. */
+.wb-staad-import-dialog{width:min(900px,94vw);max-width:94vw;max-height:90vh;resize:both;overflow:auto;box-sizing:border-box;padding:1rem;border:1px solid var(--border,#789);border-radius:8px;color:var(--text,#253247);background:var(--panel,#fff);}
+.wb-staad-import-dialog::backdrop{background:#0d172b80}
+.wb-staad-import-head,.wb-staad-import-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.wb-staad-import-head{justify-content:space-between;position:sticky;top:0;background:inherit;z-index:2}
+.wb-staad-import-dialog p,.wb-staad-import-dialog li,.wb-staad-import-dialog button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.wb-staad-import-dialog details{margin:.45rem 0}
+.wb-staad-import-geometry{width:100%;height:min(280px,32vh);background:#edf4fb;border:1px solid #b8c8da;border-radius:4px}
+.wb-staad-import-geometry line{stroke:#315e88;stroke-width:3;cursor:pointer}
+.wb-staad-import-geometry line.selected,.wb-staad-import-geometry line:focus{stroke:#e16c14;stroke-width:6}
+.wb-staad-import-geometry .support{fill:#16805c;cursor:pointer}
+
+
+.wb-staad-import-confirm{display:flex;align-items:center;gap:.5rem;white-space:normal}.wb-staad-import-confirm input[type=checkbox]{width:auto;flex:0 0 auto;}

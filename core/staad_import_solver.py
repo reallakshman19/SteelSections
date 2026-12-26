@@ -15,6 +15,9 @@ def solve_source(ir):
     if not draft['source_elastic_ready']:
         raise SourceError('Source elastic analysis HOLD: '+'; '.join(x['reason'] for x in draft['holds'][:8]))
     if len(draft['mechanics'])>5000:raise SourceError('Source elastic solve scope exceeds 5000 members')
+    if (len(draft['geometry']['joint_ports'])+len(draft['mechanics']))*(len(draft['source_cases'])+len(draft['result_combinations']))>120000:
+        raise SourceError('Source result record budget exceeded; import preview remains available')
+    nodes={p['provenance']['source_node_id']:np.array(p['xyz_m']) for p in draft['geometry']['joint_ports']}
     fe=_canonical_fe_model()
     for p in draft['geometry']['joint_ports']:
         fe.add_node(str(p['provenance']['source_node_id']),*p['xyz_m'])
@@ -39,7 +42,7 @@ def solve_source(ir):
     for cid,case in draft['source_cases'].items():
         total=np.zeros(6)
         for r in case['actions']:
-            total+=action_resultant(draft,r)
+            total+=action_resultant(draft,r,nodes)
             if r['kind']=='JOINT':
                 for d,v in zip(F,r['force_kn']+r['moment_knm']):
                     if v:fe.add_node_load(str(r['node']),d,v,case=cid)

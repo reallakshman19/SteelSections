@@ -53,3 +53,12 @@ def test_missing_properties_and_duplicate_assignment_fail_closed():
     assert any('Repeated constant' in x['reason'] for x in result['holds'])
     assert any('Unresolved source section' in x['reason'] for x in result['holds'])
 
+
+
+def test_table_designation_not_misrepresented_as_source_stiffness():
+    n,s=next(iter(BS_SECTIONS.items()))
+    text=SOURCE.replace('_STEEL PRIS AX 1000 IX 1000000 IY 2000000 IZ 3000000','_STEEL TABLE ST '+n)
+    result=map_geometry(parse_staad(text),{n:s})
+    assert not result['source_elastic_geometry_ready']
+    assert result['mechanics']['7']['properties_si']=={}
+    assert result['geometry']['members'][0]['provenance']['section_candidates'][0]['match']=='DESIGNATION_ONLY_REQUIRES_SOURCE_TABLE_EDITION'
