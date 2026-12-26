@@ -83,8 +83,8 @@ def test_exact_source_benchmark_catalogue_no_cross_code_claims():
     import hashlib
     all_groups=benchmark_groups("US_DEVELOPMENT")
     groups=[g for g in all_groups if g["validation_status"]=="LOADABLE_REFERENCE_CONTROL_NOT_CURRENT_RUN"]
-    assert sum(g["method_control_count"] for g in groups)==66
-    assert sum(g["source_case_count"] for g in groups)==43
+    assert sum(g["method_control_count"] for g in groups)==86
+    assert sum(g["source_case_count"] for g in groups)==53
     for g in groups:
         f=BASE.parents[1]/"data"/g["dataset"]
         assert hashlib.sha256(f.read_bytes()).hexdigest()==g["dataset_sha256"]

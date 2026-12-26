@@ -10,8 +10,9 @@ from core.us_binding_basis import member_basis_sha
 from core.published_supplement import is_elastic_reference
 from core.us_member_eg import positive,g21_g6_yielding_shear,e3_flexural_compression
 
-KINDS=("WCOMP","WCOMP16","G6","E3","F2Y","F2LTB","F2LTB16","F3","F6","E4","H3T","H3C","H1B16")
+KINDS=("WCOMP","WCOMP16","G6","G5","E3","F2Y","F2LTB","F2LTB16","F3","F6","E4","H3T","H3C","H1B16")
 FIELDS={"WCOMP16":("bf_mm","tf_mm","d_mm","tw_mm","ag_mm2","rx_mm","ry_mm","ix_mm4","iy_mm4","j_mm4"),"WCOMP":("bf_mm","tf_mm","d_mm","tw_mm","ag_mm2","rx_mm","ry_mm","ix_mm4","iy_mm4","j_mm4"),"G6":("bf_mm","tf_mm"),"E3":("bf_mm","tf_mm","d_mm","tw_mm","ag_mm2","rx_mm","ry_mm"),"F2Y":("bf_mm","tf_mm","d_mm","tw_mm","ry_mm","zx_mm3"),"F2LTB":("bf_mm","tf_mm","d_mm","tw_mm","ry_mm","zx_mm3","sx_mm3","j_mm4"),"F3":("bf_mm","tf_mm","d_mm","tw_mm","zx_mm3","sx_mm3"),"F6":("bf_mm","tf_mm","sy_mm3","zy_mm3"),"E4":("bf_mm","tf_mm","d_mm","tw_mm","ag_mm2","rx_mm","ry_mm","ix_mm4","iy_mm4","j_mm4"),"H3T":("d_mm","tw_mm","bf_mm","tf_mm","ix_mm4","iy_mm4","j_mm4"),"H3C":("d_mm","tw_mm","bf_mm","tf_mm","ix_mm4","iy_mm4","j_mm4")}
+FIELDS["G5"]=("d_mm","tw_mm","ag_mm2")
 FIELDS["F2LTB16"]=FIELDS["F2LTB"]
 from core.us_h1b16 import GEOMETRY as H1B16_GEOMETRY
 FIELDS["H1B16"]=H1B16_GEOMETRY
@@ -27,12 +28,13 @@ def _reference(s):return isinstance(s,str) and bool(s.strip())
 
 def prepare_member_binding(model,member_id,case_id,*,kind,fy_mpa,e_mpa,geometry,section_reference,material_reference,clear_web_ratio=None,clear_web_reference=None,lx_eff_mm=None,ly_eff_mm=None,lb_mm=None,restraint_reference=None,brace_stations_m=None,rts_mm=None,ho_mm=None,brace_station_coverage=None,continuous_brace_coverage=None,g_mpa=None,cw_mm6=None,y0_mm=None,lz_eff_mm=None,tee_property_reference=None,w_property_reference=None,w_scope_reference=None, h3_capacity_reference=None,chapter_c_reference=None,axial_compression_kn=None,axial_tension_kn=None,major_available_knm=None,minor_available_knm=None,major_shear_available_kn=None,minor_shear_available_kn=None,declared_cb=None,declared_cb_reference=None,asd_case_id=None,confirmed,sections=None,basis=None):
     from core.us_code_basis import jurisdiction_applicability
-    if model.code_basis!="AISC360_ASCE7_ACI318" or model.grade not in (("ASTM A500 Gr.C",) if kind in ("H3T","H3C") else ("ASTM A36","ASTM A992","ASTM A572 Gr.50","PROJECT_UNVERIFIED") if kind=="WCOMP" else ("ASTM A36","ASTM A992","ASTM A572 Gr.50")):
+    if model.code_basis!="AISC360_ASCE7_ACI318" or model.grade not in (("ASTM A500 Gr.C",) if kind in ("H3T","H3C","G5") else ("ASTM A36","ASTM A992","ASTM A572 Gr.50","PROJECT_UNVERIFIED") if kind=="WCOMP" else ("ASTM A36","ASTM A992","ASTM A572 Gr.50")):
         raise ValueError("Explicit US rolled W/WT project grade and profile required")
     if jurisdiction_applicability(model)["status"]=="EDITION_MISMATCH":
         raise ValueError("Declared adoption editions do not match this development profile")
     if confirmed is not True or not all(_reference(x) for x in (section_reference,material_reference)) or kind not in KINDS:
         raise ValueError("Explicit source and scoped rolled W/WT applicability confirmation required")
+    if kind=="G5" and model.design_opts.get("us_code_basis",{}).get("aisc")!="360-22":raise ValueError("Exact AISC 360-22 profile required")
     if case_id not in model.load_combinations.get("ULS",{}):raise ValueError("Select an exact current ULS")
     # Isolate reference editions instead of aggregating 2016 with 2022 steel capacities.
     groups=model.design_opts.get("us_member_bindings",{})
@@ -51,7 +53,7 @@ def prepare_member_binding(model,member_id,case_id,*,kind,fy_mpa,e_mpa,geometry,
     if is_elastic_reference(mem.section) or not any(c.get("name")==mem.section for c in model.custom_sections):
         raise ValueError("Use explicitly source-declared project custom W/WT section; no elastic-reference or catalogue aliases")
     sec=(sections if sections is not None else validate_solve_ready(model)["sections"])[mem.section]
-    if sec.section_type not in (("WT",) if kind=="E4" else ("CHS",) if kind in ("H3T","H3C") else ("UB","UC")) or not positive(fy_mpa,e_mpa) or e_mpa<=fy_mpa:raise ValueError("Explicit matching rolled W or WT material and family required")
+    if sec.section_type not in (("WT",) if kind=="E4" else ("CHS",) if kind in ("H3T","H3C","G5") else ("UB","UC")) or not positive(fy_mpa,e_mpa) or e_mpa<=fy_mpa:raise ValueError("Explicit matching rolled W or WT material and family required")
     if not math.isclose(e_mpa,model.analysis.elastic_modulus_mpa,rel_tol=1e-9):raise ValueError("Source E differs from solved analysis E")
     g=actual_geometry(sec)
     if not isinstance(geometry,dict) or set(geometry)!=set(FIELDS[kind]):raise ValueError("Exact required source section properties missing or ambiguous")
@@ -77,7 +79,7 @@ def prepare_member_binding(model,member_id,case_id,*,kind,fy_mpa,e_mpa,geometry,
         resistance(r,"LRFD",1.)
         return r
     if asd_case_id is not None:raise ValueError("Separate ASD case belongs only to H1.B 2016")
-    if kind in ("H3T","H3C"):
+    if kind in ("H3T","H3C","G5"):
         custom=next(c for c in model.custom_sections if c.get("name")==mem.section)
         length=math.dist((mem.xi_m,mem.yi_m,mem.zi_m),(mem.xj_m,mem.yj_m,mem.zj_m))
         if (custom.get("us_hss_wall_basis")!="ASTM_A500_B4_2_DESIGN_WALL" or not _reference(custom.get("wall_thickness_reference"))
@@ -178,6 +180,10 @@ def _evaluate(b,g,demand,torsion,segment=None):
                       material_status="FY_ONLY_GRADE_UNVERIFIED" if b["grade"]=="PROJECT_UNVERIFIED" else "PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED")
         result["scope"]+=" Material: "+result["material_status"]+". Code calculation G = "+format(b["g_mpa"],".6g")+" MPa; FEA G = "+format(b["analysis_g_mpa"],".6g")+" MPa (separate)."
         return result
+    if kind=="G5":
+        if any(x is not None for x in (ratio,ref,lx,ly,lb,b["restraint_reference"])) or abs(torsion)>1e-6:raise ValueError("G5 yielding-only uniaxial source scope excludes torsion and unrelated restraint lengths")
+        from core.us_shear_extended import isolated_shear
+        return isolated_shear(kind="G5",fy_mpa=fy,e_mpa=e,depth_mm=g["d_mm"],thickness_mm=g["tw_mm"],area_mm2=g["ag_mm2"],demand_kn=demand,method="LRFD",confirmed=True)
     if kind=="G6":
         if any(x is not None for x in (ratio,ref,lx,ly,lb,b["restraint_reference"])):raise ValueError("G6 excludes web slenderness and bracing inputs")
         if abs(torsion)>1e-6:raise ValueError("G6 minor-axis shear excludes torsion; combined forces outside scope")
@@ -247,9 +253,11 @@ def _evaluate(b,g,demand,torsion,segment=None):
     return {**result,"flange_ratio":flange,"web_ratio":ratio,"web_ratio_basis":ratio_basis}
 
 METRIC={"WCOMP16":"AISC 360-16 W E3/E4 Axial Compression UR","WCOMP":"W E3/E4/E7 Axial Compression UR","G6":"G6 Minor Shear UR","E3":"E3 Flexural Compression UR","F2Y":"F2 Major Yielding UR","F2LTB":"F2 Segment Flexure UR","F3":"F3 Major Flange Local Buckling UR","F6":"F6 Minor Yielding UR","E4":"E4 Tee Compression UR","H3T":"H3 Round HSS Torsion UR","H3C":"H3 Combined HSS Interaction UR"}
+METRIC["G5"]="G5 Round HSS Shear UR"
 METRIC["F2LTB16"]="AISC 360-16 F2 Segment Flexure UR"
 METRIC["H1B16"]="AISC 360-16 H1.B LRFD/ASD comparison UR"
 DEMAND={"WCOMP16":"F_comp_kn","WCOMP":"F_comp_kn","G6":"Vz_kn","E3":"F_comp_kn","F2Y":"Mx_knm","F2LTB":"Mx_knm","F3":"Mx_knm","F6":"My_knm","E4":"F_comp_kn","H3T":"T_knm","H3C":"T_knm"}
+DEMAND["G5"]="Vy_kn"
 DEMAND["F2LTB16"]="Mx_knm"
 KEYS=("kind","fy_mpa","e_mpa","geometry","section_reference","material_reference","clear_web_ratio","clear_web_reference","lx_eff_mm","ly_eff_mm","lb_mm","restraint_reference","confirmed")
 
@@ -285,6 +293,17 @@ def review_additional_members(model,member_id,actual,sections,convergence,basis)
                         "actual_geometry":b["geometry"],"scope":SCOPE,"source_class":b["source_class"]}
                     continue
                 demand=c[DEMAND[kind]];torsion=c["T_knm"]
+                if kind=="G5":
+                    bounds=c.get("g5_signed_shear_extrema")
+                    if not isinstance(bounds,dict) or set(bounds)!={"Vy_kn","Vz_kn"}:raise ValueError("Exact native signed shear bounds unavailable")
+                    vals={}
+                    for axis,row in bounds.items():
+                        lo,hi=row["min"],row["max"]
+                        if any(type(x) not in (int,float) or not math.isfinite(x) for x in (lo,hi)) or lo>hi:raise ValueError("Invalid native signed G5 bounds")
+                        vals[axis]=max(abs(lo),abs(hi))
+                        if not math.isclose(vals[axis],c[axis],rel_tol=1e-8,abs_tol=1e-7):raise ValueError("G5 signed shear extrema disagree with member envelope")
+                    if min(vals.values())>1e-6 or torsion>1e-6 or max(c["F_comp_kn"],c["F_tens_kn"])>1e-6:raise ValueError("G5 isolated uniaxial shear: concurrent axial/orthogonal shear/torsion outside scope")
+                    demand=max(vals.values());axis=max(vals,key=vals.get)
                 if any(type(x) not in (int,float) or not math.isfinite(x) or x<0 for x in (demand,torsion)):raise ValueError("Invalid native action envelope")
                 if kind=="H3T" and any(abs(c[k])>1e-6 for k in ("F_comp_kn","F_tens_kn","Mx_knm","My_knm","Vy_kn","Vz_kn")):
                     raise ValueError("Combined H3.2 requires actual concurrent axial/bending/shear resistance; isolated H3.1 withheld")
@@ -325,6 +344,7 @@ def review_additional_members(model,member_id,actual,sections,convergence,basis)
                 else:check=_evaluate(b,g,demand,torsion)
                 out[cname][kind]={"Status":check["status"],"Gov. UR":check["ur"],"Gov. Combo":cname,METRIC[kind]:check["ur"],"check":check,"source_binding":b,
                     "actual_geometry":{k:g[k] for k in FIELDS[kind]},"native_action_field":DEMAND[kind],"native_action_value":demand,"native_torsion_knm":torsion,"scope":check["scope"],"source_class":b["source_class"]}
+                if kind=="G5":out[cname][kind].update(native_action_field=axis,native_signed_shear_extrema=bounds)
                 if intervals is not None:out[cname][kind].update(interval_checks=intervals,governing_interval=gov["segment"],native_action_field="ltb_unbraced_segments[].peak.moment_knm",native_member_peak_knm=c["Mx_knm"])
             except (TypeError,ValueError,KeyError,ZeroDivisionError) as exc:out[cname][kind]={**hold,"reason":str(exc)}
     return out

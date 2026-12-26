@@ -15,20 +15,21 @@ BINDING_FIELDS=("mode","fy_mpa","e_mpa","depth_mm","web_mm","clear_web_ratio","c
 def prepare_g2_binding(model,member_id,case_id,*,mode,fy_mpa,e_mpa,depth_mm,web_mm,clear_web_ratio,clear_web_reference,section_reference,material_reference,confirmed,sections=None,basis=None):
     from core.us_code_basis import jurisdiction_applicability
     if model.code_basis!="AISC360_ASCE7_ACI318" or model.grade not in ("ASTM A36","ASTM A992","ASTM A572 Gr.50"):
-        raise ValueError("Declare a US rolled-W project grade and profile first")
+        raise ValueError("Declare a US rolled-W/channel project grade and profile first")
     if jurisdiction_applicability(model)["status"]=="EDITION_MISMATCH":
         raise ValueError("Declared adoption editions do not match this G2 development profile")
-    if mode not in ("W_MAJOR_G2_1A","W_MAJOR_G2_1B_CV1") or confirmed is not True or any(not isinstance(v,str) or not v.strip() for v in (section_reference,material_reference)):
-        raise ValueError("Confirm actual rolled W product, grade, no openings or stiffener effects, and source-derived G2 branch")
+    if mode not in ("W_MAJOR_G2_1A","W_MAJOR_G2_1B_CV1","CHANNEL_MAJOR_CV1","CHANNEL_MAJOR_G2_1B") or confirmed is not True or any(not isinstance(v,str) or not v.strip() for v in (section_reference,material_reference)):
+        raise ValueError("Confirm actual rolled W/channel product, grade, no openings or stiffener effects, source-derived G2 branch and channel shear-centre load path")
+    if mode.startswith("CHANNEL_") and model.design_opts.get("us_code_basis",{}).get("aisc")!="360-22":raise ValueError("Exact source AISC 360-22 profile required")
     if case_id not in model.load_combinations.get("ULS",{}):
         raise ValueError("Select an exact current LRFD ULS combination")
     mem=next((m for m in model.members if m.id==member_id),None)
     if mem is None:raise ValueError("Select exact current model member")
     if is_elastic_reference(mem.section) or not any(c.get("name")==mem.section for c in model.custom_sections):
-        raise ValueError("Use an explicitly source-declared project custom W section; no elastic-reference or catalogue aliases")
+        raise ValueError("Use an explicitly source-declared project custom W or channel section; no elastic-reference or catalogue aliases")
     sec=(sections if sections is not None else validate_solve_ready(model)["sections"])[mem.section]
-    if sec.section_type not in ("UB","UC") or not positive(fy_mpa,e_mpa,depth_mm,web_mm):
-        raise ValueError("Require explicit rolled-I geometry and material properties")
+    if sec.section_type not in (("PFC",) if mode.startswith("CHANNEL_") else ("UB","UC")) or not positive(fy_mpa,e_mpa,depth_mm,web_mm):
+        raise ValueError("Require matching explicit rolled W or channel geometry and material properties")
     if not math.isclose(depth_mm,sec.D*1000,rel_tol=.001,abs_tol=1e-6) or not math.isclose(web_mm,sec.t*1000,rel_tol=.001,abs_tol=1e-6):
         raise ValueError("Source dimensions disagree with exact solved section")
     if not math.isclose(e_mpa,model.analysis.elastic_modulus_mpa,rel_tol=1e-9):
@@ -61,10 +62,12 @@ def bound_g2_member_review(model,member_id,member_result,sections,convergence,ba
             demand=max(abs(lo),abs(hi))
             if not math.isclose(demand,c["Vy_kn"],rel_tol=1e-8,abs_tol=1e-7):
                 raise ValueError("Signed extrema disagree with existing exact shear envelope")
+            if b["mode"].startswith("CHANNEL_") and (c["T_knm"]>1e-6 or c["Vz_kn"]>1e-6):
+                raise ValueError("Channel major-web source scope excludes actual torsion and concurrent orthogonal shear; shear-centre loading confirmation required")
             sec=sections[b["section"]]
             check=g21_g6_yielding_shear(fy_mpa=b["fy_mpa"],e_mpa=b["e_mpa"],depth_or_flange_width_mm=sec.D*1000,thickness_mm=sec.t*1000,mode=b["mode"],demand_kn=demand,method="LRFD",confirmed=True,clear_web_ratio=b["clear_web_ratio"],clear_web_reference=b["clear_web_reference"])
             out[cname]={"Status":check["status"],"Gov. UR":check["ur"],"Gov. Combo":cname,"G2 Major Shear UR":check["ur"],
-                "source_class":b["source_class"],"source_binding":b,"solved_depth_mm":sec.D*1000,"solved_web_mm":sec.t*1000,"signed_major_shear_kn":{"min":lo,"max":hi},"check":check,
+                "source_class":b["source_class"],"channel_scope":b["mode"].startswith("CHANNEL_"),"native_torsion_knm":c["T_knm"],"native_minor_shear_kn":c["Vz_kn"],"source_binding":b,"solved_depth_mm":sec.D*1000,"solved_web_mm":sec.t*1000,"signed_major_shear_kn":{"min":lo,"max":hi},"check":check,
                 "scope":"Separate section major-web shear envelope only; no minor shear, combined actions, torsion, openings, connection or whole-member design."}
         except (ValueError,TypeError,KeyError) as exc:out[cname]={**hold,"reason":str(exc)}
     return out

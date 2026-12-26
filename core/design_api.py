@@ -68,6 +68,16 @@ def design_json(payload):
     if command=="us_flexure_check":
         from core.us_flexure import compact_i_major_flexure
         return json.dumps(compact_i_major_flexure(**obj["input"]),allow_nan=False)
+    if command in ("us_r21_shear_catalogue","us_r21_shear_check"):
+        data=json.loads((Path(__file__).resolve().parents[1]/"data/us_r21_shear_benchmarks.json").read_text())
+        if command=="us_r21_shear_catalogue":return json.dumps(data,allow_nan=False)
+        from core.us_shear_extended import isolated_shear
+        from core.us_member_eg import g21_g6_yielding_shear
+        case=next((c for c in data["cases"] if c["id"]==obj.get("case_id")),None)
+        if case is None or obj.get("method") not in ("LRFD","ASD"):raise ValueError("Select exact immutable R21 control and method")
+        ref=case["methods"][obj["method"]];inp=ref["input"]
+        check=(g21_g6_yielding_shear if case["kind"]=="G2" else isolated_shear)(**inp)
+        return json.dumps({"case_id":case["id"],"source_class":case["source_class"],"description":case["description"],"published_source_sha256":data["published_source_sha256"] if case["source_class"]=="PUBLISHED_WORKED_EXAMPLE" else None,"normative_sha256":data["normative_sha256"],"input":inp,"reference":ref,"current":check,"error_pct":100*abs(check["available_kn"]/ref["expected_available_kn"]-1)},allow_nan=False)
     if command=="us_eg_catalogue":
         return (Path(__file__).resolve().parents[1]/"data/us_eg_benchmarks_r01.json").read_text()
     if command=="us_eg_check":

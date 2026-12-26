@@ -35,3 +35,15 @@ export function mountUSEGPanel(host,call){
   result.textContent=JSON.stringify({current:x,reference},null,2);status.textContent="Current bounded worker receipt · "+x.status;
  }catch(e){if(ticket!==revision)return;result.textContent="";status.textContent=e.message||String(e);}};
 }
+
+// Separate immutable R21 controls: published and independent hand calculations never conflated.
+export function mountR21ShearPanel(host,call){
+ const d=host.ownerDocument,e=(t,v)=>{const n=d.createElement(t);if(v!==undefined)n.textContent=v;return n;};
+ const panel=e("details");panel.dataset.usBenchmark="r21-shear";panel.append(e("summary","R21 AISC channel, angle and HSS shear controls"),e("p","G.2A/B publisher examples, W regression controls, and explicitly separate G3/G4/G5 independent hand calculations. Angle geometric/principal-axis flexure, G4 rectangular HSS live binding and thin round HSS exact native Lv remain unqualified. No whole-member approval."));
+ const picker=e("select");picker.setAttribute("aria-label","R21 shear benchmark");const method=e("select");method.setAttribute("aria-label","R21 comparison method");method.append(new Option("LRFD","LRFD"),new Option("ASD","ASD"));
+ const load=e("button","Load R21 shear benchmark");load.type="button";load.disabled=true;const run=e("button","Check R21 shear benchmark");run.type="button";run.disabled=true;const note=e("p");note.setAttribute("role","status");const out=e("pre");out.style.cssText="max-height:24em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";panel.append(picker,method,load,run,note,out);host.append(panel);
+ let cat=null,loaded=null,epoch=0;const invalidate=()=>{epoch++;loaded=null;run.disabled=true;out.textContent="";};picker.onchange=method.onchange=invalidate;
+ panel.addEventListener("toggle",async()=>{if(!panel.open||cat)return;try{cat=await call("design",{payload:{command:"us_r21_shear_catalogue"}});picker.replaceChildren(...cat.cases.map(c=>new Option(c.id+" | "+c.source_class,c.id)));load.disabled=false;}catch(err){note.textContent=err.message||String(err);}});
+ load.onclick=()=>{const c=cat?.cases.find(v=>v.id===picker.value);if(!c)return;loaded={id:c.id,method:method.value};epoch++;run.disabled=false;out.textContent=JSON.stringify(c.methods[method.value],null,2);note.textContent=c.description;};
+ run.onclick=async()=>{if(!loaded)return;const t=++epoch;try{const result=await call("design",{payload:{command:"us_r21_shear_check",case_id:loaded.id,method:loaded.method}});if(t!==epoch)return;out.textContent=JSON.stringify(result,null,2);note.textContent="Current R21 source comparison: "+result.current.status+" | "+result.source_class;}catch(err){if(t===epoch)note.textContent=err.message||String(err);}};
+}

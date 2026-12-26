@@ -591,6 +591,10 @@ def solve_workbench_v2(
                 scoped = model.design_opts.get("us_member_bindings", {})
                 scoped_member = scoped.get(m_name, {}) if isinstance(scoped, dict) else {}
                 scoped_case = scoped_member.get(cname, {}) if isinstance(scoped_member, dict) else {}
+                if model.code_basis=="AISC360_ASCE7_ACI318" and isinstance(scoped_case,dict) and isinstance(scoped_case.get("G5"),dict):
+                    ylo,yhi=float(m.min_shear("Fy",cname)),float(m.max_shear("Fy",cname))
+                    zlo,zhi=float(m.min_shear("Fz",cname)),float(m.max_shear("Fz",cname))
+                    c_rec["g5_signed_shear_extrema"]={"Vy_kn":{"min":-zhi if rot90 else ylo,"max":-zlo if rot90 else yhi},"Vz_kn":{"min":ylo if rot90 else zlo,"max":yhi if rot90 else zhi}}
                 ltb = (scoped_case.get("F2LTB") or scoped_case.get("F2LTB16")) if isinstance(scoped_case, dict) else None
                 if model.code_basis == "AISC360_ASCE7_ACI318" and isinstance(ltb, dict):
                     from core.us_ltb_segments import collect_ltb_segments

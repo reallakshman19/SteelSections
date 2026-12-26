@@ -14,7 +14,7 @@ import { mountUSJointLimitPanel } from "./us-joint-limits-panel.mjs";
 import { mountUSExtraMemberPanel } from "./us-f3-f6-e4-panel.mjs";
 import { mountUSHBindingPanel } from "./us-h-binding-panel.mjs";
 import { mountUSHPanel } from "./us-h-panel.mjs";
-import { mountUSEGPanel } from "./us-eg-panel.mjs";
+import { mountUSEGPanel, mountR21ShearPanel } from "./us-eg-panel.mjs";
 import { mountUSACIProductPanel } from "./us-aci-product-panel.mjs";
 import { mountUSACIGroupBindingPanel } from "./us-aci-group-binding-panel.mjs";
 import {mountBentleyBenchmarkPanel} from "./bentley-benchmark-panel.mjs";
@@ -2109,6 +2109,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const esrGroup=ui("button","ACI combined anchor group reference");esrGroup.type="button";esrGroup.title="Load actual concurrent uplift and edge shear, source-derived group limits";
     esrGroup.onclick=async()=>{if(!window.confirm("Load synthetic ESR2691 combined anchor reference as current draft? No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R18_ACI_combined_anchor.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R18 synthetic combined anchor control, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(esrGroup);
+    for(const [label,file] of [["R21 channel shear reference","R21_channel_shear.json"],["R21 round HSS shear reference","R21_round_hss_shear.json"]]){
+      const btn=ui("button",label);btn.type="button";btn.onclick=async()=>{if(!window.confirm("Load current R21 scoped source reference model? Save the current draft first. No analysis is run."))return;try{const r=await fetch(new URL("../data/examples/"+file,import.meta.url));if(!r.ok)throw Error("Benchmark unavailable");load(await r.json(),"Draft model loaded; R21 source-scope shear control, solve separately.");}catch(err){state(err.message);}};benchmarkNav.append(btn);
+    }
     host.append(benchmarkNav);
     const captureProject=()=>[store.getModel(),jsonEdited?q("json").value:null];
     const projectUnchanged=stamp=>{const now=captureProject();return now[0]===stamp[0]&&now[1]===stamp[1];};
@@ -2125,7 +2128,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(!window.confirm("Load "+c.id+" frame-only review fixture as the current draft? Save your current model first if needed. No analysis is run."))return false;
       load(raw,"Draft model loaded; "+c.id+" review fixture, select analysis separately.");return true;
     }});
-    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIPadPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACISleeperPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
+    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountR21ShearPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIPadPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACISleeperPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }
   function refreshResultExplorer(){
     const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;

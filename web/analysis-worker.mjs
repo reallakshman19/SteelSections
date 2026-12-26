@@ -96,6 +96,7 @@ const sourcePaths = [
   "core/us_ltb_segments.py",
   "core/us_member_binding.py",
   "core/us_member_eg.py",
+  "core/us_shear_extended.py",
   "core/us_source_intake.py",
   "core/weld_geometry.py",
   "core/weld_path.py",
@@ -139,6 +140,8 @@ const sourcePaths = [
   "data/examples/R16_coupled_resistance.json",
   "data/examples/R18_ACI_combined_anchor.json",
   "data/examples/R19_coupled_stability.json",
+  "data/examples/R21_channel_shear.json",
+  "data/examples/R21_round_hss_shear.json",
   "data/examples/T1_2Tier_Rack_BS5950.json",
   "data/examples/T2_Mixed_Sleeper_Corridor_EC3.json",
   "data/examples/T3_Equipment_Combined_Footing_Plate2D_EC3.json",
@@ -180,6 +183,7 @@ const sourcePaths = [
   "data/us_flexure_benchmarks_r01.json",
   "data/us_h_benchmarks_r01.json",
   "data/us_joint_limits_benchmarks_r01.json",
+  "data/us_r21_shear_benchmarks.json",
   "data/us_tension_benchmarks_r01.json"
 ];
 

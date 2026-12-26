@@ -1,0 +1,380 @@
+{
+  "schema": "steel-sections/r21-shear-benchmarks/1",
+  "published_source_sha256": "f1994720c26fc3bb9fbc57f896ae3a93b8d573dd677d76ac283030103d4e6253",
+  "normative_sha256": "c729ca85fe1d196177dd002631c009a12d80023e79ad3b3ba7c7fb353a6f744a",
+  "source_url": "https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/",
+  "cases": [
+    {
+      "id": "G.2A",
+      "source_class": "PUBLISHED_WORKED_EXAMPLE",
+      "kind": "G2",
+      "description": "V16 condensed Companion printed G-5 ; PDF p.85 channel C15x33.9",
+      "methods": {
+        "LRFD": {
+          "input": {
+            "mode": "CHANNEL_MAJOR_CV1",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_or_flange_width_mm": 381.0,
+            "thickness_mm": 10.16,
+            "confirmed": true,
+            "method": "LRFD",
+            "demand_kn": 667.233242289075
+          },
+          "expected_available_kn": 720.6119016722009,
+          "expected_demand_kn": 667.233242289075
+        },
+        "ASD": {
+          "input": {
+            "mode": "CHANNEL_MAJOR_CV1",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_or_flange_width_mm": 381.0,
+            "thickness_mm": 10.16,
+            "confirmed": true,
+            "method": "ASD",
+            "demand_kn": 444.82216152604997
+          },
+          "expected_available_kn": 480.407934448134,
+          "expected_demand_kn": 444.82216152604997
+        }
+      }
+    },
+    {
+      "id": "G.2B",
+      "source_class": "PUBLISHED_WORKED_EXAMPLE",
+      "kind": "G2",
+      "description": "V16 condensed Companion printed G-6 ; PDF p.86 channel C15x33.9",
+      "methods": {
+        "LRFD": {
+          "input": {
+            "mode": "CHANNEL_MAJOR_CV1",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_or_flange_width_mm": 381.0,
+            "thickness_mm": 10.16,
+            "confirmed": true,
+            "method": "LRFD",
+            "demand_kn": 667.233242289075
+          },
+          "expected_available_kn": 720.6119016722009,
+          "expected_demand_kn": 667.233242289075
+        },
+        "ASD": {
+          "input": {
+            "mode": "CHANNEL_MAJOR_CV1",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_or_flange_width_mm": 381.0,
+            "thickness_mm": 10.16,
+            "confirmed": true,
+            "method": "ASD",
+            "demand_kn": 444.82216152604997
+          },
+          "expected_available_kn": 480.407934448134,
+          "expected_demand_kn": 444.82216152604997
+        }
+      }
+    },
+    {
+      "id": "G.1B-regression",
+      "source_class": "PUBLISHED_WORKED_EXAMPLE",
+      "kind": "G2",
+      "description": "Previously qualified W24x62 G.1B PDF p.84; regression only, Nucor source clear h/tw=50.1",
+      "methods": {
+        "LRFD": {
+          "input": {
+            "mode": "W_MAJOR_G2_1A",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_or_flange_width_mm": 601.9799999999999,
+            "thickness_mm": 10.921999999999999,
+            "confirmed": true,
+            "method": "LRFD",
+            "demand_kn": 1289.984268425545,
+            "clear_web_ratio": 50.1,
+            "clear_web_reference": "Verified Nucor Skyline source h/tw 50.1, PDF p66"
+          },
+          "expected_available_kn": 1361.155814269713,
+          "expected_demand_kn": 1289.984268425545
+        },
+        "ASD": {
+          "input": {
+            "mode": "W_MAJOR_G2_1A",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_or_flange_width_mm": 601.9799999999999,
+            "thickness_mm": 10.921999999999999,
+            "confirmed": true,
+            "method": "ASD",
+            "demand_kn": 858.5067717452764,
+            "clear_web_ratio": 50.1,
+            "clear_web_reference": "Verified Nucor Skyline source h/tw 50.1, PDF p66"
+          },
+          "expected_available_kn": 907.437209513142,
+          "expected_demand_kn": 858.5067717452764
+        }
+      }
+    },
+    {
+      "id": "G.6-regression",
+      "source_class": "PUBLISHED_WORKED_EXAMPLE",
+      "kind": "G2",
+      "description": "Previously qualified W21x48 weak shear PDF p.87; regression only",
+      "methods": {
+        "LRFD": {
+          "input": {
+            "mode": "W_MINOR_G6",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_or_flange_width_mm": 206.756,
+            "thickness_mm": 10.921999999999999,
+            "confirmed": true,
+            "method": "LRFD",
+            "demand_kn": 533.78659383126
+          },
+          "expected_available_kn": 840.7138852842344,
+          "expected_demand_kn": 533.78659383126
+        },
+        "ASD": {
+          "input": {
+            "mode": "W_MINOR_G6",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_or_flange_width_mm": 206.756,
+            "thickness_mm": 10.921999999999999,
+            "confirmed": true,
+            "method": "ASD",
+            "demand_kn": 355.85772922084
+          },
+          "expected_available_kn": 560.475923522823,
+          "expected_demand_kn": 355.85772922084
+        }
+      }
+    },
+    {
+      "id": "G3-stocky-leg",
+      "source_class": "INDEPENDENT_HAND_FORMULA_CONTROL",
+      "kind": "G3",
+      "description": "Explicit 5 x 0.25 in one leg source arithmetic; no angle frame authority",
+      "methods": {
+        "LRFD": {
+          "input": {
+            "kind": "G3",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 127.0,
+            "thickness_mm": 6.35,
+            "confirmed": true,
+            "method": "LRFD",
+            "demand_kn": 133.446648457815
+          },
+          "expected_available_kn": 150.12747951504187,
+          "expected_demand_kn": 133.446648457815
+        },
+        "ASD": {
+          "input": {
+            "kind": "G3",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 127.0,
+            "thickness_mm": 6.35,
+            "confirmed": true,
+            "method": "ASD",
+            "demand_kn": 88.96443230521
+          },
+          "expected_available_kn": 99.88521591153818,
+          "expected_demand_kn": 88.96443230521
+        }
+      }
+    },
+    {
+      "id": "G3-slender-leg",
+      "source_class": "INDEPENDENT_HAND_FORMULA_CONTROL",
+      "kind": "G3",
+      "description": "Explicit 10 x 0.2 in leg; G2-11 buckling branch",
+      "methods": {
+        "LRFD": {
+          "input": {
+            "kind": "G3",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 254.0,
+            "thickness_mm": 5.08,
+            "confirmed": true,
+            "method": "LRFD",
+            "demand_kn": 102.30909715099149
+          },
+          "expected_available_kn": 100.97790455752215,
+          "expected_demand_kn": 102.30909715099149
+        },
+        "ASD": {
+          "input": {
+            "kind": "G3",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 254.0,
+            "thickness_mm": 5.08,
+            "confirmed": true,
+            "method": "ASD",
+            "demand_kn": 66.7233242289075
+          },
+          "expected_available_kn": 67.18423456920968,
+          "expected_demand_kn": 66.7233242289075
+        }
+      }
+    },
+    {
+      "id": "G4-stocky-wall",
+      "source_class": "INDEPENDENT_HAND_FORMULA_CONTROL",
+      "kind": "G4",
+      "description": "Nominal 1/4 in A500 0.233 in design wall arithmetic; G4 default unknown corner width",
+      "methods": {
+        "LRFD": {
+          "input": {
+            "kind": "G4",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 203.2,
+            "thickness_mm": 5.9182,
+            "confirmed": true,
+            "method": "LRFD",
+            "demand_kn": 355.85772922084
+          },
+          "expected_available_kn": 408.6188953757788,
+          "expected_demand_kn": 355.85772922084
+        },
+        "ASD": {
+          "input": {
+            "kind": "G4",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 203.2,
+            "thickness_mm": 5.9182,
+            "confirmed": true,
+            "method": "ASD",
+            "demand_kn": 244.6521888393275
+          },
+          "expected_available_kn": 271.8688591987883,
+          "expected_demand_kn": 244.6521888393275
+        }
+      }
+    },
+    {
+      "id": "G4-slender-wall",
+      "source_class": "INDEPENDENT_HAND_FORMULA_CONTROL",
+      "kind": "G4",
+      "description": "Declared design t=.125 in and unknown corner width; G2-11 buckling",
+      "methods": {
+        "LRFD": {
+          "input": {
+            "kind": "G4",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 508.0,
+            "thickness_mm": 3.175,
+            "confirmed": true,
+            "method": "LRFD",
+            "demand_kn": 111.20554038151249
+          },
+          "expected_available_kn": 104.6828396172561,
+          "expected_demand_kn": 111.20554038151249
+        },
+        "ASD": {
+          "input": {
+            "kind": "G4",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 508.0,
+            "thickness_mm": 3.175,
+            "confirmed": true,
+            "method": "ASD",
+            "demand_kn": 71.171545844168
+          },
+          "expected_available_kn": 69.64926122239261,
+          "expected_demand_kn": 71.171545844168
+        }
+      }
+    },
+    {
+      "id": "G5-round-yield",
+      "source_class": "INDEPENDENT_HAND_FORMULA_CONTROL",
+      "kind": "G5",
+      "description": "Owner CMCcomb round HSS6.625x0.280 design wall and area; G5-2b proves yield without Lv",
+      "methods": {
+        "LRFD": {
+          "input": {
+            "kind": "G5",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 168.402,
+            "thickness_mm": 6.604,
+            "confirmed": true,
+            "area_mm2": 3354.832,
+            "method": "LRFD",
+            "demand_kn": 266.89329691563
+          },
+          "expected_available_kn": 312.26515739128706,
+          "expected_demand_kn": 266.89329691563
+        },
+        "ASD": {
+          "input": {
+            "kind": "G5",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 168.402,
+            "thickness_mm": 6.604,
+            "confirmed": true,
+            "area_mm2": 3354.832,
+            "method": "ASD",
+            "demand_kn": 177.92886461042
+          },
+          "expected_available_kn": 207.76124909599937,
+          "expected_demand_kn": 177.92886461042
+        }
+      }
+    },
+    {
+      "id": "G5-round-buckling",
+      "source_class": "INDEPENDENT_HAND_FORMULA_CONTROL",
+      "kind": "G5",
+      "description": "Owner CMCcomb round HSS26x0.313 design wall and gross area; independent explicitly declared Lv=80 ft",
+      "methods": {
+        "LRFD": {
+          "input": {
+            "kind": "G5",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 660.4,
+            "thickness_mm": 7.391399999999999,
+            "confirmed": true,
+            "area_mm2": 15161.259999999998,
+            "lv_mm": 24384.0,
+            "method": "LRFD",
+            "demand_kn": 1112.055403815125
+          },
+          "expected_available_kn": 1307.6315227822795,
+          "expected_demand_kn": 1112.055403815125
+        },
+        "ASD": {
+          "input": {
+            "kind": "G5",
+            "fy_mpa": 344.73786465841806,
+            "e_mpa": 199947.96150188247,
+            "depth_mm": 660.4,
+            "thickness_mm": 7.391399999999999,
+            "confirmed": true,
+            "area_mm2": 15161.259999999998,
+            "lv_mm": 24384.0,
+            "method": "ASD",
+            "demand_kn": 711.71545844168
+          },
+          "expected_available_kn": 870.0143198817561,
+          "expected_demand_kn": 711.71545844168
+        }
+      }
+    }
+  ],
+  "source": "V16 Companion condensed G.2A/B; G.1B/G.6 regression; independent AISC 360-22 G3/G4/G5 hand controls",
+  "scope": "Live G2 rolled channel and G5 round HSS yielding; G3/G4 isolated formula only. Published and hand controls separately classified. No overall member design."
+}

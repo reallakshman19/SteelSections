@@ -111,6 +111,7 @@ export const UR_METRICS=Object.freeze([
  ["d2","AISC D2 tension (scoped)","D2 Tension UR"],
  ["g2","AISC G2 major-web shear (scoped)","G2 Major Shear UR"],
  ["g6","AISC G6 minor shear (scoped)","G6 Minor Shear UR"],
+ ["g5","AISC G5 round HSS shear (scoped)","G5 Round HSS Shear UR"],
  ["e3","AISC E3 flexural compression (scoped)","E3 Flexural Compression UR"],
  ["f2y","AISC F2 major yielding (scoped)","F2 Major Yielding UR"],
  ["f2ltb","AISC F2 unbraced segment flexure","F2 Segment Flexure UR"]

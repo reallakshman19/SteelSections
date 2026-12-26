@@ -93,6 +93,7 @@ REVIEWED={
  "US.H1B16":("H1-1a/b; B4.1; E3/E4; F2/F3/F6","16.1-17–19,33–36,46–56,77"),
  "US.H1":("H1-1a / H1-1b; H1.2","16.1-82–83"),
  "US.G2.MAJOR":("G2.1(a)/(b), Cv1=1 only","16.1-75–76"),
+ "US.G5":("B4.2 / G5-1 / G5-2b exact yielding cap; no inferred Lv","16.1-27,80-81"),
  "US.G6.MINOR":("G6-1, Cv2=1 without torsion","16.1-81"),
  "US.E3":("B4.1a / E3-1 to E3-4","16.1-19–21,40–41"),
  "US.F2Y":("B4.1b / F2-1 / F2-5, Lb<=Lp","16.1-23–26,53–55"),
