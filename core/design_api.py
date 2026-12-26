@@ -281,7 +281,6 @@ def design_json(payload):
         from core.staad_import import parse_staad
         from core.staad_import_actions import map_actions
         from core.staad_import_workbench import stage_workbench
-        from core.bs_sections import BS_SECTIONS
         source = parse_staad(obj["source_text"])
         mapped = map_actions(source, BS_SECTIONS)
         model = None
