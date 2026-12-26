@@ -1,1 +1,194 @@
-{"schema":"steel-sections/us-joint-limits-benchmarks/1","source":"AISC V16.0 Companion, Vol. 1, Design Examples J.1 (J-2–J-4), J.3 (J-11–J-12)","source_url":"https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/","scope":"Printed source demand and available-strength controls; isolated LRFD/ASD formulas, not a design approval. Separate loadable LRFD force-transport models.","cases":[{"id":"J.1","kind":"WELD","input":{"leg_in":0.1875,"length_in":27,"plate_in":0.25,"edge_in":0.25,"fu_ksi":65,"electrode_ksi":70},"expected":{"LRFD":{"demand_kip":200,"weld_kip":206,"base_kip":395},"ASD":{"demand_kip":133,"weld_kip":137,"base_kip":264}}},{"id":"J.3","kind":"BOLT","input":{"diameter_in":0.75,"group":"120","threads":"N","shear_planes":1},"expected":{"LRFD":{"tension_kip":23.4,"shear_kip":8,"available_tension_kip":25.5},"ASD":{"tension_kip":15.5,"shear_kip":5.33,"available_tension_kip":17}}}]}
+{
+  "schema": "steel-sections/us-joint-limits-benchmarks/1",
+  "source": "AISC V16.0 Companion, Vol. 1, Design Examples J.1 (J-2\u2013J-4), J.3 (J-11\u2013J-12)",
+  "source_url": "https://www.aisc.org/university-programs/teaching-aids-library/steel-construction-manual-design-examples-v160/",
+  "scope": "Printed source demand and available-strength controls; isolated LRFD/ASD formulas, not a design approval. Separate loadable LRFD force-transport models.",
+  "cases": [
+    {
+      "id": "J.1",
+      "kind": "WELD",
+      "input": {
+        "leg_in": 0.1875,
+        "length_in": 27,
+        "plate_in": 0.25,
+        "edge_in": 0.25,
+        "fu_ksi": 65,
+        "electrode_ksi": 70
+      },
+      "expected": {
+        "LRFD": {
+          "demand_kip": 200,
+          "weld_kip": 206,
+          "base_kip": 395
+        },
+        "ASD": {
+          "demand_kip": 133,
+          "weld_kip": 137,
+          "base_kip": 264
+        }
+      }
+    },
+    {
+      "id": "J.3",
+      "kind": "BOLT",
+      "input": {
+        "diameter_in": 0.75,
+        "group": "120",
+        "threads": "N",
+        "shear_planes": 1
+      },
+      "expected": {
+        "LRFD": {
+          "tension_kip": 23.4,
+          "shear_kip": 8,
+          "available_tension_kip": 25.5
+        },
+        "ASD": {
+          "tension_kip": 15.5,
+          "shear_kip": 5.33,
+          "available_tension_kip": 17
+        }
+      }
+    },
+    {
+      "id": "R22-planar-bolts",
+      "kind": "ECCENTRIC_BOLT",
+      "case_type": "INDEPENDENT_HAND_CONTROL",
+      "input": {
+        "actions": [
+          0,
+          0,
+          80,
+          4,
+          0,
+          0
+        ],
+        "spec": {
+          "type": "us_eccentric_bearing_group",
+          "reference": "Synthetic actual plate B",
+          "sole_planar_path": true,
+          "dimensional_basis": "US_CUSTOMARY",
+          "diameter_mm": 19.05,
+          "group": "120",
+          "threads": "N",
+          "shear_planes": 1,
+          "hole_type": "STANDARD",
+          "firm_contact": true,
+          "service_deformation_considered": true,
+          "bolts_uv_mm": [
+            [
+              -40,
+              -40
+            ],
+            [
+              -40,
+              40
+            ],
+            [
+              40,
+              -40
+            ],
+            [
+              40,
+              40
+            ]
+          ],
+          "detail_plate_bounds_uv_mm": [
+            -80,
+            80,
+            -80,
+            80
+          ],
+          "detail_plate_reference": "Synthetic actual plate A",
+          "plate_plies": [
+            {
+              "reference": "Synthetic actual plate A",
+              "bounds_uv_mm": [
+                -80,
+                80,
+                -80,
+                80
+              ],
+              "thickness_mm": 10,
+              "fu_mpa": 400
+            },
+            {
+              "reference": "Synthetic actual plate B",
+              "bounds_uv_mm": [
+                -80,
+                80,
+                -80,
+                80
+              ],
+              "thickness_mm": 10,
+              "fu_mpa": 400
+            }
+          ]
+        }
+      },
+      "expected": {
+        "LRFD": {
+          "J_mm2": 12800,
+          "peak_shear_kn": 34.8209706929603,
+          "bolt_available_kn": 79.58914651345626,
+          "bearing_available_kn": 137.16,
+          "tearout_available_lower_bound_kn": 106.8525
+        }
+      }
+    },
+    {
+      "id": "R22-planar-weld",
+      "kind": "ECCENTRIC_WELD",
+      "case_type": "INDEPENDENT_HAND_CONTROL",
+      "input": {
+        "actions": [
+          0,
+          0,
+          80,
+          4,
+          0,
+          0
+        ],
+        "spec": {
+          "type": "us_eccentric_fillet_group",
+          "reference": "Synthetic actual plate edge weld",
+          "sole_planar_path": true,
+          "dimensional_basis": "US_CUSTOMARY",
+          "leg_mm": 6.35,
+          "plate_thickness_mm": 12.7,
+          "edge_plate_mm": 12.7,
+          "electrode_mpa": 482.63301052178525,
+          "detail_plate_bounds_uv_mm": [
+            -40,
+            40,
+            -80,
+            80
+          ],
+          "detail_plate_reference": "Synthetic actual welded rectangle",
+          "segments_uv_mm": [
+            [
+              -40,
+              -60,
+              -40,
+              60
+            ],
+            [
+              40,
+              -60,
+              40,
+              60
+            ]
+          ]
+        }
+      },
+      "expected": {
+        "LRFD": {
+          "area_mm2": 1077.6307345282983,
+          "J_mm4": 3017366.0566792353,
+          "peak_mpa": 150.07496135125237,
+          "available_mpa": 217.18485473480334
+        }
+      }
+    }
+  ]
+}

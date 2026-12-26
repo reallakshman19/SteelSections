@@ -1,0 +1,267 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "R21-G2C",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "ASTM A992",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 199947.96150188247,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 2,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "R21 C15x33.9 SOURCE TRANSPORT",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M",
+      "Le_x_m": 2,
+      "Le_y_m": 2,
+      "L_ltb_m": 2,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": true,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S",
+      "port_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "L",
+      "label": "L",
+      "target_type": "port",
+      "target_id": "B",
+      "xyz_m": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "D": {
+          "FY": -111.20554038151249
+        },
+        "L": {
+          "FY": -333.6166211445375
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "G2-ULS": {
+        "D": 1.2,
+        "L": 1.6
+      }
+    },
+    "SLS": {
+      "G2-SERVICE": {
+        "D": 1.0,
+        "L": 1.0
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "name": "R21 C15x33.9 SOURCE TRANSPORT",
+      "section_type": "PFC",
+      "mass_kg_m": 50.44875768700787,
+      "D": 0.381,
+      "B": 0.08635999999999999,
+      "t": 0.01016,
+      "T": 0.01651,
+      "A": 0.0064516,
+      "Ixx": 0.00013111289906399997,
+      "Iyy": 3.3589876045919992e-06,
+      "Zxx": 0.000688256688,
+      "Zyy": 5.0636027759999995e-05,
+      "Sxx": 0.0008324628511999999,
+      "Syy": 0.00010143592616,
+      "rxx": 0.142494,
+      "ryy": 0.0228854,
+      "J": 4.2039373985599993e-07,
+      "u": 0.85,
+      "x": 15,
+      "source_line": "AISC v16 First-semester G.2B d/tw, CMCcomb v16 source transport only SHA 4748bc7fa63fddcd9d2460515e49ed0a91a9ae7c18dfb025cf8cf98870f1d3d2"
+    }
+  ],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "TEST ONLY",
+      "combination_reference": "AISC G.1B demand witness; separate cantilever statics"
+    },
+    "us_g2_bindings": {
+      "M": {
+        "G2-ULS": {
+          "schema": "steel-sections/us-g2-binding/1",
+          "model_basis_sha256": "5e58475c2b5b16dc107eae5bbdc06b53e1152e7b7832d9310dc9a8f626275307",
+          "member_id": "M",
+          "case_id": "G2-ULS",
+          "section": "R21 C15x33.9 SOURCE TRANSPORT",
+          "grade": "ASTM A992",
+          "method": "LRFD",
+          "mode": "CHANNEL_MAJOR_CV1",
+          "fy_mpa": 344.73786465841806,
+          "e_mpa": 199947.96150188247,
+          "depth_mm": 381.0,
+          "web_mm": 10.16,
+          "clear_web_ratio": null,
+          "clear_web_reference": null,
+          "section_reference": "Publisher G.2B d/tw; source transport CMCcomb, explicit shear-centre load path",
+          "material_reference": "G.2B ASTM A992 50 ksi",
+          "confirmed": true,
+          "source_class": "PROJECT_DECLARED_NOT_INDEPENDENTLY_VERIFIED"
+        }
+      }
+    }
+  },
+  "metadata": {
+    "include_self_weight": false,
+    "title": "R21 C15x33.9 G.2B signed source load transport"
+  },
+  "revision": 1
+}

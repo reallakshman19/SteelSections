@@ -91,7 +91,28 @@ function renderSourceIntake(registry,state){
  const clear=button("Clear local CSV",false,()=>{state.interimLoadToken=(state.interimLoadToken??0)+1;state.interimCatalog=null;state.interimError=null;state.interimQuery="";find.value="";file.value="";show();});
  local.append(status,find,clear,preview);box.append(local,holdings);show();return box;
 }
-export function renderClauseExplorer(host,{registry,identity,selectedId=null,selectedKind="members",state={},onSelect=()=>{},onSelection=()=>{},onInputSelect=()=>{},onBenchmark=()=>{}}={}){
+function renderR23CaseLinks(info,asce,nativeResult,state){
+ const rows=asce.rows??[],chosen=node("select");chosen.setAttribute("aria-label","R23 named result combination");
+ for(const r of rows)chosen.append(new Option(r.case_id,r.case_id));const previous=rows.some(r=>r.case_id===state.r23Case)?state.r23Case:rows.find(r=>r.stage==="ORDINARY_SEISMIC")?.case_id??rows[0]?.case_id;chosen.value=previous??"";
+ const box=node("div");box.dataset.r23CaseTrace="true";const read=node("div");
+ function show(r){
+  if(!r)return;state.r23Case=r.case_id;box.dataset.r23SelectedCase=r.case_id;box.replaceChildren(node("h5",r.case_id+" | exact source and actual solved actions"));
+  const o=r.origins??[];for(const x of o)box.append(node("p",`${x.clause}${x.direction_clause?" / "+x.direction_clause:""}${x.accidental_clause?" / "+x.accidental_clause:""} | ${x.primary_direction??"basic"} ${x.secondary_direction?" + 30% "+x.secondary_direction:""} | accidental ${x.accidental_direction??"none"} ${x.accidental_variant??""}`));
+  const labels=node("div");labels.className="wb-tools";const detail=node("div");detail.dataset.r23InputDetail="true";
+  function input(c,b){
+   for(const x of labels.querySelectorAll("button"))mark(x,x===b);const src=asce.input?.case_sources?.[c];detail.replaceChildren(node("p",`${c} × ${r.factors[c]} | ${src?.basis??"unreported"} | ${src?.reference??"unreported source"}`));detail.dataset.r23LinkedInput=c;
+   for(const [direction,groups] of Object.entries(asce.input?.direction_patterns??{}))if(groups.includes(c))for(const [lev,w] of Object.entries(asce.directional_wrenches?.[direction]??{}))detail.append(node("p",`${direction}/${lev} actual force XYZ ${w.force.join(" / ")} kN, moment XYZ ${w.moment_about_level_origin.join(" / ")} kNm; load IDs ${w.load_ids.join(", ")}`));
+   for(const a of asce.accidental_witnesses??[]){const ids=asce.input?.accidental_patterns?.[a.direction]?.[a.variant]??[];if(ids.includes(c))detail.append(node("p",`${a.direction}/${a.level}/${a.variant}, required My ${a.required_My_knm} kNm, actual My ${a.actual_wrench.moment_about_level_origin[1]} kNm, Ax ${a.amplification.Ax}; load IDs ${a.actual_wrench.load_ids.join(", ")}`));}
+  }
+  for(const c of Object.keys(r.factors)){const b=button(`Input ${c} × ${r.factors[c]}`,false,()=>input(c,b));b.dataset.r23Input=c;labels.append(b);}
+  box.append(labels,detail);const first=labels.querySelector("button");if(first)input(first.dataset.r23Input,first);
+  const reactions=Object.entries(nativeResult?.reactions??{}).flatMap(([id,v])=>v.ULS_combos?.[r.case_id]?[[id,v.ULS_combos[r.case_id]]]:[]);
+  if(!reactions.length)box.append(node("p","Current native signed reactions unavailable for this exact named combination."));else{const t=node("table");t.className="wb-data-table";const h=t.createTHead().insertRow();for(const v of ["Support port","Fx kN","Fy kN","Fz kN","Mx kNm","My kNm","Mz kNm"]){const q=node("th",v);q.scope="col";h.append(q);}const body=t.createTBody();for(const [id,v] of reactions){const tr=body.insertRow();tr.dataset.r23ReactionCase=r.case_id;for(const value of [id,...["Fx_kn","Fy_kn","Fz_kn","Mx_knm","My_knm","Mz_knm"].map(k=>fmt(v[k]))])tr.insertCell().textContent=value;}box.append(node("p","Actual signed support-on-structure reactions; same named solved ULS, no envelope substitution."),t);}
+ }
+ chosen.onchange=()=>show(rows.find(r=>r.case_id===chosen.value));show(rows.find(r=>r.case_id===chosen.value));read.append(node("h5","R23 linked exact named-case sources and native reactions"),chosen,box);info.append(read);
+}
+
+export function renderClauseExplorer(host,{registry,identity,asceResult=null,selectedId=null,selectedKind="members",state={},onSelect=()=>{},onSelection=()=>{},onInputSelect=()=>{},onBenchmark=()=>{}}={}){
  const active=host.contains(document.activeElement)?document.activeElement:null;
  const focusKey=active?.dataset?.clauseInput?["clauseInput",active.dataset.clauseInput]:active?.dataset?.clauseReceiptSelect?["clauseReceiptSelect",active.dataset.clauseReceiptSelect]:active?.dataset?.clauseTerm?["clauseTerm",active.dataset.clauseTerm]:null;
  const restore=state.pendingFocus??focusKey;
@@ -100,7 +121,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   onSelection([],null);host.append(node("p","No current verified clause register. Solve or load the complete result; stale links withheld."));return;
  }
  if(registry.profile?.id!=="US_DEVELOPMENT"){state.interimLoadToken=(state.interimLoadToken??0)+1;state.interimCatalog=null;state.interimQuery="";state.interimError=null;state.sourceOpen=false;}
- if(state.identity!==identity){state.identity=identity;state.selection=null;state.relatedOnly=false;state.includeUnresolved=false;state.limit=60;}
+ if(state.identity!==identity){state.identity=identity;state.selection=null;state.relatedOnly=false;state.includeUnresolved=false;state.limit=60;state.r23Case=null;}
  const index=clauseSelectionIndex(registry);
  if(state.selectedEntity!==selectedId||state.selectedKind!==selectedKind){state.selectedEntity=selectedId;state.selectedKind=selectedKind;state.limit=60;if(state.selection){
   const x=state.selection.kind==="receipt"?index.receipts.get(state.selection.id):index.inputs.get(state.selection.id);
@@ -113,7 +134,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
  // Preserve unresolved rows in coverage accounting, never present a bounded result as complete.
  const total=rows.length,missing=rows.filter(r=>r.evaluation!=="EVALUATED").length,failed=rows.filter(r=>r.status==="FAIL").length;
  host.append(node("p",registry.profile?.id+" · "+(selectedId||"all members")+" · "+failed+" failure(s), "+missing+"/"+total+" unresolved prototype obligations. "+registry.reason));
- const redraw=()=>renderClauseExplorer(host,{registry,identity,selectedId,selectedKind,state,onSelect,onSelection,onInputSelect,onBenchmark});
+ const redraw=()=>renderClauseExplorer(host,{registry,identity,selectedId,selectedKind,state,onSelect,onSelection,onInputSelect,onBenchmark,asceResult});
  const ctl=node("div");ctl.className="wb-tools";
  const related=button("Related only",state.relatedOnly,()=>{state.relatedOnly=!state.relatedOnly;redraw();});
  const gaps=button("Show unresolved",state.includeUnresolved,()=>{state.includeUnresolved=!state.includeUnresolved;redraw();});
@@ -262,6 +283,7 @@ export function renderClauseExplorer(host,{registry,identity,selectedId=null,sel
   const info=node("details");info.dataset.asceFactorReceipt="true";info.append(node("summary","Project ASCE LRFD factor receipt · "+asce.status),node("p",asce.scope??asce.reason??"Basic scope only; no code qualification."));
   if(["EXACT_BASIC_LRFD_FACTOR_REPLAY","EXACT_ORDINARY_SEISMIC_FACTOR_REPLAY"].includes(asce.status)){const tbl=node("table");tbl.className="wb-data-table";const head=tbl.createTHead().insertRow();for(const h of ["Load combination","Source variants","Actual applied factors"]){const th=node("th",h);th.scope="col";head.append(th);}
    const body=tbl.createTBody();for(const r of asce.rows??[]){const tr=body.insertRow();tr.append(cell(r.case_id),cell([...new Set(r.origins.map(x=>x.clause))].join(", ")),cell(Object.entries(r.factors).map(([k,v])=>k+" × "+v).join(", ")));}info.append(tbl,node("small",asce.source_locator+" · "+asce.factors_sha256));for(const w of asce.warnings??[])info.append(node("p",w));}
+  if(asce.directional_status==="EXACT_SOURCE_BOUND_ORTHOGONAL_FACTOR_REPLAY")renderR23CaseLinks(info,asce,asceResult,state);
   host.append(info);
  }
 

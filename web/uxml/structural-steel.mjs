@@ -107,7 +107,8 @@ export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRow
       faceActionsNUV:copy(c.face_actions.map(clean)),components:['Fn_kn','Fu_kn','Fv_kn','Mn_knm','Mu_knm','Mv_knm'],
       equilibriumStatus:eq,jointBalanceStatus:c.joint_balance?.status??'NOT_EVALUATED',status:c.status??'NOT_REPORTED',
       resistanceScreenUR:finite(c.ur)&&c.ur>=0&&['PASS','REVIEW','FAIL'].includes(c.status)&&eq==='PASS'&&c.joint_balance?.status==='PASS'?c.ur:null,
-      sourceReason:c.reason??null});
+      sourceReason:c.reason??null,
+      boundedConnectionEvidence:c.source_record&&eq==='PASS'&&c.joint_balance?.status==='PASS'?{source:copy(c.source_record),checks:copy(c.clause_checks),elasticGroup:copy(c.elastic_group),platePlies:copy(c.plate_plies),fit:copy(c.fit),held:copy(c.held),fabricationAuthority:'NONE'}:null});
    }
    const bp=support?.baseplate;
    const bpDetail=bp?{B_mm:bp.plate_B_mm??null,L_mm:bp.plate_L_mm??null,t_mm:bp.plate_t_mm??null,boltCount:bp.n_bolts??null,boltDia:bp.bolt_dia??null,boltGrade:bp.bolt_grade??null,edge_mm:bp.edge_dist_mm??null,detailRef:bp.detail_reference??null}:null;

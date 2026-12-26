@@ -14,11 +14,12 @@ import { mountUSJointLimitPanel } from "./us-joint-limits-panel.mjs";
 import { mountUSExtraMemberPanel } from "./us-f3-f6-e4-panel.mjs";
 import { mountUSHBindingPanel } from "./us-h-binding-panel.mjs";
 import { mountUSHPanel } from "./us-h-panel.mjs";
-import { mountUSEGPanel } from "./us-eg-panel.mjs";
+import { mountUSEGPanel, mountR21ShearPanel } from "./us-eg-panel.mjs";
 import { mountUSACIProductPanel } from "./us-aci-product-panel.mjs";
 import { mountUSACIGroupBindingPanel } from "./us-aci-group-binding-panel.mjs";
 import {mountBentleyBenchmarkPanel} from "./bentley-benchmark-panel.mjs";
 import {mountIndustrialBenchmarkPanel} from "./industrial-benchmark-panel.mjs";
+import {mountIndustrialQualificationPanel} from "./industrial-qualification-panel.mjs";
 import {createFloatingPanel} from "./workbench-floating-panel.mjs";
 import { mountUSMemberBindingPanel } from "./us-member-binding-panel.mjs";
 import { mountUSG2BindingPanel } from "./us-g2-binding-panel.mjs";
@@ -26,6 +27,7 @@ import { mountUSASCEWindPanel } from "./us-asce-wind-panel.mjs";
 import { mountUSACIBreakoutPanel } from "./us-aci-breakout-panel.mjs";
 import { mountUSASCEBasicPanel } from "./us-asce-basic-panel.mjs";
 import { mountUSASCESeismicPanel } from "./us-asce-seismic-panel.mjs";
+import { mountUSASCEDirectionalPanel } from "./us-asce-directional-panel.mjs";
 import { mountUSFlexurePanel } from "./us-flexure-panel.mjs";
 import { mountUSTensionPanel } from "./us-tension-panel.mjs";
 import {isAiscReference,readAiscBenchmarkCSV,mergeAiscProjectSections} from "./aisc-benchmark-sections.mjs";
@@ -166,6 +168,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <div class="wb-tools"><button type="button" data-wb="shear-refresh" class="secondary">Refresh model inputs</button><button type="button" data-wb="shear-run">Run comparison</button><button type="button" data-wb="shear-download" disabled>Download comparison JSON</button><button type="button" data-wb="shear-std" disabled>Download shear-enabled STAAD .std</button><button type="button" data-wb="shear-staad-map" disabled>Download STAAD comparison map</button></div>
     <pre data-wb="shear-summary" style="white-space:pre-wrap"></pre>
     <label data-wb="modal-mode-label" hidden>Mode <select data-wb="modal-mode"></select></label>
+    <details data-wb="modal-peak-panel" hidden><summary>Unsigned directional support/member peaks</summary><p>Component maxima only; never concurrent signed loads or code design actions. Review spectrum status above.</p><label>Support <select data-wb="modal-support-peak"></select></label><pre data-wb="modal-support-result" style="white-space:pre-wrap"></pre><label>Member <select data-wb="modal-member-peak"></select></label><pre data-wb="modal-member-result" style="white-space:pre-wrap"></pre></details>
     <label>Inspect joint <select data-wb="shear-node"><option value="">Select result joint</option></select></label><pre data-wb="shear-node-result" style="white-space:pre-wrap"></pre>
   </details>
   <details data-wb="uxml-panel" class="wb-inspector"><summary>Structural UXML exchange · source preview</summary><div data-wb="uxml-preview"></div></details>
@@ -373,14 +376,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       <span data-wb="joint-bound" class="muted"></span>
     </div>
     <div class="wb-tools">
-      <label>Type <select data-wb="joint-type"><option value="">Select</option><option value="weld">Fillet weld group</option><option value="bolt">Bolt group</option><option value="us_longitudinal_fillet">AISC J2 · two longitudinal fillets</option><option value="us_single_bearing_bolt">AISC J3 · single Group 120 N bolt</option></select></label>
+      <label>Type <select data-wb="joint-type"><option value="">Select</option><option value="weld">Fillet weld group</option><option value="bolt">Bolt group</option><option value="us_longitudinal_fillet">AISC J2 · two longitudinal fillets</option><option value="us_single_bearing_bolt">AISC J3 · single Group 120 N bolt</option><option value="us_eccentric_bearing_group">AISC J3 · eccentric planar bolt group</option><option value="us_eccentric_fillet_group">AISC J2 · eccentric planar weld group</option></select></label>
       <label>Plane normal <select data-wb="joint-plane"><option value="">Select</option><option value="x">End face x</option><option value="y">Side y</option><option value="z">Side z</option></select></label>
       <label>Offset n,u,v (mm) <input data-wb="joint-offset" placeholder="e.g. 0,0,0"></label>
       <label>Resistance reference <input data-wb="joint-reference"></label>
     </div>
     <div data-wb="joint-demand"></div>
     <details data-wb="joint-plate-outline"><summary>Documented plate outline (optional)</summary>
-      <p class="muted">Actual plate edges relative to the selected face force origin. Display only; no edge, spacing, plate or web resistance inferred.</p>
+      <p class="muted" data-wb="joint-plate-scope">Actual plate edges relative to the selected face force origin. Display only; no edge, spacing, plate or web resistance inferred.</p>
       <div class="wb-entity-fields">
         <label>u minimum (mm)<input type="number" step="any" data-wb="joint-plate-umin"></label>
         <label>u maximum (mm)<input type="number" step="any" data-wb="joint-plate-umax"></label>
@@ -390,7 +393,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       </div>
     </details>
     <div data-wb="joint-templates"></div>
-    <div data-wb="joint-template-review" hidden><label><input type="checkbox" data-wb="joint-template-confirm"> I reviewed the actual effective geometry, declared outline and face datum; resistance values have a documented basis. For AISC J2/J3 I confirm the sole concentric load path and stated weld or bolt conditions.</label><button type="button" data-wb="joint-template-discard" class="secondary">Discard staged geometry</button></div>
+    <div data-wb="joint-template-review" hidden><label><input type="checkbox" data-wb="joint-template-confirm"> I reviewed the actual effective geometry, declared outline and face datum; resistance values have a documented basis. For AISC J2/J3 I confirm the selected sole load path, actual connection conditions and material references.</label><button type="button" data-wb="joint-template-discard" class="secondary">Discard staged geometry</button></div>
     <div data-wb="joint-geometry-table"></div>
     <details><summary>Advanced: geometry coordinate text</summary><label data-wb="joint-geometry-label">Effective geometry rows<textarea data-wb="joint-geometry" rows="4" placeholder="Each line: u1,v1,u2,v2 (weld) or u,v (bolt)"></textarea></label></details>
     <div data-wb="joint-parameters" class="wb-tools"></div>
@@ -448,7 +451,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   benchmarkButton.title="Engineering benchmark library";benchmarkButton.setAttribute("aria-label","Open benchmark library");
   benchmarkButton.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 21V5h14v16H5Z M8 15l3-3 3 2 3-5 M8 18h9 M9 3h6v4H9Z"/></svg><span>Benchmarks</span>';
   analysisActions.append(q("solve"),q("cancel"),methodLabel,benchmarkButton,canvasFocusButton);
-  benchmarkButton.onclick=()=>{showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");if(panel){panel.openBenchmark();const heading=panel.querySelector("summary");const nav=q("project-settings").querySelector("[data-benchmark-nav]")||heading;nav?.scrollIntoView({block:"start",inline:"nearest"});heading?.focus({preventScroll:true});}};
+  benchmarkButton.onclick=()=>{showHud("settings-box");const panel=q("project-settings").querySelector("[data-bentley-register]");if(panel){const heading=panel.querySelector("summary");heading?.scrollIntoView({block:"start",inline:"nearest"});heading?.focus({preventScroll:true});panel.openBenchmark();}};
   let canvasFocused=false;
   function setCanvasFocus(value){canvasFocused=Boolean(value);host.classList.toggle("wb-canvas-focus",canvasFocused);canvasFocusButton.setAttribute("aria-pressed",String(canvasFocused));canvasFocusButton.textContent=canvasFocused?"Restore workspace":"Focus canvas";}
   canvasFocusButton.onclick=()=>setCanvasFocus(!canvasFocused);
@@ -2087,8 +2090,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
     host.replaceChildren(hint,fields,comboWrap,apply);
-    const benchmarkNav=ui("div");benchmarkNav.className="wb-tools";benchmarkNav.dataset.benchmarkNav="true";
-    for(const [label,selector] of [["Bentley references","[data-bentley-register]"],["Industrial references","[data-industrial-register]"]]){
+    const benchmarkNav=ui("div");benchmarkNav.className="wb-tools wb-benchmark-nav";benchmarkNav.dataset.benchmarkNav="true";benchmarkNav.setAttribute("aria-label","Benchmark shortcuts");
+    for(const [label,selector] of [["Bentley references","[data-bentley-register]"],["Industrial references","[data-industrial-register]"],["Independent industrial qualification","[data-industrial-qualification]"]]){
       const b=ui("button",label);b.type="button";b.onclick=()=>{const target=host.querySelector(selector);target?.openBenchmark();target?.querySelector("summary")?.scrollIntoView({block:"start",inline:"nearest"});};benchmarkNav.append(b);
     }
     const coupledBenchmark=ui("button","Coupled sleeper FEA reference");coupledBenchmark.type="button";coupledBenchmark.title="Load synthetic two-seat portal; no project approval";
@@ -2109,6 +2112,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const esrGroup=ui("button","ACI combined anchor group reference");esrGroup.type="button";esrGroup.title="Load actual concurrent uplift and edge shear, source-derived group limits";
     esrGroup.onclick=async()=>{if(!window.confirm("Load synthetic ESR2691 combined anchor reference as current draft? No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R18_ACI_combined_anchor.json",import.meta.url));if(!res.ok)throw Error("Benchmark file unavailable");load(await res.json(),"Draft model loaded; R18 synthetic combined anchor control, solve separately.");}catch(err){state(err.message);}};
     benchmarkNav.append(esrGroup);
+    for(const [label,file] of [["R21 channel shear reference","R21_channel_shear.json"],["R21 round HSS shear reference","R21_round_hss_shear.json"]]){
+      const btn=ui("button",label);btn.type="button";btn.onclick=async()=>{if(!window.confirm("Load current R21 scoped source reference model? Save the current draft first. No analysis is run."))return;try{const r=await fetch(new URL("../data/examples/"+file,import.meta.url));if(!r.ok)throw Error("Benchmark unavailable");load(await r.json(),"Draft model loaded; R21 source-scope shear control, solve separately.");}catch(err){state(err.message);}};benchmarkNav.append(btn);
+    }
+    const r23Reference=ui("button","ASCE directional rack reference");r23Reference.type="button";r23Reference.title="Load synthetic actual signed X/Z, separate accidental torque and explicit service register";
+    r23Reference.onclick=async()=>{if(!window.confirm("Load synthetic R23 directional reference as current draft? Preview/apply exact factors separately. No analysis is run."))return;try{const res=await fetch(new URL("../data/examples/R23_ASCE_orthogonal_rack.json",import.meta.url));if(!res.ok)throw Error("Benchmark unavailable");load(await res.json(),"Draft model loaded; R23 synthetic directional rack. Preview/apply separately before solve.");}catch(err){state(err.message);}};
+    benchmarkNav.append(r23Reference);
+    for(const [label,file] of [["R22 eccentric bolt reference","R22_eccentric_bolt.json"],["R22 eccentric weld reference","R22_eccentric_weld.json"]]){
+      const btn=ui("button",label);btn.type="button";btn.onclick=async()=>{if(!window.confirm("Load independent synthetic planar connection reference? No analysis is run."))return;try{const r=await fetch(new URL("../data/examples/"+file,import.meta.url));if(!r.ok)throw Error("Benchmark unavailable");load(await r.json(),"Draft model loaded; R22 planar connection reference, solve separately.");}catch(err){state(err.message);}};benchmarkNav.append(btn);
+    }
     host.append(benchmarkNav);
     const captureProject=()=>[store.getModel(),jsonEdited?q("json").value:null];
     const projectUnchanged=stamp=>{const now=captureProject();return now[0]===stamp[0]&&now[1]===stamp[1];};
@@ -2125,7 +2137,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(!window.confirm("Load "+c.id+" frame-only review fixture as the current draft? Save your current model first if needed. No analysis is run."))return false;
       load(raw,"Draft model loaded; "+c.id+" review fixture, select analysis separately.");return true;
     }});
-    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIPadPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACISleeperPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
+    mountIndustrialQualificationPanel(host,{call,captureProject,projectUnchanged,canRun:()=>!workbenchSolving&&!shearBusy&&!staadBusy&&!studyPanel?.isRunning(),runReference:async payload=>{
+      if(workbenchSolving||shearBusy||staadBusy||studyPanel?.isRunning())throw Error("Finish the other analysis/export first.");
+      shearBusy=true;try{await start();return await call("design",{payload});}finally{shearBusy=false;}
+    },onLoad:(raw,c)=>{if(!window.confirm("Load "+c.title+" source-frame review fixture as current draft? Civil/soil excluded. Save model first. No analysis is run."))return false;load(raw,"Draft model loaded; independent source-frame review fixture, solve separately.");return true;}});
+    if(model.code_basis===US){const ben=ui("div");host.append(ben);mountUSTensionPanel(ben,call);mountUSFlexurePanel(ben,call);mountUSEGPanel(ben,call);mountR21ShearPanel(ben,call);mountUSACIBreakoutPanel(ben,call);mountUSACIProductPanel(ben,call);mountUSASCEWindPanel(ben,call);mountUSASCEBasicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCESeismicPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSASCEDirectionalPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state});mountUSHPanel(ben,call);mountUSJointLimitPanel(ben,call);mountUSExtraMemberPanel(ben,call);mountUSHBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSG2BindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSMemberBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIGroupBindingPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIBasePanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACIPadPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});mountUSACISleeperPanel(ben,{model,call,getModel:()=>store.getModel(),commit:commitContext,state,selectedId});}
   }
   function refreshResultExplorer(){
     const current=currentResultModel&&!jsonEdited&&lastSolvedRevision===rev?currentResult:null;
@@ -2403,9 +2419,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   }
   const bearingStale=(model,spec)=>spec?.type==="bolt"&&Array.isArray(spec.bearing_parts)&&spec.bearing_parts.length>0&&
     !sameBearingBasis(spec.bearing_context,bearingContext(model,spec.port_id));
-  const usJointType=type=>["us_longitudinal_fillet","us_single_bearing_bolt"].includes(type);
-  const geometryType=type=>type==="us_longitudinal_fillet"?"weld":type==="us_single_bearing_bolt"?"bolt":type;
-  const jointParams=(type,code)=>type==="us_longitudinal_fillet"?[["leg_mm","Fillet leg mm"],["plate_thickness_mm","Thinnest plate mm"],["edge_plate_mm","Welded edge plate mm"],["plate_fu_mpa","Common connected plate Fu MPa"],["electrode_mpa","Electrode FEXX MPa"]]:
+  const usJointType=type=>["us_longitudinal_fillet","us_single_bearing_bolt","us_eccentric_bearing_group","us_eccentric_fillet_group"].includes(type);
+  const geometryType=type=>["us_longitudinal_fillet","us_eccentric_fillet_group"].includes(type)?"weld":["us_single_bearing_bolt","us_eccentric_bearing_group"].includes(type)?"bolt":type;
+  const jointParams=(type,code)=>type==="us_eccentric_bearing_group"?[["diameter_mm","Bolt diameter mm (19.05 only)"],["ply1_t","Ply 1 thickness mm"],["ply1_fu","Ply 1 Fu MPa"],["ply2_t","Ply 2 thickness mm"],["ply2_fu","Ply 2 Fu MPa"],["ply2_umin","Ply 2 u min mm"],["ply2_umax","Ply 2 u max mm"],["ply2_vmin","Ply 2 v min mm"],["ply2_vmax","Ply 2 v max mm"]]:type==="us_eccentric_fillet_group"?[["leg_mm","Fillet leg mm"],["plate_thickness_mm","Thinnest plate mm"],["edge_plate_mm","Welded edge plate mm"],["electrode_mpa","Electrode FEXX MPa"]]:type==="us_longitudinal_fillet"?[["leg_mm","Fillet leg mm"],["plate_thickness_mm","Thinnest plate mm"],["edge_plate_mm","Welded edge plate mm"],["plate_fu_mpa","Common connected plate Fu MPa"],["electrode_mpa","Electrode FEXX MPa"]]:
     type==="us_single_bearing_bolt"?[["diameter_mm","Bolt nominal diameter mm (3/4 in = 19.05)"]]:type==="bolt"?[["shear_capacity_kn","Bolt shear resistance kN"],["tension_capacity_kn","Bolt tension resistance kN"]]:
     type==="weld"?[["throat_mm","Effective throat mm"],...(code==="EUROCODE_EN1993_EN1992"?[["fu_mpa","Weaker part fu MPa"],["beta_w","Beta w"],["gamma_m2","Gamma M2"]]:[["allowable_mpa","Project weld stress MPa"]])]:[];
   const outlineKeys=["joint-plate-umin","joint-plate-umax","joint-plate-vmin","joint-plate-vmax"];
@@ -2452,17 +2468,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("joint-geometry").addEventListener("input",()=>{renderJointGeometryControls();markJointDraft();});
   function renderJointParams(spec={}) {
     const box=q("joint-parameters");box.replaceChildren();
+    q("joint-plate-scope").textContent=["us_eccentric_bearing_group","us_eccentric_fillet_group"].includes(q("joint-type").value)?"Required actual R22 plate edges and separate physical reference: capacity and geometry check use these declared bounds. For bolts this is ply 1; ply 2 is independently declared below. No fabrication approval.":"Actual plate edges relative to the selected face force origin. Display only; no edge, spacing, plate or web resistance inferred.";
     q("joint-bearing-wrap").hidden=q("joint-type").value!=="bolt";
     q("joint-bearing").value=(Array.isArray(spec.bearing_parts)?spec.bearing_parts:[]).map(p=>[p.name,p.u_pos??"",p.u_neg??"",p.v_pos??"",p.v_neg??""].join(",")).join("\n");
     if(usJointType(q("joint-type").value)){
-      const info=document.createElement("p");info.textContent=q("joint-type").value==="us_longitudinal_fillet"?
+      const info=document.createElement("p");info.textContent=q("joint-type").value==="us_eccentric_bearing_group"?
+        "Two explicit flat contacting plies. Primary plate outline is ply 1, independent ply 2 outline below; standard 3/4 inch Group120 N, one plane, deformation considered. Confirm actual sole planar load path and both plate references. No slip, prying, block/net section or full joint.":
+        q("joint-type").value==="us_eccentric_fillet_group"?"Continuous equal-leg effective lines on declared plate perimeter; in-plane eccentric elastic group, kds=1. Base plate resistance and fabrication held.":
+        q("joint-type").value==="us_longitudinal_fillet"?
         "AISC 360-22 J2. Two equal longitudinal lines parallel to v and centred on face datum. US-customary dimensional thresholds; connected plates share the declared Fu. No eccentricity, fatigue, full joint or plate design.":
         "AISC 360-22 J3. Exactly one bolt at (0,0), Group 120, thread condition N, one shear plane, 3/4 inch. No prying, bearing, tearout, slip or full joint design.";
       box.append(info);
     }
     for(const [key,label] of jointParams(q("joint-type").value,store.getModel().code_basis)) {
       const wrap=document.createElement("label");wrap.textContent=label+" ";
-      const i=document.createElement("input");i.type="number";i.min="0";i.step="any";i.dataset.jointParam=key;i.setAttribute("aria-label",label);i.addEventListener("input",markJointDraft);i.style.width="90px";i.value=spec[key]??"";
+      const i=document.createElement("input");i.type="number";if(!/^ply2_[uv](min|max)$/.test(key))i.min="0";i.step="any";i.dataset.jointParam=key;i.setAttribute("aria-label",label);i.addEventListener("input",markJointDraft);i.style.width="90px";i.value=spec[key]??(key==="ply1_t"?spec.plate_plies?.[0]?.thickness_mm:key==="ply1_fu"?spec.plate_plies?.[0]?.fu_mpa:key==="ply2_t"?spec.plate_plies?.[1]?.thickness_mm:key==="ply2_fu"?spec.plate_plies?.[1]?.fu_mpa:/^ply2_[uv](min|max)$/.test(key)?spec.plate_plies?.[1]?.bounds_uv_mm?.[["ply2_umin","ply2_umax","ply2_vmin","ply2_vmax"].indexOf(key)]:null)??"";
       wrap.append(i);box.append(wrap);
     }
   }
@@ -2558,14 +2578,26 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       if(outline){spec.detail_plate_bounds_uv_mm=outline.bounds;spec.detail_plate_reference=outline.reference;}
       for(const [key] of jointParams(type,model.code_basis)) {
         const raw=host.querySelector("[data-joint-param="+key+"]").value.trim(),v=Number(raw);
-        if(!raw||!Number.isFinite(v)||v<=0)throw Error("All declared resistance values must be positive.");
+        // Signed planar edge coordinates can be negative or zero. Retain the
+        // established explicit resistance refusal for all other numeric fields.
+        if(/^ply2_[uv](min|max)$/.test(key)){
+          if(!raw||!Number.isFinite(v))throw Error("Explicit finite signed plate boundary coordinates required.");
+        }else if(!raw||!Number.isFinite(v)||v<=0)throw Error("All declared resistance values must be positive.");
         spec[key]=v;
       }
       if(usJointType(type)){
-        if(!q("joint-template-confirm").checked)throw Error("Confirm the sole concentric force path, actual coordinates, material and detailing basis.");
-        spec.sole_concentric_path=true;
+        if(!q("joint-template-confirm").checked)throw Error("Confirm the declared force path, actual coordinates, material and detailing basis.");
+        if(type==="us_eccentric_bearing_group"||type==="us_eccentric_fillet_group"){
+          if(!outline)throw Error("Enter an actual physical plate rectangle and drawing reference.");
+          spec.sole_planar_path=true;spec.dimensional_basis="US_CUSTOMARY";
+          if(type==="us_eccentric_bearing_group"){
+            Object.assign(spec,{group:"120",threads:"N",shear_planes:1,hole_type:"STANDARD",firm_contact:true,service_deformation_considered:true,
+              plate_plies:[{reference:outline.reference,bounds_uv_mm:outline.bounds,thickness_mm:spec.ply1_t,fu_mpa:spec.ply1_fu},{reference:reference,bounds_uv_mm:[spec.ply2_umin,spec.ply2_umax,spec.ply2_vmin,spec.ply2_vmax],thickness_mm:spec.ply2_t,fu_mpa:spec.ply2_fu}]});
+            for(const k of Object.keys(spec))if(/^ply[12]_/.test(k))delete spec[k];
+          }
+        }else{spec.sole_concentric_path=true;
         if(type==="us_longitudinal_fillet")spec.dimensional_basis="US_CUSTOMARY";
-        else Object.assign(spec,{group:"120",threads:"N",shear_planes:1});
+        else Object.assign(spec,{group:"120",threads:"N",shear_planes:1});}
         await loadBearingCatalog();
         if(store.getModel()!==model)throw Error("Model changed while preparing connection context.");
         spec.connection_context=bearingContext(model,port);
@@ -3463,6 +3495,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     shearReceipt=null;shearEpoch++;
     q("shear-download").disabled=q("shear-std").disabled=q("shear-staad-map").disabled=true;q("shear-summary").textContent="";
     q("modal-mode-label").hidden=true;q("modal-mode").replaceChildren();
+    q("modal-peak-panel").hidden=true;q("modal-support-peak").replaceChildren();q("modal-member-peak").replaceChildren();q("modal-support-result").textContent="";q("modal-member-result").textContent="";
     q("shear-node").replaceChildren(new Option("Select result joint",""));
     q("shear-node-result").textContent="";q("shear-status").textContent=message;
   }
@@ -3575,6 +3608,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         q("modal-mode").replaceChildren(...reply.modes.map(m=>new Option("Mode "+m.number,String(m.number))));
         q("shear-node").replaceChildren(...Object.keys(reply.modes[0].node_shape_mass_normalized).map(n=>new Option(n,n)));
         q("shear-node").onchange();q("shear-download").disabled=false;
+        const peak=reply.directional_peak||{},sp=peak.support_peak_kn_knm||{},mp=peak.member_end_peak_local_kn_knm||{};
+        q("modal-peak-panel").hidden=!Object.keys(sp).length&&!Object.keys(mp).length;
+        q("modal-support-peak").replaceChildren(...Object.keys(sp).map(n=>new Option(n,n)));q("modal-member-peak").replaceChildren(...Object.keys(mp).map(n=>new Option(n,n)));
+        q("modal-support-peak").onchange();q("modal-member-peak").onchange();
         state("Modal/spectrum comparison returned. Legacy analysis unchanged.");return;
       }
       if(!["steel-sections/shear-frame-candidate/v1","steel-sections/shear-frame-candidate/v2"].includes(reply.schema)||reply.status!=="REVIEW_ONLY")throw Error("Invalid comparison response");
@@ -3625,6 +3662,10 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(r.node_rotation_status?.[n]?.status==="CHART_ONLY")q("shear-node-result").textContent+=" · Joint rotation chart only (not a physical director); use member-end receipt.";
   };
   q("modal-mode").onchange=()=>q("shear-node").onchange();
+  const peakLabels=["Fx","Fy","Fz","Mx","My","Mz"];
+  const fmtPeak=(v)=>v?peakLabels.map((k,i)=>k+" "+v[i].toPrecision(6)+(i<3?" kN":" kNm")).join(" · "):"";
+  q("modal-support-peak").onchange=()=>{const v=shearReceipt?.reply?.directional_peak?.support_peak_kn_knm?.[q("modal-support-peak").value];q("modal-support-result").textContent=fmtPeak(v);};
+  q("modal-member-peak").onchange=()=>{const v=shearReceipt?.reply?.directional_peak?.member_end_peak_local_kn_knm?.[q("modal-member-peak").value];q("modal-member-result").textContent=v?"Local end i: "+fmtPeak(v.slice(0,6))+"\nLocal end j: "+fmtPeak(v.slice(6)):"";};
   q("shear-download").onclick=()=>{
     if(!shearReceipt||shearReceipt.token!==rev||jsonEdited||shearReceipt.config!==JSON.stringify(shearOptions())){invalidateShear("Stale comparison; run again.");return;}
     staadDownload(new Blob([JSON.stringify(shearReceipt.reply,null,2)],{type:"application/json"}),"SteelSections-shear-frame-comparison.json");

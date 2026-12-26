@@ -1,0 +1,441 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "R22_eccentric_weld",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "ASTM A992",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 199947.96150188247,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      0.0
+    ],
+    "y_elevations_m": [
+      0.0
+    ],
+    "z_stations_m": [
+      0.0
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B",
+      "xyz_m": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "C",
+      "xyz_m": [
+        4,
+        0,
+        0
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "M",
+      "ni_port": "A",
+      "nj_port": "B",
+      "xi_m": 0,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 2,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "TEST DECLARED W21x48",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M",
+      "Le_x_m": 2,
+      "Le_y_m": 2,
+      "L_ltb_m": 2,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": true,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "M2",
+      "ni_port": "B",
+      "nj_port": "C",
+      "xi_m": 2,
+      "yi_m": 0,
+      "zi_m": 0,
+      "xj_m": 4,
+      "yj_m": 0,
+      "zj_m": 0,
+      "section": "TEST DECLARED W21x48",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "M2",
+      "Le_x_m": 2,
+      "Le_y_m": 2,
+      "L_ltb_m": 2,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": true,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S",
+      "port_id": "A",
+      "xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "L",
+      "label": "L",
+      "target_type": "port",
+      "target_id": "C",
+      "xyz_m": [
+        4,
+        0,
+        0
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "actions_by_case": {
+        "L": {
+          "FZ": 80,
+          "MY": 160,
+          "MX": 4
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "G2-ULS": {
+        "L": 1
+      }
+    },
+    "SLS": {
+      "G2-SERVICE": {
+        "L": 1
+      }
+    }
+  },
+  "custom_sections": [
+    {
+      "section_type": "UB",
+      "mass_kg_m": 71.43186929133859,
+      "D": 0.52324,
+      "B": 0.206756,
+      "t": 0.008889999999999999,
+      "T": 0.010922,
+      "A": 0.009096756,
+      "Ixx": 0.0003991659371503999,
+      "Iyy": 1.6108156170719998e-05,
+      "Zxx": 0.001523996952,
+      "Zyy": 0.00015600484927999998,
+      "Sxx": 0.001753415848,
+      "Syy": 0.0002441672536,
+      "rxx": 0.209296,
+      "ryy": 0.04216399999999999,
+      "J": 3.3423383475679994e-07,
+      "name": "TEST DECLARED W21x48",
+      "source_line": "Nucor source geometry TEST transport only",
+      "u": 0.85,
+      "x": 15
+    }
+  ],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "TEST ONLY",
+      "combination_reference": "AISC source demand witness; test force transport only"
+    },
+    "joint_connection_checks": [
+      {
+        "member_id": "M2",
+        "end": "i",
+        "port_id": "B",
+        "section": "TEST DECLARED W21x48",
+        "axis_xyz": [
+          1,
+          0,
+          0
+        ],
+        "rotation_deg": 0.0,
+        "rotated_90": false,
+        "code_basis": "AISC360_ASCE7_ACI318",
+        "type": "us_eccentric_fillet_group",
+        "plane": "x",
+        "offset_nuv_mm": [
+          0,
+          0,
+          0
+        ],
+        "reference": "Synthetic actual plate edge weld",
+        "connection_context": {
+          "version": 2,
+          "sections_sha256": "5cdeb1a857595e6b04668a2a555412851ecb677189fe37111a7ddf340b2b7e18",
+          "code_basis": "AISC360_ASCE7_ACI318",
+          "grade": "ASTM A992",
+          "port_id": "B",
+          "port_offset_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "port_kind": "welded_moment",
+          "port_spec": "",
+          "members": [
+            {
+              "member_id": "M",
+              "end": "j",
+              "other_port_id": "A",
+              "section": "TEST DECLARED W21x48",
+              "custom_section": {
+                "section_type": "UB",
+                "mass_kg_m": 71.43186929133859,
+                "D": 0.52324,
+                "B": 0.206756,
+                "t": 0.008889999999999999,
+                "T": 0.010922,
+                "A": 0.009096756,
+                "Ixx": 0.0003991659371503999,
+                "Iyy": 1.6108156170719998e-05,
+                "Zxx": 0.001523996952,
+                "Zyy": 0.00015600484927999998,
+                "Sxx": 0.001753415848,
+                "Syy": 0.0002441672536,
+                "rxx": 0.209296,
+                "ryy": 0.04216399999999999,
+                "J": 3.3423383475679994e-07,
+                "name": "TEST DECLARED W21x48",
+                "source_line": "Nucor source geometry TEST transport only",
+                "u": 0.85,
+                "x": 15
+              },
+              "rotation_deg": 0.0,
+              "rotated_90": false,
+              "chord_xyz_m": [
+                2.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "member_id": "M2",
+              "end": "i",
+              "other_port_id": "C",
+              "section": "TEST DECLARED W21x48",
+              "custom_section": {
+                "section_type": "UB",
+                "mass_kg_m": 71.43186929133859,
+                "D": 0.52324,
+                "B": 0.206756,
+                "t": 0.008889999999999999,
+                "T": 0.010922,
+                "A": 0.009096756,
+                "Ixx": 0.0003991659371503999,
+                "Iyy": 1.6108156170719998e-05,
+                "Zxx": 0.001523996952,
+                "Zyy": 0.00015600484927999998,
+                "Sxx": 0.001753415848,
+                "Syy": 0.0002441672536,
+                "rxx": 0.209296,
+                "ryy": 0.04216399999999999,
+                "J": 3.3423383475679994e-07,
+                "name": "TEST DECLARED W21x48",
+                "source_line": "Nucor source geometry TEST transport only",
+                "u": 0.85,
+                "x": 15
+              },
+              "rotation_deg": 0.0,
+              "rotated_90": false,
+              "chord_xyz_m": [
+                2.0,
+                0.0,
+                0.0
+              ]
+            }
+          ]
+        },
+        "sole_planar_path": true,
+        "dimensional_basis": "US_CUSTOMARY",
+        "leg_mm": 6.35,
+        "plate_thickness_mm": 12.7,
+        "edge_plate_mm": 12.7,
+        "electrode_mpa": 482.63301052178525,
+        "detail_plate_bounds_uv_mm": [
+          -40,
+          40,
+          -80,
+          80
+        ],
+        "detail_plate_reference": "Synthetic actual welded rectangle",
+        "segments_uv_mm": [
+          [
+            -40,
+            -60,
+            -40,
+            60
+          ],
+          [
+            40,
+            -60,
+            40,
+            60
+          ]
+        ]
+      }
+    ]
+  },
+  "metadata": {
+    "include_self_weight": false,
+    "analysis_method": "linear"
+  },
+  "revision": 1
+}

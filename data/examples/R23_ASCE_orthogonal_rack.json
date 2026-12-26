@@ -1,0 +1,1620 @@
+{
+  "schema": "steel-sections/workbench-v2",
+  "project_id": "R23-SYNTHETIC-ORTHOGONAL-RACK",
+  "units": "kN-m-deg",
+  "axes": {
+    "X": "transverse",
+    "Y": "vertical",
+    "Z": "longitudinal"
+  },
+  "code_basis": "AISC360_ASCE7_ACI318",
+  "grade": "PROJECT_UNVERIFIED",
+  "weld_leg_mm": 8.0,
+  "analysis": {
+    "elastic_modulus_mpa": 205000.0,
+    "poisson_ratio": 0.3,
+    "gravity_m_s2": 9.81,
+    "seismic_z_ratio": 0.3,
+    "hydrotest_basis": "total",
+    "cantilever_deflection_ratio": 150.0,
+    "portal_deflection_ratio": 200.0,
+    "combinations_json": "",
+    "restraint_lengths_json": "",
+    "ltb_profiles_json": "",
+    "section_rotation_json": "",
+    "portal_joint_json": ""
+  },
+  "grid": {
+    "x_stations_m": [
+      -2,
+      2
+    ],
+    "y_elevations_m": [
+      0,
+      3
+    ],
+    "z_stations_m": [
+      -3,
+      3
+    ]
+  },
+  "array_defs": [],
+  "array_instances": [],
+  "joint_ports": [
+    {
+      "id": "A1",
+      "xyz_m": [
+        -2,
+        0,
+        -3
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "A2",
+      "xyz_m": [
+        2,
+        0,
+        -3
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B2",
+      "xyz_m": [
+        2,
+        3,
+        -3
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "A3",
+      "xyz_m": [
+        2,
+        0,
+        3
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B3",
+      "xyz_m": [
+        2,
+        3,
+        3
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "A4",
+      "xyz_m": [
+        -2,
+        0,
+        3
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    },
+    {
+      "id": "B4",
+      "xyz_m": [
+        -2,
+        3,
+        3
+      ],
+      "connection_kind": "welded_moment",
+      "releases_6dof": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "stiffness_6dof": null,
+      "eccentric_offset_xyz_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "spec": "",
+      "provenance": {}
+    }
+  ],
+  "members": [
+    {
+      "id": "C1",
+      "ni_port": "A1",
+      "nj_port": "B1",
+      "xi_m": -2,
+      "yi_m": 0,
+      "zi_m": -3,
+      "xj_m": -2,
+      "yj_m": 3,
+      "zj_m": -3,
+      "section": "UB 203x133x25",
+      "role": "column",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "C1",
+      "Le_x_m": 3.0,
+      "Le_y_m": 3.0,
+      "L_ltb_m": 3.0,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "G1",
+      "ni_port": "B1",
+      "nj_port": "B2",
+      "xi_m": -2,
+      "yi_m": 3,
+      "zi_m": -3,
+      "xj_m": 2,
+      "yj_m": 3,
+      "zj_m": -3,
+      "section": "UB 203x133x25",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "G1",
+      "Le_x_m": 4.0,
+      "Le_y_m": 4.0,
+      "L_ltb_m": 4.0,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "C2",
+      "ni_port": "A2",
+      "nj_port": "B2",
+      "xi_m": 2,
+      "yi_m": 0,
+      "zi_m": -3,
+      "xj_m": 2,
+      "yj_m": 3,
+      "zj_m": -3,
+      "section": "UB 203x133x25",
+      "role": "column",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "C2",
+      "Le_x_m": 3.0,
+      "Le_y_m": 3.0,
+      "L_ltb_m": 3.0,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "G2",
+      "ni_port": "B2",
+      "nj_port": "B3",
+      "xi_m": 2,
+      "yi_m": 3,
+      "zi_m": -3,
+      "xj_m": 2,
+      "yj_m": 3,
+      "zj_m": 3,
+      "section": "UB 203x133x25",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "G2",
+      "Le_x_m": 6.0,
+      "Le_y_m": 6.0,
+      "L_ltb_m": 6.0,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "C3",
+      "ni_port": "A3",
+      "nj_port": "B3",
+      "xi_m": 2,
+      "yi_m": 0,
+      "zi_m": 3,
+      "xj_m": 2,
+      "yj_m": 3,
+      "zj_m": 3,
+      "section": "UB 203x133x25",
+      "role": "column",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "C3",
+      "Le_x_m": 3.0,
+      "Le_y_m": 3.0,
+      "L_ltb_m": 3.0,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "G3",
+      "ni_port": "B3",
+      "nj_port": "B4",
+      "xi_m": 2,
+      "yi_m": 3,
+      "zi_m": 3,
+      "xj_m": -2,
+      "yj_m": 3,
+      "zj_m": 3,
+      "section": "UB 203x133x25",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "G3",
+      "Le_x_m": 4.0,
+      "Le_y_m": 4.0,
+      "L_ltb_m": 4.0,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "C4",
+      "ni_port": "A4",
+      "nj_port": "B4",
+      "xi_m": -2,
+      "yi_m": 0,
+      "zi_m": 3,
+      "xj_m": -2,
+      "yj_m": 3,
+      "zj_m": 3,
+      "section": "UB 203x133x25",
+      "role": "column",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "C4",
+      "Le_x_m": 3.0,
+      "Le_y_m": 3.0,
+      "L_ltb_m": 3.0,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    },
+    {
+      "id": "G4",
+      "ni_port": "B4",
+      "nj_port": "B1",
+      "xi_m": -2,
+      "yi_m": 3,
+      "zi_m": 3,
+      "xj_m": -2,
+      "yj_m": 3,
+      "zj_m": -3,
+      "section": "UB 203x133x25",
+      "role": "beam",
+      "rotation_deg": 0.0,
+      "rotated_90": false,
+      "physical_span_id": "G4",
+      "Le_x_m": 6.0,
+      "Le_y_m": 6.0,
+      "L_ltb_m": 6.0,
+      "restraint_directions": {},
+      "releases_i": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "releases_j": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "is_cantilever": false,
+      "pinned": false,
+      "provenance": {}
+    }
+  ],
+  "supports": [
+    {
+      "id": "S1",
+      "port_id": "A1",
+      "xyz_m": [
+        -2,
+        0,
+        -3
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S2",
+      "port_id": "A2",
+      "xyz_m": [
+        2,
+        0,
+        -3
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S3",
+      "port_id": "A3",
+      "xyz_m": [
+        2,
+        0,
+        3
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    },
+    {
+      "id": "S4",
+      "port_id": "A4",
+      "xyz_m": [
+        -2,
+        0,
+        3
+      ],
+      "orientation": "floor_post",
+      "restraint_6dof": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spring_stiffness_6dof": null,
+      "spring_directions": {},
+      "baseplate": {},
+      "foundation_id": null,
+      "sleeper_id": null
+    }
+  ],
+  "foundations": [],
+  "sleepers": [],
+  "interface_loads": [
+    {
+      "id": "D",
+      "label": "D",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "D": {
+          "FY": -10
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "F": {
+          "FY": -5
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "L",
+      "label": "L",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "L": {
+          "FY": -20
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "W+",
+      "label": "W+",
+      "target_type": "port",
+      "target_id": "B2",
+      "xyz_m": [
+        2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "W+": {
+          "FX": 3
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "W-",
+      "label": "W-",
+      "target_type": "port",
+      "target_id": "B2",
+      "xyz_m": [
+        2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "W-": {
+          "FX": -3
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "QX+",
+      "label": "QX+",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "QX+": {
+          "FX": 10
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-X++-A",
+      "label": "MTA-X++-A",
+      "target_type": "port",
+      "target_id": "B4",
+      "xyz_m": [
+        -2,
+        3,
+        3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-X++": {
+          "FX": 0.78125
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-X++-B",
+      "label": "MTA-X++-B",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-X++": {
+          "FX": -0.78125
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-X+--A",
+      "label": "MTA-X+--A",
+      "target_type": "port",
+      "target_id": "B4",
+      "xyz_m": [
+        -2,
+        3,
+        3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-X+-": {
+          "FX": -0.78125
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-X+--B",
+      "label": "MTA-X+--B",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-X+-": {
+          "FX": 0.78125
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "QX-",
+      "label": "QX-",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "QX-": {
+          "FX": -10
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-X-+-A",
+      "label": "MTA-X-+-A",
+      "target_type": "port",
+      "target_id": "B4",
+      "xyz_m": [
+        -2,
+        3,
+        3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-X-+": {
+          "FX": 0.78125
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-X-+-B",
+      "label": "MTA-X-+-B",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-X-+": {
+          "FX": -0.78125
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-X---A",
+      "label": "MTA-X---A",
+      "target_type": "port",
+      "target_id": "B4",
+      "xyz_m": [
+        -2,
+        3,
+        3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-X--": {
+          "FX": -0.78125
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-X---B",
+      "label": "MTA-X---B",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-X--": {
+          "FX": 0.78125
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "QZ+",
+      "label": "QZ+",
+      "target_type": "port",
+      "target_id": "B3",
+      "xyz_m": [
+        2,
+        3,
+        3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "QZ+": {
+          "FZ": 8
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-Z++-A",
+      "label": "MTA-Z++-A",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-Z++": {
+          "FZ": 0.625
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-Z++-B",
+      "label": "MTA-Z++-B",
+      "target_type": "port",
+      "target_id": "B2",
+      "xyz_m": [
+        2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-Z++": {
+          "FZ": -0.625
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-Z+--A",
+      "label": "MTA-Z+--A",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-Z+-": {
+          "FZ": -0.625
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-Z+--B",
+      "label": "MTA-Z+--B",
+      "target_type": "port",
+      "target_id": "B2",
+      "xyz_m": [
+        2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-Z+-": {
+          "FZ": 0.625
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "QZ-",
+      "label": "QZ-",
+      "target_type": "port",
+      "target_id": "B3",
+      "xyz_m": [
+        2,
+        3,
+        3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "QZ-": {
+          "FZ": -8
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-Z-+-A",
+      "label": "MTA-Z-+-A",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-Z-+": {
+          "FZ": 0.625
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-Z-+-B",
+      "label": "MTA-Z-+-B",
+      "target_type": "port",
+      "target_id": "B2",
+      "xyz_m": [
+        2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-Z-+": {
+          "FZ": -0.625
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-Z---A",
+      "label": "MTA-Z---A",
+      "target_type": "port",
+      "target_id": "B1",
+      "xyz_m": [
+        -2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-Z--": {
+          "FZ": -0.625
+        }
+      },
+      "action_reference": "target"
+    },
+    {
+      "id": "MTA-Z---B",
+      "label": "MTA-Z---B",
+      "target_type": "port",
+      "target_id": "B2",
+      "xyz_m": [
+        2,
+        3,
+        -3
+      ],
+      "station_ratio": null,
+      "interface_kind": "shoe",
+      "friction_mu": null,
+      "eccentricity_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "actions_by_case": {
+        "MTA-Z--": {
+          "FZ": 0.625
+        }
+      },
+      "action_reference": "target"
+    }
+  ],
+  "load_combinations": {
+    "ULS": {
+      "PROJECT-UNAPPLIED-GRAVITY": {
+        "D": 1.2,
+        "F": 1.2,
+        "L": 1.6
+      }
+    },
+    "SLS": {
+      "PROJECT-GRAVITY": {
+        "D": 1,
+        "F": 1,
+        "L": 1
+      },
+      "PROJECT-SERVICE-WPLUS": {
+        "D": 1,
+        "F": 1,
+        "L": 0.5,
+        "W+": 0.6
+      },
+      "PROJECT-SERVICE-WMINUS": {
+        "D": 1,
+        "F": 1,
+        "L": 0.5,
+        "W-": 0.6
+      }
+    }
+  },
+  "custom_sections": [],
+  "design_opts": {
+    "us_code_basis": {
+      "aisc": "360-22",
+      "asce": "7-22",
+      "aci": "318-19",
+      "method": "LRFD",
+      "jurisdiction": "TEST only, not a project adoption",
+      "combination_reference": "Independent cantilever test-only load factors"
+    }
+  },
+  "metadata": {
+    "include_self_weight": false,
+    "r23_directional_draft": {
+      "confirmed": true,
+      "principal_axes_confirmed": true,
+      "primary_excludes_accidental": true,
+      "project_reference": "Synthetic ordinary ASCE 7-22 coefficient and signed frame reaction benchmark; no project adoption",
+      "operating_state": "Synthetic operating fluid F present concurrently with D; distinct source actions",
+      "directional_reference": "Synthetic explicit selection of 12.5.1.2(a) linear equivalent-static 100/30 method",
+      "directional_procedure": "ORTHOGONAL_100_30_ELF",
+      "direction_patterns": {
+        "X+": [
+          "QX+"
+        ],
+        "X-": [
+          "QX-"
+        ],
+        "Z+": [
+          "QZ+"
+        ],
+        "Z-": [
+          "QZ-"
+        ]
+      },
+      "accidental_mode": "EXPLICIT_MTA_REQUIRED",
+      "accidental_reference": "Synthetic Type1 SDC D specified only for exact 5% and amplification witness; irregularity investigation not implied",
+      "type1_irregularity": true,
+      "type1_tir": 1.5,
+      "levels": [
+        {
+          "id": "TOP",
+          "elevation_m": 3,
+          "port_ids": [
+            "B1",
+            "B2",
+            "B3",
+            "B4"
+          ],
+          "reference": "Synthetic perimeter moment frame and exact signed level load path; no diaphragm qualification",
+          "perpendicular_dimensions_m": {
+            "X": 6,
+            "Z": 4
+          },
+          "dimension_reference": "Synthetic explicit 4 m x 6 m bounding structural dimension at top level",
+          "amplification": {
+            "X": {
+              "mode": "SOURCE_DISPLACEMENTS",
+              "reference": "Synthetic independent Ax witness, source review not project irregularity calculation",
+              "delta_max": 1.5,
+              "delta_avg": 1.0
+            },
+            "Z": {
+              "mode": "SOURCE_DISPLACEMENTS",
+              "reference": "Synthetic independent Ax witness, source review not project irregularity calculation",
+              "delta_max": 1.5,
+              "delta_avg": 1.0
+            }
+          },
+          "accidental_application": {
+            "X": "EXPLICIT_PORT_FORCE_COUPLE",
+            "Z": "EXPLICIT_PORT_FORCE_COUPLE"
+          }
+        }
+      ],
+      "accidental_patterns": {
+        "X+": {
+          "PLUS_MY": [
+            "MTA-X++"
+          ],
+          "MINUS_MY": [
+            "MTA-X+-"
+          ]
+        },
+        "X-": {
+          "PLUS_MY": [
+            "MTA-X-+"
+          ],
+          "MINUS_MY": [
+            "MTA-X--"
+          ]
+        },
+        "Z+": {
+          "PLUS_MY": [
+            "MTA-Z++"
+          ],
+          "MINUS_MY": [
+            "MTA-Z+-"
+          ]
+        },
+        "Z-": {
+          "PLUS_MY": [
+            "MTA-Z-+"
+          ],
+          "MINUS_MY": [
+            "MTA-Z--"
+          ]
+        }
+      },
+      "basic_patterns": {
+        "D": [
+          [
+            "D"
+          ]
+        ],
+        "F": [
+          [
+            "F"
+          ]
+        ],
+        "L": [
+          [
+            "L"
+          ]
+        ],
+        "Lr": [],
+        "S": [],
+        "R": [],
+        "W": [
+          [
+            "W+"
+          ],
+          [
+            "W-"
+          ]
+        ],
+        "WT": []
+      },
+      "absent_types": [
+        "Lr",
+        "S",
+        "R",
+        "WT"
+      ],
+      "special_absent": [
+        "H",
+        "Fa",
+        "Di",
+        "Wi",
+        "T",
+        "N",
+        "other_special"
+      ],
+      "horizontal_basis": "RAW_QE_ORDINARY",
+      "horizontal_reference": "Synthetic source signed raw QE and rho 1.3, Mta separately supplied on same raw basis",
+      "vertical_basis": "DERIVED_SDS_D",
+      "vertical_cases": [],
+      "vertical_reference": "Synthetic source SDS .8 downward Ev=0.16D, no separate vertical case",
+      "sdc": "D",
+      "rho": 1.3,
+      "sds": 0.8,
+      "live_reduction": false,
+      "case_sources": {
+        "D": {
+          "reference": "Synthetic independent D signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "PROJECT_CHARACTERISTIC"
+        },
+        "F": {
+          "reference": "Synthetic independent F signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "PROJECT_CHARACTERISTIC"
+        },
+        "L": {
+          "reference": "Synthetic independent L signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "PROJECT_CHARACTERISTIC"
+        },
+        "MTA-X++": {
+          "reference": "Synthetic independent MTA-X++ signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "MTA-X+-": {
+          "reference": "Synthetic independent MTA-X+- signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "MTA-X-+": {
+          "reference": "Synthetic independent MTA-X-+ signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "MTA-X--": {
+          "reference": "Synthetic independent MTA-X-- signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "MTA-Z++": {
+          "reference": "Synthetic independent MTA-Z++ signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "MTA-Z+-": {
+          "reference": "Synthetic independent MTA-Z+- signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "MTA-Z-+": {
+          "reference": "Synthetic independent MTA-Z-+ signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "MTA-Z--": {
+          "reference": "Synthetic independent MTA-Z-- signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "QX+": {
+          "reference": "Synthetic independent QX+ signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "QX-": {
+          "reference": "Synthetic independent QX- signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "QZ+": {
+          "reference": "Synthetic independent QZ+ signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "QZ-": {
+          "reference": "Synthetic independent QZ- signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_HORIZONTAL_EFFECT"
+        },
+        "W+": {
+          "reference": "Synthetic independent W+ signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_STRENGTH_HAZARD"
+        },
+        "W-": {
+          "reference": "Synthetic independent W- signed action and exact operating/point geometry source, not real project hazard",
+          "basis": "ASCE_STRENGTH_HAZARD"
+        }
+      },
+      "service_policy": {
+        "D": {
+          "mode": "REQUIRED_SERVICE",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "F": {
+          "mode": "REQUIRED_SERVICE",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "L": {
+          "mode": "REQUIRED_SERVICE",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "MTA-X++": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "MTA-X+-": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "MTA-X-+": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "MTA-X--": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "MTA-Z++": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "MTA-Z+-": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "MTA-Z-+": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "MTA-Z--": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "QX+": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "QX-": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "QZ+": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "QZ-": {
+          "mode": "STRENGTH_ONLY",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "W+": {
+          "mode": "REQUIRED_SERVICE",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        },
+        "W-": {
+          "mode": "REQUIRED_SERVICE",
+          "reference": "Synthetic explicit service criterion; strength effects are intentionally separate, not a universal code exclusion"
+        }
+      },
+      "service_references": {
+        "PROJECT-GRAVITY": "Synthetic project-declared service factors; not presumed ASCE SLS combinations",
+        "PROJECT-SERVICE-WPLUS": "Synthetic project-declared service factors; not presumed ASCE SLS combinations",
+        "PROJECT-SERVICE-WMINUS": "Synthetic project-declared service factors; not presumed ASCE SLS combinations"
+      }
+    }
+  },
+  "revision": 1
+}

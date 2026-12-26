@@ -1393,3 +1393,8 @@ body:has(main.mode-workbench)>header {padding:5px 12px;gap:5px 12px}
 .wb-heat-disclosure>summary{font-size:11px;line-height:20px;cursor:pointer;color:#174e7d;background:#eef4fa;padding:0 5px;border-radius:3px;}
 .wb-heat-disclosure>.wb-heat-legend{max-height:min(22vh,150px);overflow:auto;}
 .wb-overlay-legend{max-height:min(18vh,110px);overflow:auto;}
+
+/* Keep the growing benchmark shortcut rail bounded in the desktop HUD.
+   Every button remains a keyboard-accessible native control. */
+.wb-benchmark-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem;max-height:176px;overflow-y:auto;align-items:start;align-content:start;overscroll-behavior:contain;padding:.25rem;}
+.wb-benchmark-nav button{min-width:0;white-space:normal;overflow-wrap:anywhere;}

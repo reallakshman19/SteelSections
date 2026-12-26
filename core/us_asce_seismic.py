@@ -122,6 +122,9 @@ def generate_seismic_strength(*,active_case_ids,basic_patterns,absent_types,spec
 def assess_applied_seismic(model):
     declaration=model.design_opts.get("us_asce_seismic_receipt")
     if not isinstance(declaration,dict):return None
+    if declaration.get("schema")=="steel-sections/asce-orthogonal-lrfd/1":
+        from core.us_asce_directional import assess_applied_directional
+        return assess_applied_directional(model,declaration)
     try:
         g=generate_seismic_strength(**declaration["input"])
         active={c for l in (*model.interface_loads,*model.member_line_loads) for c in l.actions_by_case}

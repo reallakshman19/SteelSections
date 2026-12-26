@@ -1,6 +1,6 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v116-str116";
+const CACHE_VERSION = "steelsections-static-v122-str122";
 const SHELL_ASSETS = [
   "./index.html",
   "./structframe-icon.svg",
@@ -13,6 +13,8 @@ const SHELL_ASSETS = [
   "./aisc-benchmark-sections.mjs",
   "./bentley-benchmark-panel.mjs",
   "./industrial-benchmark-panel.mjs",
+  "./industrial-qualification-panel.mjs",
+  "../data/industrial_qualification_r24.json",
   "./workbench-floating-panel.mjs",
   "../data/industrial_benchmarks_r01.json",
   "../data/benchmarks/IND-RACK-T1-frame-only.json",
@@ -76,6 +78,7 @@ const SHELL_ASSETS = [
   "./us-asce-basic-panel.mjs",
   "./us-asce-factor-preview.mjs",
   "./us-asce-seismic-panel.mjs",
+  "./us-asce-directional-panel.mjs",
   "./us-asce-wind-panel.mjs",
   "./us-g2-binding-panel.mjs",
   "./us-member-binding-panel.mjs",
@@ -117,6 +120,9 @@ const SHELL_ASSETS = [
   "../data/examples/R18_ACI_combined_anchor.json",
   "../data/examples/R16_coupled_resistance.json",
   "../data/examples/R19_coupled_stability.json",
+  "../data/examples/R21_channel_shear.json",
+  "../data/examples/R21_round_hss_shear.json",
+  "../data/examples/R23_ASCE_orthogonal_rack.json",
   "../data/examples/R15D_coupled_portal.json",
   "../data/examples/R15D_coupled_spatial_rack.json",
   "../data/examples/T1_2Tier_Rack_BS5950.json",
