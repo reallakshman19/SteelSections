@@ -38,6 +38,9 @@ jobs:
       - name: True native Chrome tab zoom through 200 percent
         if: always()
         run: python tests/replay_workbench_r3_native_zoom.py --baseline "$RUNNER_TEMP/base-site" --candidate _site --evidence evidence/native-zoom
+      - name: Legacy native zoom engineering journeys with R3 command access
+        if: always()
+        run: python tests/replay_civil_ux01_native_zoom.py --site _site --evidence evidence/legacy-native-zoom
       - uses: actions/upload-artifact@v4
         if: always()
         with:
