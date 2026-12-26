@@ -120,7 +120,7 @@ export function buildStructuralTakeoff(doc,{densityKgM3=null}={}){
   const cutValid=e&&[e.cutLengthMm,e.workPointLengthMm,e.startSetbackMm,e.endSetbackMm].every(finite)&&e.cutLengthMm>0&&Math.abs(e.workPointLengthMm-m.lengthMm)<1e-6&&Math.abs(e.cutLengthMm-(m.lengthMm-e.startSetbackMm-e.endSetbackMm))<1e-6;
   const kg=cutValid&&pos(s?.massKgPerM)?e.cutLengthMm*s.massKgPerM/1000:null;
   if(kg===null)holds.push({entityId:m.id,reason:'Cut length or catalogue mass unresolved'});
-  rolled.push({memberId:m.id,mark:m.mark,section:m.section,material:m.grade,workpointMm:m.lengthMm,cutMm:cutValid?e.cutLengthMm:null,massKgPerM:s?.massKgPerM??null,grossCutKg:kg,cope:!!(e?.startCope||e?.endCope),state:'PROVISIONAL_GROSS'});
+  rolled.push({memberId:m.id,mark:m.mark,section:m.section,material:m.grade,workpointMm:m.lengthMm,workpointEstimateKg:pos(s?.massKgPerM)?m.lengthMm*s.massKgPerM/1000:null,cutMm:cutValid?e.cutLengthMm:null,cutAuthority:cutValid?'EXPLICIT_SOURCE_CUT_NOT_FABRICATION_APPROVAL':'HELD_NO_SOURCE_CUT',massKgPerM:s?.massKgPerM??null,grossCutKg:kg,cope:!!(e?.startCope||e?.endCope),state:'PROVISIONAL_GROSS'});
  }
  for(const g of groups){
   // Unknown override records may change dimensions/counts; do not re-use a typical
@@ -151,11 +151,11 @@ export function buildStructuralTakeoff(doc,{densityKgM3=null}={}){
   }
  }
  const sum=(rows,k)=>rows.reduce((s,r)=>s+(finite(r[k])?r[k]:0),0),rolledKnown=sum(rolled,'grossCutKg'),steelParts=parts.filter(p=>p.steel===true),unresolvedMaterialParts=parts.filter(p=>p.materialFamily==='UNRESOLVED');
- return {schema:'steel-sections/source-mto-v1',status:'PROVISIONAL_NOT_PROCUREMENT',densityKgM3,rolled,parts,bolts,welds,holds,referenceIds:v.referenceIds,summary:{physicalPieces:rolled.length,workpointMm:sum(rolled,'workpointMm'),knownCutMm:sum(rolled,'cutMm'),cutCoverage:rolled.filter(r=>r.cutMm!==null).length,knownRolledGrossKg:rolledKnown,rolledMassCoverage:rolled.filter(r=>r.grossCutKg!==null).length,steelPlatePieces:sum(steelParts,'count'),unresolvedMaterialPieces:sum(unresolvedMaterialParts,'count'),knownSteelPlateGrossVolumeM3:sum(steelParts,'grossVolumeM3'),knownSteelPlateGrossKgEstimate:densityKgM3===null?null:sum(steelParts,'grossSteelKgEstimate'),grossSteelSubtotalEstimate:densityKgM3===null||unresolvedMaterialParts.length>0||holds.some(h=>h.reason.includes('quantity withheld'))||rolled.some(r=>r.grossCutKg===null)||steelParts.some(p=>p.grossSteelKgEstimate===null)?null:rolledKnown+sum(steelParts,'grossSteelKgEstimate'),knownBoltCount:sum(bolts,'quantity'),knownDeclaredLinearWeldMm:sum(welds,'declaredTotalMm')},limitations:'Material family mapping is for gross quantity only, not product suitability or grade qualification. No cope/hole deduction, hardware mass, weld effective length, source force or fabrication qualification. Reference trays excluded.'};
+ return {schema:'steel-sections/source-mto-v1',status:'PROVISIONAL_NOT_PROCUREMENT',densityKgM3,rolled,parts,bolts,welds,holds,referenceIds:v.referenceIds,summary:{physicalPieces:rolled.length,workpointMm:sum(rolled,'workpointMm'),knownWorkpointEstimateKg:sum(rolled,'workpointEstimateKg'),knownCutMm:sum(rolled,'cutMm'),cutCoverage:rolled.filter(r=>r.cutMm!==null).length,knownRolledGrossKg:rolledKnown,rolledMassCoverage:rolled.filter(r=>r.grossCutKg!==null).length,steelPlatePieces:sum(steelParts,'count'),unresolvedMaterialPieces:sum(unresolvedMaterialParts,'count'),knownSteelPlateGrossVolumeM3:sum(steelParts,'grossVolumeM3'),knownSteelPlateGrossKgEstimate:densityKgM3===null?null:sum(steelParts,'grossSteelKgEstimate'),grossSteelSubtotalEstimate:densityKgM3===null||unresolvedMaterialParts.length>0||holds.some(h=>h.reason.includes('quantity withheld'))||rolled.some(r=>r.grossCutKg===null)||steelParts.some(p=>p.grossSteelKgEstimate===null)?null:rolledKnown+sum(steelParts,'grossSteelKgEstimate'),knownBoltCount:sum(bolts,'quantity'),knownDeclaredLinearWeldMm:sum(welds,'declaredTotalMm')},limitations:'Material family mapping is for gross quantity only, not product suitability or grade qualification. No cope/hole deduction, hardware mass, weld effective length, source force or fabrication qualification. Reference trays excluded.'};
 }
 export function sourceMtoCSV(m){
- const rows=[['category','detail / mark','item','material/grade','quantity','unit','length/volume','mass kg','state']];
- for(const r of m.rolled)rows.push(['ROLLED',r.mark,r.section,r.material,1,'piece',r.cutMm,r.grossCutKg,r.state]);
+ const rows=[['category','detail / mark','item','material/grade','quantity','unit','length/volume','mass kg','state','analytical workpoint mm','workpoint estimate kg','declared cut authority']];
+ for(const r of m.rolled)rows.push(['ROLLED',r.mark,r.section,r.material,1,'piece',r.cutMm,r.grossCutKg,r.state,r.workpointMm,r.workpointEstimateKg,r.cutAuthority]);
  for(const r of m.parts)rows.push(['PART',r.detailRef,r.partKey,r.material,r.count,'piece',r.grossVolumeM3,r.grossSteelKgEstimate,r.materialFamily==='UNRESOLVED'?'MATERIAL_IDENTITY_HOLD':r.state]);
  for(const r of m.bolts)rows.push(['BOLT',r.detailRef,r.groupKey,r.grade,r.quantity,'piece',null,null,r.state]);
  for(const r of m.welds)rows.push(['WELD',r.detailRef,r.weldKey,null,r.instances,'instance',r.declaredTotalMm,null,r.state]);
@@ -179,32 +179,42 @@ export function buildStructuralDetailSheet(doc,{maxGroups=4,templateId=null}={})
  function renderGroup(g,i,pageNumber){
    const t=g.template,x0=i%2*207+10,y0=Math.floor(i/2)*115+24;
    out.push(tx(x0,y0,t.detailRef+'  '+t.family.replaceAll('_',' '),'head'),tx(x0,y0+5,`${g.instances.length} instances • ${g.instances.every(c=>c.status==='CONFIRMED')?'source-confirmed geometry only':'PROVISIONAL / HOLD'}`,'hold'));
-   const p=t.parts?.find(x=>['BASE_PLATE','RECT_PLATE'].includes(x.shape)),b=t.boltGroups?.[0],w=t.welds?.[0],base=p?.shape==='BASE_PLATE';
+   const plateParts=t.parts?.filter(x=>['BASE_PLATE','RECT_PLATE'].includes(x.shape))??[],p=plateParts[0],b=t.boltGroups?.[0],w=t.welds?.[0],base=p?.shape==='BASE_PLATE';
    const L=p?.lengthXjMm,H=base?p?.widthYjMm:p?.heightZjMm;
-   const rec={templateId:t.templateId,detailRef:t.detailRef,instances:g.instances.length,geometry:'SOURCE_PROXY',status:'NOT_EVALUATED',page:pageNumber,reason:null};
-   if(!pos(L)||!pos(H)||!b||!pos(b.holeDiameterMm)||!Number.isInteger(b.rows)||!Number.isInteger(b.cols)||b.rows<1||b.cols<1||b.rows*b.cols>200){
-     rec.reason='Unsupported/missing source part or hole pattern';out.push(tx(x0,y0+25,rec.reason,'hold'));receipt.push(rec);return;
+   const rec={templateId:t.templateId,detailRef:t.detailRef,instances:g.instances.length,geometry:'SOURCE_PROXY',status:'NOT_EVALUATED',page:pageNumber,reason:null,platePartKey:p?.partKey??null,omittedPartKeys:plateParts.slice(1).map(p=>p.partKey),renderedBoltGroups:[],omittedBoltGroups:[],renderedWeldKeys:[],omittedWeldKeys:[]};
+   if(!pos(L)||!pos(H)){
+     rec.reason='Unsupported/missing source part or hole pattern';rec.omittedBoltGroups=(t.boltGroups??[]).map(x=>x.groupKey);rec.omittedWeldKeys=(t.welds??[]).map(x=>x.weldKey);out.push(tx(x0,y0+25,rec.reason,'hold'));receipt.push(rec);return;
    }
    const xmin=base?-L/2:p.originLocalMm?.xj,zmin=base?-H/2:(p.originLocalMm?.zj-H/2);
-   if(!finite(xmin)||!finite(zmin)){rec.reason='Part origin missing';out.push(tx(x0,y0+25,rec.reason,'hold'));receipt.push(rec);return;}
+   if(!finite(xmin)||!finite(zmin)){rec.reason='Part origin missing';rec.omittedBoltGroups=(t.boltGroups??[]).map(x=>x.groupKey);rec.omittedWeldKeys=(t.welds??[]).map(x=>x.weldKey);out.push(tx(x0,y0+25,rec.reason,'hold'));receipt.push(rec);return;}
    const scale=Math.max(10,L/60,H/55),X=a=>x0+18+(a-xmin)/scale,Y=z=>y0+18+(zmin+H-z)/scale;
    out.push(bx(X(xmin),Y(zmin+H),L/scale,H/scale));
-   let bad=0,holes=0;
-   for(let k=0;k<b.cols;k++)for(let j=0;j<b.rows;j++){
-     const xx=b.firstBoltXjMm+k*(b.gaugeXjMm??0),z=base?(j-(b.rows-1)/2)*(b.gaugeYjMm??0):b.centerZjMm+(j-(b.rows-1)/2)*(b.pitchZjMm??0);
-     if(!finite(xx)||!finite(z)){bad++;continue}
-     if(xx<xmin||xx>xmin+L||z<zmin||z>zmin+H)bad++;
-     out.push(hole(X(xx),Y(z),b.holeDiameterMm/(2*scale)));holes++;
+   let bad=0,holes=0;const renderedCentres=[];
+   for(const bg of t.boltGroups??[]){
+     if(plateParts.length!==1&&bg!==b||!pos(bg.holeDiameterMm)||!Number.isInteger(bg.rows)||!Number.isInteger(bg.cols)||bg.rows<1||bg.cols<1||bg.rows*bg.cols>200){rec.omittedBoltGroups.push(bg.groupKey);continue;}
+     let groupHoles=0;
+     for(let k=0;k<bg.cols;k++)for(let j=0;j<bg.rows;j++){
+       const xx=bg.firstBoltXjMm+k*(bg.gaugeXjMm??0),z=base?(j-(bg.rows-1)/2)*(bg.gaugeYjMm??0):bg.centerZjMm+(j-(bg.rows-1)/2)*(bg.pitchZjMm??0);
+       if(!finite(xx)||!finite(z)){bad++;continue}
+       const r=bg.holeDiameterMm/2;
+       if(xx-r<xmin||xx+r>xmin+L||z-r<zmin||z+r>zmin+H)bad++;
+       if(renderedCentres.some(q=>Math.hypot(xx-q[0],z-q[1])<r+q[2]))bad++;
+       renderedCentres.push([xx,z,r]);out.push(hole(X(xx),Y(z),r/scale));holes++;groupHoles++;
+     }
+     rec.renderedBoltGroups.push({id:bg.groupKey,holesRendered:groupHoles,holeDiameterMm:bg.holeDiameterMm});
    }
-   if(!base&&w&&!w.allAround&&[w.seamStartLocalMm?.xj,w.seamStartLocalMm?.zj,w.seamEndLocalMm?.xj,w.seamEndLocalMm?.zj].every(finite)){
-     out.push(ln(X(w.seamStartLocalMm.xj),Y(w.seamStartLocalMm.zj),X(w.seamEndLocalMm.xj),Y(w.seamEndLocalMm.zj),'weld'));
+   for(const wg of t.welds??[]){
+     if(!base&&!wg.allAround&&plateParts.length===1&&[wg.seamStartLocalMm?.xj,wg.seamStartLocalMm?.zj,wg.seamEndLocalMm?.xj,wg.seamEndLocalMm?.zj].every(finite)){
+       out.push(ln(X(wg.seamStartLocalMm.xj),Y(wg.seamStartLocalMm.zj),X(wg.seamEndLocalMm.xj),Y(wg.seamEndLocalMm.zj),'weld'));rec.renderedWeldKeys.push(wg.weldKey);
+     }else rec.omittedWeldKeys.push(wg.weldKey);
    }
-   out.push(dimension(X(xmin),Y(zmin)+5,X(xmin+L),Y(zmin)+5,nfmt(L)),dimension(X(xmin)-5,Y(zmin),X(xmin)-5,Y(zmin+H),nfmt(H)),tx(x0+87,y0+22,`PL ${nfmt(L)} × ${nfmt(H)} × ${nfmt(p.thicknessMm)}`,'head'),tx(x0+87,y0+29,`${b.rows*b.cols} × M${nfmt(b.diameterMm)} • hole Ø${nfmt(b.holeDiameterMm)}`),tx(x0+87,y0+35,base?`Gauge X/Y ${nfmt(b.gaugeXjMm)} / ${nfmt(b.gaugeYjMm)}`:`Pitch Z ${nfmt(b.pitchZjMm)} • Edge ${nfmt(b.minEdgeEndMm)}`),tx(x0+87,y0+41,w?`${nfmt(w.legMm)} mm ${w.weldType??'weld'} • ${w.allAround?'actual perimeter HOLD':w.sides}`:'Weld not supplied'));
+   out.push(dimension(X(xmin),Y(zmin)+5,X(xmin+L),Y(zmin)+5,nfmt(L)),dimension(X(xmin)-5,Y(zmin),X(xmin)-5,Y(zmin+H),nfmt(H)),tx(x0+87,y0+22,`PL ${nfmt(L)} × ${nfmt(H)} × ${nfmt(p.thicknessMm)}`,'head'),tx(x0+87,y0+29,`${b.rows*b.cols} × M${nfmt(b.diameterMm)} • hole Ø${nfmt(b?.holeDiameterMm)}`),tx(x0+87,y0+35,base?`Gauge X/Y ${nfmt(b?.gaugeXjMm)} / ${nfmt(b?.gaugeYjMm)}`:`Pitch Z ${nfmt(b?.pitchZjMm)} • Edge ${nfmt(b?.minEdgeEndMm)}`),tx(x0+87,y0+41,w?`${nfmt(w.legMm)} mm ${w.weldType??'weld'} • ${w.allAround?'actual perimeter HOLD':w.sides}`:'Weld not supplied'));
    const first=g.instances[0];
    if(first.resolvedGeometry){out.push(tx(x0+87,y0+47,'Source setback '+nfmt(first.resolvedGeometry.setbackMm)+' mm'));let co=first.resolvedGeometry.cope;if(co)out.push(tx(x0+87,y0+53,`Cope ${nfmt(co.lengthMm)} × ${nfmt(co.depthMm)} R${nfmt(co.radiusMm)} (HOLD)`));}
    if(base)out.push(tx(x0+87,y0+47,'Grout '+nfmt(first.groutMm)+' mm • datum HOLD'),tx(x0+87,y0+53,'Anchor length / capacity HOLD'));
    out.push(tx(x0,y0+91,'1:'+nfmt(scale)+' • source dimensions mm; red holes / amber declared seam.','small'));
-   if(bad)out.push(tx(x0,y0+96,'HOLD: '+bad+' hole centres outside candidate plate','hold'));
+   if(bad)out.push(tx(x0,y0+96,'HOLD: '+bad+' hole boundary/overlap conflicts','hold'));
+   if(rec.omittedPartKeys.length||rec.omittedBoltGroups.length||rec.omittedWeldKeys.length)out.push(tx(x0,y0+102,'HOLD: omitted part/group/seam IDs in detail index','hold'));
    rec.holesRendered=holes;rec.holeCentresOutside=bad;rec.plateDimensionsMm=[L,H,p.thicknessMm];receipt.push(rec);
  }
  for(let page=0;page<pageCount;page++){

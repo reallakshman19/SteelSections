@@ -1,3 +1,4 @@
+import {buildCivilQuantities} from "./structural-quantity.mjs";
 import {loadCoverageNotice} from "../workbench-result-metrics.mjs";
 import {matchingWorkbenchResult} from '../workbench-report-schedule.mjs';
 import {baseplateHost,baseplateAxes} from '../workbench-connection-detail.mjs';
@@ -51,7 +52,7 @@ export function buildCivilHandover(model,bound=null){
     }
   }
  }
- return {schema:'steel-sections/civil-handover-v1',projectId:model.project_id,status:result?'SOURCE_BOUND_FRAME_ACTIONS_NOT_DESIGN_APPROVAL':'GEOMETRY_ONLY_NOT_RUN_OR_STALE',resultInputSha256:result?.input_sha256??null,resultBasis:coupledHold?'RIGID_REFERENCE_ONLY_COUPLED_STUDY':'ORDINARY_FRAME_RESULT',axisBasis:'Workbench global +Y up; force kN, moment kN·m, support origins m. Plan storage +Z up mm.',supports,cases,holds,warning:'Current support-on-structure reactions and equal opposite structure-on-support actions are at the exact support datum. Do not treat envelope extremes as concurrent or transport to footing plane without explicit offset.'};
+ return {schema:'steel-sections/civil-handover-v1',projectId:model.project_id,status:result?'SOURCE_BOUND_FRAME_ACTIONS_NOT_DESIGN_APPROVAL':'GEOMETRY_ONLY_NOT_RUN_OR_STALE',resultInputSha256:result?.input_sha256??null,resultBasis:coupledHold?'RIGID_REFERENCE_ONLY_COUPLED_STUDY':'ORDINARY_FRAME_RESULT',axisBasis:'Workbench global +Y up; force kN, moment kN·m, support origins m. Plan storage +Z up mm.',supports,cases,holds,quantityRegister:buildCivilQuantities(model),warning:'Current support-on-structure reactions and equal opposite structure-on-support actions are at the exact support datum. Do not treat envelope extremes as concurrent or transport to footing plane without explicit offset.'};
 }
 const csv=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s\u0000-\u001f]*[=+\-@]/u.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 export function civilHandoverCSV(report){
@@ -61,12 +62,24 @@ export function civilHandoverCSV(report){
  return rows.map(r=>r.map(csv).join(',')).join('\r\n');
 }
 export function civilSupportPlanSVG(report){
- const all=report.supports.flatMap(s=>{let a=s.positionStoredMm?[s.positionStoredMm.slice(0,2)]:[];if(s.footprintStoredMm)a.push(...s.footprintStoredMm);if(s.pad&&positive(s.pad.B_m)&&positive(s.pad.L_m)&&s.pad.center_xz_m?.length===2&&s.pad.center_xz_m.every(finite)){let [x,z]=s.pad.center_xz_m;a.push([1000*(x-s.pad.B_m/2),-1000*(z-s.pad.L_m/2)],[1000*(x+s.pad.B_m/2),-1000*(z+s.pad.L_m/2)]);}return a});
+ const solids=(report.quantityRegister?.concrete??[]).flatMap(q=>{
+  const rectangle=(c,w,h)=>[[c[0]-w/2,c[1]-h/2],[c[0]+w/2,c[1]-h/2],[c[0]+w/2,c[1]+h/2],[c[0]-w/2,c[1]+h/2]].map(p=>[1000*p[0],-1000*p[1]]);
+  if(q.kind==='PAD'&&q.centerXZ_m)return [{id:q.id,kind:q.kind,points:rectangle(q.centerXZ_m,q.dimensionsM[0],q.dimensionsM[1])}];
+  if(q.kind==='PEDESTALS')return (q.centresXZ_m??[]).map((p,i)=>({id:q.supportIds[i],kind:q.kind,points:rectangle(p,q.dimensionsM[0],q.dimensionsM[1])}));
+  if(q.kind==='RC_SLEEPER'){
+   const a=q.p1XYZ_m,b=q.p2XYZ_m,L=Math.hypot(b[0]-a[0],b[2]-a[2]);if(L<=1e-8||Math.abs(a[1]-b[1])>1e-6)return [];
+   const nx=-(b[2]-a[2])/L*q.dimensionsM[1]/2,nz=(b[0]-a[0])/L*q.dimensionsM[1]/2;
+   return [{id:q.id,kind:q.kind,points:[[a[0]+nx,a[2]+nz],[b[0]+nx,b[2]+nz],[b[0]-nx,b[2]-nz],[a[0]-nx,a[2]-nz]].map(p=>[1000*p[0],-1000*p[1]])}];
+  }return [];
+ });
+ const all=report.supports.flatMap(s=>{let a=s.positionStoredMm?[s.positionStoredMm.slice(0,2)]:[];if(s.footprintStoredMm)a.push(...s.footprintStoredMm);if(s.pad&&positive(s.pad.B_m)&&positive(s.pad.L_m)&&s.pad.center_xz_m?.length===2&&s.pad.center_xz_m.every(finite)){let [x,z]=s.pad.center_xz_m;a.push([1000*(x-s.pad.B_m/2),-1000*(z-s.pad.L_m/2)],[1000*(x+s.pad.B_m/2),-1000*(z+s.pad.L_m/2)]);}return a});all.push(...solids.flatMap(s=>s.points));
  const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]),xmin=xs.length?Math.min(...xs):0,xmax=xs.length?Math.max(...xs):0,ymin=ys.length?Math.min(...ys):0,ymax=ys.length?Math.max(...ys):0;
  const scale=Math.max((xmax-xmin)/330,(ymax-ymin)/210,.5),P=p=>[25+(p[0]-xmin)/scale,30+(ymax-p[1])/scale];
- const parts=[`<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297"><style>text{font-family:Arial,sans-serif;fill:#193249;font-size:3px}.head{font-size:5px;font-weight:bold}.warn{fill:#a64917;font-weight:bold}.pad{fill:#f0eeee;stroke:#64778a;stroke-width:.45}.plate{fill:#d8eef9;stroke:#125a83;stroke-width:.5}.point{fill:#193249}</style><rect x="2" y="2" width="416" height="293" fill="white" stroke="#35495c" stroke-width=".5"/>`,
+ const parts=[`<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297"><style>text{font-family:Arial,sans-serif;fill:#193249;font-size:3px}.head{font-size:5px;font-weight:bold}.warn{fill:#a64917;font-weight:bold}.pad{fill:#f0eeee;stroke:#64778a;stroke-width:.45}.plate{fill:#d8eef9;stroke:#125a83;stroke-width:.5}.sleeper{fill:#e4eddc;stroke:#5e8552;stroke-width:.5}.pedestal{fill:#f6e6d5;stroke:#825f32;stroke-width:.4}.point{fill:#193249}</style><rect x="2" y="2" width="416" height="293" fill="white" stroke="#35495c" stroke-width=".5"/>`,
  `<text x="9" y="11" class="head">${text(report.projectId)} — CIVIL SUPPORT PLAN</text><text x="411" y="11" text-anchor="end" class="warn">DRAFT / NO FOUNDATION APPROVAL</text><text x="9" y="17">${text(report.status)} • projected plan scale 1:${f(scale)} • datum at support port</text>`];
  const seen=new Set();
+ for(const s of solids){const a=P(s.points[0]);parts.push('<polygon data-civil-solid="'+text(s.id)+'" points="'+s.points.map(p=>P(p).map(f).join(',')).join(' ')+'" class="'+(s.kind==='RC_SLEEPER'?'sleeper':s.kind==='PEDESTALS'?'pedestal':'pad')+'"/>','<text x="'+f(a[0]+2)+'" y="'+f(a[1]+4)+'">'+text(s.id)+'</text>');if(s.kind==='PAD')seen.add(s.id);}
+
  for(const s of report.supports){
   if(s.pad&&s.foundationId&&!seen.has(s.foundationId)&&positive(s.pad.B_m)&&positive(s.pad.L_m)&&s.pad.center_xz_m?.length===2&&s.pad.center_xz_m.every(finite)){
    seen.add(s.foundationId);const [x,z]=s.pad.center_xz_m,a=P([1000*(x-s.pad.B_m/2),-1000*(z-s.pad.L_m/2)]);
@@ -75,6 +88,6 @@ export function civilSupportPlanSVG(report){
   if(s.footprintStoredMm)parts.push(`<polygon points="${s.footprintStoredMm.map(p=>P(p).map(f).join(',')).join(' ')}" class="plate"/>`);
   if(s.positionStoredMm){const [x,y]=P(s.positionStoredMm.slice(0,2));parts.push(`<circle cx="${f(x)}" cy="${f(y)}" r="1" class="point"/><text x="${f(x+3)}" y="${f(y-2)}">${text(s.supportId)}</text>`);}
  }
- parts.push(`<text x="9" y="264" class="warn">${report.supports.length} support records; ${report.cases.length} concurrent case vectors; ${report.holds.length} explicit geometry/result holds.</text><text x="9" y="271">Plate and pad footprints only where present and eligible. No inferred anchor positions, geotechnical or footing design.</text><text x="9" y="278">Download civil load data for same-case signed six actions at original support datum, not envelope-derived forces.</text></svg>`);
+ parts.push(`<text x="9" y="264" class="warn">${report.supports.length} support records; ${report.cases.length} concurrent case vectors; ${report.holds.length} explicit geometry/result holds.</text><text x="9" y="271">Explicit pad, pedestal, sleeper and plate footprints where present; saved trench is separate. No inferred anchor positions, geotechnical or footing design.</text><text x="9" y="278">Download civil load data for same-case signed six actions at original support datum, not envelope-derived forces.</text></svg>`);
  return parts.join('');
 }

@@ -148,6 +148,7 @@ const SHELL_ASSETS = [
   "./uxml/structural-civil.mjs",
   "./uxml/structural-civil-panel.mjs",
   "./uxml/structural-steel.mjs",
+  "./uxml/structural-quantity.mjs",
   "./uxml/structural-steel-panel.mjs",
   "./uxml/workbench-exchange.mjs",
   "./uxml/workbench-exchange-panel.mjs",

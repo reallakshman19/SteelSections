@@ -5,6 +5,8 @@ import {parseStructuralXml,writeStructuralXml,V21} from './structural-xml.mjs';
 import {buildUxmlZip,openUxmlZip,readUxmlContainer,sha256Bytes,asBytes,TRANSPORT_LIMITS} from './uxml-transport.mjs';
 import {buildSourceGA} from './structural-ga.mjs';
 import {buildStructuralTakeoff,buildStructuralDetailSheet,sourceMtoCSV} from './structural-details.mjs';
+import {buildSteelHandover,steelFramingPlanSVG,steelDeclaredDetailsSVG} from './structural-steel.mjs';
+import {buildCivilQuantities,civilQuantityCSV,declaredConnectionCSV} from './structural-quantity.mjs';
 import {restoreWorkbenchRichUxml} from './workbench-exchange.mjs';
 const analysisCarrier='steelSectionsAnalysisExchange',memberCarrier='steelSectionsPhysicalMember';
 const json=x=>JSON.stringify(x);
@@ -17,8 +19,8 @@ const csv=(path,label,value)=>entry(path,'mto','text/csv',label,value);
 function addDrawingFiles(entries,source,{density=null,ga=null,includeNative=false}={}){
  const coverage={ga:'NOT_AVAILABLE',details:'NOT_AVAILABLE',mto:'NOT_AVAILABLE',densityKgM3:density};
  if(!validDensity(density))throw Error('Explicit positive plate density required or leave it blank');
- if(ga){entries.push(sv('drawings/general-arrangement.svg','Provisional general arrangement',ga));coverage.ga='INCLUDED'}
- else if(source?.Components?.length<=500){try{const g=buildSourceGA(source);entries.push(sv('drawings/general-arrangement.svg','Provisional general arrangement',g.svg));coverage.ga='INCLUDED'}catch(e){coverage.ga='HELD: '+e.message}}
+ if(ga){entries.push(sv('drawings/general-arrangement.svg','Provisional general arrangement',ga));coverage.ga='INCLUDED';if(source?.Components?.length<=500)try{entries.push(j('drawings/ga-index.json','receipt','Source GA view coverage and geometry identity',buildSourceGA(source).receipt));}catch(e){coverage.gaIndex='HELD: '+e.message;}}
+ else if(source?.Components?.length<=500){try{const g=buildSourceGA(source);entries.push(sv('drawings/general-arrangement.svg','Provisional general arrangement',g.svg),j('drawings/ga-index.json','receipt','Source GA view coverage and geometry identity',g.receipt));coverage.ga='INCLUDED'}catch(e){coverage.ga='HELD: '+e.message}}
  else coverage.ga='PRESENTATION_BUDGET_WITHHELD';
  if(source?.schemaVersion===V21){
    if(includeNative)entries.push(xml('drawings/native-v21.uxml','drawing','Matched native drawing contract',source));
@@ -40,7 +42,7 @@ function selectOptionalEntries(entries,modelBytes,limits=TRANSPORT_LIMITS){
  return {accepted,withheld};
 }
 function markDrawingWithheld(coverage,withheld){
- for(const r of withheld){if(r.path==='drawings/general-arrangement.svg')coverage.ga='OPTIONAL_ATTACHMENT_BUDGET';if(r.path==='drawings/connections.svg'||r.path==='drawings/detail-index.json')coverage.details='PARTIAL_ATTACHMENT_BUDGET';if(r.path.startsWith('mto/'))coverage.mto='PARTIAL_ATTACHMENT_BUDGET';}
+ for(const r of withheld){if(r.path==='drawings/general-arrangement.svg'||r.path==='drawings/ga-index.json')coverage.ga='OPTIONAL_ATTACHMENT_BUDGET';if(r.path==='drawings/analytical-level-ga.svg')coverage.currentPlan='OPTIONAL_ATTACHMENT_BUDGET';if(r.path==='drawings/declared-connections.svg'||r.path.startsWith('mto/declared-connection'))coverage.currentDetails='PARTIAL_ATTACHMENT_BUDGET';if(r.path.startsWith('mto/civil-'))coverage.civilMto='PARTIAL_ATTACHMENT_BUDGET';if(r.path==='drawings/connections.svg'||r.path==='drawings/detail-index.json')coverage.details='PARTIAL_ATTACHMENT_BUDGET';if(r.path.startsWith('mto/'))coverage.mto='PARTIAL_ATTACHMENT_BUDGET';}
 }
 const resultFields={clauseRegistry:['clauses','Code-clause results'],componentDesign:['components','Component design results'],physicalSpanServiceability:['serviceability','Physical-span serviceability'],civilHandover:['civil','Signed civil handover'],nodeDisplacements:['node-displacements','Nodal displacements']};
 function detachResultRecords(doc,entries){
@@ -71,6 +73,22 @@ export async function buildCurrentHandover({modelXml,nativeXml=null,ga=null,dens
    // than duplicating them; exact source geometry and original holds remain.
    if(ext){for(const field of Object.keys(resultFields))if(ext.run)delete ext.run[field];for(const p of ext.physicalMapping??[])delete p.memberResults;ext.packageResults=coverage;ext.compatibility='Companion model.uxml supplies exact editable inputs; optional package result blocks are historical.';}}
  const drawingCoverage=addDrawingFiles(entries,drawing??doc,{density,ga,includeNative:!!drawing});
+ const recoveredInput=await restoreWorkbenchRichUxml(doc);
+ if(recoveredInput.state==='EXACT_INPUT_RESTORED'){
+   const m=recoveredInput.model;
+   // Separate actual canonical geometry package attachments; source v2.1 drawing
+   // and its MTO remain independent and must never be summed with these records.
+   if(m.members.length<=500){try{
+    const sections=(h.sectionDefinitions??[]).map(s=>s.properties).filter(Boolean),steel=buildSteelHandover(m,sections,null,{maxActionRows:0,modelDigest:h.inputModelDigest,detailDensityKgM3:density??null});
+    entries.push(sv('drawings/analytical-level-ga.svg','Analytical level GA (current workpoints, not fabrication)',steelFramingPlanSVG(steel)),
+      j('mto/declared-connection-receipt.json','mto','Current declared connection quantities; separate from source MTO',steel.declaredDetails),
+      csv('mto/declared-connection-items.csv','Current declared connection quantities',declaredConnectionCSV(steel.declaredDetails)));
+    if(steel.declaredDetails.details.length)entries.push(sv('drawings/declared-connections.svg','Actual declared planar connection detail sheets',steelDeclaredDetailsSVG(steel)));
+    drawingCoverage.currentPlan='INCLUDED_PROVISIONAL';drawingCoverage.currentDetails=steel.declaredDetails.omitted?'PARTIAL_PRESENTATION_BUDGET':'INCLUDED_DECLARATIONS_AND_HOLDS';
+   }catch(e){drawingCoverage.currentPlan=drawingCoverage.currentDetails='HELD: '+e.message}}
+   else drawingCoverage.currentPlan=drawingCoverage.currentDetails='PRESENTATION_BUDGET_WITHHELD';
+   try{const civil=buildCivilQuantities(m);entries.push(j('mto/civil-receipt.json','mto','Declared frame concrete / separate trench quantities',civil),csv('mto/civil-items.csv','Declared civil gross quantities and holds',civilQuantityCSV(civil)));drawingCoverage.civilMto='INCLUDED_PROVISIONAL'}catch(e){drawingCoverage.civilMto='HELD: '+e.message}
+ }
  let model=writeStructuralXml(doc,{compactAttributes:true}),selection=selectOptionalEntries(entries,model);
  if(selection.withheld.length){markDrawingWithheld(drawingCoverage,selection.withheld);const omitted=new Set(selection.withheld.map(x=>x.path));coverage.fields=coverage.fields.filter(x=>!omitted.has(x.path));coverage.memberBlocks=coverage.memberBlocks.filter(x=>!omitted.has(x.path));coverage.withheldEntries=selection.withheld;model=writeStructuralXml(doc,{compactAttributes:true});}
  const recovered=await restoreWorkbenchRichUxml(parseStructuralXml(model));

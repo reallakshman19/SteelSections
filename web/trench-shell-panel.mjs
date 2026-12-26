@@ -1,3 +1,4 @@
+import {trenchQuantity,civilQuantityCSV} from "./uxml/structural-quantity.mjs";
 import {STABILITY_SCHEMA,mountTrenchStability,stabilityRows} from "./foundation-stability-panel.mjs";
 import {trenchBasisSnapshot,mountTrenchResistance,resistanceRows} from "./foundation-resistance-panel.mjs";
 import {COMBINED_RC_BENCHMARK,WALL_SHEAR_BENCHMARK,mountTrenchCombinedRCInput,appendTrenchCombinedRCResults,mountTrenchRCWitnessPanel} from "./trench-rc-combined-panel.mjs";
@@ -91,7 +92,7 @@ export function mountTrenchShellPanel(host,{getGeometry,setGeometry,getModel,onC
  const read=()=>{const combined=pm.read(),foundation=fr.read(),stability=fs.read(),detailing=rd.read();return {...readFields(controls),rc_design:enabled.checked?readFields(rcControls):null,...(combined?{rc_combined:combined}:{}),...(foundation?{foundation_resistance:foundation}:{}),...(stability?{foundation_stability:stability}:{}),...(detailing?{rc_detailing:detailing}:{})};};
  function syncDesignBasis(){const aci=rcControls.design_basis.value==="ACI_318M_19_TC_SECTION";for(const k of ["epsilon_cu","alpha","beta","phi"]){rcControls[k].disabled=aci;if(aci)rcControls[k].value="";}rcControls.material_basis.disabled=!aci;}
  function stamp(){return canonical({geometry:getGeometry(),shell:read(),model:getModel()});}
- function clear(message){epoch++;pending=null;save.disabled=json.disabled=svg.disabled=true;exports.hidden=true;output.replaceChildren();img.hidden=true;if(url)URL.revokeObjectURL(url);url=null;if(message)status.textContent=message;}
+ function clear(message){epoch++;pending=null;save.disabled=json.disabled=svg.disabled=mto.disabled=true;exports.hidden=true;output.replaceChildren();img.hidden=true;if(url)URL.revokeObjectURL(url);url=null;if(message)status.textContent=message;}
  function inputChanged(){syncDesignBasis();clear("Inputs changed; solve again.");}
  for(const n of [...Object.values(controls),...Object.values(rcControls),enabled])n.addEventListener("input",inputChanged);
  const load=btn("Load shell benchmark",()=>{clear();const b=TRENCH_SHELL_BENCHMARKS[benchmark.value];setGeometry(clone(b.geometry));apply(controls,b.shell);enabled.checked=!!b.shell.rc_design;apply(rcControls,b.shell.rc_design);pm.apply(b.shell.rc_combined);rd.set(b.shell.rc_detailing);fr.set(b.shell.foundation_resistance);fs.set(b.shell.foundation_stability);syncDesignBasis();setup.open=true;rf.open=enabled.checked;tell("Explicit synthetic shell benchmark loaded; solve separately. Not project data.");});
@@ -115,7 +116,7 @@ export function mountTrenchShellPanel(host,{getGeometry,setGeometry,getModel,onC
    if(codeRows.length){const code=el("details");code.append(el("summary","ACI 318M-19 section calculation and clauses (not whole-trench compliance)"));for(const [zone,r] of codeRows){const c=r.rc_capacity;code.append(el("h5",zone),el("p",c.status+" | "+c.clauses.join("; ")),el("p",`As ${f(c.As_mm2_per_m)} mm²/m, d ${f(c.effective_depth_mm)} mm, a ${f(c.block_depth_mm)} mm, c ${f(c.neutral_axis_mm)} mm`),el("p",`β1 ${f(c.stress_block.beta)}, α ${f(c.stress_block.alpha)}, εt ${f(c.tension_strain,6)} vs limit ${f(c.tension_controlled_limit,6)}, φ ${f(c.phi)}, φMn ${f(c.M_screen_knm_per_m)} kNm/m`),el("p",`Source: ${c.code_edition} PDF pages ${c.source_pdf_pages.join(", ")}; ${c.scope}`));}output.append(code);}
    appendTrenchCombinedRCResults(output,result.response.regions);appendTrenchDetailingResults(output,result.rc_detailing);resistanceRows(output,result.foundation_resistance);stabilityRows(output,result.foundation_stability);
    const holds=el("details");holds.append(el("summary","Scope and limitations (read before use)"));for(const h of result.holds)holds.append(el("p",h));output.append(holds);
-   url=URL.createObjectURL(new Blob([trenchShellSVG(result)],{type:"image/svg+xml"}));img.src=url;img.hidden=false;save.disabled=json.disabled=svg.disabled=false;exports.hidden=false;output.scrollIntoView({block:"nearest"});
+   url=URL.createObjectURL(new Blob([trenchShellSVG(result)],{type:"image/svg+xml"}));img.src=url;img.hidden=false;save.disabled=json.disabled=svg.disabled=mto.disabled=false;exports.hidden=false;output.scrollIntoView({block:"nearest"});
   }catch(e){const short=String(e.message||e).trim().split(/\r?\n/).at(-1).replace(/^(?:ValueError|RuntimeError):\s*/,"");tell(short);}
   finally{busy=false;run.disabled=load.disabled=false;restore.disabled=!getModel().metadata?.trench_shell_review;}
  });
@@ -123,6 +124,7 @@ export function mountTrenchShellPanel(host,{getGeometry,setGeometry,getModel,onC
  function download(name,value,type){const a=el("a"),u=URL.createObjectURL(new Blob([value],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
  const save=btn("Save shell input snapshot",()=>{try{const r=checked(),next=clone(getModel());next.metadata={...next.metadata,trench_shell_review:clone(r.inputs)};onCommit(next,"trench_shell_inputs");tell("Shell input snapshot saved. No steel frame mechanics or analytical review changed.");}catch(e){tell(e.message||String(e));}},exports);
  const json=btn("Download shell receipt JSON",()=>{try{download("trench-shell-DRAFT.json",JSON.stringify(checked(),null,2),"application/json");}catch(e){tell(e.message||String(e));}},exports);
+ const mto=btn("Download trench quantity CSV",()=>{try{const r=checked(),q=trenchQuantity(r.inputs);if(!q)throw Error("Complete current physical geometry is required");download("trench-quantity-DRAFT.csv",civilQuantityCSV({concrete:[],rebar:[],holds:[],trench:q}),"text/csv");}catch(e){tell(e.message||String(e));}},exports);
  const svg=btn("Download shell deformation SVG",()=>{try{download("trench-shell-section-DRAFT.svg",trenchShellSVG(checked()),"image/svg+xml");}catch(e){tell(e.message||String(e));}},exports);
  clear();
  function refresh(){const s=getModel().metadata?.trench_shell_review;restore.disabled=busy||!s;const next=canonical(s??null);if(next!==savedStamp){savedStamp=next;if(s)status.textContent="Saved shell input snapshot available. Restore explicitly to populate shared geometry.";}if(pending&&stamp()!==pending.identity)clear("Model changed; solve again.");}

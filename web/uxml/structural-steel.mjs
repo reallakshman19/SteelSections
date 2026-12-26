@@ -1,3 +1,4 @@
+import {declaredConnectionTakeoff,declaredConnectionCSV} from "./structural-quantity.mjs";
 import {loadCoverageNotice} from "../workbench-result-metrics.mjs";
 // Steel handover is a current canonical model + exact solved receipt, not a
 // fabrication drawing, procurement quantity, solver or replacement for Civil.
@@ -24,7 +25,7 @@ const CUT_BASIS='Concurrent native local member cut samples; N positive compress
 // Section mass comes from the existing model-bound schedule, never a guessed
 // profile density or geometry. Physical spans are analytical centreline groups;
 // no fabrication cut length, stock, holes, copes, weld/bolt quantity or mass.
-export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRows=150000,modelDigest=null,sectionSourceDigest=null,sourceWarning=null}={}){
+export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRows=150000,modelDigest=null,sectionSourceDigest=null,sourceWarning=null,detailDensityKgM3=null,maxDetails=200}={}){
  if(!Number.isInteger(maxActionRows)||maxActionRows<0||maxActionRows>500000)throw Error('Invalid steel handover action row budget');
  const schedule=buildWorkbenchSchedules(model,sectionRows);
  const payload=matchingWorkbenchResult(model,bound),body=payload&&!payload.resultExport?payload.result:null;
@@ -34,7 +35,7 @@ export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRow
  if(coupledHold)hold('RESULT','Rigid support reference only; separately exported coupled study has no code qualification.');
  if(!body)hold('RESULT',sourceWarning||'Exact current solved snapshot unavailable; geometry and quantities only; no current signed steel demands.');
  if(schedule.totals.topologyHold)hold('GEOMETRY',schedule.totals.topologyHold);
- hold('FABRICATION','Analytical workpoints and source member mass only; cut lengths, stock quantities, connection parts and fabrication approval require reconciled detailed source drawings.');
+ hold('FABRICATION','Analytical workpoints are not cut lengths; explicitly declared R22 connection quantities are separate provisional gross estimates, never stock or procurement approval.');
  const memberIndex=index(model.members,m=>m?.id),portIndex=index(model.joint_ports,p=>p?.id),bySpan=index(schedule.members,m=>m.span);
  const marks=new Map(),markOwners=new Map();
  for(const s of schedule.physicalSpans){
@@ -123,6 +124,8 @@ export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRow
   }
  }
  for(const [k,definitions] of defs){const [id,end]=JSON.parse(k);if(!memberById.has(id)||!['i','j'].includes(end))hold('CONNECTION','Unresolved declared member-end definition; not mapped to arbitrary current member.',{declarations:copy(definitions)});}
+ const declaredDetails=declaredConnectionTakeoff(model,connections,{densityKgM3:detailDensityKgM3,maxDetails});
+ for(const h of declaredDetails.holds)hold('DECLARED_DETAIL',h.reason,{memberId:h.memberId,portId:h.portId,omitted:h.omitted});
  const counts={declaredMemberCases:0,completeEndCases:0,endRowsWritten:0,endRowsWithheldBudget:0,missingEndCases:0,
   stationCasesReported:0,stationRowsWritten:0,stationRowsWithheldBudget:0,missingULSStationCases:0,invalidStationRows:0};
  if(body){
@@ -183,13 +186,14 @@ export function buildSteelHandover(model,sectionRows=[],bound=null,{maxActionRow
   resultBasis:coupledHold?'RIGID_REFERENCE_ONLY_COUPLED_STUDY':'ORDINARY_FRAME_RESULT',method:body?.analysis_method??null,frameAnalysisStatus:body?.frame_analysis_status??'NOT_EVALUATED',steelDesignStatus:body?.steel_design?.status??'NOT_EVALUATED',
   materialStiffnessBasis:body?copy(body.material_stiffness_basis):copy(model.metadata?.elastic_modulus_basis),
   combinationFactors:body?copy(body.combination_factors):null,loadCaseCoverage:body?copy(body.load_case_coverage):null,sourceModelGaps:body?copy(body.model_gaps):null,nativeDiagramCoverage:body?copy(body.member_diagram_fields?.coverage):null,actionCoverage:{...counts,stationBasis:CUT_BASIS,stationAvailability:'Actual supplied sampled cuts only (native standard result typically provides ULS cut samples). SLS continuous field recovery, other cases and native polynomials remain in full analysis JSON; not fabricated here.'},
-  members,physicalSpans:spans,takeoff:schedule.takeoff,quantityTotals:schedule.totals,connections,endActions:ends,stationActions:stations,holds,
+  members,physicalSpans:spans,declaredDetails,takeoff:schedule.takeoff,quantityTotals:schedule.totals,connections,endActions:ends,stationActions:stations,holds,
   warning:'DRAFT — not for construction or procurement. Physical spans are analytical grouping, not fabricated pieces. Signed end, sampled cut and explicit connection face components use different frames/datum; never equate them or reconstruct concurrent loads from envelope extrema.'};
 }
 const csv=v=>{let s=typeof v==='object'&&v!==null?JSON.stringify(v):String(v??'');if(typeof v==='string'&&/^[\s\u0000-\u001f]*[=+\-@]/u.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
 const lines=rows=>rows.map(r=>r.map(csv).join(',')).join('\r\n');
 export function steelHandoverCSV(report,kind='actions'){
  if(kind==='mto')return workbenchScheduleCSV('takeoff',{takeoff:report.takeoff});
+ if(kind==='detail-mto')return declaredConnectionCSV(report.declaredDetails);
  if(kind==='members'){
   const keys=['id','span','mark','markBasis','section','grade','role','ni','nj','a','b','length','massPerM','mass','cutLengthM','identity','source','sourceLine','binding','rotation','rotated90','endI','endJ','geometry'];
   return lines([['member','physical span','member mark / identifier','mark basis','section','grade','role','i port','j port','i XYZ m','j XYZ m','centreline length m','mass per m kg/m','centreline estimate kg','cut length m (not supplied)','section identity','section source','source locator','source SHA-256','rotation deg','rotated 90 properties','i releases','j releases','geometry hold','screen status','governing UR (reported)','governing case (reported)'],
@@ -208,24 +212,67 @@ export function steelHandoverCSV(report,kind='actions'){
 // member segments drawn; label count bounded for legibility.
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[c]);
 const f=x=>Number.isFinite(x)?Number(x.toFixed(3)):0;
-export function steelFramingPlanSVG(report,{maxLabels=48}={}){
- const rows=report.members.filter(r=>r.length!==null&&point(r.a)&&point(r.b)),p=rows.flatMap(r=>[r.a,r.b]);
- const out=['<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297"><style>text{font:3px Arial,sans-serif;fill:#163951}.title{font-size:6px;font-weight:bold}.head{font-size:4px;font-weight:bold}.warn{fill:#a44917;font-weight:bold}.member{stroke:#205b7d;stroke-width:.6}.pt{fill:#205b7d}</style><rect x="2" y="2" width="416" height="293" fill="white" stroke="#53677a"/>',
-  '<text x="9" y="11" class="title">'+esc(report.projectId)+' — STEEL CENTRELINE HANDOVER</text><text x="411" y="11" text-anchor="end" class="warn">DRAFT / NOT FOR FABRICATION</text>',
-  '<text x="9" y="17">'+esc(report.status)+' • '+rows.length+' analytical segments shown; '+(report.members.length-rows.length)+' geometry holds omitted</text>'];
- for(const [axis,label,x0,y0] of [[2,'PLAN X–Z',10,25],[1,'ELEVATION X–Y',215,25]]){
-  const xs=p.map(v=>v[0]),ys=p.map(v=>v[axis]),xmin=xs.length?Math.min(...xs):0,xmax=xs.length?Math.max(...xs):0,ymin=ys.length?Math.min(...ys):0,ymax=ys.length?Math.max(...ys):0;
-  const scale=Math.max((xmax-xmin)*1000/178,(ymax-ymin)*1000/205,1),X=v=>x0+10+1000*(v[0]-xmin)/scale,Y=v=>y0+15+1000*(ymax-v[axis])/scale;
-  out.push('<rect x="'+x0+'" y="'+y0+'" width="195" height="235" fill="none" stroke="#a1b2bf" stroke-width=".3"/>','<text x="'+(x0+2)+'" y="'+(y0+7)+'" class="head">'+label+'  1:'+f(scale)+'</text>');
-  const labelled=new Set();
-  for(const r of rows){
-   const a=[X(r.a),Y(r.a)],b=[X(r.b),Y(r.b)];
-   if(Math.hypot(b[0]-a[0],b[1]-a[1])<.1)out.push('<circle class="pt" cx="'+f(a[0])+'" cy="'+f(a[1])+'" r="1"/>');
-   else out.push('<line class="member" x1="'+f(a[0])+'" y1="'+f(a[1])+'" x2="'+f(b[0])+'" y2="'+f(b[1])+'"/>');
-   if(labelled.size<maxLabels&&!labelled.has(r.span)){labelled.add(r.span);out.push('<text x="'+f((a[0]+b[0])/2+1)+'" y="'+f((a[1]+b[1])/2-1)+'">'+esc(r.mark)+'</text>');}
-  }
+export function steelFramingPlanSVG(report,{maxLabels=48,maxViews=12}={}){
+ const rows=report.members.filter(r=>r.length!==null&&point(r.a)&&point(r.b)),p=rows.flatMap(r=>[r.a,r.b]),supports=[...new Map(report.connections.filter(c=>c.supportId&&point(c.positionM)).map(c=>[c.supportId,c])).values()];
+ const near=(a,b)=>Math.abs(a-b)<=1e-6;
+ const levels=[...new Set(rows.filter(r=>near(r.a[1],r.b[1])).map(r=>Math.round(r.a[1]*1e6)/1e6))].sort((a,b)=>b-a);
+ if(!levels.length&&p.length)levels.push(Math.max(...p.map(v=>v[1])));
+ const all=[...levels.map(z=>({id:'P'+(levels.indexOf(z)+1),label:'PLAN EL '+f(z*1000)+' mm',plan:z,values:r=>[r[0],-r[2]]})),{id:'EX',label:'ELEVATION X-Y (PROJECTED)',values:r=>[r[0],r[1]]},{id:'EZ',label:'ELEVATION Z-Y (PROJECTED)',values:r=>[-r[2],r[1]]}];
+ // Reserve both orthogonal elevations before truncating optional level sheets.
+ const n=Math.max(2,Math.min(24,Number.isInteger(maxViews)?maxViews:12)),views=[...all.slice(0,Math.max(0,n-2)),...all.slice(-2)].filter((v,i,a)=>a.indexOf(v)===i),pageCount=Math.max(1,Math.ceil(views.length/4));
+ const out=['<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="'+(297*pageCount)+'mm" viewBox="0 0 420 '+(297*pageCount)+'"><style>text{font:3px Arial,sans-serif;fill:#163951}.title{font-size:6px;font-weight:bold}.head{font-size:4px;font-weight:bold}.warn{fill:#a44917;font-weight:bold}.member{stroke:#205b7d;stroke-width:.6}.pt{fill:#205b7d}.support{stroke:#a44917;fill:white;stroke-width:.5}.level{stroke:#91a1ab;stroke-width:.2;stroke-dasharray:2 1}.dim{stroke:#647481;stroke-width:.25}</style>'];
+ function txt(x,y,t,cls='',anchor='start'){return '<text x="'+f(x)+'" y="'+f(y)+'" class="'+cls+'" text-anchor="'+anchor+'">'+esc(t)+'</text>'}
+ function line(a,b,c,attrs=''){return '<line '+attrs+' class="'+c+'" x1="'+f(a[0])+'" y1="'+f(a[1])+'" x2="'+f(b[0])+'" y2="'+f(b[1])+'"/>'}
+ for(let page=0;page<pageCount;page++){
+  out.push('<g transform="translate(0 '+(297*page)+')"><rect x="2" y="2" width="416" height="293" fill="white" stroke="#53677a"/>',txt(9,11,report.projectId+' - STEEL CENTRELINE HANDOVER','title'),txt(411,11,'DRAFT / NOT FOR FABRICATION','warn','end'),txt(9,17,report.status+' | Workbench Y up; plan X / -Z (stored axes); dimensions mm'));
+  views.slice(page*4,page*4+4).forEach((v,i)=>{
+   const x0=9+(i%2)*207,y0=24+Math.floor(i/2)*118,pts=p.map(v.values),xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]),min=[xs.length?Math.min(...xs):0,ys.length?Math.min(...ys):0],max=[xs.length?Math.max(...xs):0,ys.length?Math.max(...ys):0];
+   const denom=Math.max(1,Math.ceil(Math.max((max[0]-min[0])*1000/164,(max[1]-min[1])*1000/78)/5)*5),X=q=>[x0+15+(q[0]-min[0])*1000/denom,y0+15+(max[1]-q[1])*1000/denom];
+   out.push('<rect x="'+x0+'" y="'+y0+'" width="195" height="111" fill="none" stroke="#a1b2bf" stroke-width=".3"/>',txt(x0+2,y0+7,v.label+'  1:'+f(denom),'head'));
+   const labelled=new Set();let visible=0,hiddenLabels=0;
+   if(v.plan===undefined)for(const z of levels){const a=X([min[0],z]),b=X([max[0],z]);out.push(line(a,b,'level'),txt(x0+2,a[1]-1,'EL '+f(z*1000),'','start'));}
+   for(const r of rows){
+    let a=r.a,b=r.b,slice=false;
+    if(v.plan!==undefined){
+      if(near(a[1],v.plan)&&near(b[1],v.plan)){}
+      else if(v.plan>=Math.min(a[1],b[1])-1e-6&&v.plan<=Math.max(a[1],b[1])+1e-6&&!near(a[1],b[1])){
+       const t=(v.plan-a[1])/(b[1]-a[1]);a=b=a.map((w,k)=>w+t*(b[k]-w));slice=true;
+      }else continue;
+    }
+    const q=X(v.values(a)),z=X(v.values(b));visible++;
+    const attrs='data-member-id="'+esc(r.id)+'" data-span-id="'+esc(r.span)+'"';
+    if(slice||Math.hypot(z[0]-q[0],z[1]-q[1])<.1)out.push('<circle '+attrs+' class="pt" cx="'+f(q[0])+'" cy="'+f(q[1])+'" r="1"/>');
+    else out.push(line(q,z,'member',attrs));
+    if(!labelled.has(r.span)){if(labelled.size<maxLabels)out.push(txt((q[0]+z[0])/2+1,(q[1]+z[1])/2-1,r.mark));else hiddenLabels++;labelled.add(r.span);}
+   }
+   for(const c of supports){if(v.plan!==undefined&&!near(c.positionM[1],v.plan))continue;const q=X(v.values(c.positionM));out.push('<rect data-support-id="'+esc(c.supportId)+'" class="support" x="'+f(q[0]-1.7)+'" y="'+f(q[1]-1.7)+'" width="3.4" height="3.4"/>',txt(q[0]+2,q[1]+3,c.supportId));}
+   const a=X(min),b=X([max[0],min[1]]);out.push(line([a[0],a[1]+5],[b[0],b[1]+5],'dim'),txt((a[0]+b[0])/2,a[1]+4,f((max[0]-min[0])*1000),'','middle'),txt(x0+2,y0+107,visible+' segments / crossings; '+hiddenLabels+' labels omitted; full IDs in register'));
+  });
+  out.push(txt(9,267,report.physicalSpans.length+' span groups | '+f(report.quantityTotals.knownLength)+' m known centreline | '+f(report.quantityTotals.knownMass)+' kg known centreline estimate'),txt(9,275,'Projected workpoints only. Filled points are level crossings; no physical profile or fabrication cuts.','warn'),txt(9,283,(all.length-views.length)+' optional views withheld; '+(report.members.length-rows.length)+' geometry holds omitted; full model unchanged.'),txt(411,290,'SHT-GA '+(page+1)+' / '+pageCount,'','end'),'</g>');
  }
- out.push('<text x="9" y="269">'+report.physicalSpans.length+' analytical span groups • '+f(report.quantityTotals.knownLength)+' m known centreline length • '+f(report.quantityTotals.knownMass)+' kg known estimate; not a cut quantity.</text>',
- '<text x="9" y="277" class="warn">Profile outlines, setbacks, hole patterns, welds and fabrication cuts not represented. See declared steel connections and source-bound data.</text>','</svg>');
- return out.join('');
+ out.push('</svg>');return out.join('');
+}
+
+// Separate actual declared member-end detail views. Two plies share the same
+// local face coordinate origin and hole centres; they are not drawn as one plate.
+export function steelDeclaredDetailsSVG(report){
+ const ds=report.declaredDetails?.details??[],pages=Math.max(1,ds.length),out=['<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="'+297*pages+'mm" viewBox="0 0 420 '+297*pages+'"><style>text{font:4px Arial;fill:#193249}.title{font-size:6px;font-weight:bold}.plate{fill:#dcecf4;stroke:#235878;stroke-width:.5}.hole{fill:white;stroke:#b04631;stroke-width:.4}.weld{stroke:#b46c29;stroke-width:1.5}.dim{stroke:#657482;stroke-width:.25}.hold{fill:#a64917;font-weight:bold}</style>'];
+ const txt=(x,y,t,c='')=>'<text x="'+f(x)+'" y="'+f(y)+'" class="'+c+'">'+esc(t)+'</text>';
+ if(!ds.length)out.push(txt(10,15,'No current supported declared planar detail. See MTO holds.','hold'));
+ for(const [i,d] of ds.entries()){
+  out.push('<g transform="translate(0 '+297*i+')"><rect x="2" y="2" width="416" height="293" fill="white" stroke="#53677a"/>',txt(9,12,report.projectId+' - '+d.mark+' / '+d.end+' @ '+d.portId,'title'),txt(9,20,'DRAFT / NOT FOR FABRICATION. '+d.kind,'hold'),txt(9,29,'Face normal '+d.plane+'; offset mm '+d.offsetNUVmm.join(', ')+'; current geometry declaration only'));
+  const draw=(b,t,offset,holes,segs,reference)=>{
+   const [u,U,v,V]=b,w=U-u,h=V-v,denom=Math.max(1,w/150,h/120),X=x=>offset+12+(x-u)/denom,Y=y=>48+(V-y)/denom;
+   out.push('<rect class="plate" x="'+f(X(u))+'" y="'+f(Y(V))+'" width="'+f(w/denom)+'" height="'+f(h/denom)+'"/>');
+   for(const [j,p] of (holes??[]).entries())out.push('<circle data-bolt="'+(j+1)+'" class="hole" cx="'+f(X(p[0]))+'" cy="'+f(Y(p[1]))+'" r="'+f(d.holeDiameterMm/(2*denom))+'"/>',txt(X(p[0])+2,Y(p[1])-2,'B'+(j+1)));
+   for(const [j,l] of (segs??[]).entries())out.push('<line data-weld="'+(j+1)+'" class="weld" x1="'+f(X(l[0]))+'" y1="'+f(Y(l[1]))+'" x2="'+f(X(l[2]))+'" y2="'+f(Y(l[3]))+'"/>');
+   out.push(txt(offset+3,40,'1:'+f(denom)+' | '+w+' x '+h+' x '+(t??'HOLD')+' mm'),txt(offset+3,184,'Local bounds: '+b.join(', ')+' mm'),txt(offset+3,193,'Reference: '+reference.slice(0,78)),txt(offset+3,202,'+u right, +v up; origin as declared.'));
+  };
+  if(d.kind==='TWO_PLY_BOLT'){
+   d.plates.forEach((p,j)=>draw(p.bounds_uv_mm,p.thickness_mm,9+j*202,d.boltCentresMm,null,p.reference));
+   out.push(txt(9,221,d.boltCentresMm.length+' common bolts, nominal '+d.boltDiameterMm+' mm, standard hole '+d.holeDiameterMm+' mm; holes repeated per ply, bolts counted once.'));
+  }else{draw(d.boundsMm,d.edgePlateThicknessMm,9,null,d.segmentsMm,d.plateReference);out.push(txt(9,221,d.segmentsMm.length+' declared effective lines, leg '+d.legMm+' mm; deposited weld length not established.'));}
+  out.push(txt(9,234,'No cut geometry, full connection strength, welding execution, prying, slip or fabrication approval.','hold'),txt(9,242,'Source '+d.sourceFreshness+' | '+d.reference.slice(0,110)),txt(9,251,d.fitWarnings?.length?'FIT REVIEW: '+d.fitWarnings.join('; ').slice(0,110):'Actual declared geometry only; fit and code checks are separate.'),txt(350,289,'SHT-D '+(i+1)+' / '+pages),'</g>');
+ }
+ out.push('</svg>');return out.join('');
 }
