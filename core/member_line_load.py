@@ -59,6 +59,15 @@ class LineIntensity:
         M=np.cross(A,F)+ell*np.cross(D,wa/6+wb/3)
         return F,M
 
+    def linear_end_forces(self,length,local_to_global=None):
+        """Exact forces for a truss with linear endpoint translation fields."""
+        a,b=self.start_ratio,self.end_ratio
+        wa,wb=self.global_ends(local_to_global)
+        loaded=length*(b-a)
+        force=loaded*(wa+wb)/2
+        j=a*force+loaded*(b-a)*(wa+2*wb)/6
+        return force-j,j
+
     def clip_to_subspan(self,start,end):
         """Clip to a forward subspan, retaining physical intensity and remapping stations."""
         if not 0<=start<end<=1:raise ValueError("Nonzero in-order subspan required")

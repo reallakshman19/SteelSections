@@ -38,8 +38,8 @@ def geometric_3d(L,N):
 
 def shape_3d(L,E,G,Iy,Iz,Ay,Az,t):
     H=np.zeros((6,12));H[0,[0,6]]=H[3,[3,9]]=[1-t,t]
-    hy=shape(L,12*E*Iz/(G*Ay*L**2),t)
-    hz=shape(L,12*E*Iy/(G*Az*L**2),t)
+    hy=shape(L,12*E*Iz/(G*Ay*L**2) if Ay is not None else 0.,t)
+    hz=shape(L,12*E*Iy/(G*Az*L**2) if Az is not None else 0.,t)
     H[1,Y]=hy[1,BEND];H[5,Y]=hy[2,BEND]
     H[2,Z]=hz[1,BEND]@SIGN;H[4,Z]=-hz[2,BEND]@SIGN
     return H
@@ -84,6 +84,8 @@ def gauges(n,fixed,spring,elems):
     rows=[];cols=[];data=[];inactive=[];col=0
     incident=[[] for _ in range(n)]
     for e in elems:
+        if e.get("axial_only"):
+            continue
         for i,rel in ((e["i"],e["rel"][:6]),(e["j"],e["rel"][6:])):
             incident[i].extend(e["axes"][k] for k in range(3) if not rel[k+3] and not (k==0 and (e["rel"][3] or e["rel"][9])))
     for i in range(n):
@@ -103,12 +105,18 @@ def gauges(n,fixed,spring,elems):
             full=np.zeros(3);full[idx]=vec;inactive.append((i,full))
     return coo_matrix((data,(rows,cols)),shape=(6*n,col)).tocsr(),inactive
 
-def solve_partition(K,F,P,inactive):
+def solve_partition(K,F,P,inactive,linear_context=None):
     for node,vector in inactive:
         if abs(vector@F[6*node+3:6*node+6])>1e-8:raise ValueError("3D SHEAR: moment applied on disconnected rotational gauge")
-    free=(P.T@K@P).tocsc()
-    require_positive_stiffness(free,"3D SHEAR STIFFNESS")
-    u=np.asarray(P@splu(free).solve(P.T@F)).ravel() if free.shape[0] else np.zeros(len(F))
+    if linear_context is not None and "lu" in linear_context:
+        lu=linear_context["lu"]
+    else:
+        free=(P.T@K@P).tocsc()
+        require_positive_stiffness(free,"3D SHEAR STIFFNESS")
+        lu=splu(free) if free.shape[0] else None
+        if linear_context is not None:
+            linear_context["lu"]=lu
+    u=np.asarray(P@lu.solve(P.T@F)).ravel() if lu is not None else np.zeros(len(F))
     if not np.isfinite(u).all():raise ValueError("3D SHEAR nonfinite solution")
     return u
 
@@ -190,7 +198,13 @@ def prepare(raw,options,*,euler_bernoulli=False):
             f=np.array([0,-w*e["L"]/2,0,0,0,0]);nodal.extend([(e["i"],f),(e["j"],f)])
     return model,ids,points,elems,props,nodal,fixed,spring,supports,factors
 
-def H(e,t):return shape_3d(e["L"],e["E"],e["G"],e["Iy"],e["Iz"],e["Ay"],e["Az"],t)
+def H(e,t):
+    if e.get("axial_only"):
+        interpolation = np.zeros((6, 12))
+        interpolation[:3, :3] = (1 - t) * np.eye(3)
+        interpolation[:3, 6:9] = t * np.eye(3)
+        return interpolation
+    return shape_3d(e["L"],e["E"],e["G"],e["Iy"],e["Iz"],e["Ay"],e["Az"],t)
 
 def balance(points,u,forces,R,deformed):
     origin=points[0];terms=[]
@@ -203,16 +217,26 @@ def balance(points,u,forces,R,deformed):
     terms=np.array(terms);res=terms.sum(axis=0);tol=np.maximum(1e-7,1e-8*np.abs(terms).sum(axis=0))
     return {"status":"PASS" if np.all(abs(res)<=tol) else "FAIL","residual_fx_fy_fz_mx_my_mz":res.tolist(),"tolerance_fx_fy_fz_mx_my_mz":tol.tolist(),"basis":"small-rotation interpolated deformed load stations; diagnostic" if deformed else "undeformed spatial statics","moment_datum_xyz_m":origin.tolist()}
 
-def solve_prepared(prep,options):
+def solve_prepared(prep,options,*,input_sha256=None,linear_context=None):
     model,ids,points,elems,props,nodal,fixed,spring,supports,factors=prep
+    if linear_context is not None and options["method"]!="linear_shear_3d":
+        raise ValueError("Reusable spatial stiffness requires linear analysis")
     size=len(ids)*6;Fnode=np.zeros(size)
     for i,f in nodal:Fnode[6*i:6*i+6]+=f
-    P,inactive=gauges(len(ids),fixed,spring,elems)
+    if linear_context is not None and "partition" in linear_context:
+        P,inactive=linear_context["partition"]
+    else:
+        P,inactive=gauges(len(ids),fixed,spring,elems)
+        if linear_context is not None:
+            linear_context["partition"]=(P,inactive)
     for e in elems:
         loads=list(e["loads"])
-        loads.extend(((x+1)/2,np.array([0,-e["weight"]*e["L"]*w/2,0,0,0,0])) for x,w in zip(*GAUSS))
+        if e["weight"]:
+            loads.extend(((x+1)/2,np.array([0,-e["weight"]*e["L"]*w/2,0,0,0,0])) for x,w in zip(*GAUSS))
         e["all_loads"]=loads
-        e["fl"]=sum((H(e,t).T@(e["T"][:6,:6]@f) for t,f in loads),np.zeros(12))
+        e["fl"]=e.get("local_equivalent")
+        if e["fl"] is None:
+            e["fl"]=sum((H(e,t).T@(e["T"][:6,:6]@f) for t,f in loads),np.zeros(12))
         e["eff"]=e["fl"].copy()
     histories=[]
     for iteration in range(3 if options["method"]=="two_step_reference_3d" else 1):
@@ -224,12 +248,19 @@ def solve_prepared(prep,options):
                 kt,_,*_=condense(e["k"]+kg,np.zeros(12),e["rel"]);tangent.append((e["idx"],e["T"].T@kt@e["T"]))
             k,f,a,r,data=condense(e["k"],e["eff"],e["rel"])
             e["recovery"]=(a,r,data);T=e["T"];idx=e["idx"]
-            pieces.append((idx,T.T@k@T));F[idx]+=T.T@f
-        K=assemble(size,pieces,spring)
+            if linear_context is None or "K" not in linear_context:
+                pieces.append((idx,T.T@k@T))
+            F[idx]+=T.T@f
+        if linear_context is not None and "K" in linear_context:
+            K=linear_context["K"]
+        else:
+            K=assemble(size,pieces,spring)
+            if linear_context is not None:
+                linear_context["K"]=K
         if iteration:
             kt=assemble(size,tangent,spring)
             require_positive_stiffness((P.T@kt@P).tocsc(),"3D SHEAR REFERENCE TANGENT")
-        u=solve_partition(K,F,P,inactive)
+        u=solve_partition(K,F,P,inactive,linear_context)
         for e in elems:e["d"]=recover(e["T"]@u[e["idx"]],*e["recovery"])
         histories.append(float(np.max(np.linalg.norm(u.reshape(-1,6)[:,:3],axis=1))))
     resid=K@u-F;R=-spring*u
@@ -243,11 +274,12 @@ def solve_prepared(prep,options):
         if maxrel>max(1e-7,1e-8*np.max(abs(end),initial=0)):raise ValueError("3D SHEAR release force recovery failed")
         actions[e["id"]]={"local_end_actions":end.tolist(),"local_member_end_displacements":d.tolist(),"released_force_residual_max":maxrel,"basis":"member end forces on element in local axes; finite reference includes prior secondary load" if len(histories)>1 else "elastic member end actions in local axes"}
         for t,f in e["all_loads"]:
-            p=(1-t)*points[e["i"]]+t*points[e["j"]];disp=e["axes"].T@(H(e,t)@d)[:3]
+            p=(1-t)*points[e["i"]]+t*points[e["j"]]
+            disp=e["axes"].T@(H(e,t)@d)[:3] if len(histories)>1 else None
             forces.append((p,f,disp))
     eq=balance(points,u,forces,R,len(histories)>1)
     if len(histories)==1 and eq["status"]!="PASS":raise ValueError("3D SHEAR linear physical balance failed")
-    return {"schema":"steel-sections/shear-frame-candidate/v2","status":"REVIEW_ONLY","method":options["method"],"input_sha256":compute_model_hashes(model)["canonical_sha256"],"options":options,"combination_factors":factors,
+    return {"schema":"steel-sections/shear-frame-candidate/v2","status":"REVIEW_ONLY","method":options["method"],"input_sha256":input_sha256 if input_sha256 is not None else compute_model_hashes(model)["canonical_sha256"],"options":options,"combination_factors":factors,
             "scope":"Spatial centroidal shear-flexible elastic frame; finite two-update reference only, no 3D corotational or design qualification",
             "node_displacements_m_rad":{name:u[6*i:6*i+6].tolist() for i,name in enumerate(ids)},
             "support_reactions_kn_knm":{name:R[6*i:6*i+6].tolist() for name,i in supports.items()},

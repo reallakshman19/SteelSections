@@ -13,6 +13,7 @@ import {
   listProjectsLocal,
   deleteProjectLocal,
   saveCustomSectionLocal,
+  saveAuthoredSectionLocal,
   listCustomSectionsLocal,
   deleteCustomSectionLocal,
 } from "./local-store.mjs";
@@ -96,6 +97,7 @@ let recommendation;
 let baseCatalogRows = [];
 let publishedSectionRows = [];
 let pilotSectionRows = [];
+let europeanSectionRows = [];
 let usReferenceRows = [];
 let casePublishedBindings = null;
 let customSectionsCache = [];
@@ -175,7 +177,7 @@ function model() {
   const usedNames = new Set([data.post_section, data.beam_section, data.brace_section]);
   const published=publishedBindings([...usedNames],publishedSectionRows,casePublishedBindings);
   if(Object.keys(published).length)payload.published_section_bindings=published;
-  const selectedCustom = caseSectionPayload(customSectionsCache,caseCustomSections,usedNames);
+  const selectedCustom = caseSectionPayload([...europeanSectionRows,...customSectionsCache],caseCustomSections,usedNames);
   if (selectedCustom.length) payload.custom_sections = selectedCustom;
   return payload;
 }
@@ -225,13 +227,14 @@ function selectedUSReferenceRows(){
   }
   return usEligible?usReferenceRows:EMPTY_US_REFERENCE_ROWS;
 }
-const globalCatalogueRows=memoizeCatalogueSources((base,published,pilot,us,custom)=>
-  caseSectionRows([...base,...published,...pilot,...us],custom.filter(c=>!reservedPublishedName(c.name)),[]));
+const globalCatalogueRows=memoizeCatalogueSources((base,published,pilot,us,european,custom)=>
+  caseSectionRows([...base,...published,...pilot,...us],[...european,...custom.filter(c=>!reservedPublishedName(c.name))],[]));
 function getGlobalSectionRows() {
-  return globalCatalogueRows(baseCatalogRows,publishedSectionRows,pilotSectionRows,selectedUSReferenceRows(),customSectionsCache);
+  return globalCatalogueRows(baseCatalogRows,publishedSectionRows,pilotSectionRows,selectedUSReferenceRows(),europeanSectionRows,customSectionsCache);
 }
 function getAllSectionRows() {
-  return caseSectionRows([...baseCatalogRows,...publishedSectionRows],customSectionsCache.filter(c=>!reservedPublishedName(c.name)),caseCustomSections);
+  return caseSectionRows([...baseCatalogRows,...publishedSectionRows],
+    [...europeanSectionRows,...customSectionsCache.filter(c=>!reservedPublishedName(c.name))],caseCustomSections);
 }
 
 function refreshSvgModeller() {
@@ -431,7 +434,7 @@ const initialSectionNames = {
   beam_section: "UB 203x133x25",
   brace_section: "EA 75x75x8",
 };
-const catalogueStatus = { sections: "loading", published: "loading", pilot: "loading", usReference: "loading", materials: "loading", anchors: "loading" };
+const catalogueStatus = { sections: "loading", published: "loading", european: "loading", pilot: "loading", usReference: "loading", materials: "loading", anchors: "loading" };
 const catalogueNote = text("p", "Loading same-origin catalogues…");
 catalogueNote.className = "hint";
 catalogueNote.id = "catalogue-status";
@@ -456,7 +459,7 @@ function populateSectionSelects() {
     if (!select) continue;
     const old = select.dataset.initialized ? select.value : preferred;
     select.replaceChildren(new Option("Select section", ""), ...Array.from(allRows.values(),
-      r => new Option(r.published_supplement ? `${r.nominal_designation} · ${r.source} [Published R01]` : r.case_custom ? `${r.name} [CASE CUSTOM · UNVERIFIED]` : r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name)));
+      r => new Option(r.name.startsWith("STAAD European ") ? `${r.name} [EC3 reference]` : r.published_supplement ? `${r.nominal_designation} · ${r.source} [Published R01]` : r.case_custom ? `${r.name} [CASE CUSTOM · UNVERIFIED]` : r.custom ? `${r.name} [UNVERIFIED]` : r.name, r.name)));
     select.dataset.initialized = "true";
     setSectionValue(select, old);
   }
@@ -478,12 +481,22 @@ function renderCaseCatalogue() {
   }
 }
 
+async function readEuropeanSections() {
+  const resp = await fetch(new URL("../data/staad_european_authoring.json",import.meta.url));
+  if (!resp.ok) throw Error(`European section catalogue HTTP ${resp.status}`);
+  const {sections} = await resp.json();
+  if (!Array.isArray(sections) || sections.some(r => !r.name?.startsWith("STAAD European ") || !r.source_line)) {
+    throw Error("Malformed European section references");
+  }
+  return sections;
+}
+
 function loadCatalogueAndStorage() {
   populateSectionSelects();
   refreshSvgModeller();
   const load = async (part, apply, describe) => {
     try {
-      const data = part==="published" ? await readPublishedSupplement(baseCatalogRows) : part==="pilot" ? await readPublishedSupplementR02([...baseCatalogRows,...publishedSectionRows]) : part==="usReference" ? await readUSReference([...baseCatalogRows,...publishedSectionRows,...pilotSectionRows]) : await readCataloguePart(part);
+      const data = part==="published" ? await readPublishedSupplement(baseCatalogRows) : part==="pilot" ? await readPublishedSupplementR02([...baseCatalogRows,...publishedSectionRows]) : part==="usReference" ? await readUSReference([...baseCatalogRows,...publishedSectionRows,...pilotSectionRows]) : part==="european" ? await readEuropeanSections() : await readCataloguePart(part);
       apply(data);
       catalogueStatus[part] = describe(data);
     } catch (e) {
@@ -499,6 +512,8 @@ function loadCatalogueAndStorage() {
     refreshSvgModeller();
     void load("published", rows=>{publishedSectionRows=rows;populateSectionSelects();refreshSvgModeller();}, rows=>`${rows.length} separately selectable published sections, opt-in by selection; grade unchanged`).then(()=>load("pilot",rows=>{pilotSectionRows=rows;},rows=>`${rows.length} Workbench R02 sections, including two elastic references; grade unchanged`)).then(()=>load("usReference",rows=>{usReferenceRows=rows;},rows=>`${rows.length} US manufacturer W-shape elastic references; not AISC catalogue or capacity`));
   }, data => `${data.length} from locked CSV`);
+  void load("european", rows => {europeanSectionRows=rows;populateSectionSelects();refreshSvgModeller();},
+    rows => `${rows.length} EC3 geometry references`);
   void load("materials", materials => syncDesign.setCatalogue({materials}), () => "reference loaded");
   void load("anchors", anchors => syncDesign.setCatalogue({anchors}), () => "reference loaded");
   void listCustomSectionsLocal().then(rows => {
@@ -913,6 +928,10 @@ $("save-local").onclick = async () => {
 };
 
 function enteredCustomSection() {
+  if ($("cs-input-mode").value==="pipe") {
+    return {name:$("cs-name").value, input_mode:"pipe",
+      outside_diameter_mm:$("cs-od").value, inside_diameter_mm:$("cs-id").value};
+  }
   return {
       name: $("cs-name").value,
       shape: $("cs-shape").value,
@@ -931,9 +950,26 @@ function enteredCustomSection() {
       ry_cm: $("cs-ry").value,
       J_cm4: $("cs-J").value,
       mass_kg_m: $("cs-mass").value,
+      root_radius_mm: $("cs-root").value,
+      root_radius_source: $("cs-root-source").value,
+      shear_area_y_cm2: $("cs-ay").value,
+      shear_area_z_cm2: $("cs-az").value,
     };
 }
 
+const sectionDialog = $("section-authoring-dialog");
+function openSectionAuthoring() {
+  $("section-authoring-workbench").append($("shared-section-authoring"));
+  sectionDialog.showModal();
+}
+sectionDialog.onclose=()=>$("section-authoring-home").append($("shared-section-authoring"));
+$("section-authoring-close").onclick=()=>sectionDialog.close();
+function setSectionInputMode(mode) {
+  $("cs-input-mode").value=mode;
+  $("cs-pipe-fields").hidden=mode!=="pipe";
+  $("cs-manual-fields").hidden=mode==="pipe";
+}
+$("cs-input-mode").onchange=()=>setSectionInputMode($("cs-input-mode").value);
 $("export-custom-sec").onclick=()=>download("entered-custom-section.json",pretty(enteredCustomSection()));
 $("open-custom-sec").onchange=async()=>{
   const file=$("open-custom-sec").files[0];if(!file)return;
@@ -942,9 +978,27 @@ $("open-custom-sec").onchange=async()=>{
     // Accept the exact entered-section JSON or canonical exported section.
     // Import populates the editable form only; Add is the explicit save.
     const val=(key,canonical,factor=1)=>raw[key]??(raw[canonical]==null?null:Number(raw[canonical])*factor);
+    if (raw.input_mode==="pipe" || raw.outside_diameter_m!=null) {
+      const od=val("outside_diameter_mm","outside_diameter_m",1e3);
+      const id=val("inside_diameter_mm","inside_diameter_m",1e3);
+      if (typeof raw.name!=="string" || od==null || id==null || ![od,id].every(v=>v!==""&&Number.isFinite(Number(v)))) {
+        throw Error("Expected exported pipe OD and ID");
+      }
+      setSectionInputMode("pipe");
+      $("cs-name").value=raw.name;
+      $("cs-od").value=od;
+      $("cs-id").value=id;
+      sectionStorageState("Pipe dimensions loaded. Select Add custom section to save.",true);
+      return;
+    }
     const fields={"cs-name":raw.name,"cs-shape":raw.shape??raw.section_type,"cs-D":val("D_mm","D",1e3),"cs-B":val("B_mm","B",1e3),"cs-t":val("t_mm","t",1e3),"cs-T":val("T_mm","T",1e3),"cs-A":val("area_cm2","A",1e4),"cs-Ixx":val("Ixx_cm4","Ixx",1e8),"cs-Iyy":val("Iyy_cm4","Iyy",1e8),"cs-Zxx":val("Zxx_cm3","Zxx",1e6),"cs-Zyy":val("Zyy_cm3","Zyy",1e6),"cs-Sxx":val("Sxx_cm3","Sxx",1e6),"cs-Syy":val("Syy_cm3","Syy",1e6),"cs-rx":val("rx_cm","rxx",1e2),"cs-ry":val("ry_cm","ryy",1e2),"cs-J":val("J_cm4","J",1e8),"cs-mass":raw.mass_kg_m};
     if(typeof fields["cs-name"]!=="string"||![...$("cs-shape").options].some(o=>o.value===fields["cs-shape"])||Object.entries(fields).some(([k,v])=>!['cs-name','cs-shape'].includes(k)&&(v==null||!['string','number'].includes(typeof v)||!Number.isFinite(Number(v)))))throw Error("Expected complete exported custom section JSON");
+    setSectionInputMode("manual");
     for(const [id,value] of Object.entries(fields)) $(id).value=value;
+    $("cs-root").value=val("root_radius_mm","root_radius_m",1e3)??"";
+    $("cs-root-source").value=raw.root_radius_source??"";
+    $("cs-ay").value=val("shear_area_y_cm2","shear_area_y_m2",1e4)??"";
+    $("cs-az").value=val("shear_area_z_cm2","shear_area_z_m2",1e4)??"";
     sectionStorageState("Section JSON loaded into editable form. Select Add custom section to save.",true);
   } catch(e) { sectionStorageState(`Section import failed: ${e.message || e}; existing inputs retained.`,true); }
   finally { $("open-custom-sec").value=""; }
@@ -954,7 +1008,17 @@ $("add-custom-sec").onclick = async () => {
   const button=$("add-custom-sec");button.disabled=true;
   try {
     sectionStorageState("Saving section; waiting for browser storage commit…");
-    const record=await saveCustomSectionLocal(enteredCustomSection());
+    const input=enteredCustomSection();
+    let record;
+    if (input.input_mode==="pipe") {
+      if (input.outside_diameter_mm==="" || input.inside_diameter_mm==="") throw Error("Enter both pipe diameters.");
+      await start();
+      const section=await call("design",{payload:{command:"author_pipe_section",name:input.name,
+        outside_diameter_m:Number(input.outside_diameter_mm)/1000,inside_diameter_m:Number(input.inside_diameter_mm)/1000}});
+      record=await saveAuthoredSectionLocal(section);
+    } else {
+      record=await saveCustomSectionLocal(input);
+    }
     const temporary=record.storage_scope!=="indexeddb";
     sectionStorageState(temporary?`NOT saved to IndexedDB (${record.storage_reason}). Temporary section ${record.name} for this tab only. Export section JSON to keep it.`:`Saved section ${record.name} locally to IndexedDB (transaction committed).`,temporary);
     try {
@@ -1072,7 +1136,7 @@ swReady=registerServiceWorker();
 loadCatalogueAndStorage();
 start().catch(e => { $("engine").textContent = `Solver unavailable: ${e.message || e}`; });
 
-workbenchPanel = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getGlobalSectionRows,getReportSections:()=>[...baseCatalogRows,...publishedSectionRows,...pilotSectionRows,...selectedUSReferenceRows()],getSectionStatus:()=>`Existing: ${catalogueStatus.sections} · Published: ${catalogueStatus.published} · Workbench R02: ${catalogueStatus.pilot}${selectedUSReferenceRows().length?" · US source geometry: "+catalogueStatus.usReference:""}`});
+workbenchPanel = attachWorkbenchPanel($("workbench-panel"),{getTemplate:model,start,call,cancel:cancelActive,getSections:getGlobalSectionRows,openSectionAuthoring,getReportSections:()=>[...baseCatalogRows,...publishedSectionRows,...pilotSectionRows,...europeanSectionRows,...selectedUSReferenceRows()],getSectionStatus:()=>`Existing: ${catalogueStatus.sections} · Published: ${catalogueStatus.published} · European: ${catalogueStatus.european} · Workbench R02: ${catalogueStatus.pilot}${selectedUSReferenceRows().length?" · US source geometry: "+catalogueStatus.usReference:""}`});
 workbenchStore = workbenchPanel.getStore();
 workbenchPanel.refreshSectionCatalogue();
 workbenchStore.subscribe(updateCodeBadge);

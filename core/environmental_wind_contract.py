@@ -36,7 +36,7 @@ def equal(a,b):
 def member_snapshot(m):
     return {"id":m["id"],"ni_port":m["ni_port"],"nj_port":m["nj_port"],"section":m["section"],"role":m["role"],"physical_span_id":m.get("physical_span_id"),
             "a":[m[k+"i_m"] for k in "xyz"],"b":[m[k+"j_m"] for k in "xyz"],"rotation_deg":m["rotation_deg"],"rotated_90":m["rotated_90"]}
-def projection(s,section,direction,envelope):
+def projection(s,section,direction,envelope,*,banded=False):
     a,b=s["a"],s["b"]
     if not vector(a) or not vector(b) or not num(s["rotation_deg"]) or type(s["rotated_90"]) is not bool:raise ValueError("unverified geometry/rotation")
     d=sub(b,a);L=norm(d);x=unit(d)
@@ -55,11 +55,20 @@ def projection(s,section,direction,envelope):
     if section.section_type=="CHS":method="CIRCULAR_OUTER_SIDE";w=section.D
     else:
         if section.section_type in ("SHS","RHS"):method="RECTANGULAR_OUTER_SIDE"
-        elif section.section_type in ("UB","UC") and envelope is True:method="REVIEWED_BOUNDING_ENVELOPE_SIDE"
+        elif (section.section_type in ("UB","UC") or banded and section.section_type=="PFC") and envelope is True:method="REVIEWED_BOUNDING_ENVELOPE_SIDE"
+        elif banded and section.section_type=="EA":method="ANGLE_OUTER_SIDE"
         else:raise ValueError("unsupported section projection")
         depth,width=(section.B,section.D) if s["rotated_90"] else (section.D,section.B)
         if sine>1e-12:
-            n=mul(side,1/sine);w=depth*abs(dot(n,y))+width*abs(dot(n,z))
+            n=mul(side,1/sine);ny,nz=dot(n,y),dot(n,z)
+            if method == "ANGLE_OUTER_SIDE":
+                if s["rotated_90"]:
+                    ny,nz=nz,-ny
+                t=section.t
+                offsets=[(ny*(u+v)+nz*(v-u))/math.sqrt(2) for u,v in ((0,0),(depth,0),(depth,t),(t,t),(t,width),(0,width))]
+                w=max(offsets)-min(offsets)
+            else:
+                w=depth*abs(ny)+width*abs(nz)
     area=0 if sine<=1e-12 else L*sine*w
     return L,sine,w,area,method
 

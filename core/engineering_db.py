@@ -6,7 +6,7 @@ import json
 import math
 from pathlib import Path
 
-from core.bs_sections import BSSection, parse_section_number, reject_unmodelled_process
+from core.bs_sections import BSSection, parse_section_number, reject_unmodelled_process, validate_root_radius
 
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -111,16 +111,27 @@ def washer_diameter_m(bolt_dia: str, override_mm: float | None = None) -> tuple[
 def validate_custom_section(raw: dict, *, allow_us_wt: bool = False, allow_us_hss: bool = False) -> BSSection:
     """Parse and validate a user-supplied custom section against geometric invariants."""
     name = str(raw.get("name", "")).strip()
+    from core.staad_european_sections import author_pipe_section, is_european_reference, validate_european_reference
+    if is_european_reference(name):
+        return validate_european_reference(raw)
     from core.aisc_benchmark_sections import is_aisc_reference, validate_aisc_reference
     if is_aisc_reference(name):
         return validate_aisc_reference(raw)
     st = str(raw.get("section_type", "")).strip().upper()
     if not name or st not in ({"UC", "UB", "PFC", "SHS", "RHS", "CHS", "EA"}|({"WT"} if allow_us_wt else set())):
         raise ValueError("Custom section requires valid name and family (UC/UB/PFC/SHS/RHS/CHS/EA"+("/WT source-declared US workbench" if allow_us_wt else "")+")")
+    if "outside_diameter_m" in raw or "inside_diameter_m" in raw:
+        expected = author_pipe_section(name, raw.get("outside_diameter_m"), raw.get("inside_diameter_m"))
+        if any(raw.get(key) != value for key, value in expected.items()):
+            raise ValueError(f"Parametric pipe properties no longer match the supplied OD and ID: {name}")
     from core.published_supplement import is_reserved
     if is_reserved(name): raise ValueError("Published section keys are immutable; not custom sections")
     if not (allow_us_hss and st=="CHS" and raw.get("us_hss_wall_basis")=="ASTM_A500_B4_2_DESIGN_WALL"):
         reject_unmodelled_process(raw.get("forming_process"))
+    radius = raw.get("root_radius_m")
+    radius_source = raw.get("root_radius_source")
+    if isinstance(radius, bool) or (radius_source is not None and not isinstance(radius_source, str)):
+        raise ValueError("Custom section root radius requires a numeric value and text provenance")
     sec = BSSection(
         name=name,
         section_type=st,
@@ -143,9 +154,12 @@ def validate_custom_section(raw: dict, *, allow_us_wt: bool = False, allow_us_hs
         x=parse_section_number(raw.get("x", None if st=="WT" else 15.0), "x", st),
         source="USER_SUPPLIED_UNVERIFIED",
         source_line=str(raw.get("source_line", "local-custom")),
+        root_radius_m=None if radius is None or radius == "" else float(radius),
+        root_radius_source=(radius_source or "").strip(),
     )
     if any(not math.isfinite(v) or v <= 0 for v in vars(sec).values() if isinstance(v, float)):
         raise ValueError(f"Custom section properties must be finite and positive: {name}")
+    validate_root_radius(sec)
     if any(not math.isclose(r, math.sqrt(i / sec.A), rel_tol=0.02) for r, i in ((sec.rxx, sec.Ixx), (sec.ryy, sec.Iyy))):
         raise ValueError(f"Custom section radius/inertia inconsistency (>2%): {name}")
     if raw.get("us_hss_wall_basis") is not None:

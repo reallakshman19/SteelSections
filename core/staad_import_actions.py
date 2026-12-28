@@ -1,21 +1,68 @@
 """SI-03: source actions mapped to explicit canonical-global signed vectors.
 
-Only a source-declared first-order, shear-omitting frame is admitted to the
-separate elastic solver. No ULS/SLS role or code factor is inferred.
+The source beam formulation is qualified separately from actions. No ULS/SLS
+role or code factor is inferred.
 """
 from __future__ import annotations
+from itertools import chain
 import math
 import numpy as np
 from core.staad_import import DOF, SourceError
+from core.staad_import_load_generation import oneway_floor_actions, open_wind_actions
 from core.staad_import_mapping import map_geometry
 
 MAX_EXPANDED_ACTIONS=350_000
 AXIS=('X','Y','Z')
+
+
+def _zero_ubc_application(case, definition):
+    application = case.get('ubc')
+    return (
+        application is not None and definition is not None
+        and definition['record_id'] < application['record_id']
+        and definition['parameters'].get('I') == 0
+    )
+
+
+def _qualify_analysis_stages(ir, primaries, hold):
+    stages = ir['analysis']
+    changes = ir.get('changes', ())
+    if not stages or any(stage['kind'] != 'LINEAR' for stage in stages):
+        hold('At least one explicit linear PERFORM ANALYSIS is required')
+        return
+    if len(stages) == 1 and not changes:
+        return
+    if [change['after_analysis'] for change in changes] != [stage['record_id'] for stage in stages[:-1]]:
+        hold('Each preliminary source analysis stage requires one following CHANGE')
+        return
+    for stage, change, next_stage in zip(stages, changes, stages[1:]):
+        case_ids = stage['case_ids']
+        if not case_ids or stage['combination_ids'] or not stage['record_id'] < change['record_id'] < next_stage['record_id']:
+            hold('Unsupported preliminary linear analysis stage')
+            return
+        for case_id in case_ids:
+            case = primaries[int(case_id)]
+            if not _zero_ubc_application(case, ir.get('ubc_definition')) or any(
+                case.get(key) for key in ('joint', 'member', 'selfweight', 'repeat_factors', 'wind', 'oneway')
+            ):
+                hold('Only explicit zero UBC cases are qualified before CHANGE')
+                return
+    structural_records = chain(
+        *(ir[key].values() for key in ('nodes', 'members', 'properties', 'supports')),
+        ir['constants'], ir['releases'], ir.get('trusses', {}).values(),
+    )
+    if any(row['record_id'] > stages[0]['record_id'] for row in structural_records):
+        hold('Structural assignments after a source analysis stage need review')
+    if any(case['record_id'] > stages[-1]['record_id'] for case in chain(primaries.values(), ir['combinations'].values())):
+        hold('A source load case was declared after the final analysis stage')
+
+
 def map_actions(ir,catalogue=None):
     draft=map_geometry(ir,catalogue)
     T=np.array(draft['source_to_canonical_rows'])
     mechanics=draft['mechanics']
     ports={int(p['provenance']['source_node_id']):np.array(p['xyz_m']) for p in draft['geometry']['joint_ports']}
+    source_nodes = {int(node): row['xyz_source_m'] for node, row in ir['nodes'].items()}
     prim={int(i):c for i,c in ir['load_cases'].items()}
     comb={int(i):c for i,c in ir['combinations'].items()}
     holds=draft['holds']
@@ -27,12 +74,17 @@ def map_actions(ir,catalogue=None):
         R=mechanics[str(m)]['axes_rows_canonical']
         if R is None:raise SourceError('Unqualified member axes')
         return np.array(R)[AXIS.index(axis)]*value
-    if len(ir['analysis'])!=1 or ir['analysis'][0]['kind']!='LINEAR':
-        hold('Exactly one explicit linear PERFORM ANALYSIS is required')
-    if ir['shear_deformation']!='OMIT_SHEAR_DISTORTION':
-        hold('Source shear-deformation basis not equivalent to Euler-Bernoulli; explicit SET SHEAR required for this solver')
+    _qualify_analysis_stages(ir, prim, hold)
+    include_shear = ir['shear_deformation'] != 'OMIT_SHEAR_DISTORTION'
+    has_trusses = any(row.get('member_kind') == 'TRUSS' for row in mechanics.values())
+    if include_shear:
+        for member, row in mechanics.items():
+            properties = row['properties_si']
+            if row.get('member_kind') != 'TRUSS' and not all(properties.get(key, 0) > 0 for key in ('AY', 'AZ')):
+                hold(f'Source shear-deformation basis needs positive AY and AZ for member {member}')
     cases={}
     n_actions=0
+    generation_budget = MAX_EXPANDED_ACTIONS
     for cid,c in prim.items():
         rows=[]; chain={}
         def add(row):
@@ -40,6 +92,8 @@ def map_actions(ir,catalogue=None):
             n_actions+=1
             if n_actions>MAX_EXPANDED_ACTIONS:raise SourceError('Expanded load action budget exceeded')
             rows.append(row)
+        if 'ubc' in c and not _zero_ubc_application(c, ir.get('ubc_definition')):
+            hold('Only UBC load application with explicit zero importance is qualified', c['ubc']['record_id'])
         for r in c['joint']:
             vals=[r['actions'].get(d,0.) for d in DOF]
             add({'kind':'JOINT','node':r['node'],'force_kn':(T@vals[:3]).tolist(),
@@ -49,8 +103,12 @@ def map_actions(ir,catalogue=None):
             try:
                 if L<=1e-6:raise SourceError('Degenerate member load target')
                 if typ in ('CON','CMOM'):
-                    if len(v)!=2:raise SourceError('Point action station must be explicit')
-                    x=v[1]
+                    if typ == 'CMOM' and mechanics[str(m)].get('member_kind') == 'TRUSS':
+                        raise SourceError('Concentrated member moment on a truss needs review')
+                    if len(v) not in (1, 2):
+                        raise SourceError('Point action needs a magnitude and optional station')
+                    # STAAD uses half the member length when the station is omitted.
+                    x = v[1] if len(v) == 2 else L / 2
                     if not 0<=x<=L:raise SourceError('Point action station outside member')
                     value=vector(r['axis'],v[0],m).tolist()
                     add({'kind':typ,'member':m,'station_m':x,'vector':value,'source_record_id':r['record_id']})
@@ -63,6 +121,29 @@ def map_actions(ir,catalogue=None):
                          'start_kn_m':vector(r['axis'],wa,m).tolist(),
                          'end_kn_m':vector(r['axis'],wb,m).tolist(),'source_record_id':r['record_id']})
             except (ValueError,SourceError) as exc:hold(str(exc),r['record_id'])
+        for r in c.get('wind', ()):
+            profile = ir['wind_profiles'].get(r['profile'], ir['wind_profiles'].get(str(r['profile'])))
+            generation_budget -= len(mechanics) * (1 + len(profile.get('heights_m', ())) if profile else 1)
+            if generation_budget < 0:
+                hold('Wind generation budget exceeded', r['record_id'])
+                continue
+            try:
+                generated = list(open_wind_actions(r, profile, source_nodes, ir['up_axis'], mechanics, T))
+                for row in generated:
+                    add(row)
+            except SourceError as exc:
+                hold(str(exc), r['record_id'])
+        for r in c.get('oneway', ()):
+            group = ir['groups'][r['group']]
+            generation_budget -= len(group['ids'])
+            if generation_budget < 0:
+                hold('One-way floor generation budget exceeded', r['record_id'])
+                continue
+            try:
+                for row in oneway_floor_actions(r, group, source_nodes, ir['up_axis'], mechanics, T):
+                    add(row)
+            except SourceError as exc:
+                hold(str(exc), r['record_id'])
         for r in c['selfweight']:
             for m in r['members']:
                 item=mechanics[str(m)]; rho=item['material_si'].get('DENSITY')
@@ -85,6 +166,11 @@ def map_actions(ir,catalogue=None):
                 if not math.isfinite(factors[base]):hold('Nonfinite accumulated repeat factor',c['record_id'])
         cases[cid]={'kind':'REPEAT_LOAD' if chain else 'PRIMARY','title':c['title'],
                     'actions':rows,'repeat_factors':chain,'action_factors':factors}
+        if _zero_ubc_application(c, ir.get('ubc_definition')):
+            cases[cid]['source_zero_ubc'] = {
+                **c['ubc'],
+                'definition_record_id': ir['ubc_definition']['record_id'],
+            }
     result_combos={}
     for cid,c in comb.items():
         factors={};raw={str(k):v for k,v in c['factors'].items()}
@@ -103,7 +189,12 @@ def map_actions(ir,catalogue=None):
     draft['source_cases']={str(k):v for k,v in cases.items()}
     draft['result_combinations']={str(k):v for k,v in result_combos.items()}
     draft['source_elastic_ready']=not holds
-    draft['source_elastic_method']='LINEAR_3D_EULER_BERNOULLI_PYNITE'
+    if include_shear:
+        draft['source_elastic_method'] = 'LINEAR_3D_TIMOSHENKO'
+    elif has_trusses:
+        draft['source_elastic_method'] = 'LINEAR_3D_EULER_BERNOULLI_WITH_TRUSS'
+    else:
+        draft['source_elastic_method'] = 'LINEAR_3D_EULER_BERNOULLI_PYNITE'
     return draft
 
 def action_resultant(draft,row,nodes=None):

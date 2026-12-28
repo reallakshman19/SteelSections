@@ -7,7 +7,7 @@ from collections import defaultdict
 from types import SimpleNamespace
 from core.workbench_schema import ProjectModel, validate_draft, validate_solve_ready, compute_model_hashes
 from core.analysis_settings import load_combinations, action_case_coverage
-from core.workbench_actions import actions_at_target, member_station_m, gravity_uses_distributed
+from core.workbench_actions import authored_truss, actions_at_target, member_station_m, gravity_uses_distributed
 from core.workbench_physical_stub import check_physical_stubs
 from core.spatial_axes import member_axes
 
@@ -156,12 +156,18 @@ def export_staad(raw, options=None):
         horizontal=math.hypot(b[0]-a[0],b[2]-a[2])/length
         if 0<horizontal<=1e-12:raise ValueError("Near-vertical member axis is ambiguous for STAAD BETA; review geometry.")
         axes=member_axes(a,b,m.rotation_deg).tolist()
-        ri=[False,False,False,True,True,True] if m.pinned else list(m.releases_i)
-        rj=[False,False,False,False,True,True] if m.pinned else list(m.releases_j)
+        truss=authored_truss(m)
+        if truss:
+            ri,rj=[False]*6,[False]*6
+        elif m.pinned:
+            ri,rj=[False,False,False,True,True,True],[False,False,False,False,True,True]
+        else:
+            ri,rj=list(m.releases_i),list(m.releases_j)
         member_rows.append({"source_id":m.id,"staad_id":member_map[m.id],"i":node_map[m.ni_port],"j":node_map[m.nj_port],
           "source_section":m.section,"section_source":sec.source,"A_m2":sec.A,"J_m4":sec.J,"Iy_m4":iy,"Iz_m4":iz,
           "mass_kg_m":sec.mass_kg_m,"rotated_90":m.rotated_90,"beta_deg":m.rotation_deg,"axes_rows":axes,"length_m":length,
           "release_start":ri,"release_end":rj,"physical_span_id":m.physical_span_id or m.id,
+          **({"member_kind":"TRUSS"} if truss else {}),
           **({"section_source_line":sec.source_line,"aisc_source_row_sha256":aisc_rows[m.section]["source_row_sha256"],"aisc_source_csv_sha256":aisc_rows[m.section]["source_csv_sha256"],"elastic_reference_only":True} if m.section in aisc_rows else {})})
     emit("CONSTANTS")
     E=model.analysis.elastic_modulus_mpa*1000
@@ -173,6 +179,10 @@ def export_staad(raw, options=None):
     number_line("DENSITY",[77],"ALL")
     for r in member_rows:
         if r["beta_deg"]:number_line("BETA",[r["beta_deg"]],f"MEMBER {r['staad_id']}")
+    truss_ids=[str(r["staad_id"]) for r in member_rows if r.get("member_kind")=="TRUSS"]
+    if truss_ids:
+        emit("MEMBER TRUSS")
+        list_line("",truss_ids)
     release_lines=[]
     for r in member_rows:
         for end,flags in (("START",r["release_start"]),("END",r["release_end"])):
@@ -272,7 +282,7 @@ def export_staad(raw, options=None):
         for m,r in zip(model.members,member_rows):
             a,b=ports[m.ni_port].xyz_m,ports[m.nj_port].xyz_m
             def node(x):return SimpleNamespace(X=x[0],Y=x[1],Z=x[2])
-            distributed=gravity_uses_distributed(SimpleNamespace(i_node=node(a),j_node=node(b)),m.pinned)
+            distributed=not authored_truss(m) and gravity_uses_distributed(SimpleNamespace(i_node=node(a),j_node=node(b)),m.pinned)
             w=r["mass_kg_m"]*model.analysis.gravity_m_s2/1000
             for case in sw_cases:
                 if distributed:uniform[case][(r["staad_id"],"GY")].append(-w)

@@ -54,6 +54,10 @@ def stage_workbench(ir,basis,*,mapped=None):
                        'staad_source_cases':mapped['source_cases'],'staad_result_combinations':mapped['result_combinations'],
                        'staad_source_mechanics':mapped['mechanics'],'staad_source_holds':mapped['holds'],
                        'staad_source_lineage':ir['coverage']}}
+    if any(ir.get('design', {}).values()):
+        model['metadata']['staad_source_design'] = ir['design']
+    if ir.get('changes'):
+        model['metadata']['staad_source_analysis_stages'] = {'analysis': ir['analysis'], 'changes': ir['changes']}
     typed=ProjectModel.from_dict(model)
     validate_draft(typed)
     return model

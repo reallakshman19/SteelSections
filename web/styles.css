@@ -516,6 +516,19 @@ canvas {
   gap: 6px;
   margin-top: 6px;
 }
+.custom-sec-grid[hidden] { display: none; }
+.section-authoring-dialog {
+  width: min(850px, 92vw);
+  max-height: 88vh;
+  overflow: auto;
+  box-sizing: border-box;
+  color: var(--text, #253247);
+  background: var(--panel, #fff);
+  border: 1px solid var(--border, #789);
+  border-radius: 8px;
+  padding: 1rem;
+}
+.section-authoring-dialog::backdrop { background: #0d172b80; }
 .saved-list {
   display: flex;
   flex-direction: column;

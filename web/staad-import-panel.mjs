@@ -3,7 +3,7 @@ const NS="http://www.w3.org/2000/svg",MAX=16*1024*1024;
 const node=(d,t,text)=>{const x=d.createElement(t);if(text!==undefined)x.textContent=text;return x};
 const button=(d,text)=>{const b=node(d,"button",text);b.type="button";return b};
 function download(d,name,value){const u=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:"application/json"}));const a=d.createElement("a");a.download=name;a.href=u;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
-export function mountStaadImport(host,{trigger,getModel,preview,solve,benchmark,onApply}){
+export function mountStaadImport(host,{trigger,getModel,preview,solve,benchmark,onApply,rebuild,onRebuild}){
  const d=host.ownerDocument,dialog=node(d,"dialog");dialog.className="wb-staad-import-dialog";dialog.setAttribute("aria-label","Import STAAD source");
  const title=node(d,"h3","Import STAAD (.std)");const close=button(d,"Close"),choose=node(d,"input");choose.type="file";choose.accept=".std,.STD,text/plain";choose.setAttribute("aria-label","STAAD input file");
  const status=node(d,"p","Choose a local STAAD command file.");status.setAttribute("role","status");status.setAttribute("aria-live","polite");
@@ -12,7 +12,7 @@ export function mountStaadImport(host,{trigger,getModel,preview,solve,benchmark,
  const benchBar=node(d,"div");benchBar.className="wb-staad-import-actions";benchBar.append(node(d,"span","Benchmarks"),benchmarkPick,loadBenchmark);
  const summary=node(d,"p"),info=node(d,"p","Source elastic analysis is separate from design. Unsupported commands stay visible. No automatic code, grade, section identity or default load factor.");
  const actions=node(d,"div");actions.className="wb-staad-import-actions";
- const parse=button(d,"Preview source"),run=button(d,"Run source elastic analysis"),apply=button(d,"Replace with draft (undoable)"),receipt=button(d,"Download validation JSON"),resultFile=button(d,"Download source results");
+ const parse=button(d,"Preview source"),run=button(d,"Run source elastic analysis"),apply=button(d,"Replace with draft (undoable)"),assemble=button(d,"Replace with editable EC3 assembly (undoable)"),receipt=button(d,"Download validation JSON"),resultFile=button(d,"Download source results");
  const confirm=node(d,"input");confirm.type="checkbox";const confLabel=node(d,"label");confLabel.className="wb-staad-import-confirm";confLabel.append(confirm," I reviewed the holds and accept the current project code/grade as provisional target values, not source material.");
  const svg=d.createElementNS(NS,"svg");svg.setAttribute("viewBox","0 0 640 280");svg.setAttribute("role","img");svg.setAttribute("aria-label","STAAD source geometry preview");svg.classList.add("wb-staad-import-geometry");
  const detail=node(d,"p","Select a source member in the preview.");detail.setAttribute("aria-live","polite");
@@ -21,11 +21,20 @@ export function mountStaadImport(host,{trigger,getModel,preview,solve,benchmark,
  const section=(label,content)=>{const box=node(d,"details");box.append(node(d,"summary",label),content);return box};
  const header=node(d,"div");header.className="wb-staad-import-head";header.append(title,close);
  actions.append(parse,run,apply,receipt,resultFile);
+ if(rebuild&&onRebuild)apply.after(assemble);
  dialog.append(header,info,choose,benchBar,status,summary,svg,detail,section("Holds and source-line links",issueList),section("Source command coverage",sourceList),section("Load cases and result combinations",caseList),section("Source elastic results (not code checks)",resList),confLabel,actions);
  host.append(dialog);
  let epoch=0,current=null,result=null,busy=false,selection=null;
  const reset=()=>{current=result=null;selection=null;resultCase.replaceChildren();resultSelection.textContent="Select a source member or support to inspect signed results.";summary.textContent="";svg.replaceChildren();detail.textContent="Select a source member in the preview.";issueList.replaceChildren();sourceList.replaceChildren();caseList.replaceChildren();resList.replaceChildren();confirm.checked=false;buttons()};
- function buttons(){parse.disabled=busy||!choose.files?.length;loadBenchmark.disabled=busy;run.disabled=busy||!current?.reply?.mapped?.source_elastic_ready;apply.disabled=busy||!current?.reply?.draft||!confirm.checked||getModel()!==current?.model;receipt.disabled=!current;resultFile.disabled=!result}
+ function buttons(){
+  parse.disabled=busy||!choose.files?.length;loadBenchmark.disabled=busy;
+  run.disabled=busy||!current?.reply?.mapped?.source_elastic_ready;
+  apply.disabled=busy||!current?.reply?.draft||!confirm.checked||getModel()!==current?.model;
+  assemble.hidden=current?.reply?.mapped?.source_elastic_method!=="LINEAR_3D_TIMOSHENKO"||
+    !current?.reply?.source?.design?.parameter_sets?.length;
+  assemble.disabled=run.disabled||getModel()!==current?.model;
+  receipt.disabled=!current;resultFile.disabled=!result;
+ }
  function updateResultSelection(){
   const r=result?.results?.[resultCase.value];if(!r||!selection){resultSelection.textContent="Select a source member or support to inspect signed results.";return}
   const fmt=a=>a.map(x=>Number(x).toPrecision(6)).join(" | ");
@@ -84,12 +93,25 @@ export function mountStaadImport(host,{trigger,getModel,preview,solve,benchmark,
  run.onclick=async()=>{if(!current)return;const token=epoch,c=current;busy=true;buttons();try{status.textContent="Running separate source linear elastic analysis…";
   const r=await solve(c.text,c.hash,p=>{if(token===epoch)status.textContent=p});
   if(token!==epoch||current!==c||!dialog.open)return;
-  if(r?.source_sha256!==c.hash||r.method!=="LINEAR_3D_EULER_BERNOULLI_PYNITE")throw Error("Source result custody mismatch");
+  if(r?.source_sha256!==c.hash||r.method!==c.reply.mapped.source_elastic_method)throw Error("Source result custody mismatch");
   result=r;resultCase.replaceChildren();for(const id of Object.keys(r.results)){const o=node(d,"option",id);o.value=id;resultCase.append(o)};resList.replaceChildren(node(d,"p",r.method+" | "+r.external_validation+" | "+r.design_status),resultCase,resultSelection);updateResultSelection();
   for(const [id,v] of Object.entries(r.results))resList.append(node(d,"p","Case "+id+" | max signed equilibrium residual "+Math.max(...v.residual_kn_knm.map(Math.abs)).toExponential(3)));
   status.textContent="Source analysis complete. No design or licensed STAAD verification.";
  }catch(e){if(token===epoch)status.textContent=String(e.message??e)}finally{if(token===epoch){busy=false;buttons()}}};
  apply.onclick=()=>{if(!current?.reply.draft||!confirm.checked||getModel()!==current.model){status.textContent="Source or target changed; preview again.";buttons();return}try{onApply(current.reply.draft);status.textContent="Draft applied. Workbench design analysis is held; undo is available.";confirm.checked=false;buttons()}catch(e){status.textContent=e.message}};
+ assemble.onclick=async()=>{
+  if(!current||assemble.disabled||assemble.hidden)return;
+  const c=current, token=epoch;
+  busy=true;buttons();status.textContent="Building an editable assembly with the source EC3 grade and load schedule…";
+  try {
+   const model=await rebuild(c.text,c.hash);
+   if(token!==epoch||current!==c||!dialog.open)return;
+   if(getModel()!==c.model||model?.metadata?.staad_rebuild?.source_sha256!==c.hash)throw Error("Source or target changed; preview again.");
+   onRebuild(model);
+   dialog.close();
+  } catch(e) {if(token===epoch)status.textContent=String(e.message??e);}
+  finally {if(token===epoch){busy=false;buttons();}}
+ };
  receipt.onclick=()=>{if(current)download(d,"staad-import-validation.json",{file:current.file,source:current.reply.source,mapped:current.reply.mapped,draft_error:current.reply.draft_error})};
  resultFile.onclick=()=>{if(result)download(d,"staad-source-elastic-results.json",result)};
  buttons();return {dialog};

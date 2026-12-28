@@ -174,8 +174,10 @@ def _workbench_result(obj, sections=None):
                  "basis":"Stored reviewed import reconciliation; not proof the upstream piping project is current."}
     from core.clause_registry import build_clause_registry
     clauses=build_clause_registry(model,result,trace.get("legacy",{}),trace.get("d2",{}),hashes["canonical_sha256"])
+    solver = ({"name": "SteelSections spatial Timoshenko", "version": 1} if result.get("timoshenko_scope") else
+              {"name": "PyNiteFEA", "version": importlib.metadata.version("PyNiteFEA")})
     return {"schema":"steel-sections/workbench-v2","clause_registry":clauses,**({"published_section_bindings":published} if published else {}),**({"source_action_custody":custody} if custody else {}),"input_sha256":hashes["canonical_sha256"],"hashes":hashes,
-            "solver":{"name":"PyNiteFEA","version":importlib.metadata.version("PyNiteFEA")},"result":result}
+            "solver":solver,"result":result}
 
 
 def _stream_scalar(value):
@@ -200,7 +202,7 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024):
     small["clause_registry_summary"]={"schema":envelope["clause_registry"]["schema"],"receipt_count":len(envelope["clause_registry"]["receipts"]),"coverage_complete":False,"reason":"Load full verified result for clause details."}
     small["result"] = {k:r[k] for k in (
         "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
-        "equilibrium_by_combo", "engineering_status", "deflection_peak", "max_defl_mm", "defl_limit_mm", "defl_ok", "deflection_status", "absolute_translation_screen", "load_case_coverage", "material_stiffness_basis", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews",
+        "equilibrium_by_combo", "engineering_status", "deflection_peak", "max_defl_mm", "defl_limit_mm", "defl_ok", "deflection_status", "absolute_translation_screen", "load_case_coverage", "material_stiffness_basis", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews", "timoshenko_scope",
     ) if k in r}
     field=r.get("member_diagram_fields")
     if field:

@@ -4,6 +4,10 @@ import numpy as np
 from core.workbench_validation import ACTIONS
 
 
+def authored_truss(member):
+    return member.provenance.get("analysis_member_kind") == "TRUSS"
+
+
 def actions_at_target(load, case):
     a = load.actions_by_case.get(case,{})
     f=np.array([a.get(k,0.) for k in ACTIONS[:3]],dtype=float)
@@ -25,8 +29,15 @@ def member_station_m(load, length):
 def gravity_uses_distributed(member, pinned):
     """Vertical and pin-ended axial idealizations retain nodal equivalent weight;
     other inclined/nonvertical flexural members receive consistent line load."""
-    horizontal=abs(member.i_node.Y-member.j_node.Y)<1e-6
-    vertical=abs(member.i_node.X-member.j_node.X)<1e-6 and abs(member.i_node.Z-member.j_node.Z)<1e-6
+    return distribute_steel_weight(
+        (member.i_node.X, member.i_node.Y, member.i_node.Z),
+        (member.j_node.X, member.j_node.Y, member.j_node.Z), pinned,
+    )
+
+
+def distribute_steel_weight(start, end, pinned):
+    horizontal=abs(start[1]-end[1])<1e-6
+    vertical=abs(start[0]-end[0])<1e-6 and abs(start[2]-end[2])<1e-6
     return horizontal or (not pinned and not vertical)
 
 

@@ -7,10 +7,13 @@ and actions. No automatic migration or default insertion for an imported model.
 from __future__ import annotations
 import json
 import math
+import re
 
 SCHEMA="steel-sections/workbench-v2"
 AXES={"X":"transverse","Y":"vertical","Z":"longitudinal"}
 CODES={"BS5950_BS8110_LEGACY","EUROCODE_EN1993_EN1992","AISC360_ACI318_GULF","AISC360_ASCE7_ACI318"}
+CASE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_+.-]{0,31}")
+CASE_TYPES = {"gravity", "pipe", "operating", "thermal", "wind", "seismic", "other"}
 
 
 def _number(value):
@@ -82,6 +85,21 @@ def raw_contract_errors(raw):
         if code==US_CODE and grade not in GRADES:error("$/grade","grade must be an explicit US material designation or PROJECT_UNVERIFIED")
     if "load_combinations" not in raw:error("$/load_combinations","explicit combination basis required (null selects visible legacy named cases)")
     else:combos(raw["load_combinations"],"$/load_combinations")
+    declarations = obj(raw.get("load_cases", {}), "$/load_cases")
+    for case, data in declarations.items():
+        p = f"$/load_cases/{case}"
+        if (not isinstance(case, str) or not CASE_ID.fullmatch(case)
+                or case.startswith(("PCD_", "PCD-", "ENVW_", "ENVS_", "ENVR_")) or case in {"constructor", "prototype"}):
+            error(p, "use an unreserved case ID of up to 32 letters, digits, +, -, . or _")
+        data = obj(data, p)
+        if data.keys() != {"name", "category", "zero"}:
+            error(p, "declare a name, category and explicit zero-load flag")
+        text(data.get("name"), p + "/name")
+        category = data.get("category")
+        if not isinstance(category, str) or category not in CASE_TYPES:
+            error(p + "/category", "select a supported load case category")
+        if type(data.get("zero")) is not bool:
+            error(p + "/zero", "must be an explicit JSON Boolean")
     fields(raw,"$",optional=("weld_leg_mm","revision"))
     analysis=obj(raw["analysis"],"$/analysis") if "analysis" in raw else {}
     fields(analysis,"$/analysis",optional=("elastic_modulus_mpa","poisson_ratio","gravity_m_s2","seismic_z_ratio","cantilever_deflection_ratio","portal_deflection_ratio"))
@@ -164,6 +182,8 @@ def raw_contract_errors(raw):
     if "uniform_member_loads" in meta:
         error("$/metadata/uniform_member_loads","Obsolete draft UDL record: explicitly convert to canonical member_line_loads; dual representations are not allowed")
     if not errors:
+        from core.workbench_banded_wind import banded_wind_errors
+        errors.extend(("$/metadata/banded_wind_receipts",msg) for msg in banded_wind_errors(raw,require_combinations=False))
         from core.environmental_wind_contract import environmental_wind_errors
         errors.extend(("$/metadata/environmental_wind_receipts",msg) for msg in environmental_wind_errors(raw,require_combinations=False))
         from core.environmental_seismic_contract import environmental_seismic_errors

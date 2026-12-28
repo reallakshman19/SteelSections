@@ -1,4 +1,5 @@
 import {mountSourceDraft,sourceField} from "./workbench-source-draft.mjs";
+import {mountLoadCaseSuggestions} from "./workbench-load-cases.mjs";
 // Explicit member actions over the canonical workbench-v2 model.
 // UI input uses local mm from an identified member end, global mm for offsets,
 // and signed global kN/kN·m actions. Persist only canonical ratio/metres.
@@ -147,7 +148,7 @@ function preservedCases(model, nextRows, old) {
   // A canonical custom case exists only while any interface declares it.
   // Never silently remove the last declaration for a case a combination names.
   for (const name of Object.keys(old.actions_by_case || {})) {
-    if (STANDARD_CASES.includes(name) || [...nextRows,...(model.member_line_loads??[])].some(row => own(row.actions_by_case || {}, name))) continue;
+    if (STANDARD_CASES.includes(name) || own(model.load_cases ?? {}, name) || [...nextRows,...(model.member_line_loads??[])].some(row => own(row.actions_by_case || {}, name))) continue;
     const uses = Object.values(model.load_combinations || {}).flatMap(group =>
       Object.entries(group || {}).filter(([, factors]) => own(factors || {}, name)).map(([combo]) => combo));
     if (uses.length) fail('Case ' + name + ' is still referenced by ' + uses.join(', ') + '; change those combinations first.');
@@ -524,6 +525,7 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
     const spacingMm = mk('Spacing (mm)', '', { numeric: true });
     const lblPrefix = mk('Label prefix', 'Pipe load');
     const caseName = mk('Case', 'D');
+    caseName.setAttribute('list',mountLoadCaseSuggestions(caseName.parentElement,model));
     const components=Object.fromEntries(MEMBER_LOAD_COMPONENTS.map(axis=>[axis,mk(axis+' ('+(axis.startsWith('F')?'kN':'kN·m')+')','',{numeric:true})]));
     const ref = mk('Action reference','target',{options:[['target','Target (already transported)'],['interface','Interface (transport each offset × force)']]});
     const repeatOffsets=['X','Y','Z'].map(axis=>mk('Eccentricity '+axis+' (mm)','0',{numeric:true}));
@@ -649,6 +651,7 @@ export function renderMemberLoadEditor(host, {model, member, getModel=()=>model,
       const group = el(doc,'fieldset',undefined,'wb-load-case');
       group.append(el(doc,'legend','Custom signed global case actions'));
       const caseInput = field(group,'Case name',caseName);
+      caseInput.setAttribute('list',mountLoadCaseSuggestions(group,model));
       caseInput.addEventListener('input',()=>emitPreview());
       const comps = Object.create(null);
       for (const axis of [...new Set([...MEMBER_LOAD_COMPONENTS, ...Object.keys(components)])]) {

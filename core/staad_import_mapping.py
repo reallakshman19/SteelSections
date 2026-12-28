@@ -106,12 +106,19 @@ def map_geometry(ir,catalogue=None):
         key=(r['member'],r['end'])
         if key in releases: hold('Repeated end release requires review',r['member'],r['record_id'])
         else: releases[key]=r
+    trusses = {int(member): row for member, row in ir.get('trusses', {}).items()}
+    from core.staad_european_sections import european_table_section
+
     graph=[]; mechanics={}; candidate_cache={}
     for i,m in members.items():
         a,b=xyz[m['i']],xyz[m['j']]; c=constant_map[i]
         pc=props.get(i,{})
         p=dict(pc.get('properties_si',{}))
-        if pc.get('kind')!='PRIS' or any(k not in p for k in PROPERTY_KEYS):
+        explicit_properties = pc.get('kind') in ('PRIS', 'PARAMETRIC_PIPE')
+        table_section = european_table_section(pc)
+        if table_section is not None:
+            p = table_section['properties_si']
+        if not (explicit_properties or table_section is not None) or any(k not in p for k in PROPERTY_KEYS):
             hold('Unresolved source section properties; no elastic substitution',i,pc.get('record_id'))
         beta=c.get('BETA',{}).get('value_si',0.)
         ref=c.get('REF_POINT',{}).get('value_si')
@@ -123,7 +130,24 @@ def map_geometry(ir,catalogue=None):
                 raise SourceError('Canonical local-axis projection mismatch')
         except (ValueError,SourceError) as exc:
             hold(str(exc),i,m['record_id']); R=None; angle=None
-        mat={k:r.get('value_si') for k,r in c.items() if k in ('E','G','POISSON','DENSITY')}
+        elastic_keys = ('E', 'G', 'POISSON', 'DENSITY')
+        mat = {k: r['value_si'] for k, r in c.items() if k in elastic_keys}
+        source_material = None
+        if assignment := c.get('MATERIAL'):
+            definition = ir.get('materials', {}).get(assignment['name'].upper())
+            if definition is None:
+                hold('Named material requires qualified source mapping', i, assignment['record_id'])
+            else:
+                declared = {k: v for k, v in definition['values_si'].items() if k in elastic_keys}
+                for key in declared.keys() & mat.keys():
+                    if not math.isclose(declared[key], mat[key], rel_tol=1e-12):
+                        hold('Conflicting named material and explicit ' + key, i, c[key]['record_id'])
+                mat = {**declared, **mat}
+                source_material = {
+                    'name': definition['name'],
+                    'definition_record_id': definition['record_id'],
+                    'assignment_record_id': assignment['record_id'],
+                }
         if 'E' not in mat: hold('Missing explicit source elastic modulus',i)
         elif mat['E']<=0: hold('Nonpositive source elastic modulus',i)
         if 'POISSON' in mat and not -1.<mat['POISSON']<.5: hold('Invalid source Poisson ratio',i)
@@ -132,15 +156,16 @@ def map_geometry(ir,catalogue=None):
         if 'G' not in mat and 'POISSON' in mat and 'E' in mat and -1.<mat['POISSON']<.5:
             mat['G']=mat['E']/(2*(1+mat['POISSON'])); mat['G_basis']='DERIVED_FROM_SOURCE_E_NU'
         if 'G' not in mat: hold('Missing source shear modulus or E/nu pair',i)
-        if 'MATERIAL' in c: hold('Named material requires qualified source mapping',i,c['MATERIAL']['record_id'])
         signature=tuple(sorted(p.items()))
         if signature not in candidate_cache:candidate_cache[signature]=property_candidates(p,catalogue)
-        candidates=candidate_cache[signature] if pc.get('kind')=='PRIS' else table_candidates(pc,catalogue)
+        candidates = candidate_cache[signature] if explicit_properties else table_candidates(pc, catalogue)
         gap('Catalogue/design grade and section identity require explicit confirmation',i)
         d=np.asarray(b)-a; L=float(np.linalg.norm(d))
         role='column' if L and abs(d[1])/L>1-1e-8 else 'beam' if L and abs(d[1])/L<1e-8 else 'brace'
         ri=releases.get((i,'START'),{}).get('released',[False]*6)
         rj=releases.get((i,'END'),{}).get('released',[False]*6)
+        if i in trusses and (any(ri) or any(rj)):
+            hold('Combined truss and frame release assignments need review', i, trusses[i]['record_id'])
         graph.append({'id':f'STAAD-M{i}','ni_port':f"STAAD-N{m['i']}",'nj_port':f"STAAD-N{m['j']}",
                       **dict(zip(('xi_m','yi_m','zi_m','xj_m','yj_m','zj_m'),a+b)),
                       'section':f'STAAD unresolved {i}','role':role,'rotation_deg':angle,
@@ -152,6 +177,13 @@ def map_geometry(ir,catalogue=None):
                            'axes_rows_canonical':None if R is None else R.tolist(),'properties_si':p,
                            'material_si':mat,'constants':{k:{a:b for a,b in rec.items() if a!='members'} for k,rec in c.items()},'source_property':pc,
                            'release_start':ri,'release_end':rj}
+        if source_material is not None:
+            mechanics[str(i)]['source_material'] = source_material
+        if table_section is not None:
+            mechanics[str(i)]['source_elastic_section_reference'] = table_section
+        if i in trusses:
+            mechanics[str(i)]['member_kind'] = 'TRUSS'
+            mechanics[str(i)]['truss_record_id'] = trusses[i]['record_id']
     sp=[]
     perm=[0,1,2,3,4,5] if ir['up_axis']=='Y' else [0,2,1,3,5,4]
     for i,s in supports.items():

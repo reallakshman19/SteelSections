@@ -27,19 +27,28 @@ def _resolve_sections(obj: dict) -> tuple[dict, list[str]]:
     if not custom:
         return BS_SECTIONS, []
     sec_db = dict(BS_SECTIONS)
-    names = []
+    names, european = [], []
+    from core.staad_european_sections import is_european_reference
     for item in custom:
         sec = validate_custom_section(item)
         from core.aisc_benchmark_sections import is_aisc_reference
         if is_aisc_reference(sec.name):
             raise ValueError("AISC benchmark W-profiles are Workbench elastic-reference only; Single Support design is not qualified.")
         sec_db[sec.name] = sec
-        names.append(sec.name)
-    return sec_db, [f"Contains USER_SUPPLIED_UNVERIFIED custom section(s): {', '.join(names)}"]
+        (european if is_european_reference(sec.name) else names).append(sec.name)
+    warnings = [f"Contains USER_SUPPLIED_UNVERIFIED custom section(s): {', '.join(names)}"] if names else []
+    if european:
+        warnings.append(f"European source section geometry: {', '.join(european)}. Material grade is set by the project.")
+    return sec_db, warnings
 
 def design_json(payload):
     obj=json.loads(payload)
     command=obj.get("command","design")
+    if command == "author_pipe_section":
+        from core.staad_european_sections import author_pipe_section
+        section = author_pipe_section(obj["name"], obj["outside_diameter_m"], obj["inside_diameter_m"])
+        validate_custom_section(section)
+        return json.dumps(section, allow_nan=False)
     if command=="trench_rc_review_witness":
         from core.trench_rc_review_witness import review_witness_benchmark
         return json.dumps(review_witness_benchmark(),allow_nan=False)
@@ -297,7 +306,24 @@ def design_json(payload):
         source = parse_staad(obj["source_text"])
         if obj.get("source_sha256") != source["source_sha256"]:
             raise ValueError("Source digest changed; preview first")
-        return json.dumps(_to_native_scalars(solve_source(source)),allow_nan=False)
+        result = solve_source(source)
+        if obj.get("review_ec3") is True:
+            from core.staad_import_design import screen_source_ec3
+            result["ec3_design_review"] = screen_source_ec3(source, result)
+        return json.dumps(_to_native_scalars(result),allow_nan=False)
+    if command == "workbench_staad_rebuild":
+        from core.staad_import import parse_staad, SourceError
+        from core.workbench_staad_rebuild import rebuild_workbench
+        source = parse_staad(obj["source_text"])
+        if obj["source_sha256"] != source["source_sha256"]:
+            raise SourceError("STAAD source changed after preview")
+        return json.dumps(rebuild_workbench(source), allow_nan=False)
+    if command == "workbench_banded_wind_preview":
+        from core.workbench_banded_wind import plan_banded_wind
+        return json.dumps(plan_banded_wind(obj["workbench"], obj["profile"]),allow_nan=False)
+    if command == "workbench_oneway_floor_preview":
+        from core.staad_import_load_generation import workbench_oneway_floor
+        return json.dumps(workbench_oneway_floor(obj["workbench"], obj["floor"]),allow_nan=False)
     if command == "workbench_staad_export":
         from core.staad_export import export_staad
         return json.dumps(_to_native_scalars(export_staad(obj["workbench"], obj.get("options"))),allow_nan=False)
@@ -331,6 +357,9 @@ def design_json(payload):
     if code_basis=="AISC360_ACI318_GULF":
         raise ValueError("Code basis AISC360_ACI318_GULF is scheduled for follow-up PR (NOT_YET_QUALIFIED); select BS5950_BS8110_LEGACY or EUROCODE_EN1993_EN1992.")
     sec_db, custom_warnings = _resolve_sections(obj)
+    from core.staad_european_sections import is_european_reference
+    if code_basis != "EUROCODE_EN1993_EN1992" and any(is_european_reference(n) for n in support_names(inp)):
+        raise ValueError("Select Eurocode design for European source sections. BS5950 buckling properties are unavailable.")
     from core.published_supplement import is_elastic_reference
     if any(is_elastic_reference(n) for n in support_names(inp)):
         raise ValueError("HEA/UPN elastic-reference sections are available for centreline analysis in 3D Workbench; legacy template design is not qualified.")

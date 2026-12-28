@@ -1,7 +1,13 @@
+import {actionCaseIds} from "./workbench-load-cases.mjs";
+
 // Staging only: no model mutation, no implicit design combinations or factors.
 const fail=m=>{throw Error(m);};
 export function actualActionCases(model) {
-  return [...new Set([...(model.interface_loads??[]),...(model.member_line_loads??[])].flatMap(l=>Object.keys(l.actions_by_case??{})))].sort();
+  const cases = actionCaseIds(model);
+  for (const [id, row] of Object.entries(model.load_cases ?? {})) {
+    if (row.zero || id === "D" && model.members?.length && model.metadata?.include_self_weight !== false) cases.add(id);
+  }
+  return [...cases].sort();
 }
 export function stageSeparateCaseFactors({model,cases,ulsFactor,slsFactor,existingRows=[]}) {
   const available=new Set(actualActionCases(model));
