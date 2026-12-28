@@ -410,15 +410,21 @@ export function createWorkbenchStore(initialModel = null) {
     },
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
-    replaceModel(raw, reason = "load") {
+    replaceModel(raw, reason = "load", {undoable=false}={}) {
       if (!raw || raw.schema !== "steel-sections/workbench-v2") {
         throw Error("Expected steel-sections/workbench-v2 JSON");
       }
-      // Opening a file is not a canonical model edit. View-specific station
-      // candidates are derived separately without rewriting the input hash.
-      model = structuredClone(raw);
-      undoStack = [];
+      const after = structuredClone(raw);
+      // Full replacement keeps incoming load and connection records intact.
+      // An explicitly undoable replacement snapshots the previous whole model.
+      if (undoable) {
+        after.revision = nextRevision();
+        pushUndo({kind: "full", before: model, after});
+      } else {
+        undoStack = [];
+      }
       redoStack = [];
+      model = after;
       notify(reason);
     },
     resetModel({confirmed=false}={}) {

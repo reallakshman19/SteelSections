@@ -3572,9 +3572,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     recoveryButton.hidden=false;
   }
   recoveryButton.onclick=()=>{const prior=recovery.take();if(!prior)return;lockedLoadMember=null;replacement.invalidate();store.replaceModel(prior.model,"load");if(prior.raw!==null){q("json").value=prior.raw;q("json").oninput();}recoveryButton.hidden=true;state("Previous model recovered.");};
-  const load = (m, msg = "Draft model loaded; solve separately.") => {
+  const load = (m, msg = "Draft model loaded; solve separately.", options) => {
     validateSavedBindings([...(m.members||[]).map(x=>x.section),...(m.sleepers||[]).map(x=>x.section)],m.metadata?.published_section_bindings);
-    checkpoint();replacement.invalidate();store.replaceModel(m, "load");
+    checkpoint();replacement.invalidate();store.replaceModel(m, "load", options);
     state(msg);
   };
   const run = (fn) => async () => {
@@ -3985,8 +3985,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     preview:async(source_text,basis,progress)=>{if(jsonEdited||workbenchSolving||shearBusy||studyPanel?.isRunning()||staadBusy)throw Error("Finish current edits or analysis before preview.");await start();return call("design",{payload:{command:"workbench_staad_import_preview",source_text,basis}},progress);},
     solve:async(source_text,source_sha256,progress)=>{if(workbenchSolving||shearBusy||studyPanel?.isRunning()||staadBusy)throw Error("Finish current analysis first.");await start();return call("design",{payload:{command:"workbench_staad_import_solve",source_text,source_sha256}},progress);},
     rebuild:async(source_text,source_sha256)=>{if(jsonEdited||workbenchSolving||shearBusy||studyPanel?.isRunning()||staadBusy)throw Error("Finish current edits or analysis before rebuilding.");await start();return call("design",{payload:{command:"workbench_staad_rebuild",source_text,source_sha256}});},
-    onRebuild:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);checkpoint();replacement.invalidate();store.applyCanonicalEdit(model,"staad_assembly_rebuild");state("Editable EC3 assembly built. Review settings and select Solve.");},
-    onApply:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);checkpoint();replacement.invalidate();store.applyCanonicalEdit(model,"staad_import_draft");state("STAAD source draft imported; design analysis held.");}});
+    onRebuild:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);load(model,"Editable EC3 assembly built. Review settings and select Solve.",{undoable:true});},
+    onApply:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);load(model,"STAAD source draft imported; design analysis held.",{undoable:true});}});
   q("staad-open").onclick=()=>{if(activeHudKey!=="staad-panel")staadReturnHud=activeHudKey;showHud("staad-panel");invalidateStaad();};
   q("staad-close").onclick=()=>{invalidateStaad();showHud(staadReturnHud);};
   for(const name of ["staad-scope","staad-method","staad-springs","staad-precision","staad-print"])

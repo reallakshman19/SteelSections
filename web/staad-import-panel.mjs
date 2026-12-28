@@ -108,7 +108,7 @@ export function mountStaadImport(host,{trigger,getModel,preview,solve,benchmark,
    if(token!==epoch||current!==c||!dialog.open)return;
    if(getModel()!==c.model||model?.metadata?.staad_rebuild?.source_sha256!==c.hash)throw Error("Source or target changed; preview again.");
    onRebuild(model);
-   dialog.close();
+   dismiss();
   } catch(e) {if(token===epoch)status.textContent=String(e.message??e);}
   finally {if(token===epoch){busy=false;buttons();}}
  };
