@@ -40,7 +40,8 @@ test("catalogue choices do not enable resistance paths just because data exists"
   assert.equal(catalogueChoices("grade",[],data,cat).find(x=>x.value==="Grade 50").supported,false);
   assert.equal(catalogueChoices("bolt_grade",[],data,cat).find(x=>x.value==="10.9").supported,false);
   assert.deepEqual(catalogueChoices("bolt_grade",[],data,cat).filter(x=>x.supported).map(x=>x.value),["4.6","8.8"]);
-  assert.equal(catalogueChoices("grade",[],{code_basis:"EUROCODE_EN1993_EN1992"},cat).length,2);
+  assert.deepEqual(catalogueChoices("grade",[],{code_basis:"EUROCODE_EN1993_EN1992"},cat)
+    .filter(x=>x.supported).map(x=>x.value).sort(),["S235","S275","S355"]);
   assert.equal(JSON.stringify(data),before);
 });
 

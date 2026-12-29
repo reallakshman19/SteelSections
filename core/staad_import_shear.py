@@ -18,8 +18,13 @@ def source_element(key, row, index, include_shear):
     modulus, shear_modulus = material["E"], material["G"]
     inertia_y, inertia_z = properties["IY"], properties["IZ"]
     axial_only = row.get("member_kind") == "TRUSS"
+    releases = np.asarray(row["release_start"] + row["release_end"], dtype=bool)
     ay, az = (properties.get("AY"), properties.get("AZ")) if include_shear and not axial_only else (None, None)
     if axial_only:
+        if releases[[0, 1, 2, 6, 7, 8]].any():
+            raise ValueError(f"Axial truss {key}: translational end releases need review")
+        # Legacy pinned-frame rotations already have no stiffness on this element.
+        releases = np.zeros(12, dtype=bool)
         stiffness = np.zeros((12, 12))
         stiffness[np.ix_((0, 6), (0, 6))] = modulus * area / length * np.array([[1, -1], [-1, 1]])
     else:
@@ -29,7 +34,7 @@ def source_element(key, row, index, include_shear):
         "Iy": inertia_y, "Iz": inertia_z, "Ay": ay, "Az": az, "axial_only": axial_only,
         "i": i, "j": j, "axes": axes, "T": np.kron(np.eye(4), axes), "k": stiffness,
         "idx": np.r_[np.arange(6*i, 6*i+6), np.arange(6*j, 6*j+6)],
-        "rel": np.asarray(row["release_start"] + row["release_end"], dtype=bool), "weight": 0.0,
+        "rel": releases, "weight": 0.0,
     }
 
 
@@ -80,6 +85,16 @@ def solve_spatial_actions(nodes, support_rows, mechanics, primaries, combination
             total += action_resultant({"mechanics": mechanics}, action, node_vectors)
             if action["kind"] == "JOINT":
                 nodal.append((index[str(action["node"])], np.asarray(action["force_kn"] + action["moment_knm"])))
+            elif action["kind"] == "THERMAL":
+                key = str(action["member"])
+                element = elements[key]
+                flexure = np.array([element["Iy"], element["Iz"]])
+                curvature = np.array([action["curvature_y_per_m"], action["curvature_z_per_m"]])
+                axial = element["A"] * action["axial_strain"]
+                resultants = element["E"] * np.r_[axial, 0.0, 0.0, 0.0, flexure * curvature]
+                local = equivalent.setdefault(key, np.zeros(12))
+                local[:6] -= resultants
+                local[6:] += resultants
             else:
                 key = str(action["member"])
                 member.extend((key, position, vector) for position, vector in member_actions(action, elements[key]["L"]))

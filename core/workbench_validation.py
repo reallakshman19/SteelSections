@@ -168,11 +168,34 @@ def validate_contract(model):
         active.update(l.actions_by_case)
     from core.workbench_actions import actions_at_target, authored_truss
     trusses = {m.id for m in model.members if authored_truss(m)}
+    temperatures = model.design_opts.get("timoshenko_temperature_loads", ())
+    check(isinstance(temperatures, (list, tuple)), "Member temperature loads require a list of named-case assignments")
+    if isinstance(temperatures, (list, tuple)) and temperatures:
+        check(method == "timoshenko" and bool(model.load_combinations),
+              "Member temperature loads require Linear Timoshenko and explicit load combinations")
+        fields = {"id", "member_id", "case_id", "alpha", "delta", "gradient_y", "gradient_z"}
+        temperature_ids = set()
+        for row in temperatures:
+            if not isinstance(row, dict) or set(row) != fields or not all(
+                    isinstance(row[field], str) and row[field].strip() for field in ("id", "member_id", "case_id")):
+                check(False, "Invalid member temperature load assignment")
+                continue
+            label = f"Temperature load {row['id']}"
+            check(row["id"] not in temperature_ids, f"{label}: duplicate ID")
+            temperature_ids.add(row["id"])
+            check(row["member_id"] in members and row["case_id"] in model.load_cases, f"{label}: choose a member and named load case")
+            differences = (row["delta"], row["gradient_y"], row["gradient_z"])
+            check(all(map(finite, differences)) and any(differences) and finite(row["alpha"]) and row["alpha"] > 0,
+                  f"{label}: enter finite temperature changes and a positive expansion coefficient")
+            check(row["member_id"] not in trusses or not any(differences[1:]),
+                  f"{label}: local temperature gradients require a frame member")
+            active.add(row["case_id"])
     if trusses:
         check(method in {"linear", "timoshenko"}, "Authored trusses require linear analysis and transfer member loads to their joints")
         for m in model.members:
             if m.id in trusses:
                 check(m.pinned and m.role != "sleeper", f"Truss {m.id} needs the axial member release basis")
+                check(not any(m.releases_i[:3] + m.releases_j[:3]), f"Truss {m.id}: translational end releases need review")
         for l in model.interface_loads:
             if l.target_type == "member" and l.target_id in trusses:
                 check(not any(actions_at_target(l, c).get(key, 0) for c in l.actions_by_case for key in ("MX", "MY", "MZ")),

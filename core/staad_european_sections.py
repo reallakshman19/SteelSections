@@ -13,9 +13,10 @@ from core.bs_sections import BSSection
 
 
 PUBLISHED_HE = "https://orangebook.arcelormittal.com/index.php/node/16"
-PUBLISHED_IPE = "https://sections.arcelormittal.com/repository2/Sections/Sections_MB_ArcelorMittal_FR_EN_DE_V2026-1.pdf"
+PUBLISHED_SECTIONS = "https://sections.arcelormittal.com/repository2/Sections/Sections_MB_ArcelorMittal_FR_EN_DE_V2026-1.pdf"
 PUBLISHED_UPN = "https://orangebook.arcelormittal.com/index.php/node/265"
 PUBLISHED_ANGLE = "https://steel.cnacss.com/en/bs/le/l-90x90x8/"
+PUBLISHED_ANGLE_SCI = "SCI P363 Blue Book B-47, EA 100x100x10 (principal axes)"
 REFERENCE_PREFIX = "STAAD European "
 
 
@@ -44,12 +45,15 @@ PROFILES = {
     "HE260A": Profile(250, 260, 7.5, 12.5, 86.8, 10450, 3668, 54.2, PUBLISHED_HE, root_mm=24),
     "HE280A": Profile(270, 280, 8, 13, 97.3, 13670, 4763, 63.5, PUBLISHED_HE, root_mm=24),
     "HE300A": Profile(290, 300, 8.5, 14, 113, 18260, 6310, 87.8, PUBLISHED_HE, root_mm=27),
+    "HE320A": Profile(310, 300, 9, 15.5, 124.4, 22920, 6985, 111.8, PUBLISHED_SECTIONS, root_mm=27),
     "HE340B": Profile(340, 300, 12, 21.5, 171, 36660, 9690, 263, PUBLISHED_HE, root_mm=27),
-    "IPE180": Profile(180, 91, 5.3, 8, 23.9, 1317, 101, 4.726, PUBLISHED_IPE, root_mm=9),
-    "IPE200": Profile(200, 100, 5.6, 8.5, 28.5, 1943, 142.3, 6.915, PUBLISHED_IPE, root_mm=12),
+    "HE360A": Profile(350, 300, 10, 17.5, 142.8, 33080, 7886, 153.3, PUBLISHED_SECTIONS, root_mm=27),
+    "IPE180": Profile(180, 91, 5.3, 8, 23.9, 1317, 101, 4.726, PUBLISHED_SECTIONS, root_mm=9),
+    "IPE200": Profile(200, 100, 5.6, 8.5, 28.5, 1943, 142.3, 6.915, PUBLISHED_SECTIONS, root_mm=12),
     "UPN140": Profile(140, 60, 7, 10, 20.4, 605, 62.7, 5.68, PUBLISHED_UPN, family="CHANNEL", root_mm=10),
     "UPN180": Profile(180, 70, 8, 11, 28, 1350, 114, 9.55, PUBLISHED_UPN, family="CHANNEL", root_mm=11),
     "L90X90X8": Profile(90, 90, 8, 8, 13.9, 43.057, 170.264, 3.28, PUBLISHED_ANGLE, family="ANGLE"),
+    "L100X100X10": Profile(100, 100, 10, 10, 19.2, 73.0, 280.0, 6.97, PUBLISHED_ANGLE_SCI, family="ANGLE"),
     "88.9X3.2CHS": Profile(88.9, 88.9, 3.2, 3.2, 8.62, 79.2, 79.2, 158.4,
                            "Pipe Support RMS Rev03 native section properties", family="CIRCULAR"),
 }
@@ -65,12 +69,15 @@ DESIGN_MODULI = {
     "HE260A": (836, 282.154, 920, 430),
     "HE280A": (1012.593, 340.214, 1112, 518),
     "HE300A": (1259.310, 420.667, 1383, 641),
+    "HE320A": (1479, 465.6, 1628, 709.7),
     "HE340B": (2156.471, 646, 2408, 986),
+    "HE360A": (1890, 525.7, 2088, 802.2),
     "IPE180": (146.333, 22.198, 166, 35),
     "IPE200": (194.3, 28.47, 220.6, 44.61),
     "UPN140": (86.429, 14.929, 103.2, 26.2),
     "UPN180": (150, 22.353, 180.1, 43),
     "L90X90X8": (26.754, 12.083, 48.158, 21.749),
+    "L100X100X10": (39.6, 18.3, None, None),
     "88.9X3.2CHS": (17.818, 17.818, 23.5, 23.5),
 }
 
@@ -89,12 +96,14 @@ def european_table_section(record):
     web, flange = profile.web_mm / 1000, profile.flange_mm / 1000
     area = profile.area_cm2 / 1e4
     if profile.family == "CIRCULAR":
-        ay = az = 5.488e-4
+        shear_areas = {"AY": 5.488e-4, "AZ": 5.488e-4}
+    elif designation == "L90X90X8":
+        shear_areas = {"AY": 4.8e-4, "AZ": 4.8e-4}
     elif profile.family == "ANGLE":
-        ay = az = 4.8e-4
+        # Published resistance properties do not give the native stiffness areas.
+        shear_areas = {}
     else:
-        ay = depth * web
-        az = 4 / 3 * width * flange
+        shear_areas = {"AY": depth * web, "AZ": 4 / 3 * width * flange}
     return {
         "designation": designation, "family": profile.family, "source": profile.source,
         "web_m": web, "flange_m": flange,
@@ -102,7 +111,7 @@ def european_table_section(record):
         "properties_si": {
             "AX": area, "IX": profile.torsion_cm4 / 1e8,
             "IY": profile.iy_cm4 / 1e8, "IZ": profile.iz_cm4 / 1e8,
-            "AY": ay, "AZ": az, "YD": depth, "ZD": width,
+            "YD": depth, "ZD": width, **shear_areas,
         },
     }
 
@@ -118,7 +127,9 @@ def source_design_section(mechanics):
         web, flange = reference["web_m"], reference["flange_m"]
         root = reference["root_radius_m"]
         provenance = reference["source"]
-        elastic_x, elastic_y, plastic_x, plastic_y = (value * 1e-6 for value in DESIGN_MODULI[name])
+        elastic_x, elastic_y, plastic_x, plastic_y = (
+            value * 1e-6 if value is not None else None for value in DESIGN_MODULI[name]
+        )
     elif geometry["kind"] == "PARAMETRIC_PIPE":
         outside, inside = geometry["outer_diameter_m"], geometry["inner_diameter_m"]
         name = f"PIPE OD {outside:g} ID {inside:g}"
@@ -159,7 +170,7 @@ def parametric_pipe_property(outside, inside, table_region=None):
 
 
 def _authoring_record(section, properties):
-    return {**asdict(section), "shear_area_y_m2": properties["AY"], "shear_area_z_m2": properties["AZ"]}
+    return {**asdict(section), "shear_area_y_m2": properties.get("AY"), "shear_area_z_m2": properties.get("AZ")}
 
 
 def is_european_reference(name):

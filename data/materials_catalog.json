@@ -58,14 +58,6 @@
         "gamma_s": 1.15
       },
       "steel_grades": {
-        "S235": {
-          "source": "EN 1993-1-1:2005 Table 3.1 and EN 1993-1-8:2005 Table 4.1",
-          "beta_w": 0.80,
-          "thickness_steps_mm": [
-            {"max_t_mm": 40.0, "fy_mpa": 235.0, "fu_mpa": 360.0},
-            {"max_t_mm": 80.0, "fy_mpa": 215.0, "fu_mpa": 360.0, "hot_finished_hollow_fu_mpa": 340.0}
-          ]
-        },
         "S275": {
           "source": "EN 10025-2 / BS EN 1993-1-1 Table 3.1",
           "beta_w": 0.85,

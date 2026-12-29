@@ -37,6 +37,7 @@ JOB_END = ('END', 'JOB', 'INFORMATION')
 MATERIAL_ENDS = {('END', 'DEFINE', 'MATERIAL'), ('END', 'MATERIAL'), ('END', 'MATERIAL', 'DEFINITION')}
 UBC_PARAMETERS = {'ZONE', 'I', 'RWX', 'RWZ', 'STYP', 'NA', 'NV', 'CT', 'PX', 'PZ'}
 DESIGN_LENGTHS = {'LY', 'LZ', 'UNL'}
+STRENGTH_ENVELOPE_TYPES = frozenset({'STRESS', 'STRENGTH'})
 DESIGN_PARAMETERS = DESIGN_LENGTHS | {
     'KY', 'KZ', 'DFF', 'CAN', 'RATIO', 'TRACK', 'BEAM', 'PY', 'FYLD', 'FU', 'DJ1', 'DJ2', 'TORSION', 'SGR',
     'UNF', 'C1', 'ALPHA', 'BETA',
@@ -359,7 +360,8 @@ def parse_staad(text: str) -> dict:
                     state = None
                     continue
                 idx = t.index('ENVELOPE')
-                if len(t) != idx + 4 or t[idx+2] != 'TYPE' or t[-1] not in ('STRESS', 'SERVICEABILITY'):
+                if (len(t) != idx + 4 or t[idx+2] != 'TYPE'
+                        or t[-1] not in STRENGTH_ENVELOPE_TYPES | {'SERVICEABILITY'}):
                     raise SourceError('Unsupported design envelope')
                 envelope = ident(t[idx+1])
                 if envelope in ir['design']['envelopes']:
@@ -369,7 +371,7 @@ def parse_staad(text: str) -> dict:
                 }
                 continue
             if t[:2] == ['LOAD', 'LIST']:
-                if t[2:3] == ['ENV']:
+                if t[2:3] in (['ENV'], ['ENVELOPE']):
                     if not ir['design']['envelopes']:
                         raise SourceError('Load list requires declared design envelopes')
                     ids = bounded_select(t[3:], ir['design']['envelopes'])
@@ -413,7 +415,8 @@ def parse_staad(text: str) -> dict:
                     continue
             headings={('JOINT','COORDINATES'):'nodes',('MEMBER','INCIDENCES'):'members',('CONSTANTS',):'constants',
                       ('MEMBER','RELEASE'):'releases',('MEMBER','TRUSS'):'trusses',('SUPPORTS',):'supports',
-                      ('JOINT','LOAD'):'joint_load',('MEMBER','LOAD'):'member_load'}
+                      ('JOINT','LOAD'):'joint_load',('MEMBER','LOAD'):'member_load',
+                      ('TEMP','LOAD'):'temperature_load',('TEMPERATURE','LOAD'):'temperature_load'}
             if tuple(t) in headings:state=headings[tuple(t)];rec['section']=state;continue
             if t[:2]==['MEMBER','PROPERTY']:
                 state='properties';table_region=' '.join(t[2:]) or None;rec['section']=state;continue
@@ -577,6 +580,17 @@ def parse_staad(text: str) -> dict:
                     if a not in DOF or a in vals:raise SourceError('Unsupported or duplicate joint load component')
                     vals[a]=numeric(b)*f*(l if a.startswith('M') else 1)
                 source_case()['joint'].extend({'node':i,'actions':vals,'record_id':r} for i in ids)
+            elif state == 'temperature_load':
+                idx = t.index('TEMP') if 'TEMP' in t else None
+                if idx is None or idx == 0 or len(t) - idx not in (2, 3, 4):
+                    raise SourceError('Member temperature load needs TEMP and up to three temperature differences')
+                ids = select(t[:idx], 'member')
+                values = [numeric(value) for value in t[idx+1:]]
+                delta, gradient_y, gradient_z = (values + [0.0, 0.0])[:3]
+                source_case().setdefault('temperature', []).extend(
+                    {'member': member, 'delta': delta, 'gradient_y': gradient_y, 'gradient_z': gradient_z,
+                     'record_id': r} for member in ids
+                )
             elif state=='member_load':
                 l,f=require_units();idx=next((i for i,v in enumerate(t) if v in ('CON','CMOM','UNI','TRAP')),None)
                 if idx is None:raise SourceError('Unsupported member load type')

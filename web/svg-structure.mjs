@@ -86,6 +86,8 @@ function finiteNumber(raw, label, {positive = false, ratio = false} = {}) {
   return n;
 }
 
+const supportSteelGrades = design => design.code_basis === "EUROCODE_EN1993_EN1992" ? ["S235", "S275", "S355"] : ["S275", "S355"];
+
 export function readSvgFrameGeometry(inp) {
   const typ = inp.support_type;
   if (!supportTypes.includes(typ)) throw Error("Unsupported support typology.");
@@ -617,7 +619,7 @@ export function renderStructureSvgModeller(opts) {
         });
       }));
 
-      addField("Steel Grade", mkSelect(["S275", "S355"], dgn.grade || "S275", (v) => {
+      addField("Steel Grade", mkSelect(supportSteelGrades(dgn), dgn.grade || "S275", (v) => {
         onAction({ kind: "update_model", target: selectedTarget, designPatch: { grade: v }, triggerSolve: true });
       }));
 
@@ -689,7 +691,7 @@ export function renderStructureSvgModeller(opts) {
           });
         }), true);
 
-        addField("Steel Grade", mkSelect(["S275", "S355"], dgn.grade || "S275", (v) => {
+        addField("Steel Grade", mkSelect(supportSteelGrades(dgn), dgn.grade || "S275", (v) => {
           onAction({ kind: "update_model", target: selectedTarget, designPatch: { grade: v }, triggerSolve: true });
         }));
 

@@ -75,7 +75,7 @@ def _author_properties(mechanics, members, design_lengths):
 
 
 def _load_schedule(mapped, nodes):
-    point, line, cases, provenance = [], [], {}, {}
+    point, line, temperature, cases, provenance = [], [], [], {}, {}
     for case_id, case in mapped["source_cases"].items():
         case_key = _primary_id(case_id)
         cases[case_key] = {"name": case["title"] or f"STAAD primary {case_id}", "category": "other",
@@ -93,6 +93,10 @@ def _load_schedule(mapped, nodes):
                 target = f'STAAD-M{action["member"]}'
                 member = mapped["mechanics"][str(action["member"])]
                 length = member["length_m"]
+                if kind == "THERMAL":
+                    temperature.append({"id": ident, "member_id": target, "case_id": case_key,
+                                        **{key: action[key] for key in ("alpha", "delta", "gradient_y", "gradient_z")}})
+                    continue
                 if kind == "LINE":
                     line.append({"id": ident, "member_id": target, "axes": "global",
                                  "start_ratio": action["start_m"] / length, "end_ratio": action["end_m"] / length,
@@ -107,7 +111,7 @@ def _load_schedule(mapped, nodes):
                           "target_id": target, "xyz_m": xyz, "station_ratio": ratio, "interface_kind": "shoe",
                           "action_reference": "target", "eccentricity_xyz_m": [0.0, 0.0, 0.0],
                           "actions_by_case": {case_key: dict(zip(ACTIONS, values))}})
-    return point, line, cases, provenance
+    return point, line, temperature, cases, provenance
 
 
 def rebuild_workbench(source):
@@ -130,7 +134,7 @@ def rebuild_workbench(source):
     for support in graph["supports"]:
         support.pop("source_record_id")
         support.pop("source_node_id")
-    point, line, cases, provenance = _load_schedule(mapped, nodes)
+    point, line, temperature, cases, provenance = _load_schedule(mapped, nodes)
     strength = {case for profile in profiles.values() for case in profile["cases"]}
     combinations = {"ULS": {}, "SLS": {}}
     for case_id, row in {**mapped["source_cases"], **mapped["result_combinations"]}.items():
@@ -161,5 +165,7 @@ def rebuild_workbench(source):
                          "action_provenance": provenance,
                      }},
     }
+    if temperature:
+        model["design_opts"]["timoshenko_temperature_loads"] = temperature
     validate_solve_ready(ProjectModel.from_dict(model))
     return model

@@ -19,7 +19,7 @@ def test_crlf_checkout_corruption_is_not_silently_accepted(tmp_path):
 
 
 def test_exact_pinned_catalogue_sources():
-    assert verify_catalogue_source_hashes(ROOT) == 9
+    assert verify_catalogue_source_hashes(ROOT) == 10
 
 @pytest.mark.parametrize("name", ["published_us_reference_r01.json", "generic_support_shapes_r02.json", "aisc_benchmark_manifest.json"])
 def test_catalogue_crlf_corruption_refused(tmp_path, name):

@@ -130,7 +130,7 @@ def map_geometry(ir,catalogue=None):
                 raise SourceError('Canonical local-axis projection mismatch')
         except (ValueError,SourceError) as exc:
             hold(str(exc),i,m['record_id']); R=None; angle=None
-        elastic_keys = ('E', 'G', 'POISSON', 'DENSITY')
+        elastic_keys = ('E', 'G', 'POISSON', 'DENSITY', 'ALPHA')
         mat = {k: r['value_si'] for k, r in c.items() if k in elastic_keys}
         source_material = None
         if assignment := c.get('MATERIAL'):

@@ -60,16 +60,19 @@ def _mechanics(model, nodes, sections):
             sec, embedded.get(sec.name, {}), reviewed.get(sec.name),
         )
         iy, iz = sec.Iyy, sec.Ixx
+        depth, width = sec.D, sec.B
         if member.rotated_90:
             iy, iz = iz, iy
             ay, az = az, ay
+            depth, width = width, depth
         start, end = nodes[member.ni_port], nodes[member.nj_port]
         mechanics[member.id] = {
             "source_nodes": [member.ni_port, member.nj_port],
             "length_m": member.length_m,
             "axes_rows_canonical": member_axes(start, end, member.rotation_deg).tolist(),
             "material_si": material, "member_kind": "TRUSS" if truss else "FRAME",
-            "properties_si": {"AX": sec.A, "IX": sec.J, "IY": iy, "IZ": iz, "AY": ay, "AZ": az},
+            "properties_si": {"AX": sec.A, "IX": sec.J, "IY": iy, "IZ": iz, "AY": ay, "AZ": az,
+                              "YD": depth, "ZD": width},
             "shear_area_basis": source,
             "release_start": _PINNED_I if member.pinned and not truss else list(member.releases_i),
             "release_end": _PINNED_J if member.pinned and not truss else list(member.releases_j),
@@ -78,6 +81,8 @@ def _mechanics(model, nodes, sections):
 
 
 def _primary_actions(model, mechanics, nodes, sections):
+    from core.staad_import_actions import member_temperature_action
+
     actions = defaultdict(list)
     for load in model.interface_loads:
         for case in load.actions_by_case:
@@ -100,6 +105,11 @@ def _primary_actions(model, mechanics, nodes, sections):
                 "start_kn_m": (transform @ row["start_kn_m"]).tolist(),
                 "end_kn_m": (transform @ row["end_kn_m"]).tolist(),
             })
+    for row in model.design_opts.get("timoshenko_temperature_loads", ()):
+        member = row["member_id"]
+        actions[row["case_id"]].append(member_temperature_action(
+            member, mechanics[member], row["alpha"], row["delta"], row["gradient_y"], row["gradient_z"],
+        ))
     if model.metadata.get("include_self_weight", True):
         for case in ("D", "H") if "H" in actions else ("D",):
             for member in model.members:
@@ -144,10 +154,11 @@ def _source_profile(profile, uls):
             any(not isinstance(case, str) or case not in uls for case in cases) or not _positive(limit)):
         raise ValueError("STAAD EC3 settings require named ULS cases and a positive utilization limit")
     required = {"torsion", "c1", "cm_major", "cm_minor"}
-    allowed = required | {"fy_mpa", "fu_mpa", "alpha", "beta"}
+    allowed = required | {"fy_mpa", "fu_mpa", "alpha", "beta", "beam"}
     if (not isinstance(options, dict) or not required <= options.keys() <= allowed or
             type(options["torsion"]) not in (int, float) or options["torsion"] not in (0, 1, 3) or
-            any(not _positive(value) for key, value in options.items() if key != "torsion")):
+            type(options.get("beam", 3)) is not int or options.get("beam", 3) not in (1, 2, 3) or
+            any(not _positive(value) for key, value in options.items() if key not in ("torsion", "beam"))):
         raise ValueError("Invalid STAAD EC3 strength factors or torsion option")
     return cases, limit, options
 

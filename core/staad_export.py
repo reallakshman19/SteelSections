@@ -60,6 +60,8 @@ def export_staad(raw, options=None):
         ready=validate_solve_ready(model)
         sections=ready["sections"]
     method=str(model.metadata.get("analysis_method","linear")).lower()
+    if not geometry and model.design_opts.get("timoshenko_temperature_loads"):
+        raise ValueError("STAAD action export requires member temperature load support; Geometry only is available.")
     nonlinear=method!="linear"
     unilateral=any(v is not None for s in model.supports for v in s.spring_directions.values())
     if not geometry and nonlinear and opts["source_method"]!="linear_snapshot":

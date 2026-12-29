@@ -16,16 +16,16 @@ export function mountStaadImport(host,{trigger,getModel,preview,solve,benchmark,
  const confirm=node(d,"input");confirm.type="checkbox";const confLabel=node(d,"label");confLabel.className="wb-staad-import-confirm";confLabel.append(confirm," I reviewed the holds and accept the current project code/grade as provisional target values, not source material.");
  const svg=d.createElementNS(NS,"svg");svg.setAttribute("viewBox","0 0 640 280");svg.setAttribute("role","img");svg.setAttribute("aria-label","STAAD source geometry preview");svg.classList.add("wb-staad-import-geometry");
  const detail=node(d,"p","Select a source member in the preview.");detail.setAttribute("aria-live","polite");
- const issueList=node(d,"div"),sourceList=node(d,"div"),caseList=node(d,"div"),resList=node(d,"div");
+ const issueList=node(d,"div"),sourceList=node(d,"div"),caseList=node(d,"div"),envelopeList=node(d,"div"),resList=node(d,"div");
  const resultCase=node(d,"select");resultCase.setAttribute("aria-label","Source elastic result case");const resultSelection=node(d,"p","Select a source member or support to inspect signed results.");
  const section=(label,content)=>{const box=node(d,"details");box.append(node(d,"summary",label),content);return box};
  const header=node(d,"div");header.className="wb-staad-import-head";header.append(title,close);
  actions.append(parse,run,apply,receipt,resultFile);
  if(rebuild&&onRebuild)apply.after(assemble);
- dialog.append(header,info,choose,benchBar,status,summary,svg,detail,section("Holds and source-line links",issueList),section("Source command coverage",sourceList),section("Load cases and result combinations",caseList),section("Source elastic results (not code checks)",resList),confLabel,actions);
+ dialog.append(header,info,choose,benchBar,status,summary,svg,detail,section("Holds and source-line links",issueList),section("Source command coverage",sourceList),section("Load cases and result combinations",caseList),section("Design envelopes",envelopeList),section("Source elastic results (not code checks)",resList),confLabel,actions);
  host.append(dialog);
  let epoch=0,current=null,result=null,busy=false,selection=null;
- const reset=()=>{current=result=null;selection=null;resultCase.replaceChildren();resultSelection.textContent="Select a source member or support to inspect signed results.";summary.textContent="";svg.replaceChildren();detail.textContent="Select a source member in the preview.";issueList.replaceChildren();sourceList.replaceChildren();caseList.replaceChildren();resList.replaceChildren();confirm.checked=false;buttons()};
+ const reset=()=>{current=result=null;selection=null;resultCase.replaceChildren();resultSelection.textContent="Select a source member or support to inspect signed results.";summary.textContent="";svg.replaceChildren();detail.textContent="Select a source member in the preview.";issueList.replaceChildren();sourceList.replaceChildren();caseList.replaceChildren();envelopeList.replaceChildren();resList.replaceChildren();confirm.checked=false;buttons()};
  function buttons(){
   parse.disabled=busy||!choose.files?.length;loadBenchmark.disabled=busy;
   run.disabled=busy||!current?.reply?.mapped?.source_elastic_ready;
@@ -70,6 +70,14 @@ export function mountStaadImport(host,{trigger,getModel,preview,solve,benchmark,
   issueList.replaceChildren(node(d,"p",mapped.holds.length+" analysis holds; "+mapped.design_gaps.length+" design review items. First 100 shown; full receipt downloadable."),ul);
   if(reply.draft_error)issueList.append(node(d,"p",reply.draft_error));
   sourceList.replaceChildren(node(d,"p",JSON.stringify(source.coverage)));for(const r of source.records.slice(0,100))sourceList.append(node(d,"p","Line "+r.line_start+"–"+r.line_end+" | "+r.disposition+" | "+r.text));
+  const envelopes=Object.entries(source.design?.envelopes??{});
+  envelopeList.replaceChildren();
+  if(!envelopes.length)envelopeList.append(node(d,"p","No design envelopes were resolved from the source."));
+  for(const [id,envelope] of envelopes){
+   const record=source.records[envelope.record_id-1];
+   const line=record?" | line "+record.line_start:"";
+   envelopeList.append(node(d,"p",id+" | "+envelope.type+" | cases "+envelope.case_ids.join(", ")+line));
+  }
   caseList.replaceChildren();for(const [id,c] of Object.entries({...mapped.source_cases,...mapped.result_combinations}))caseList.append(node(d,"p",id+" | "+c.kind+" | "+c.title+" | "+JSON.stringify(c.action_factors)));
  }
  function dismiss(){epoch++;busy=false;reset();choose.value="";status.textContent="Choose a local STAAD command file.";dialog.close();trigger.focus()}

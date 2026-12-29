@@ -1,5 +1,6 @@
 // Review existing canonical generators without making a live model edit.
 import {createWorkbenchStore} from "./workbench-store.mjs";
+import {resolveCanvasSection} from "./workbench-canvas-authoring.mjs";
 import {staleConnections} from "./workbench-connection-freshness.mjs";
 import {inspectWorkbenchHealth} from "./workbench-health.mjs";
 const kinds=["members","joint_ports","supports","interface_loads","foundations","sleepers","array_instances"];
@@ -41,7 +42,18 @@ const key=x=>JSON.stringify([x.kind,x.id,x.target]);
 const issueKey=x=>JSON.stringify([x.code,x.collection,x.id,x.related]);
 export function stageArrayGeometry(base,definition,stations,options={}){
   const isolated=createWorkbenchStore(base);
-  const id=isolated.buildSectionArray(definition,stations,options),model=isolated.getModel(),diff=geometryDiff(base,model);
+  const id=isolated.buildSectionArray(definition,stations,options),model=isolated.getModel();
+  const instances=(model.array_instances||[]).filter(x=>x.array_def_id===id);
+  const instIds=new Set(instances.map(i=>i.id));
+  const arrayMembers=(model.members||[]).filter(x=>x.provenance?.array_def_id===id||instIds.has(x.provenance?.array_instance_id));
+  const catalogue=options.sectionCatalogue??[];
+  const available=new Set(catalogue.map(row=>row.name));
+  for(const section of new Set(arrayMembers.map(member=>member.section))){
+    if(!available.has(section))continue;
+    const {customSection}=resolveCanvasSection(catalogue,model,section);
+    if(customSection)model.custom_sections=[...(model.custom_sections??[]),customSection];
+  }
+  const diff=geometryDiff(base,model);
   const old=new Set(danglingReferences(base).map(key)),blocked=danglingReferences(model).filter(x=>!old.has(key(x))).map(x=>x.kind+" "+x.id+" → "+x.target);
   const prior=inspectWorkbenchHealth(base),after=inspectWorkbenchHealth(model),prevIssues=new Set(prior.issues.map(issueKey));
   const newIssues=after.issues.filter(x=>!prevIssues.has(issueKey(x)));
@@ -61,9 +73,7 @@ export function stageArrayGeometry(base,definition,stations,options={}){
   const warnings=newIssues.filter(x=>x.severity==="warning").map(x=>x.code+" · "+(x.id||"model")+" · "+x.detail);
   for(const [id,end] of staleConnections(base,model))
     warnings.push("Existing connection basis changed · "+id+" "+end+" · re-solve and reconfirm physical detail.");
-  const instances=(model.array_instances||[]).filter(x=>x.array_def_id===id);
-  const instIds=new Set(instances.map(i=>i.id));
-  const allLines=(model.members||[]).filter(x=>x.provenance?.array_def_id===id||instIds.has(x.provenance?.array_instance_id)).map(m=>line(m,"retained"));
+  const allLines=arrayMembers.map(m=>line(m,"retained"));
   const selectedDef=(model.array_defs||[]).find(x=>x.id===id);
   return {id,model,base,diff,blocked:[...new Set(blocked)],warnings,instances,allLines,plane:selectedDef.plane,requiresReview:warnings.some(x=>x.startsWith("COINCIDENT_INDEPENDENT_PORTS")||x.startsWith("Existing connection basis changed"))||diff.changes.members.removed.length>0||diff.changes.supports.removed.length>0||diff.changes.interface_loads.changed.length>0};
 }

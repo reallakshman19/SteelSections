@@ -16,6 +16,14 @@ def _load_json(filename: str) -> dict:
 
 
 MATERIALS_CATALOG: dict = _load_json("materials_catalog.json")
+_S235_FILE = "materials_ec3_s235.json"
+_S235_BASIS = "EUROCODE_EN1993_EN1992"
+_s235 = _load_json(_S235_FILE)
+if (_s235.get("schema"), _s235.get("code_basis"), _s235.get("grade")) != (
+    "steel-sections/material-grade-extension/v1", _S235_BASIS, "S235"
+):
+    raise ValueError("Invalid Eurocode S235 material extension")
+MATERIALS_CATALOG["bases"][_S235_BASIS]["steel_grades"]["S235"] = _s235["properties"]
 ANCHORS_CATALOG: dict = _load_json("anchors_eta_catalog.json")
 
 
@@ -26,12 +34,13 @@ _CATALOG_FILES = {
 }
 
 
-def catalog_sha256_bundle() -> dict[str, str]:
-    """Model/cache catalogue identity: normalise only CRLF to LF, not content."""
-    return {
-        key: hashlib.sha256((_DATA_DIR / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-        for key, name in _CATALOG_FILES.items()
-    }
+def catalog_sha256_bundle(*, code_basis: str = "", grade: str = "") -> dict[str, str]:
+    """Bind a material extension only when its grade is selected."""
+    inputs = {key: (_DATA_DIR / name).read_bytes().replace(b"\r\n", b"\n")
+              for key, name in _CATALOG_FILES.items()}
+    if code_basis == _S235_BASIS and str(grade).upper() == "S235":
+        inputs["materials_sha256"] += b"\0" + (_DATA_DIR / _S235_FILE).read_bytes().replace(b"\r\n", b"\n")
+    return {key: hashlib.sha256(data).hexdigest() for key, data in inputs.items()}
 
 
 def catalog_raw_sha256_bundle() -> dict[str, str]:

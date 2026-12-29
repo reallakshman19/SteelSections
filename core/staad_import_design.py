@@ -9,6 +9,7 @@ import numpy as np
 from core.eurocode_check import check_member_ec3
 from core.open_section_warping import sectorial_properties
 from core.staad_european_sections import source_design_section
+from core.staad_import import STRENGTH_ENVELOPE_TYPES
 from core.staad_import_actions import map_actions
 
 
@@ -18,12 +19,12 @@ GRADES = {0: 'S235', 1: 'S275', 2: 'S355'}
 def _strength_cases(load_list, envelopes):
     if not load_list:
         return ()
-    strength = {str(case) for envelope in envelopes.values() if envelope['type'] == 'STRESS'
+    strength = {str(case) for envelope in envelopes.values() if envelope['type'] in STRENGTH_ENVELOPE_TYPES
                 for case in envelope['case_ids']}
     if 'case_ids' in load_list:
         return [str(case) for case in load_list['case_ids'] if str(case) in strength]
     selected = [envelopes.get(key, envelopes.get(str(key), {})) for key in load_list.get('envelope_ids', ())]
-    return list(dict.fromkeys(str(case) for envelope in selected if envelope.get('type') == 'STRESS'
+    return list(dict.fromkeys(str(case) for envelope in selected if envelope.get('type') in STRENGTH_ENVELOPE_TYPES
                               for case in envelope['case_ids']))
 
 
@@ -33,7 +34,7 @@ def _local_primary_actions(mapped):
         members = defaultdict(list)
         for action in data['actions']:
             kind = action['kind']
-            if kind == 'JOINT':
+            if kind in ('JOINT', 'THERMAL'):
                 continue
             member = str(action['member'])
             axes = np.asarray(mapped['mechanics'][member]['axes_rows_canonical'])
@@ -70,10 +71,37 @@ def _section_actions(station, length, end_actions, loads, *, before_point=False)
     return -force, -moment
 
 
+def _max_mz_station(length, end_actions, loads):
+    """Find the peak absolute local Mz at boundaries and exact shear zeros."""
+    boundaries = sorted({0.0, length, *(point for _, (_, start, end, _, _) in loads
+                                        for point in (start, end) if point is not None)})
+    candidates = {(station, False) for station in boundaries}
+    candidates.update((start, True) for _, (kind, start, _, _, _) in loads
+                      if kind == 'CMOM' and 0 < start < length)
+    for start, end in zip(boundaries, boundaries[1:]):
+        shear = -_section_actions(start, length, end_actions, loads)[0][1]
+        intensity = gradient = 0.0
+        for factor, (kind, first, last, a, b) in loads:
+            if kind == 'LINE' and first <= start < last:
+                slope = (b[1] - a[1]) / (last - first)
+                intensity += factor * (a[1] + slope * (start - first))
+                gradient += factor * slope
+        for root in np.polynomial.polynomial.polyroots([shear, intensity, gradient / 2]):
+            if np.isreal(root) and 0 < root.real < end - start:
+                candidates.add((start + root.real, False))
+
+    def abs_mz(candidate):
+        station, before_point = candidate
+        return abs(_section_actions(station, length, end_actions, loads, before_point=before_point)[1][2])
+
+    return max(sorted(candidates), key=abs_mz)
+
+
 def _member_settings(row, settings):
     grade = GRADES.get(settings.get('SGR', 0))
     mode = settings.get('TORSION', 0)
-    if grade is None or mode not in (0, 1, 3) or settings.get('BEAM', 3) != 3:
+    beam = settings.get('BEAM', 3)
+    if grade is None or mode not in (0, 1, 3) or beam not in (1, 2, 3):
         raise ValueError('Source grade, detailed warping or section-check stations are outside the strength screening profile')
     if settings.get('PY', 0) and settings.get('FYLD', 0) and settings['PY'] != settings['FYLD']:
         raise ValueError('Conflicting source design yield strengths')
@@ -97,6 +125,8 @@ def _member_settings(row, settings):
         'cm_major': 0.9 if major_k > 1 else 1.0,
         'cm_minor': 0.9 if minor_k > 1 else 1.0,
     }
+    if beam != 3:
+        options['beam'] = int(beam)
     for key in ('ALPHA', 'BETA'):
         if key in settings:
             options[key.lower()] = settings[key]
@@ -162,6 +192,11 @@ def _station_checks(member, row, section, grade, forces, cases, solution, factor
         stations = {(length * index / 13, False) for index in range(14)}
         if options is not None and not axial_only:
             case_options = {**options, **_case_moment_factors(row, end_actions, loads, supports, major, minor)}
+        beam = options.get('beam', 3) if options is not None else 3
+        if beam == 1:
+            stations = {_max_mz_station(length, end_actions, loads)}
+        elif beam == 2:
+            stations = {(0.0, False), (length, False), _max_mz_station(length, end_actions, loads)}
         if options is None:
             # Include exact action boundaries and both interior faces of each
             # point action in the general Workbench screen.
@@ -206,7 +241,7 @@ def _governing_member(member, row, section, settings, cases, solution, factors, 
 
 
 def screen_source_ec3(source, solution):
-    """Screen the source STRESS selections and preserve incomplete design coverage."""
+    """Screen source strength selections and preserve incomplete design coverage."""
     design = source.get('design', {})
     if not design.get('parameter_sets'):
         return {'status': 'NO_SOURCE_DESIGN', 'members': {}, 'holds': []}

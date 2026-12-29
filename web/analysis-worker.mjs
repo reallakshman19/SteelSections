@@ -187,6 +187,7 @@ const sourcePaths = [
   "data/industrial_qualification_r24.json",
   "data/material_stiffness_reference.json",
   "data/materials_catalog.json",
+  "data/materials_ec3_s235.json",
   "data/published_supplement_r01.json",
   "data/published_supplement_r02.json",
   "data/published_us_reference_r01.json",

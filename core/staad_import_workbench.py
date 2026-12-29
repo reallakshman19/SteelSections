@@ -24,6 +24,8 @@ def stage_workbench(ir,basis,*,mapped=None):
         for index,r in enumerate(c['actions'],1):
             ident=f'STAAD-{cid}-{index}'
             # Keep primary action bases separate. Repeat/result definitions are held in metadata.
+            if r['kind'] == 'THERMAL':
+                continue  # Preserved in source case metadata on the provisional draft.
             if r['kind']=='JOINT':
                 target=f"STAAD-N{r['node']}";pt=nodes[r['node']];ratio=None;kind='port'
                 actions=r['force_kn']+r['moment_knm']

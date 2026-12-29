@@ -15,6 +15,25 @@ MAX_EXPANDED_ACTIONS=350_000
 AXIS=('X','Y','Z')
 
 
+def member_temperature_action(member, mechanics, alpha, delta, gradient_y, gradient_z):
+    """Convert uniform member temperatures to axial strain and local curvatures."""
+    if type(alpha) not in (int, float) or not math.isfinite(alpha) or alpha <= 0:
+        raise SourceError('TEMP needs a positive material ALPHA per temperature unit')
+    if mechanics.get('member_kind') == 'TRUSS' and (gradient_y or gradient_z):
+        raise SourceError('Thermal bending gradients require a frame member')
+    properties = mechanics['properties_si']
+    depth, width = properties.get('YD', 0), properties.get('ZD', 0)
+    if (gradient_y and depth <= 0) or (gradient_z and width <= 0):
+        raise SourceError('TEMP bending gradients require positive member YD and ZD in the affected directions')
+    strains = (alpha * delta, alpha * gradient_z / width if gradient_z else 0.0,
+               -alpha * gradient_y / depth if gradient_y else 0.0)
+    if not all(map(math.isfinite, strains)):
+        raise SourceError('Nonfinite member thermal strain')
+    return {'kind': 'THERMAL', 'member': member, 'axial_strain': strains[0],
+            'curvature_y_per_m': strains[1], 'curvature_z_per_m': strains[2],
+            'alpha': alpha, 'delta': delta, 'gradient_y': gradient_y, 'gradient_z': gradient_z}
+
+
 def _zero_ubc_application(case, definition):
     application = case.get('ubc')
     return (
@@ -43,7 +62,7 @@ def _qualify_analysis_stages(ir, primaries, hold):
         for case_id in case_ids:
             case = primaries[int(case_id)]
             if not _zero_ubc_application(case, ir.get('ubc_definition')) or any(
-                case.get(key) for key in ('joint', 'member', 'selfweight', 'repeat_factors', 'wind', 'oneway')
+                case.get(key) for key in ('joint', 'member', 'selfweight', 'repeat_factors', 'wind', 'oneway', 'temperature')
             ):
                 hold('Only explicit zero UBC cases are qualified before CHANGE')
                 return
@@ -121,6 +140,15 @@ def map_actions(ir,catalogue=None):
                          'start_kn_m':vector(r['axis'],wa,m).tolist(),
                          'end_kn_m':vector(r['axis'],wb,m).tolist(),'source_record_id':r['record_id']})
             except (ValueError,SourceError) as exc:hold(str(exc),r['record_id'])
+        for r in c.get('temperature', ()):
+            m = r['member']
+            element = mechanics[str(m)]
+            try:
+                thermal = member_temperature_action(m, element, element['material_si'].get('ALPHA'),
+                                                    r['delta'], r['gradient_y'], r['gradient_z'])
+                add({**thermal, 'source_record_id': r['record_id']})
+            except SourceError as exc:
+                hold(str(exc), r['record_id'])
         for r in c.get('wind', ()):
             profile = ir['wind_profiles'].get(r['profile'], ir['wind_profiles'].get(str(r['profile'])))
             generation_budget -= len(mechanics) * (1 + len(profile.get('heights_m', ())) if profile else 1)
@@ -193,12 +221,16 @@ def map_actions(ir,catalogue=None):
         draft['source_elastic_method'] = 'LINEAR_3D_TIMOSHENKO'
     elif has_trusses:
         draft['source_elastic_method'] = 'LINEAR_3D_EULER_BERNOULLI_WITH_TRUSS'
+    elif any(row['kind'] == 'THERMAL' for case in cases.values() for row in case['actions']):
+        draft['source_elastic_method'] = 'LINEAR_3D_EULER_BERNOULLI_WITH_TEMPERATURE'
     else:
         draft['source_elastic_method'] = 'LINEAR_3D_EULER_BERNOULLI_PYNITE'
     return draft
 
 def action_resultant(draft,row,nodes=None):
     """Signed global force and moment about canonical origin, exact line integral."""
+    if row['kind'] == 'THERMAL':
+        return np.zeros(6)
     if nodes is None:
         nodes={p['provenance']['source_node_id']:np.array(p['xyz_m']) for p in draft['geometry']['joint_ports']}
     if row['kind']=='JOINT':

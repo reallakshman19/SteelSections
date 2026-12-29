@@ -544,7 +544,7 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
 
 def compute_model_hashes(model: ProjectModel) -> dict[str, str]:
     """Separate geometry, stiffness, and load SHA-256 signatures for cache & provenance custody."""
-    cat_bundle = catalog_sha256_bundle()
+    cat_bundle = catalog_sha256_bundle(code_basis=model.code_basis, grade=model.grade)
     geom_obj = {
         "grid": asdict(model.grid),
         "array_defs": [asdict(a) for a in model.array_defs],

@@ -10,8 +10,11 @@ const categories = {
 };
 
 export function actionCaseIds(model) {
-  return new Set([...(model.interface_loads ?? []), ...(model.member_line_loads ?? [])]
-    .flatMap(load => Object.keys(load.actions_by_case ?? {})));
+  const temperatures = model.design_opts?.timoshenko_temperature_loads;
+  const memberCases = Array.isArray(temperatures) ? temperatures.map(load => load.case_id) : [];
+  const mechanicalCases = [...(model.interface_loads ?? []), ...(model.member_line_loads ?? [])]
+    .flatMap(load => Object.keys(load.actions_by_case ?? {}));
+  return new Set([...mechanicalCases, ...memberCases]);
 }
 
 export function knownLoadCaseIds(model) {

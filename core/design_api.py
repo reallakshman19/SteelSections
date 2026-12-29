@@ -438,7 +438,7 @@ def design_json(payload):
     fail=("FAIL" in statuses or res["defl_ok"] is False or res["elastic_stability"]["status"]=="FAIL"
           or res["coupled_member_ltb"]["status"]=="FAIL")
     status="FAIL" if fail else "ERROR" if "ERROR" in statuses else "NOT_EVALUATED" if incomplete else "REVIEW"
-    cat_bundle=catalog_sha256_bundle()
+    cat_bundle=catalog_sha256_bundle(code_basis=code_basis, grade=grade)
     catalogue_hash=cat_bundle["sections_sha256"]
     joint_styles=opts.get("joint_styles")
     if joint_styles is not None:

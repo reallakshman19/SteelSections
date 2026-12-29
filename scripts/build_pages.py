@@ -52,7 +52,8 @@ def build_steel_bundle(root: Path, out_zip: Path) -> int:
 # separately reviewed manifest/digest change; never repair bytes in the build.
 CATALOGUE_PINNED_SOURCES = {
     "bs_sections_catalog.csv": "5cdeb1a857595e6b04668a2a555412851ecb677189fe37111a7ddf340b2b7e18",
-    "materials_catalog.json": "a0a9b9e163e86dfce8f8b424c925ccbe1a038599ab36b59b496022aaf7d61922",
+    "materials_catalog.json": "f63f40849de7f8fd85dfa29d5d5305cf2d22f32905c75d28892c77906b4523a2",
+    "materials_ec3_s235.json": "a9c492dffcad07c31017b2e470586314f9323906614a7cf46bf63f7a70afeeec",
     "anchors_eta_catalog.json": "17fd2c1756be51631c9cfa0846965a7070f59c1e87c04bf31b489c602b5bed47",
     "published_supplement_r01.json": "7a3a97fac2078080d7d0fd007b7827c469b7e30b8cc78fa34b48b0911ff79605",
     "published_supplement_r02.json": "e1d91999b3bc637bff665b56f11d29e79edbc4e8a9b03f0f2dd99f84b23ec6a2",

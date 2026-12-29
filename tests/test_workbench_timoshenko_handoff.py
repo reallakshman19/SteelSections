@@ -31,6 +31,37 @@ def _solve(model):
     return json.loads(design_json(json.dumps({"command": "workbench_solve", "workbench": model})))
 
 
+def test_beam_station_finds_the_shear_zero_under_a_triangular_load():
+    import numpy as np
+    from core.staad_import_design import _max_mz_station
+
+    # Simply supported 4 m member with a 0–12 kN/m downward load.
+    local_end_actions = [0, 8, 0, 0, 0, 0] + [0, 16, 0, 0, 0, 0]
+    loads = [(1, ("LINE", 0.0, 4.0, np.zeros(3), np.array([0, -12, 0])))]
+    station, before_point = _max_mz_station(4, local_end_actions, loads)
+    assert station == pytest.approx((16 / 3) ** 0.5)
+    assert not before_point
+
+
+def test_workbench_member_temperature_changes_displacement_and_analysis_hash():
+    model, _ = _cantilever()
+    previous = _solve(model)["input_sha256"]
+    model["load_cases"] = {"TH": {"name": "Uniform heating", "category": "thermal", "zero": False}}
+    model["load_combinations"]["ULS"]["Thermal strength"] = {"TH": 1.5}
+    model["load_combinations"]["SLS"]["Thermal service"] = {"TH": 1.0}
+    model["design_opts"]["timoshenko_temperature_loads"] = [
+        {"id": "TH-M", "member_id": "M", "case_id": "TH", "alpha": 12e-6, "delta": 50,
+         "gradient_y": 0, "gradient_z": 0},
+    ]
+    reply = _solve(model)
+    assert reply["input_sha256"] != previous
+    assert reply["result"]["node_displacements_all"]["Thermal service"]["B"][0] == pytest.approx(0.0012)
+    assert reply["result"]["equilibrium_by_combo"]["Thermal strength"]["status"] == "PASS"
+    model["metadata"]["analysis_method"] = "p_delta"
+    with pytest.raises(ValueError, match="Member temperature loads require Linear Timoshenko"):
+        _solve(model)
+
+
 def test_linear_timoshenko_point_and_line_actions_feed_named_ec3_check():
     model, section = _cantilever()
     reply = _solve(model)
@@ -57,6 +88,27 @@ def test_linear_timoshenko_point_and_line_actions_feed_named_ec3_check():
     changed = _solve(model)
     assert changed["input_sha256"] != reply["input_sha256"]
     assert changed["result"]["steel_design"]["members"]["M"]["Status"] == "FAIL"
+
+
+def test_ui_authored_truss_survives_timoshenko_release_recovery():
+    model, _ = _cantilever()
+    member = model["members"][0]
+    member.update(pinned=True, releases_i=[False, False, False, True, True, True],
+                  releases_j=[False, False, False, False, True, True],
+                  provenance={"analysis_member_kind": "TRUSS"})
+    model["supports"].append({"id": "SB", "port_id": "B", "xyz_m": [2, 0, 0],
+                              "restraint_6dof": [False, True, True, False, False, False]})
+    model["interface_loads"][0]["actions_by_case"]["D"]["FX"] = 12
+    result = _solve(model)["result"]
+    assert result["reactions"]["A"]["ULS_combos"]["C"]["Fx_kn"] == pytest.approx(-18)
+    check = result["steel_design"]["members"]["M"]["concurrent_demands"]
+    assert check["F_tens_kn"] == pytest.approx(18)
+    assert check["Mx_knm"] == check["My_knm"] == 0
+    assert all(case["status"] == "PASS" for case in result["equilibrium_by_combo"].values())
+
+    member["releases_i"][0] = True
+    with pytest.raises(ValueError, match="translational end releases"):
+        _solve(model)
 
 
 def test_locked_sections_require_elastic_shear_areas_and_use_reviewed_pair():

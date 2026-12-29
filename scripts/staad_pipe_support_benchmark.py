@@ -17,7 +17,7 @@ import re
 import struct
 
 from core.design_api import design_json
-from core.staad_import import SourceError
+from core.staad_import import STRENGTH_ENVELOPE_TYPES, SourceError
 
 
 INCH_M = 0.0254
@@ -190,7 +190,7 @@ def critical_displacements(path, cases, native, solved):
 
 def compare_ec3(source, result, anl, source_path):
     strength_cases = {str(case) for envelope in source["design"]["envelopes"].values()
-                      if envelope["type"] == "STRESS" for case in envelope["case_ids"]}
+                      if envelope["type"] in STRENGTH_ENVELOPE_TYPES for case in envelope["case_ids"]}
     references = {}
     native_failed = set()
     text = anl.decode("cp1252", errors="replace").replace("\r\n", "\n")
