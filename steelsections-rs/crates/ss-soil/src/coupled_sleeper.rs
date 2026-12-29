@@ -775,7 +775,7 @@ fn solve_single_coupled_mesh(
         let g = idx * 6;
         let seat = seat_by_joint.contains_key(&joint.id);
         let mut w = [0.0; 6];
-        for d in 0..6 {
+        for (d, component) in w.iter_mut().enumerate() {
             let i = g + d;
             let ground = frame_fixed[i] && !frame_gauge[i];
             let support = ground || (seat && d == 1);
@@ -788,7 +788,7 @@ fn solve_single_coupled_mesh(
             if d == 1 && !seat {
                 sum_non_seat_rx_up_kn += reaction;
             }
-            w[d] = f_frame_full[i] + reaction;
+            *component = f_frame_full[i] + reaction;
         }
         let [x, y, z] = joint.coords_m;
         frame_length_scale = frame_length_scale.max(x.abs()).max(y.abs()).max(z.abs());
