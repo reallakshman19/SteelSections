@@ -2,6 +2,7 @@ pub mod coupled_sleeper;
 pub mod footing;
 pub mod reserved_scopes;
 pub mod sleeper;
+pub mod transport;
 
 use serde::{Deserialize, Serialize};
 use ss_ir::{Diagnostic, DiagnosticCode, Severity};

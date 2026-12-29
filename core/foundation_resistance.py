@@ -181,6 +181,12 @@ def assess_coupled(model, studies, hashes, uls, sls, coverage):
     if set(uls)&set(sls):groups={}
     incomplete=str(coverage.get("design_basis_status","")).startswith("HOLD_")
     for sid,study in studies.items():
+        if study.get("backend") == "rust":
+            study["foundation_resistance"] = {
+                "status": "NOT_EVALUATED", "cases": {},
+                "reason": "Rust coupled sleeper response is qualified for soil contact review only",
+            }
+            continue
         study["resistance_study_basis_sha256"]=basis
         study["resistance_case_groups"]=groups
         record=reviewed.get(sid) if isinstance(reviewed,dict) else None

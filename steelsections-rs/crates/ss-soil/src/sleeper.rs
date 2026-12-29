@@ -57,11 +57,17 @@ pub struct SleeperSolveReceipt {
     pub max_settlement_m: f64,
     pub max_uplift_m: f64,
     pub max_moment_knm: f64,
+    /// Signed extrema follow the Workbench Winkler cut-action convention.
+    pub moment_min_knm: f64,
+    pub moment_max_knm: f64,
     pub max_shear_kn: f64,
+    /// Conservative independent-sleeper shear bound including the local uniform-weight allowance.
+    pub max_shear_with_weight_allowance_kn: f64,
     pub total_applied_down_kn: f64,
     pub total_soil_reaction_kn: f64,
     pub end_pin_reactions_up_kn: [f64; 2],
     pub force_balance_err_kn: f64,
+    pub moment_balance_err_knm: f64,
 }
 
 /// Generates a sorted 1D sleeper mesh guaranteed to contain `0.0`, `length_m`, and every pinned coordinate.
@@ -159,11 +165,15 @@ pub fn solve_standalone_winkler_sleeper(
             max_settlement_m: 0.0,
             max_uplift_m: 0.0,
             max_moment_knm: 0.0,
+            moment_min_knm: 0.0,
+            moment_max_knm: 0.0,
             max_shear_kn: 0.0,
+            max_shear_with_weight_allowance_kn: 0.0,
             total_applied_down_kn: 0.0,
             total_soil_reaction_kn: 0.0,
             end_pin_reactions_up_kn: [0.0; 2],
             force_balance_err_kn: f64::INFINITY,
+            moment_balance_err_knm: f64::INFINITY,
         };
     }
     let mut pinned = spec.seat_positions_m.clone();
@@ -206,7 +216,6 @@ pub fn solve_standalone_winkler_sleeper(
 
     // Assemble consistent RHS vector (downward positive)
     let mut rhs = vec![0.0_f64; n_dofs];
-    let mut total_applied = 0.0_f64;
     if include_self_weight {
         let w_sw = spec.unit_weight_kn_m3 * spec.cross_section_area_m2;
         for e in 0..n_elems {
@@ -217,7 +226,6 @@ pub fn solve_standalone_winkler_sleeper(
             rhs[e * 2 + 1] += m_end;
             rhs[(e + 1) * 2] += f_half;
             rhs[(e + 1) * 2 + 1] -= m_end;
-            total_applied += w_sw * len;
         }
     }
     for ld in loads {
@@ -228,7 +236,6 @@ pub fn solve_standalone_winkler_sleeper(
             .min_by(|(_, a), (_, b)| (**a - ld.x_m).abs().total_cmp(&(**b - ld.x_m).abs()))
         {
             rhs[idx * 2] += ld.p_down_kn;
-            total_applied += ld.p_down_kn;
         }
     }
 
@@ -273,86 +280,125 @@ pub fn solve_standalone_winkler_sleeper(
         active = next_active;
     }
 
-    // Post-process bearing pressure, contact ratio, internal shear & bending moment
-    let mut settlement_m = Vec::with_capacity(n_nodes);
-    let mut bearing_pressure_kpa = Vec::with_capacity(n_nodes);
-    let mut contact_len = 0.0_f64;
-    let mut total_soil_rx = 0.0_f64;
-    let (mut max_q, mut max_settle, mut max_uplift) = (0.0_f64, 0.0_f64, 0.0_f64);
-
-    for i in 0..n_nodes {
-        let w = u[i * 2];
-        settlement_m.push(w);
-        if active[i] && w > 0.0 {
-            let q = spec.subgrade_modulus.0 * w;
-            bearing_pressure_kpa.push(q);
-            max_q = max_q.max(q);
-            max_settle = max_settle.max(w);
-            contact_len += trib[i];
-            total_soil_rx += q * spec.bearing_width_b_m * trib[i];
-        } else {
-            bearing_pressure_kpa.push(0.0);
-            if w < 0.0 {
-                max_uplift = max_uplift.max(-w);
-            }
-        }
-    }
-
-    let (mut max_m, mut max_v) = (0.0_f64, 0.0_f64);
     let mut end_pin_reactions = [0.0; 2];
-    let distributed_load = if include_self_weight {
+    for (side, node) in [0, n_nodes - 1].into_iter().enumerate() {
+        if !spec.end_restraints[side] {
+            continue;
+        }
+        let elem = if side == 0 { 0 } else { n_elems - 1 };
+        let h = nodes[elem + 1] - nodes[elem];
+        let row = beam_1d_stiffness(spec.effective_ei_knm2, h)[2 * side];
+        let force = row
+            .iter()
+            .zip(&u[2 * elem..2 * elem + 4])
+            .map(|(k, v)| k * v)
+            .sum::<f64>();
+        end_pin_reactions[side] = rhs[2 * node] - force;
+    }
+    let w = if include_self_weight {
         spec.unit_weight_kn_m3 * spec.cross_section_area_m2
     } else {
         0.0
     };
-    for e in 0..n_elems {
-        let len = nodes[e + 1] - nodes[e];
-        let ke = beam_1d_stiffness(spec.effective_ei_knm2, len);
-        let ue = [u[e * 2], u[e * 2 + 1], u[(e + 1) * 2], u[(e + 1) * 2 + 1]];
-        let mut fe = [0.0; 4];
-        for r in 0..4 {
-            for c in 0..4 {
-                fe[r] += ke[r][c] * ue[c];
-            }
-        }
-        if e == 0 && spec.end_restraints[0] {
-            end_pin_reactions[0] = rhs[0] - fe[0];
-        }
-        if e + 1 == n_elems && spec.end_restraints[1] {
-            end_pin_reactions[1] = rhs[n_dofs - 2] - fe[2];
-        }
-        let half_force = distributed_load * len / 2.0;
-        let end_moment = distributed_load * len * len / 12.0;
-        fe[0] -= half_force;
-        fe[1] -= end_moment;
-        fe[2] -= half_force;
-        fe[3] += end_moment;
-        max_v = max_v.max(fe[0].abs()).max(fe[2].abs());
-        max_m = max_m.max(fe[1].abs()).max(fe[3].abs());
-        if distributed_load != 0.0 {
-            let zero_shear_x = -fe[0] / distributed_load;
-            if zero_shear_x > 0.0 && zero_shear_x < len {
-                let moment = -fe[1]
-                    + fe[0] * zero_shear_x
-                    + distributed_load * zero_shear_x * zero_shear_x / 2.0;
-                max_m = max_m.max(moment.abs());
+    let actions = loads
+        .iter()
+        .map(|load| (load.x_m, load.p_down_kn))
+        .collect::<Vec<_>>();
+    recover_mesh(
+        spec,
+        nodes,
+        &u,
+        &actions,
+        w,
+        end_pin_reactions,
+        converged,
+        iters,
+    )
+}
+
+/// Physical results of one sleeper on a converged or held mesh.
+/// All vertical ordinates and loads are expressed in the downward convention.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn recover_mesh(
+    spec: &WinklerSleeperSpec,
+    nodes: Vec<f64>,
+    u_down: &[f64],
+    points: &[(f64, f64)],
+    w: f64,
+    end_pin_reactions: [f64; 2],
+    converged: bool,
+    iterations: usize,
+) -> SleeperSolveReceipt {
+    let trib = lumped_tributary_lengths(&nodes);
+    let settlement_m: Vec<_> = u_down.iter().step_by(2).copied().collect();
+    let bearing_pressure_kpa: Vec<_> = settlement_m
+        .iter()
+        .map(|&settlement| spec.subgrade_modulus.0 * settlement.max(0.0))
+        .collect();
+    let mut contact_len = 0.0;
+    let mut total_soil_rx = 0.0;
+    let mut soil_moment = 0.0;
+    for ((&x, &length), &pressure) in nodes.iter().zip(&trib).zip(&bearing_pressure_kpa) {
+        let reaction = pressure * spec.bearing_width_b_m * length;
+        contact_len += if pressure > 0.0 { length } else { 0.0 };
+        total_soil_rx += reaction;
+        soil_moment += x * reaction;
+    }
+
+    let (mut min_m, mut max_m, mut max_v) = (0.0_f64, 0.0_f64, 0.0_f64);
+    let mut max_v_with_allowance = 0.0_f64;
+    for (e, pair) in nodes.windows(2).enumerate() {
+        let h = pair[1] - pair[0];
+        let ke = beam_1d_stiffness(spec.effective_ei_knm2, h);
+        let u = &u_down[2 * e..2 * e + 4];
+        // Remove the element's rigid translation and slope before multiplying.
+        let relative = [0.0, 0.0, u[2] - u[0] - h * u[1], u[3] - u[1]];
+        let equivalent = [
+            w * h / 2.0,
+            w * h * h / 12.0,
+            w * h / 2.0,
+            -w * h * h / 12.0,
+        ];
+        let end = std::array::from_fn::<_, 4, _>(|i| {
+            ke[i].iter().zip(relative).map(|(k, u)| k * u).sum::<f64>() - equivalent[i]
+        });
+        let shear = end[0].abs().max(end[2].abs());
+        max_v = max_v.max(shear);
+        max_v_with_allowance = max_v_with_allowance.max(shear + w.abs() * h / 2.0);
+        min_m = min_m.min(-end[1]).min(end[3]);
+        max_m = max_m.max(-end[1]).max(end[3]);
+        if w != 0.0 {
+            let x = -end[0] / w;
+            if x > 0.0 && x < h {
+                let moment = -end[1] + end[0] * x + w * x * x / 2.0;
+                min_m = min_m.min(moment);
+                max_m = max_m.max(moment);
             }
         }
     }
 
+    let total_applied = points.iter().map(|(_, load)| load).sum::<f64>() + w * spec.length_m;
+    let applied_moment =
+        points.iter().map(|(x, load)| x * load).sum::<f64>() + w * spec.length_m.powi(2) / 2.0;
     SleeperSolveReceipt {
         converged,
-        iterations: iters,
-        n_elements: n_elems,
+        iterations,
+        n_elements: nodes.len() - 1,
+        contact_area_ratio: (contact_len / spec.length_m).clamp(0.0, 1.0),
+        max_bearing_pressure_kpa: bearing_pressure_kpa.iter().copied().fold(0.0, f64::max),
+        max_settlement_m: settlement_m.iter().copied().fold(0.0, f64::max),
+        max_uplift_m: settlement_m
+            .iter()
+            .map(|settlement| -settlement)
+            .fold(0.0, f64::max),
         node_x_m: nodes,
         settlement_m,
         bearing_pressure_kpa,
-        contact_area_ratio: (contact_len / spec.length_m.max(1e-9)).clamp(0.0, 1.0),
-        max_bearing_pressure_kpa: max_q,
-        max_settlement_m: max_settle,
-        max_uplift_m: max_uplift,
-        max_moment_knm: max_m,
+        max_moment_knm: min_m.abs().max(max_m.abs()),
+        moment_min_knm: min_m,
+        moment_max_knm: max_m,
         max_shear_kn: max_v,
+        max_shear_with_weight_allowance_kn: max_v_with_allowance,
         total_applied_down_kn: total_applied,
         total_soil_reaction_kn: total_soil_rx,
         end_pin_reactions_up_kn: end_pin_reactions,
@@ -360,5 +406,9 @@ pub fn solve_standalone_winkler_sleeper(
             - total_soil_rx
             - end_pin_reactions.iter().sum::<f64>())
         .abs(),
+        moment_balance_err_knm: (applied_moment
+            - soil_moment
+            - end_pin_reactions[1] * spec.length_m)
+            .abs(),
     }
 }

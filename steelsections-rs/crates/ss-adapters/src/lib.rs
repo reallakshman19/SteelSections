@@ -7,8 +7,8 @@ pub mod workbench_v2;
 use section_catalog::CatalogProfile;
 use serde::{Deserialize, Serialize};
 use ss_ir::{
-    BeamFormulation, Diagnostic, JointId, LoadCombination, PrimaryLoadCase, SectionId, SegmentId,
-    StructuralModel,
+    AnalysisMode, BeamFormulation, Diagnostic, JointId, LoadCombination, PrimaryLoadCase,
+    SectionId, SegmentId, StructuralModel,
 };
 use std::collections::BTreeMap;
 use thiserror::Error;
@@ -82,6 +82,8 @@ pub struct CompatibilityContext {
     pub inherited_holds: Vec<Diagnostic>,
     #[serde(default)]
     pub design_meta: Option<DesignMetadata>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workbench_p_delta_max_iter: Option<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -155,7 +157,31 @@ pub fn decode_payload(payload_bytes: &[u8]) -> Result<DecodedInput, AdapterError
         return workbench_v2::lower_workbench_v2(doc);
     }
 
+    // Workbench's direct IR request carries its explicit iteration budget.
+    // This mode solves the named combinations only, like the application.
+    let workbench_p_delta_max_iter = raw
+        .get("workbench_p_delta_max_iter")
+        .map(|limit| {
+            limit
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|&n| n > 0)
+                .ok_or_else(|| {
+                    AdapterError::Schema(
+                        "P-Delta iteration limit must be a positive integer".into(),
+                    )
+                })
+        })
+        .transpose()?;
     let model: StructuralModel = serde_json::from_value(raw)?;
+    if workbench_p_delta_max_iter.is_some()
+        && (model.analysis_mode != AnalysisMode::PDeltaSmallRotation
+            || model.load_combinations.is_empty())
+    {
+        return Err(AdapterError::Schema(
+            "Workbench P-Delta requires second-order analysis and named combinations".into(),
+        ));
+    }
     let joint_name_by_id = model
         .joints
         .iter()
@@ -182,6 +208,7 @@ pub fn decode_payload(payload_bytes: &[u8]) -> Result<DecodedInput, AdapterError
             segment_name_by_id,
             inherited_holds: Vec::new(),
             design_meta: None,
+            workbench_p_delta_max_iter,
         },
     })
 }

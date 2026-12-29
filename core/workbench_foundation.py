@@ -401,6 +401,7 @@ def foundation_screen(
     uls: dict[str, Any],
     sls: dict[str, Any],
     code_basis: str,
+    *, soil_solve=None,
 ) -> dict[str, Any]:
     from core.us_code_basis import US_CODE
     if code_basis==US_CODE:
@@ -450,7 +451,12 @@ def foundation_screen(
             F, M = foundation_resultant(f, supports, rr)
             M += gd * offset_moment
             P = float(F[1] + gd * (w["pad_kn"] + w["pedestal_kn"] + w["soil_kn"]) - gw * w["water_uplift_kn"])
-            contact = solve_contact(P, -float(M[0]), float(M[2]), f.B_m, f.L_m)
+            soil_solver = None
+            if soil_solve is None:
+                contact = solve_contact(P, -float(M[0]), float(M[2]), f.B_m, f.L_m)
+            else:
+                from core.workbench_rust_soil import rigid_contact
+                contact, soil_solver = rigid_contact(soil_solve, f, P, F, M)
             q = contact.q_max if contact.status == "EQUILIBRIUM" else None
             q_min = contact.q_min if contact.status == "EQUILIBRIUM" else None
             bearing = q / f.q_allow_kpa if q is not None and f.q_allow_kpa is not None and group == "SLS" else None
@@ -475,6 +481,7 @@ def foundation_screen(
                 "state": group,
                 "status": "FAIL" if fail else "REVIEW",
                 "soil_contact": asdict(contact),
+                **({"soil_solver": soil_solver} if soil_solver is not None else {}),
                 "rigid_contact_stability_geometry": rigid_pad_geometry_witness(contact,P,M.tolist(),f.B_m,f.L_m,f.center_xz_m),
                 "net_compression_kn": P,
                 "force_kn": F.tolist(),
@@ -748,7 +755,7 @@ def assess_support_components(
     uls: dict[str, Any],
     sls: dict[str, Any],
     sections: dict[str, Any],
-    *, physical_equilibrium=None,
+    *, physical_equilibrium=None, soil_solve=None,
 ) -> dict[str, Any]:
     supports = {s.id: s for s in model.supports}
     # Historical horizontal XZ arrays remain loadable. Their template
@@ -767,7 +774,7 @@ def assess_support_components(
                 "foundation_footprint_conflicts":records,"gov_ur":None,"cases":{}}
     foundations = {
         f.id: hold_overlap(f) if f.id in conflicts else hold_xz() if any(supports[x].port_id in xz_ports for x in f.support_ids)
-        else foundation_screen(f, [supports[x] for x in f.support_ids], reactions, uls, sls, model.code_basis)
+        else foundation_screen(f, [supports[x] for x in f.support_ids], reactions, uls, sls, model.code_basis, soil_solve=soil_solve)
         for f in model.foundations
     }
     from core.published_supplement import is_elastic_reference
@@ -782,7 +789,7 @@ def assess_support_components(
             if value is not None:foundations[f.id]=value
     from core.workbench_sleeper_transfer import assess_linked_sleeper
     sleepers = {
-        s.id: {"status":"NOT_EVALUATED","code_basis":US_CODE,"reason":"US-code sleeper design not qualified"} if model.code_basis==US_CODE else hold_elastic() if is_elastic_reference(s.section) else assess_linked_sleeper(model,s,reactions,uls,sls,sections,physical_equilibrium) if any(sp.sleeper_id==s.id for sp in model.supports) and isinstance(model.metadata.get("sleeper_reaction_transfer_reviews"),dict) and model.metadata["sleeper_reaction_transfer_reviews"].get(s.id) is not None else sleeper_screen(
+        s.id: {"status":"NOT_EVALUATED","code_basis":US_CODE,"reason":"US-code sleeper design not qualified"} if model.code_basis==US_CODE else hold_elastic() if is_elastic_reference(s.section) else assess_linked_sleeper(model,s,reactions,uls,sls,sections,physical_equilibrium, soil_solve=soil_solve) if any(sp.sleeper_id==s.id for sp in model.supports) and isinstance(model.metadata.get("sleeper_reaction_transfer_reviews"),dict) and model.metadata["sleeper_reaction_transfer_reviews"].get(s.id) is not None else sleeper_screen(
             s,
             [l for l in model.interface_loads if l.target_type == "sleeper" and l.target_id == s.id],
             uls,
@@ -793,6 +800,7 @@ def assess_support_components(
             coupled=bool(s.coupled_tie_ids or any(sp.sleeper_id == s.id for sp in model.supports)),
             code_basis=model.code_basis,
             grade=model.grade,
+            soil_solve=soil_solve,
         )
         for s in model.sleepers
     }

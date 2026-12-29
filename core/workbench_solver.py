@@ -297,6 +297,7 @@ def solve_workbench_v2(
     clause_trace_sink: dict | None = None,
     diagram_member_ids: list[str] | None = None,
     rust_solve=None,
+    soil_solve=None,
 ) -> dict[str, Any]:
     """Compile a canonical workbench-v2 ProjectModel directly into global XYZ FEModel3D and solve."""
     t0 = time.perf_counter()
@@ -306,6 +307,8 @@ def solve_workbench_v2(
     if sections is not None and any(sections.get(name) != sec_db[name] for name in {m.section for m in model.members}):
         raise ValueError("External section database disagrees with canonical workbench; include custom sections in model")
     if req_method == "timoshenko":
+        if soil_solve is not None:
+            raise ValueError("Rust soil contact requires an Euler-Bernoulli Workbench frame analysis.")
         from core.workbench_timoshenko import solve_timoshenko_workbench
         return solve_timoshenko_workbench(model, ready, rust_solve=rust_solve)
     if req_method not in {"linear", "p_delta", "p_delta_second_order", "p-delta"}:
@@ -320,8 +323,6 @@ def solve_workbench_v2(
         ):
             if model.metadata.get(key):raise ValueError(reason)
     use_p_delta = req_method != "linear"
-    if rust_solve is not None and use_p_delta:
-        raise ValueError("Workbench Rust currently supports linear analysis. Select the Python solver for P-Delta.")
     if use_p_delta and any(authored_truss(member) for member in model.members):
         raise ValueError("Authored trusses require linear analysis and transfer member loads to their joints")
     from core.workbench_physical_stub import check_physical_stubs
@@ -528,15 +529,21 @@ def solve_workbench_v2(
     p_delta_convergence = {}
     rust_receipt = None
     if rust_solve is not None:
-        if unilateral:
+        if unilateral and not use_p_delta:
             raise ValueError("Workbench Rust linear analysis requires bilateral springs. Select the Python solver for directional springs.")
         from core.pynite_rust import solve_prepared_frame
-        rust_receipt = solve_prepared_frame(fe, rust_solve)
+        max_iter = int(model.metadata.get("p_delta_max_iter", 30)) if use_p_delta else None
+        if max_iter is not None and max_iter < 1:
+            raise ValueError("P_DELTA_NONCONVERGENCE: the iteration limit must be positive")
+        rust_receipt = solve_prepared_frame(fe, rust_solve, p_delta_max_iter=max_iter)
         assemble_ms = rust_receipt["prepare_and_encode_ms"]
         solve_ms = rust_receipt["solve_round_trip_ms"] + rust_receipt["restore_ms"]
         metrics = rust_receipt["timings_ms"]
         k11_nnz = 2 * metrics["nnz_lower"] - metrics["n_free_dofs"]
         method_label = "linear elastic"
+        if use_p_delta:
+            p_delta_convergence = rust_receipt.pop("p_delta_convergence_by_combo")
+            method_label = "p_delta_second_order + unilateral supports" if unilateral else "p_delta_second_order"
     elif use_p_delta:
         from Pynite import Analysis
         ta0 = time.perf_counter()
@@ -795,12 +802,13 @@ def solve_workbench_v2(
     t6 = time.perf_counter()
     from core.workbench_foundation import assess_support_components, component_status
     equilibrium = equilibrium_receipt(model, reactions, all_combos, sec_db, deformed_fe=fe if use_p_delta else None)
-    components = assess_support_components(model, reactions, uls_combos, sls_combos, sec_db, physical_equilibrium=equilibrium)
+    components = assess_support_components(model, reactions, uls_combos, sls_combos, sec_db,
+                                          physical_equilibrium=equilibrium, soil_solve=soil_solve)
     from core.workbench_joint_connections import assess_joint_connections
     joint_checks=assess_joint_connections(model,fe,ends,uls_combos,p_delta=use_p_delta,physical_equilibrium=equilibrium)
     components["joint_connections"] = joint_checks
     from core.workbench_coupled_sleeper import assess as coupled_sleeper_assess
-    coupled_sleeper_studies = coupled_sleeper_assess(model, fe, all_combos, use_p_delta, unilateral)
+    coupled_sleeper_studies = coupled_sleeper_assess(model, fe, all_combos, use_p_delta, unilateral, soil_solve=soil_solve)
     from core.foundation_resistance import assess_coupled as foundation_assess
     foundation_assess(model,coupled_sleeper_studies,hashes,uls_combos,sls_combos,case_coverage)
     from core.foundation_stability import assess_coupled_stability
@@ -960,7 +968,7 @@ def solve_workbench_v2(
         "member_end_action_basis": "Local nodal member-end forces [Fx,Fy,Fz,Mx,My,Mz] i then j; member-on-node sign opposite; not cut actions.",
         "members": member_results,
         "diagrams": diagrams,
-        "member_diagram_fields": {"schema":"steel-sections/member-fields-v1","coverage":{**diagram_coverage,"included_member_count":len(diagram_fields),"included_interval_count":sum(len(v["segments"]) for c in diagram_fields.values() for v in c.values())},"member_lengths":{k:member_results[k]["L_m"] for k in diagram_fields},"case_groups":{"ULS":list(uls_combos),"SLS":list(sls_combos)},"basis":"Actual native linear FEA load-segment polynomials; normalized t from x0 to x1, independent one-sided cuts. Force axes are section axes, displacement axes are native member local.","components":list(COMPONENTS),"displacements":list(DISPLACEMENTS),"members":diagram_fields},
+        "member_diagram_fields": {"schema":"steel-sections/member-fields-v1","coverage":{**diagram_coverage,"included_member_count":len(diagram_fields),"included_interval_count":sum(len(v["segments"]) for c in diagram_fields.values() for v in c.values())},"member_lengths":{k:member_results[k]["L_m"] for k in diagram_fields},"case_groups":{"ULS":list(uls_combos),"SLS":list(sls_combos)},"basis":("Continuous P-Delta force and displacement fields are withheld" if use_p_delta else "Actual native linear FEA load-segment polynomials")+". Stations use normalized t from x0 to x1 with independent one-sided cuts. Force axes follow the section axes. Displacement axes follow member local axes.","components":list(COMPONENTS),"displacements":list(DISPLACEMENTS),"members":diagram_fields},
         "geom_members": geom_members,
         "reactions": reactions,
         "sls_combo": sls_primary,

@@ -22,6 +22,10 @@ pub enum ContactState {
 pub struct FootingContactReceipt {
     pub contact_state: ContactState,
     pub contact_area_ratio: f64,
+    /// Pressure in kPa: q = q0 + qx*(x/(B/2)) + qz*(z/(L/2)).
+    pub pressure_coefficients_kpa: Option<[f64; 3]>,
+    /// Clipped active-contact polygon in normalized half-span coordinates.
+    pub contact_vertices_normalized: Vec<[f64; 2]>,
     pub q_min_kpa: f64,
     pub q_max_kpa: f64,
     pub q_avg_active_kpa: f64,
@@ -135,6 +139,121 @@ fn solve_3x3_sym(a: [[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {
     Some(x)
 }
 
+struct ContactSolution {
+    state: ContactState,
+    area: f64,
+    pressure_coefficients: [f64; 3],
+    vertices: Vec<[f64; 2]>,
+    q_min: f64,
+    q_max: f64,
+    force_error: f64,
+    moment_errors: [f64; 2],
+    iterations: usize,
+}
+
+fn exact_partial_contact(
+    hx: f64,
+    hz: f64,
+    load: f64,
+    first_moment_x: f64,
+    first_moment_z: f64,
+) -> Option<ContactSolution> {
+    let (ex, ez) = (first_moment_x / load, first_moment_z / load);
+    let (sx, sz) = (ex.signum(), ez.signum());
+    let (dx, dz) = (hx - ex.abs(), hz - ez.abs());
+    let (state, area, q_max, pressure_coefficients, vertices, recovered_load, centroid) =
+        if ex.abs() >= hx / 2.0 && ez.abs() >= hz / 2.0 {
+            // The affine zero line cuts off the loaded corner. The resulting
+            // triangle's pressure centroid is a quarter of each leg inboard.
+            let (a, b) = (4.0 * dx, 4.0 * dz);
+            let area = a * b / 2.0;
+            let q_max = 3.0 * load / area;
+            let (ux, uz) = (hx / a, hz / b);
+            let mut vertices = vec![
+                [sx, sz],
+                [sx * (1.0 - a / hx), sz],
+                [sx, sz * (1.0 - b / hz)],
+            ];
+            if sx * sz < 0.0 {
+                vertices.reverse();
+            }
+            (
+                ContactState::PartialContactBiaxial,
+                area,
+                q_max,
+                [q_max * (1.0 - ux - uz), q_max * sx * ux, q_max * sz * uz],
+                vertices,
+                (q_max / 3.0) * area,
+                [sx * (hx - a / 4.0), sz * (hz - b / 4.0)],
+            )
+        } else if (first_moment_z == 0.0 && ex.abs() > hx / 3.0)
+            || (first_moment_x == 0.0 && ez.abs() > hz / 3.0)
+        {
+            // Pressure is triangular only in the eccentric direction, giving
+            // an active strip and a centroid a third of it inboard.
+            let along_x = first_moment_z == 0.0;
+            let (half, across, edge_gap, sign) = if along_x {
+                (hx, hz, dx, sx)
+            } else {
+                (hz, hx, dz, sz)
+            };
+            let contact_length = 3.0 * edge_gap;
+            let area = 2.0 * across * contact_length;
+            let q_max = 2.0 * load / area;
+            let u = half / contact_length;
+            let fraction = contact_length / half;
+            let (from, to) = if sign > 0.0 {
+                (1.0 - fraction, 1.0)
+            } else {
+                (-1.0, -1.0 + fraction)
+            };
+            let centre = sign * (half - contact_length / 3.0);
+            let slope = q_max * sign * u;
+            let (qx, qz, vertices, centroid) = if along_x {
+                (
+                    slope,
+                    0.0,
+                    vec![[from, -1.0], [to, -1.0], [to, 1.0], [from, 1.0]],
+                    [centre, 0.0],
+                )
+            } else {
+                (
+                    0.0,
+                    slope,
+                    vec![[-1.0, from], [1.0, from], [1.0, to], [-1.0, to]],
+                    [0.0, centre],
+                )
+            };
+            (
+                ContactState::PartialContactUniaxial,
+                area,
+                q_max,
+                [q_max * (1.0 - u), qx, qz],
+                vertices,
+                (q_max / 2.0) * area,
+                centroid,
+            )
+        } else {
+            return None;
+        };
+    // Integrate in the contact patch's own coordinates. Expanding the
+    // polygon integrals about the footing centre cancels near a loaded edge.
+    Some(ContactSolution {
+        state,
+        area,
+        pressure_coefficients,
+        vertices,
+        q_min: 0.0,
+        q_max,
+        force_error: (recovered_load - load).abs(),
+        moment_errors: [
+            (recovered_load * centroid[1] - first_moment_z).abs(),
+            (recovered_load * centroid[0] - first_moment_x).abs(),
+        ],
+        iterations: 0,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn solve_rigid_footing_contact(
     bx_m: f64,
@@ -164,6 +283,8 @@ pub fn solve_rigid_footing_contact(
     let failed_result = |contact_state| FootingContactReceipt {
         contact_state,
         contact_area_ratio: 0.0,
+        pressure_coefficients_kpa: None,
+        contact_vertices_normalized: Vec::new(),
         q_min_kpa: 0.0,
         q_max_kpa: f64::INFINITY,
         q_avg_active_kpa: f64::INFINITY,
@@ -186,11 +307,80 @@ pub fn solve_rigid_footing_contact(
         return failed_result(ContactState::LossOfEquilibrium);
     }
 
+    let (f_scale, m_scale) = (p_down_kn.max(1.0), (p_down_kn * bx_m.max(bz_m)).max(1.0));
+    let finish = |contact: ContactSolution| {
+        let ContactSolution {
+            state,
+            area,
+            pressure_coefficients,
+            vertices,
+            q_min,
+            q_max,
+            force_error,
+            moment_errors,
+            iterations,
+        } = contact;
+        if ![
+            area,
+            q_min,
+            q_max,
+            force_error,
+            moment_errors[0],
+            moment_errors[1],
+        ]
+        .iter()
+        .chain(&pressure_coefficients)
+        .all(|v| v.is_finite())
+            || area <= 0.0
+            || force_error > 1e-10 * f_scale
+            || moment_errors.iter().any(|v| *v > 1e-10 * m_scale)
+        {
+            return FootingContactReceipt {
+                iterations,
+                force_balance_err_kn: force_error,
+                moment_balance_err_knm: moment_errors,
+                ..failed_result(ContactState::Indeterminate)
+            };
+        }
+        FootingContactReceipt {
+            contact_state: state,
+            contact_area_ratio: (area / total_area).clamp(0.0, 1.0),
+            pressure_coefficients_kpa: Some(pressure_coefficients),
+            contact_vertices_normalized: vertices,
+            q_min_kpa: q_min,
+            q_max_kpa: q_max,
+            q_avg_active_kpa: p_down_kn / area,
+            max_settlement_m: q_max / ks.0,
+            centroid_settlement_m: pressure_coefficients[0].max(0.0) / ks.0,
+            sliding_utilization: if mu_slide * p_down_kn > 1e-9 {
+                hx_kn.hypot(hz_kn) / (mu_slide * p_down_kn)
+            } else {
+                f64::INFINITY
+            },
+            overturning_fos_x: if mx_app_knm.abs() > 1e-9 {
+                (p_down_kn * hz) / mx_app_knm.abs()
+            } else {
+                f64::INFINITY
+            },
+            overturning_fos_z: if mz_app_knm.abs() > 1e-9 {
+                (p_down_kn * hx) / mz_app_knm.abs()
+            } else {
+                f64::INFINITY
+            },
+            force_balance_err_kn: force_error,
+            moment_balance_err_knm: moment_errors,
+            iterations,
+        }
+    };
+    if let Some(contact) = exact_partial_contact(hx, hz, p_down_kn, target_mx_soil, target_mz_soil)
+    {
+        return finish(contact);
+    }
+
     let mut s0 = p_down_kn / (ks.0 * total_area);
     let mut ax = target_mx_soil / (ks.0 * bz_m * bx_m.powi(3) / 12.0);
     let mut az = target_mz_soil / (ks.0 * bx_m * bz_m.powi(3) / 12.0);
     let mut iters = 0usize;
-    let (f_scale, m_scale) = (p_down_kn.max(1.0), (p_down_kn * bx_m.max(bz_m)).max(1.0));
 
     for it in 1..=40 {
         iters = it;
@@ -235,26 +425,13 @@ pub fn solve_rigid_footing_contact(
         }
     }
 
-    let mom = polygon_moments(&clip_active_contact(&rect, s0, ax, az));
+    let contact_polygon = clip_active_contact(&rect, s0, ax, az);
+    let mom = polygon_moments(&contact_polygon);
     let force_error = (ks.0 * (s0 * mom.area + ax * mom.ix + az * mom.iz) - p_down_kn).abs();
     let moment_errors = [
         (ks.0 * (s0 * mom.iz + ax * mom.ixz + az * mom.izz) - target_mz_soil).abs(),
         (ks.0 * (s0 * mom.ix + ax * mom.ixx + az * mom.ixz) - target_mx_soil).abs(),
     ];
-    if ![force_error, moment_errors[0], moment_errors[1]]
-        .iter()
-        .all(|v| v.is_finite())
-        || force_error > 1e-10 * f_scale
-        || moment_errors.iter().any(|v| *v > 1e-10 * m_scale)
-    {
-        return FootingContactReceipt {
-            iterations: iters,
-            force_balance_err_kn: force_error,
-            moment_balance_err_knm: moment_errors,
-            ..failed_result(ContactState::Indeterminate)
-        };
-    }
-
     let corner_s: [f64; 4] = rect.map(|p| s0 + ax * p[0] + az * p[1]);
     let q_min = corner_s
         .iter()
@@ -275,36 +452,18 @@ pub fn solve_rigid_footing_contact(
         _ => ContactState::LossOfEquilibrium,
     };
 
-    let h_res = hx_kn.hypot(hz_kn);
-    FootingContactReceipt {
-        contact_state,
-        contact_area_ratio: (mom.area / total_area).clamp(0.0, 1.0),
-        q_min_kpa: q_min,
-        q_max_kpa: q_max,
-        q_avg_active_kpa: if mom.area > 0.0 {
-            p_down_kn / mom.area
-        } else {
-            f64::INFINITY
-        },
-        max_settlement_m: q_max / ks.0,
-        centroid_settlement_m: s0.max(0.0),
-        sliding_utilization: if mu_slide * p_down_kn > 1e-9 {
-            h_res / (mu_slide * p_down_kn)
-        } else {
-            f64::INFINITY
-        },
-        overturning_fos_x: if mx_app_knm.abs() > 1e-9 {
-            (p_down_kn * hz) / mx_app_knm.abs()
-        } else {
-            f64::INFINITY
-        },
-        overturning_fos_z: if mz_app_knm.abs() > 1e-9 {
-            (p_down_kn * hx) / mz_app_knm.abs()
-        } else {
-            f64::INFINITY
-        },
-        force_balance_err_kn: force_error,
-        moment_balance_err_knm: moment_errors,
+    finish(ContactSolution {
+        state: contact_state,
+        area: mom.area,
+        pressure_coefficients: [ks.0 * s0, ks.0 * ax * hx, ks.0 * az * hz],
+        vertices: contact_polygon
+            .into_iter()
+            .map(|[x, z]| [x / hx, z / hz])
+            .collect(),
+        q_min,
+        q_max,
+        force_error,
+        moment_errors,
         iterations: iters,
-    }
+    })
 }

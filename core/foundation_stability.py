@@ -214,6 +214,9 @@ def assess_coupled_stability(model,studies,uls,sls,coverage):
         d=reviews.get(sid)
         if d is None:continue
         def held(reason):return dict(schema=SCHEMA,status="NOT_EVALUATED",reason=reason,cases={},engineering_qualified=False)
+        if study.get("backend") == "rust":
+            study["foundation_stability"] = held("Rust coupled sleeper response is qualified for soil contact review only")
+            continue
         basis_id=study.get("resistance_study_basis_sha256");groups=study.get("resistance_case_groups",{})
         if not basis_id or not isinstance(d,dict) or d.get("schema")!=SCHEMA or d.get("confirmed") is not True or d.get("study_basis_sha256")!=basis_id:
             study["foundation_stability"]=held("Stale or unconfirmed stability source basis; solve exact named cases and rebind");continue

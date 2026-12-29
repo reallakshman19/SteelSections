@@ -3,11 +3,21 @@ on:
   pull_request:
     paths:
       - "steelsections-rs/**"
+      - "core/pynite_rust.py"
+      - "core/rust_backend.py"
+      - "core/workbench_rust_soil.py"
+      - "scripts/verify_workbench_*.py"
+      - "tests/test_workbench_rust_p_delta.py"
       - ".github/workflows/steelsections-rs.yml"
   push:
     branches: [main]
     paths:
       - "steelsections-rs/**"
+      - "core/pynite_rust.py"
+      - "core/rust_backend.py"
+      - "core/workbench_rust_soil.py"
+      - "scripts/verify_workbench_*.py"
+      - "tests/test_workbench_rust_p_delta.py"
       - ".github/workflows/steelsections-rs.yml"
   workflow_dispatch:
 
@@ -32,3 +42,18 @@ jobs:
       - run: cargo test --locked --workspace --exclude ss-py
       - run: cargo run --locked -p ss-cli -- verify-refs
       - run: python -m unittest discover -s scripts/tests
+      - name: Build Python solver binding
+        run: |
+          cargo build --locked -p ss-py --features extension-module
+          install -Dm755 target/debug/libss_py.so target/ci-python/ss_py.so
+      - name: Verify Workbench P-Delta and soil through the native binding
+        working-directory: .
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+        run: |
+          python -m pip install -r requirements-native.lock
+          export PYTHONPATH="$PWD/steelsections-rs/target/ci-python"
+          python -m pytest -q tests/test_single_support_rust.py tests/test_workbench_rust_p_delta.py
+          python -m scripts.verify_workbench_pdelta --out "$RUNNER_TEMP/workbench-pdelta.json"
+          python -m scripts.verify_workbench_soil --out "$RUNNER_TEMP/workbench-soil.json"

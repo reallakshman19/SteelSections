@@ -58,7 +58,7 @@ def _equal(x,y):
     if isinstance(x,(list,tuple)) and isinstance(y,(list,tuple)):return len(x)==len(y) and all(_equal(a,b) for a,b in zip(x,y))
     return x==y
 
-def assess_linked_sleeper(model,s,reactions,uls,sls,sections,equilibrium):
+def assess_linked_sleeper(model,s,reactions,uls,sls,sections,equilibrium, *, soil_solve=None):
     """Return one-way current case receipt + bounded independent component screen."""
     def held(reason,rows=None):return {"status":"NOT_EVALUATED","code_basis":model.code_basis,"reason":reason,"reaction_transfer":{"status":"HOLD","scope":"ONE_WAY_NO_FRAME_FEEDBACK","cases":rows or []},"cases":{}}
     records=model.metadata.get("sleeper_reaction_transfer_reviews",{})
@@ -96,7 +96,7 @@ def assess_linked_sleeper(model,s,reactions,uls,sls,sections,equilibrium):
     # The existing sleeper function consumes original direct loads plus per-case
     # transfer tokens at unity. Original D/H factors for sleeper self-weight stay intact.
     synthetic=[InterfaceLoad(id="_XFER_"+r["support_id"],label="Reviewed current frame support transfer",target_type="sleeper",target_id=s.id,xyz_m=tuple(r["target_xyz_m"]),station_ratio=r["station_ratio"],interface_kind="anchor",actions_by_case=by_support[r["support_id"]],action_reference="target") for r in snapshot["supports"]]
-    result=sleeper_screen(s,direct+synthetic,group_copy["ULS"],group_copy["SLS"],sections,model.analysis,coupled=False,include_self_weight=model.metadata.get("include_self_weight",True),code_basis=model.code_basis,grade=model.grade)
+    result=sleeper_screen(s,direct+synthetic,group_copy["ULS"],group_copy["SLS"],sections,model.analysis,coupled=False,include_self_weight=model.metadata.get("include_self_weight",True),code_basis=model.code_basis,grade=model.grade,soil_solve=soil_solve)
     coverage=action_case_coverage(model,uls,sls)
     diagnostic=coverage.get("design_basis_status","").startswith("HOLD_")
     result["reaction_transfer"]={"status":"REPORTED_DIAGNOSTIC_LOAD_BASIS" if diagnostic else "REPORTED_ONE_WAY_REVIEW_ONLY","scope":"ONE_WAY_NO_FRAME_FEEDBACK","source":rec["source"],"snapshot":snapshot,"cases":cases,"direct_load_count":len(direct),"load_basis_status":coverage["design_basis_status"],"warning":"Current support-on-structure reaction reversed and transported to exact sleeper datum; already factored named vectors, no soil flexibility feedback, no concurrent envelope substitution. Lateral/torsion/physical anchorage are separately held."}

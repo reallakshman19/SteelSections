@@ -4,7 +4,9 @@ import importlib.metadata
 import json
 from core.frame_solver import SupportInput, PipeLoad, build_and_solve
 from core.analysis_settings import AnalysisSettings
-from core.rust_backend import RustSolve, resolve_rust_solver, rust_solver_identity
+from core.rust_backend import (
+    RustSolve, resolve_rust_soil_solver, resolve_rust_solver, rust_solver_identity, rust_soil_identity, soil_backend,
+)
 
 def _numeric_canonical(value):
     # JS JSON.stringify collapses integral floats; hash the same semantic model
@@ -130,17 +132,23 @@ def _case_demand_integrity(result):
     assessed=[r["Gov. UR"] for r in members.values() if type(r.get("Gov. UR")) in (float,int)]
     return {**result,"steel_design":{**steel,"members":members,"max_ur":max(assessed,default=None),"demand_integrity_failed_cases":[k for k,v in failed.items() if v.get("status")=="FAIL"],"demand_integrity_unverified_cases":[k for k,v in failed.items() if v.get("status")!="FAIL"],"demand_integrity_note":note}}
 
-def _workbench_result(obj, sections=None, *, rust_solve: RustSolve | None = None):
+def _workbench_result(obj, sections=None, *, rust_solve: RustSolve | None = None,
+                      soil_solve: RustSolve | None = None):
     from core.workbench_schema import ProjectModel, compute_model_hashes
     from core.template_converter import solve_workbench_v2
-    model_data = obj["model"] if "model" in obj else {k: v for k, v in obj.items() if k != "solver_backend"}
+    model_data = obj["model"] if "model" in obj else {k: v for k, v in obj.items() if k not in {"solver_backend", "soil_backend"}}
     model = ProjectModel.from_dict(model_data)
     trace={}
     rust = resolve_rust_solver(obj, rust_solve)
+    soil = resolve_rust_soil_solver(obj, soil_solve)
     solved = solve_workbench_v2(model, sections=sections, analysis_method=obj.get("analysis_method"),
                                 clause_trace_sink=trace, diagram_member_ids=obj.get("diagram_member_ids"),
-                                **({"rust_solve": rust} if rust is not None else {}))
+                                **({"rust_solve": rust} if rust is not None else {}),
+                                **({"soil_solve": soil} if soil is not None else {}))
     result = _case_demand_integrity(_workbench_screening_report(solved))
+    if soil is not None:
+        result["soil_solver"] = rust_soil_identity(result.get("component_design", {}),
+                                                 result.get("coupled_sleeper_studies"))
     if model.metadata.get("environmental_wind_receipts"):
         # Reporting boundary only; do not alter displacements, forces, capacities
         # or internal solver verdicts. Project input is not code qualification.
@@ -195,26 +203,28 @@ def _stream_scalar(value):
     raise TypeError(f"Unsupported JSON result type: {type(value).__name__}")
 
 
-def write_workbench_result(request_json, path, block_size=4*1024*1024, *, rust_solve: RustSolve | None = None):
+def write_workbench_result(request_json, path, block_size=4*1024*1024, *, rust_solve: RustSolve | None = None,
+                           soil_solve: RustSolve | None = None):
     """Workstation export: keep the full JSON in pinned Pyodide's filesystem."""
     from collections import Counter
     if not 1 <= block_size <= 4*1024*1024:
         raise ValueError("Invalid result block size")
     request = json.loads(request_json)
     obj = dict(request["workbench"])
-    obj.pop("solver_backend", None)
     if request.get("analysis_method"):
         obj["metadata"] = {**(obj.get("metadata") or {}), "analysis_method":request["analysis_method"]}
     obj["diagram_member_ids"]=request.get("diagram_member_ids")
-    if "solver_backend" in request:
-        obj["solver_backend"] = request["solver_backend"]
-    envelope = _workbench_result(obj, rust_solve=rust_solve)
+    for field in ("solver_backend", "soil_backend"):
+        obj.pop(field, None)
+        if field in request:
+            obj[field] = request[field]
+    envelope = _workbench_result(obj, rust_solve=rust_solve, soil_solve=soil_solve)
     r = envelope["result"]
     small = {k:v for k,v in envelope.items() if k not in ("result","clause_registry")}
     small["clause_registry_summary"]={"schema":envelope["clause_registry"]["schema"],"receipt_count":len(envelope["clause_registry"]["receipts"]),"coverage_complete":False,"reason":"Load full verified result for clause details."}
     small["result"] = {k:r[k] for k in (
-        "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
-        "equilibrium_by_combo", "engineering_status", "deflection_peak", "max_defl_mm", "defl_limit_mm", "defl_ok", "deflection_status", "absolute_translation_screen", "load_case_coverage", "material_stiffness_basis", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews", "timoshenko_scope", "rust_solver",
+        "analysis_status", "frame_analysis_status", "p_delta_active", "p_delta_convergence_by_combo", "phase_timings_ms", "elastic_stability",
+        "equilibrium_by_combo", "engineering_status", "deflection_peak", "max_defl_mm", "defl_limit_mm", "defl_ok", "deflection_status", "absolute_translation_screen", "load_case_coverage", "material_stiffness_basis", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews", "timoshenko_scope", "rust_solver", "soil_solver",
     ) if k in r}
     field=r.get("member_diagram_fields")
     if field:
@@ -276,13 +286,17 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024, *, rust_s
         "digests":digests,"sha256":whole.hexdigest()}),allow_nan=False)
 
 
-def solve_json(payload: str, *, sections: dict | None = None, rust_solve: RustSolve | None = None) -> str:
+def solve_json(payload: str, *, sections: dict | None = None, rust_solve: RustSolve | None = None,
+               soil_solve: RustSolve | None = None) -> str:
     obj=json.loads(payload)
     schema=obj.get("schema")
     if schema=="steel-sections/workbench-v2":
-        return json.dumps(_to_native_scalars(_workbench_result(obj, sections, rust_solve=rust_solve)),allow_nan=False)
+        return json.dumps(_to_native_scalars(_workbench_result(obj, sections, rust_solve=rust_solve, soil_solve=soil_solve)),allow_nan=False)
     if schema!="steel-sections/analysis-v1":
         raise ValueError("Unsupported analysis schema")
+    if soil_backend(obj) != "python":
+        raise ValueError("Rust soil review is available in 3D Workbench.")
+    obj.pop("soil_backend", None)
     from core.published_supplement import bindings,support_names,with_selected,verify_declared
     from core.bs_sections import BS_SECTIONS
     inp=parse_input(obj["input"])

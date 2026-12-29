@@ -18,6 +18,8 @@ fn witness_rigid_footing_full_uniaxial_biaxial_and_loss_of_equilibrium() {
     assert!((r_full.contact_area_ratio - 1.0).abs() < 1e-10);
     assert!((r_full.q_max_kpa - 50.0).abs() < 1e-8);
     assert!((r_full.q_min_kpa - 50.0).abs() < 1e-8);
+    assert_eq!(r_full.pressure_coefficients_kpa, Some([50.0, 0.0, 0.0]));
+    assert_eq!(r_full.contact_vertices_normalized.len(), 4);
 
     // 2. Uniaxial uplift: B=2m, L=2m, P=120 kN, e_x = 0.5m (B/4 -> Mz = -60 kNm)
     // Exact analytical triangular pressure: c = 3*(B/2 - e_x) = 1.5 m -> area_ratio = 0.75, q_max = 2*P/(L*c) = 80 kPa
@@ -25,6 +27,14 @@ fn witness_rigid_footing_full_uniaxial_biaxial_and_loss_of_equilibrium() {
     assert_eq!(r_uni.contact_state, ContactState::PartialContactUniaxial);
     assert!((r_uni.contact_area_ratio - 0.75).abs() < 1e-8);
     assert!((r_uni.q_max_kpa - 80.0).abs() < 1e-6);
+    let [q0, qx, qz] = r_uni.pressure_coefficients_kpa.unwrap();
+    assert!((q0 - 80.0 / 3.0).abs() < 1e-6);
+    assert!((qx - 160.0 / 3.0).abs() < 1e-6);
+    assert!(qz.abs() < 1e-8);
+    assert!(r_uni
+        .contact_vertices_normalized
+        .iter()
+        .all(|vertex| vertex[0] >= -0.500_000_01));
     assert!(r_uni.force_balance_err_kn < 1e-8);
     assert!(r_uni.moment_balance_err_knm.iter().all(|e| *e < 1e-8));
 
@@ -38,6 +48,75 @@ fn witness_rigid_footing_full_uniaxial_biaxial_and_loss_of_equilibrium() {
     // 4. Loss of equilibrium: resultant outside footprint (e_x = 1.1m > B/2 = 1.0m)
     let r_loss = solve_rigid_footing_contact(2.0, 2.0, ks, 100.0, 0.0, -110.0, 0.0, 0.0, 0.45);
     assert_eq!(r_loss.contact_state, ContactState::LossOfEquilibrium);
+}
+
+#[test]
+fn footing_certifies_near_edge_contact_without_newton_iteration() {
+    let (bx, bz, load) = (2.6, 2.4, 200.0);
+    let ks = SubgradeModulusKnM3(30_000.0);
+    for (rx, rz, state, area_ratio, pressure_ratio, vertex_count) in [
+        (
+            0.999,
+            -0.998,
+            ContactState::PartialContactBiaxial,
+            2.0 * 0.001 * 0.002,
+            3.0,
+            3,
+        ),
+        (
+            -0.9999,
+            0.0,
+            ContactState::PartialContactUniaxial,
+            1.5 * 0.0001,
+            2.0,
+            4,
+        ),
+        (
+            0.0,
+            0.9999,
+            ContactState::PartialContactUniaxial,
+            1.5 * 0.0001,
+            2.0,
+            4,
+        ),
+    ] {
+        let result = solve_rigid_footing_contact(
+            bx,
+            bz,
+            ks,
+            load,
+            rz * bz * load / 2.0,
+            -rx * bx * load / 2.0,
+            0.0,
+            0.0,
+            0.45,
+        );
+        assert_eq!(result.contact_state, state);
+        assert_eq!(result.iterations, 0);
+        let expected_peak = pressure_ratio * load / (bx * bz * area_ratio);
+        assert!((result.contact_area_ratio / area_ratio - 1.0).abs() < 1e-10);
+        assert!((result.q_max_kpa / expected_peak - 1.0).abs() < 1e-10);
+        assert_eq!(result.q_min_kpa, 0.0);
+        assert_eq!(result.contact_vertices_normalized.len(), vertex_count);
+        let [q0, qx, qz] = result.pressure_coefficients_kpa.unwrap();
+        let vertex_pressures: Vec<_> = result
+            .contact_vertices_normalized
+            .iter()
+            .map(|[x, z]| q0 + qx * *x + qz * *z)
+            .collect();
+        let min = vertex_pressures
+            .iter()
+            .copied()
+            .fold(f64::INFINITY, f64::min);
+        let max = vertex_pressures
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(min.abs() < 1e-10 * expected_peak);
+        assert!((max / expected_peak - 1.0).abs() < 1e-10);
+        assert!(result.force_balance_err_kn < 1e-8);
+        assert!(result.moment_balance_err_knm.iter().all(|e| *e < 1e-8));
+    }
 }
 
 #[test]
@@ -304,6 +383,22 @@ fn witness_simultaneous_coupled_sleeper_coarse_fine_and_admission_gates() {
     // Exact frame-to-sleeper and sleeper-to-soil equilibrium (including sleeper self-weight)
     assert!(rec.fine.frame_to_sleeper_balance_err_kn < 1e-6);
     assert!(rec.fine.sleeper_to_soil_balance_err_kn < 1e-6);
+    assert!(rec.fine.frame_free_residual < 1e-6);
+    assert!(rec
+        .fine
+        .frame_force_residual_xyz_kn
+        .iter()
+        .all(|v| v.abs() < 1e-6));
+    assert!(rec
+        .fine
+        .frame_moment_residual_xyz_knm
+        .iter()
+        .all(|v| v.abs() < 1e-6));
+    assert_eq!(rec.fine.sleeper_meshes.len(), sleepers.len());
+    for strip in &rec.fine.sleeper_meshes {
+        assert!(strip.force_balance_err_kn < 1e-6);
+        assert!(strip.moment_balance_err_knm < 1e-6);
+    }
     // Coarse-to-fine mesh convergence within 2%
     assert!(rec.max_settlement_mesh_delta_pct < 2.0);
     assert!(rec.max_seat_force_mesh_delta_pct < 1.0);
@@ -420,6 +515,9 @@ fn sleeper_end_pins_balance_self_weight_without_soil_stiffness() {
         .iter()
         .all(|value| (value - 10.0).abs() < 1e-9));
     assert!(result.force_balance_err_kn < 1e-9);
+    assert!(result.moment_balance_err_knm < 1e-9);
+    assert!((result.moment_min_knm + 10.0).abs() < 1e-9);
+    assert!(result.moment_max_knm.abs() < 1e-9);
     assert!((result.max_moment_knm - 10.0).abs() < 1e-9);
     assert!((result.max_shear_kn - 10.0).abs() < 1e-9);
 }

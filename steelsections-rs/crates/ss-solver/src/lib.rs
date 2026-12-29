@@ -169,7 +169,7 @@ pub fn compile_topology(
         }
     }
     let n_free = free_to_global.len();
-    if n_free == 0 && (n_joints == 0 || model.analysis_mode != AnalysisMode::LinearStatic) {
+    if n_free == 0 && (n_joints == 0 || model.analysis_mode == AnalysisMode::ElasticBuckling) {
         return Err(LinearSolveError::NoFreeDofs);
     }
 

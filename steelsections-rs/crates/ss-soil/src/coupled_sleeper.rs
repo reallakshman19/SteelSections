@@ -1,5 +1,6 @@
 use crate::sleeper::{
-    beam_1d_stiffness, build_sleeper_mesh_nodes, lumped_tributary_lengths, WinklerSleeperSpec,
+    beam_1d_stiffness, build_sleeper_mesh_nodes, lumped_tributary_lengths, recover_mesh,
+    SleeperSolveReceipt, WinklerSleeperSpec,
 };
 use crate::{check_soil_admission, SoilCapability};
 use serde::{Deserialize, Serialize};
@@ -36,6 +37,10 @@ pub struct CoupledSleeperMeshResult {
     pub frame_to_sleeper_balance_err_kn: f64,
     pub sleeper_to_soil_balance_err_kn: f64,
     pub frame_joint_displacements: BTreeMap<JointId, [f64; 6]>,
+    pub frame_free_residual: f64,
+    pub frame_force_residual_xyz_kn: [f64; 3],
+    pub frame_moment_residual_xyz_knm: [f64; 3],
+    pub sleeper_meshes: Vec<SleeperSolveReceipt>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -153,6 +158,10 @@ pub fn solve_coupled_sleeper_study(
             frame_to_sleeper_balance_err_kn: 0.0,
             sleeper_to_soil_balance_err_kn: 0.0,
             frame_joint_displacements: BTreeMap::new(),
+            frame_free_residual: 0.0,
+            frame_force_residual_xyz_kn: [0.0; 3],
+            frame_moment_residual_xyz_knm: [0.0; 3],
+            sleeper_meshes: Vec::new(),
             diagnostics: admission_diags.clone(),
         };
         return CoupledSleeperCaseReceipt {
@@ -166,7 +175,7 @@ pub fn solve_coupled_sleeper_study(
         };
     }
 
-    let h_coarse = coarse_max_elem_m.max(0.05);
+    let h_coarse = coarse_max_elem_m.max(0.04);
     let h_fine = 0.5 * h_coarse;
 
     let coarse = solve_single_coupled_mesh(
@@ -251,6 +260,7 @@ fn solve_single_coupled_mesh(
     }
 
     let mut frame_fixed = vec![false; n_frame_dofs];
+    let mut frame_gauge = vec![false; n_frame_dofs];
     let mut frame_bilat_k = vec![0.0_f64; n_frame_dofs];
     let mut dof_conn = vec![false; n_frame_dofs];
 
@@ -296,6 +306,7 @@ fn solve_single_coupled_mesh(
     for g in 0..n_frame_dofs {
         if !frame_fixed[g] && !dof_conn[g] && (g % 6) >= 3 {
             frame_fixed[g] = true;
+            frame_gauge[g] = true;
         }
     }
 
@@ -571,7 +582,6 @@ fn solve_single_coupled_mesh(
     }
 
     let mut soil_slots: Vec<(usize, f64, usize, usize)> = Vec::new(); // (free_dof, k_soil, sl_idx, node_idx)
-    let mut total_sleeper_sw_down = 0.0_f64;
 
     for (sm_i, sm) in sl_meshes.iter().enumerate() {
         let sp = &sleepers[sm.spec_idx];
@@ -605,7 +615,6 @@ fn solve_single_coupled_mesh(
                 rhs_total[d[1]] -= m_end;
                 rhs_total[d[2]] -= f_half;
                 rhs_total[d[3]] += m_end;
-                total_sleeper_sw_down += w_sw * len;
             }
         }
         for n_i in 0..sm.nodes_x.len() {
@@ -646,10 +655,10 @@ fn solve_single_coupled_mesh(
         }
         ldlt.solve(&rhs_total, &mut u_free);
 
-        // Ground pushes upward when uy_s <= 0 (settlement = -uy_s >= 0)
+        // A zero-pressure touchdown cannot stabilize an otherwise open tangent.
         let next_active: Vec<bool> = soil_slots
             .iter()
-            .map(|&(dof, _, _, _)| u_free[dof] <= 1e-12)
+            .map(|&(dof, _, _, _)| u_free[dof] < -1e-12)
             .collect();
         if next_active == active {
             converged = true;
@@ -713,78 +722,110 @@ fn solve_single_coupled_mesh(
         sum_seat_down_kn += f_on_sleeper_down;
     }
 
-    // 8. Post-process sleeper bearing pressure, contact area, settlement, uplift, M & V
-    let (mut max_q, mut max_settle, mut max_uplift, mut max_m, mut max_v) =
-        (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
-    let (mut contact_len, mut total_len, mut total_soil_up_kn) = (0.0_f64, 0.0_f64, 0.0_f64);
-    for sp in sleepers {
-        total_len += sp.length_m;
-    }
-
-    for (idx, &(dof, kv, sm_i, n_i)) in soil_slots.iter().enumerate() {
-        let uy = u_free[dof];
-        let settle = -uy;
-        let sm = &sl_meshes[sm_i];
-        let sp = &sleepers[sm.spec_idx];
-        if active[idx] && settle > 0.0 {
-            let q = sp.subgrade_modulus.0 * settle;
-            max_q = max_q.max(q);
-            max_settle = max_settle.max(settle);
-            contact_len += sm.trib[n_i];
-            total_soil_up_kn += kv * settle;
-        } else if uy > 0.0 {
-            max_uplift = max_uplift.max(uy);
-        }
-    }
+    // 8. Recover each strip from its mesh, seat forces and applied weight.
+    let sleeper_meshes: Vec<_> = sl_meshes
+        .into_iter()
+        .map(|mesh| {
+            let spec = &sleepers[mesh.spec_idx];
+            let u_down: Vec<_> = mesh
+                .w_free_dofs
+                .iter()
+                .zip(&mesh.th_free_dofs)
+                .flat_map(|(&w_dof, &th_dof)| [-u_free[w_dof], -u_free[th_dof]])
+                .collect();
+            let points: Vec<_> = seat_links
+                .iter()
+                .zip(&signed_seat_forces_on_sleeper_kn)
+                .filter(|(link, _)| link.sleeper_index == mesh.spec_idx)
+                .map(|(link, (_, force))| (link.sleeper_x_m, *force))
+                .collect();
+            let weight = if include_sleeper_sw {
+                spec.unit_weight_kn_m3 * spec.cross_section_area_m2
+            } else {
+                0.0
+            };
+            recover_mesh(
+                spec,
+                mesh.nodes_x,
+                &u_down,
+                &points,
+                weight,
+                [0.0; 2],
+                converged,
+                iters,
+            )
+        })
+        .collect();
+    let max = |select: fn(&SleeperSolveReceipt) -> f64| {
+        sleeper_meshes.iter().map(select).fold(0.0, f64::max)
+    };
+    let total_len: f64 = sleepers.iter().map(|spec| spec.length_m).sum();
+    let contact_len: f64 = sleeper_meshes
+        .iter()
+        .zip(sleepers)
+        .map(|(mesh, spec)| mesh.contact_area_ratio * spec.length_m)
+        .sum();
 
     let mut sum_non_seat_rx_up_kn = 0.0_f64;
-    for (idx, j) in model.joints.iter().enumerate() {
-        let g_dy = idx * 6 + 1;
-        if seat_by_joint.contains_key(&j.id) {
-            continue;
+    let mut frame_free_residual = 0.0_f64;
+    let mut frame_force_residual_xyz_kn = [0.0; 3];
+    let mut frame_moment_residual_xyz_knm = [0.0; 3];
+    let mut frame_length_scale = 1.0_f64;
+    for (idx, joint) in model.joints.iter().enumerate() {
+        let g = idx * 6;
+        let seat = seat_by_joint.contains_key(&joint.id);
+        let mut w = [0.0; 6];
+        for (d, component) in w.iter_mut().enumerate() {
+            let i = g + d;
+            let ground = frame_fixed[i] && !frame_gauge[i];
+            let support = ground || (seat && d == 1);
+            let spring_force = -frame_bilat_k[i] * u_frame[i];
+            let unbalanced = f_frame_int[i] - f_frame_full[i];
+            let reaction = if support { unbalanced } else { spring_force };
+            if !support {
+                frame_free_residual = frame_free_residual.max((unbalanced - reaction).abs());
+            }
+            if d == 1 && !seat {
+                sum_non_seat_rx_up_kn += reaction;
+            }
+            *component = f_frame_full[i] + reaction;
         }
-        if frame_fixed[g_dy] {
-            sum_non_seat_rx_up_kn += f_frame_int[g_dy] - f_frame_full[g_dy];
-        } else if frame_bilat_k[g_dy] > 0.0 {
-            sum_non_seat_rx_up_kn -= frame_bilat_k[g_dy] * u_frame[g_dy];
+        let [x, y, z] = joint.coords_m;
+        frame_length_scale = frame_length_scale.max(x.abs()).max(y.abs()).max(z.abs());
+        let arm = [
+            y * w[2] - z * w[1],
+            z * w[0] - x * w[2],
+            x * w[1] - y * w[0],
+        ];
+        for d in 0..3 {
+            frame_force_residual_xyz_kn[d] += w[d];
+            frame_moment_residual_xyz_knm[d] += w[d + 3] + arm[d];
         }
     }
     let frame_to_sleeper_err =
         (total_frame_ext_up_kn + sum_non_seat_rx_up_kn + sum_seat_down_kn).abs();
-
-    for sm in &sl_meshes {
-        let sp = &sleepers[sm.spec_idx];
-        let n_el = sm.nodes_x.len() - 1;
-        for e in 0..n_el {
-            let len = sm.nodes_x[e + 1] - sm.nodes_x[e];
-            let ke = beam_1d_stiffness(sp.effective_ei_knm2, len);
-            let ue = [
-                u_free[sm.w_free_dofs[e]],
-                u_free[sm.th_free_dofs[e]],
-                u_free[sm.w_free_dofs[e + 1]],
-                u_free[sm.th_free_dofs[e + 1]],
-            ];
-            let mut fe = [0.0; 4];
-            for r in 0..4 {
-                for c in 0..4 {
-                    fe[r] += ke[r][c] * ue[c];
-                }
-            }
-            if include_sleeper_sw {
-                let w_sw = sp.unit_weight_kn_m3 * sp.cross_section_area_m2;
-                let f_half = 0.5 * w_sw * len;
-                let m_end = w_sw * len * len / 12.0;
-                fe[0] += f_half;
-                fe[1] += m_end;
-                fe[2] += f_half;
-                fe[3] -= m_end;
-            }
-            max_v = max_v.max(fe[0].abs()).max(fe[2].abs());
-            max_m = max_m.max(fe[1].abs()).max(fe[3].abs());
-        }
+    let force_scale = f_frame_full.iter().map(|f| f.abs()).sum::<f64>().max(1.0);
+    let max_abs = |values: [f64; 3]| values.into_iter().map(f64::abs).fold(0.0, f64::max);
+    if converged
+        && (frame_free_residual > 1e-6 * force_scale
+            || max_abs(frame_force_residual_xyz_kn) > 1e-6 * force_scale
+            || max_abs(frame_moment_residual_xyz_knm) > 1e-6 * force_scale * frame_length_scale)
+    {
+        converged = false;
+        diags.push(Diagnostic {
+            severity: Severity::Hold,
+            code: DiagnosticCode::IncompleteCoverageHold {
+                scope: "Coupled sleeper frame equilibrium".into(),
+                reason: "Frame free-coordinate, force or moment equilibrium did not close".into(),
+            },
+        });
     }
 
-    let sleeper_to_soil_err = (sum_seat_down_kn + total_sleeper_sw_down - total_soil_up_kn).abs();
+    let sleeper_to_soil_err = sleeper_meshes
+        .iter()
+        .map(|mesh| mesh.total_applied_down_kn - mesh.total_soil_reaction_kn)
+        .sum::<f64>()
+        .abs();
 
     CoupledSleeperMeshResult {
         mesh_label: mesh_label.to_string(),
@@ -793,14 +834,18 @@ fn solve_single_coupled_mesh(
         contact_iters: iters,
         signed_seat_forces_on_sleeper_kn,
         contact_area_ratio: (contact_len / total_len.max(1e-9)).clamp(0.0, 1.0),
-        max_bearing_pressure_kpa: max_q,
-        max_settlement_m: max_settle,
-        max_uplift_m: max_uplift,
-        max_sleeper_moment_knm: max_m,
-        max_sleeper_shear_kn: max_v,
+        max_bearing_pressure_kpa: max(|mesh| mesh.max_bearing_pressure_kpa),
+        max_settlement_m: max(|mesh| mesh.max_settlement_m),
+        max_uplift_m: max(|mesh| mesh.max_uplift_m),
+        max_sleeper_moment_knm: max(|mesh| mesh.max_moment_knm),
+        max_sleeper_shear_kn: max(|mesh| mesh.max_shear_kn),
         frame_to_sleeper_balance_err_kn: frame_to_sleeper_err,
         sleeper_to_soil_balance_err_kn: sleeper_to_soil_err,
         frame_joint_displacements,
+        frame_free_residual,
+        frame_force_residual_xyz_kn,
+        frame_moment_residual_xyz_knm,
+        sleeper_meshes,
         diagnostics: diags,
     }
 }
