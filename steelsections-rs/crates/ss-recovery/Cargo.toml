@@ -1,0 +1,8 @@
+[package]
+name = "ss-recovery"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ss-ir.workspace = true
+ss-solver.workspace = true

@@ -1,0 +1,60 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/ss-ir",
+  "crates/ss-adapters",
+  "crates/ss-solver",
+  "crates/ss-recovery",
+  "crates/ss-soil",
+  "crates/ss-checks",
+  "crates/ss-session",
+  "crates/ss-cli",
+  "crates/ss-py",
+  "crates/ss-wasm",
+]
+default-members = [
+  "crates/ss-ir",
+  "crates/ss-adapters",
+  "crates/ss-solver",
+  "crates/ss-recovery",
+  "crates/ss-soil",
+  "crates/ss-checks",
+  "crates/ss-session",
+  "crates/ss-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "PROPRIETARY"
+
+[workspace.dependencies]
+blake3 = "1.5"
+clap = { version = "4.5", features = ["derive"] }
+faer = { version = "0.22", default-features = false, features = ["std", "sparse", "sparse-linalg"] }
+js-sys = "0.3"
+numpy = "0.24"
+pyo3 = "0.24"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde-wasm-bindgen = "0.6"
+thiserror = "2.0"
+wasm-bindgen = "0.2"
+
+ss-ir = { path = "crates/ss-ir" }
+ss-adapters = { path = "crates/ss-adapters" }
+ss-solver = { path = "crates/ss-solver" }
+ss-recovery = { path = "crates/ss-recovery" }
+ss-soil = { path = "crates/ss-soil" }
+ss-checks = { path = "crates/ss-checks" }
+ss-session = { path = "crates/ss-session" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[profile.bench]
+inherits = "release"
+debug = true

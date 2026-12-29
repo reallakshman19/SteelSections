@@ -1,0 +1,9 @@
+[package]
+name = "ss-checks"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+ss-ir.workspace = true
+ss-recovery.workspace = true

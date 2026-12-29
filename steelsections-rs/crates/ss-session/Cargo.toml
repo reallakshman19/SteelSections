@@ -1,0 +1,18 @@
+[package]
+name = "ss-session"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+blake3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ss-adapters.workspace = true
+ss-checks.workspace = true
+ss-ir.workspace = true
+ss-recovery.workspace = true
+ss-solver.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys.workspace = true

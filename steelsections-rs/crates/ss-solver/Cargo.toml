@@ -1,0 +1,14 @@
+[package]
+name = "ss-solver"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+faer.workspace = true
+serde.workspace = true
+ss-ir.workspace = true
+thiserror.workspace = true
+
+[features]
+default = []
+parallel = ["faer/rayon"]

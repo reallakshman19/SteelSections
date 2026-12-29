@@ -1,0 +1,20 @@
+[package]
+name = "ss-wasm"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys.workspace = true
+serde.workspace = true
+serde-wasm-bindgen.workspace = true
+ss-adapters.workspace = true
+ss-ir.workspace = true
+ss-recovery.workspace = true
+ss-session.workspace = true
+wasm-bindgen.workspace = true
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O3", "--enable-simd"]

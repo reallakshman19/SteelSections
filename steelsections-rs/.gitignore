@@ -1,0 +1,32 @@
+# Rust build & test outputs
+target/
+
+# Compiled WASM / native Python / shared binaries
+web/packages/solver-wasm/pkg/
+crates/ss-wasm/pkg/
+crates/ss-wasm/web/
+pkg/
+*.wasm
+*.so
+*.pyd
+*.dll
+*.dylib
+*.exe
+
+# Node & Python virtualenvs / caches
+node_modules/
+web/node_modules/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Benchmark scratch outputs & logs
+benchmark_results/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,14 @@
+[package]
+name = "ss-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ss-adapters.workspace = true
+ss-checks.workspace = true
+ss-ir.workspace = true
+ss-session.workspace = true
+ss-solver.workspace = true
