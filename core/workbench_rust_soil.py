@@ -1,15 +1,23 @@
 """Translate reviewed Workbench soil inputs and Rust numerical receipts."""
 import json
 import math
+import sys
 
 from core.contact_polygon import Contact
+
+
+_TRANSPORT_ERRORS = (RuntimeError, ValueError, TypeError)
+if sys.platform == "emscripten":
+    from pyodide.ffi import JsException
+
+    _TRANSPORT_ERRORS += (JsException,)
 
 
 def solve_soil(soil_solve, operation, **inputs):
     try:
         wire = json.dumps({"operation": operation, "input": inputs}, allow_nan=False)
         result = json.loads(soil_solve(wire))
-    except (RuntimeError, ValueError, TypeError) as exc:
+    except _TRANSPORT_ERRORS as exc:
         raise ValueError(f"Rust {operation} held: {exc}") from exc
     if not isinstance(result, dict):
         raise ValueError(f"Rust {operation} returned an invalid receipt")

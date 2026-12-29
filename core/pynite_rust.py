@@ -36,6 +36,8 @@ def _support(node, p_delta):
             kind = {"CompressionOnly": {"compression_sign": -1.0}}
         elif p_delta and direction == "+":
             kind = {"TensionOnly": {"tension_sign": 1.0}}
+        elif direction in ("-", "+"):
+            raise ValueError(f"Rust frame does not support unilateral springs at {node.name}")
         else:
             raise ValueError(f"Rust frame does not support this spring state at {node.name}")
         springs.append([float(stiffness), kind])

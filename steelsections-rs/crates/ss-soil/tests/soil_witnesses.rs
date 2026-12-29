@@ -51,6 +51,75 @@ fn witness_rigid_footing_full_uniaxial_biaxial_and_loss_of_equilibrium() {
 }
 
 #[test]
+fn footing_certifies_near_edge_contact_without_newton_iteration() {
+    let (bx, bz, load) = (2.6, 2.4, 200.0);
+    let ks = SubgradeModulusKnM3(30_000.0);
+    for (rx, rz, state, area_ratio, pressure_ratio, vertex_count) in [
+        (
+            0.999,
+            -0.998,
+            ContactState::PartialContactBiaxial,
+            2.0 * 0.001 * 0.002,
+            3.0,
+            3,
+        ),
+        (
+            -0.9999,
+            0.0,
+            ContactState::PartialContactUniaxial,
+            1.5 * 0.0001,
+            2.0,
+            4,
+        ),
+        (
+            0.0,
+            0.9999,
+            ContactState::PartialContactUniaxial,
+            1.5 * 0.0001,
+            2.0,
+            4,
+        ),
+    ] {
+        let result = solve_rigid_footing_contact(
+            bx,
+            bz,
+            ks,
+            load,
+            rz * bz * load / 2.0,
+            -rx * bx * load / 2.0,
+            0.0,
+            0.0,
+            0.45,
+        );
+        assert_eq!(result.contact_state, state);
+        assert_eq!(result.iterations, 0);
+        let expected_peak = pressure_ratio * load / (bx * bz * area_ratio);
+        assert!((result.contact_area_ratio / area_ratio - 1.0).abs() < 1e-10);
+        assert!((result.q_max_kpa / expected_peak - 1.0).abs() < 1e-10);
+        assert_eq!(result.q_min_kpa, 0.0);
+        assert_eq!(result.contact_vertices_normalized.len(), vertex_count);
+        let [q0, qx, qz] = result.pressure_coefficients_kpa.unwrap();
+        let vertex_pressures: Vec<_> = result
+            .contact_vertices_normalized
+            .iter()
+            .map(|[x, z]| q0 + qx * *x + qz * *z)
+            .collect();
+        let min = vertex_pressures
+            .iter()
+            .copied()
+            .fold(f64::INFINITY, f64::min);
+        let max = vertex_pressures
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(min.abs() < 1e-10 * expected_peak);
+        assert!((max / expected_peak - 1.0).abs() < 1e-10);
+        assert!(result.force_balance_err_kn < 1e-8);
+        assert!(result.moment_balance_err_knm.iter().all(|e| *e < 1e-8));
+    }
+}
+
+#[test]
 fn witness_winkler_sleeper_vs_hetenyi_closed_form() {
     // Long beam on elastic foundation (Hetenyi infinite-beam witness):
     // L = 12 m, B = 0.5 m, ks = 20,000 kN/m^3 -> k = ks*B = 10,000 kN/m^2

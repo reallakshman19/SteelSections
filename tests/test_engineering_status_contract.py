@@ -60,7 +60,12 @@ def test_actual_b5_raw_export_and_streamed_preview_keep_true_failure(tmp_path):
     if isinstance(preview,str):preview=json.loads(preview)
     # Exact streamed contract must travel in the small preview and full JSON.
     assert preview["summary"]["result"]["engineering_status"]==result["engineering_status"]
-    assert json.loads(path.read_text())["result"]["defl_ok"] is None
+    exported = json.loads(path.read_text())["result"]
+    assert exported["defl_ok"] is None
+    convergence = preview["summary"]["result"]["p_delta_convergence_by_combo"]
+    assert convergence and convergence == exported["p_delta_convergence_by_combo"]
+    assert all(receipt["status"] == "CONVERGED" for receipt in convergence.values())
+    assert "withheld" in exported["member_diagram_fields"]["basis"]
 
 def test_unverified_uls_diagnostic_not_assessed_or_mislabeled_fail():
     def case(ur=.4):return {"Gov. UR":ur,"Status":"PASS","Gov. Combo":"H"}

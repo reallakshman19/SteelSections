@@ -3384,7 +3384,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         equilibriumStatusText(r)+`; evaluated max |dF|=${fmtResidual(eq.max_evaluated_force_norm_kn)} kN, |dM|=${fmtResidual(eq.max_evaluated_moment_norm_knm)} kNm`);
       if (r.p_delta_active) {
         const conv = Object.values(r.p_delta_convergence_by_combo || {});
-        addRow("P-Delta algebraic convergence", conv.length ? `${conv.filter(v => v.status === "CONVERGED").length}/${eqEntries.length} converged; ${conv.filter(v => v.tangent_stiffness_status === "VERIFIED_POSITIVE").length}/${eqEntries.length} positive tangent verified; physical balance checked separately` : "Not reported");
+        const tangentCount = conv.filter(v => v.tangent_stiffness_status === "VERIFIED_POSITIVE").length;
+        const restrainedCount = conv.filter(v => v.tangent_stiffness_status === "NO_FREE_DOFS").length;
+        const summary = [`${conv.filter(v => v.status === "CONVERGED").length}/${eqEntries.length} converged`];
+        if (tangentCount) summary.push(`${tangentCount} positive tangents verified`);
+        if (restrainedCount) summary.push(`${restrainedCount} fully restrained with no free DOFs`);
+        summary.push("Physical balance checked separately");
+        addRow("P-Delta algebraic convergence", conv.length ? summary.join(" · ") : "Not reported");
       }
     }
     if(r.material_stiffness_basis) addRow("Material stiffness basis",r.material_stiffness_basis.actual_E_mpa+" MPa · "+r.material_stiffness_basis.status+(r.material_stiffness_basis.matches_reference?" · matches reference":" · differs from reference"));

@@ -223,7 +223,7 @@ def write_workbench_result(request_json, path, block_size=4*1024*1024, *, rust_s
     small = {k:v for k,v in envelope.items() if k not in ("result","clause_registry")}
     small["clause_registry_summary"]={"schema":envelope["clause_registry"]["schema"],"receipt_count":len(envelope["clause_registry"]["receipts"]),"coverage_complete":False,"reason":"Load full verified result for clause details."}
     small["result"] = {k:r[k] for k in (
-        "analysis_status", "frame_analysis_status", "p_delta_active", "phase_timings_ms", "elastic_stability",
+        "analysis_status", "frame_analysis_status", "p_delta_active", "p_delta_convergence_by_combo", "phase_timings_ms", "elastic_stability",
         "equilibrium_by_combo", "engineering_status", "deflection_peak", "max_defl_mm", "defl_limit_mm", "defl_ok", "deflection_status", "absolute_translation_screen", "load_case_coverage", "material_stiffness_basis", "analysis_method", "stiffness_cache_hit", "us_code_receipt", "environmental_assessment", "environmental_factor_reviews", "timoshenko_scope", "rust_solver", "soil_solver",
     ) if k in r}
     field=r.get("member_diagram_fields")
