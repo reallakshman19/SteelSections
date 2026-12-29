@@ -1,0 +1,13 @@
+{
+  "baseline_commit": "fa3fe557114d",
+  "checkout_commit": "<git rev-parse HEAD>",
+  "runtime": {
+    "os": "WSL2 Ubuntu",
+    "threads": 1,
+    "wasm_flags": "-C target-feature=+simd128"
+  },
+  "stage_baselines_ms": {
+    "rms_chrome_warm_end_to_end": 78000.0,
+    "rms_export_bytes": 8800000
+  }
+}

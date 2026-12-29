@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "witnesses": [
+    {
+      "detail": "got=-6.858636503857e-4, exact=-6.858636503857e-4",
+      "max_abs_err": 4.336808689942018e-19,
+      "name": "short_timoshenko_cantilever",
+      "passed": true
+    },
+    {
+      "detail": "Ry=10.000000, Mx=-3.000000, Mz=5.000000",
+      "max_abs_err": 7.105427357601002e-15,
+      "name": "eccentric_port_single_wrench",
+      "passed": true
+    }
+  ]
+}

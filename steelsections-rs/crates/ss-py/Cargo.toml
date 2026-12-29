@@ -1,0 +1,20 @@
+[package]
+name = "ss-py"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "ss_py"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+numpy.workspace = true
+pyo3.workspace = true
+serde_json.workspace = true
+ss-adapters.workspace = true
+ss-recovery.workspace = true
+ss-session.workspace = true
+
+[features]
+default = []
+extension-module = ["pyo3/extension-module"]

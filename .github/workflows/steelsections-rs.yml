@@ -1,0 +1,34 @@
+name: Rust solver
+on:
+  pull_request:
+    paths:
+      - "steelsections-rs/**"
+      - ".github/workflows/steelsections-rs.yml"
+  push:
+    branches: [main]
+    paths:
+      - "steelsections-rs/**"
+      - ".github/workflows/steelsections-rs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: steelsections-rs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: rustup show
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo clippy --locked -p ss-wasm --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo test --locked --workspace --exclude ss-py
+      - run: cargo run --locked -p ss-cli -- verify-refs
+      - run: python -m unittest discover -s scripts/tests
