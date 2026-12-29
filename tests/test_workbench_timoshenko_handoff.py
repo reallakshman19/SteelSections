@@ -276,7 +276,10 @@ def test_workbench_rust_recovers_reactions_on_a_fully_restrained_frame(method):
     pytest.importorskip("ss_py")
     raw, _ = _cantilever()
     raw["metadata"]["analysis_method"] = method
-    raw["supports"].append({**raw["supports"][0], "id": "B_RESTRAINT", "port_id": "B"})
+    end_port = next(port for port in raw["joint_ports"] if port["id"] == "B")
+    raw["supports"].append({
+        **raw["supports"][0], "id": "B_RESTRAINT", "port_id": "B", "xyz_m": end_port["xyz_m"],
+    })
 
     expected = _solve(raw)["result"]
     answer = json.loads(design_json(json.dumps({
