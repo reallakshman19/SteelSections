@@ -60,6 +60,7 @@ pub struct SleeperSolveReceipt {
     pub max_shear_kn: f64,
     pub total_applied_down_kn: f64,
     pub total_soil_reaction_kn: f64,
+    pub end_pin_reactions_up_kn: [f64; 2],
     pub force_balance_err_kn: f64,
 }
 
@@ -111,6 +112,28 @@ pub fn beam_1d_stiffness(ei: f64, len: f64) -> [[f64; 4]; 4] {
     ]
 }
 
+pub(crate) fn valid_winkler_spec(spec: &WinklerSleeperSpec) -> bool {
+    [
+        spec.length_m,
+        spec.bearing_width_b_m,
+        spec.effective_ei_knm2,
+    ]
+    .iter()
+    .all(|value| value.is_finite() && *value > 0.0)
+        && spec.length_m > 1e-6
+        && [
+            spec.unit_weight_kn_m3,
+            spec.cross_section_area_m2,
+            spec.subgrade_modulus.0,
+        ]
+        .iter()
+        .all(|value| value.is_finite() && *value >= 0.0)
+        && spec
+            .seat_positions_m
+            .iter()
+            .all(|x| (0.0..=spec.length_m).contains(x))
+}
+
 /// Solves a standalone or one-way reaction-transferred ground Winkler sleeper with compression-only contact.
 pub fn solve_standalone_winkler_sleeper(
     spec: &WinklerSleeperSpec,
@@ -118,6 +141,31 @@ pub fn solve_standalone_winkler_sleeper(
     include_self_weight: bool,
     max_elem_len_m: f64,
 ) -> SleeperSolveReceipt {
+    if !valid_winkler_spec(spec)
+        || !max_elem_len_m.is_finite()
+        || loads
+            .iter()
+            .any(|load| !(0.0..=spec.length_m).contains(&load.x_m) || !load.p_down_kn.is_finite())
+    {
+        return SleeperSolveReceipt {
+            converged: false,
+            iterations: 0,
+            n_elements: 0,
+            node_x_m: Vec::new(),
+            settlement_m: Vec::new(),
+            bearing_pressure_kpa: Vec::new(),
+            contact_area_ratio: 0.0,
+            max_bearing_pressure_kpa: 0.0,
+            max_settlement_m: 0.0,
+            max_uplift_m: 0.0,
+            max_moment_knm: 0.0,
+            max_shear_kn: 0.0,
+            total_applied_down_kn: 0.0,
+            total_soil_reaction_kn: 0.0,
+            end_pin_reactions_up_kn: [0.0; 2],
+            force_balance_err_kn: f64::INFINITY,
+        };
+    }
     let mut pinned = spec.seat_positions_m.clone();
     for ld in loads {
         pinned.push(ld.x_m);
@@ -128,6 +176,10 @@ pub fn solve_standalone_winkler_sleeper(
     let trib = lumped_tributary_lengths(&nodes);
     let n_dofs = n_nodes * 2; // [w0, th0, w1, th1, ...]
 
+    // Eliminate vertical pin DOFs while retaining rotations in the sparse system.
+    let mut pinned_dofs = vec![false; n_dofs];
+    pinned_dofs[0] = spec.end_restraints[0];
+    pinned_dofs[n_dofs - 2] = spec.end_restraints[1];
     // Assemble fixed beam stiffness triplets (lower triangle) + symbolic LDLT
     let mut base_triplets = Vec::with_capacity(n_elems * 10);
     let mut edges = Vec::with_capacity(n_elems * 10 + n_nodes);
@@ -137,8 +189,13 @@ pub fn solve_standalone_winkler_sleeper(
         let d = [e * 2, e * 2 + 1, (e + 1) * 2, (e + 1) * 2 + 1];
         for i in 0..4 {
             for j in 0..=i {
-                base_triplets.push((d[i], d[j], ke[i][j]));
-                edges.push((d[i], d[j]));
+                if !pinned_dofs[d[i]] && !pinned_dofs[d[j]] {
+                    base_triplets.push((d[i], d[j], ke[i][j]));
+                    edges.push((d[i], d[j]));
+                } else if i == j && pinned_dofs[d[i]] {
+                    base_triplets.push((d[i], d[i], ke[i][i]));
+                    edges.push((d[i], d[i]));
+                }
             }
         }
     }
@@ -175,6 +232,13 @@ pub fn solve_standalone_winkler_sleeper(
         }
     }
 
+    let mut rhs_free = rhs.clone();
+    for (dof, pinned) in pinned_dofs.iter().enumerate() {
+        if *pinned {
+            rhs_free[dof] = 0.0;
+        }
+    }
+
     // Compression-only Winkler spring active-set loop (cached symbolic LDLT)
     let ks_b = spec.subgrade_modulus.0 * spec.bearing_width_b_m;
     let mut active = vec![true; n_nodes];
@@ -187,7 +251,7 @@ pub fn solve_standalone_winkler_sleeper(
         iters = it;
         let mut triplets = base_triplets.clone();
         for i in 0..n_nodes {
-            if active[i] {
+            if active[i] && !pinned_dofs[i * 2] {
                 triplets.push((i * 2, i * 2, ks_b * trib[i]));
             }
         }
@@ -195,7 +259,7 @@ pub fn solve_standalone_winkler_sleeper(
         if ldlt.zero_pivot_detected || ldlt.d_diag.iter().any(|&d| !d.is_finite() || d <= 0.0) {
             break; // Complete liftoff / loss of equilibrium
         }
-        ldlt.solve(&rhs, &mut u);
+        ldlt.solve(&rhs_free, &mut u);
 
         let next_active: Vec<bool> = (0..n_nodes).map(|i| u[i * 2] >= -1e-12).collect();
         if next_active == active {
@@ -235,6 +299,12 @@ pub fn solve_standalone_winkler_sleeper(
     }
 
     let (mut max_m, mut max_v) = (0.0_f64, 0.0_f64);
+    let mut end_pin_reactions = [0.0; 2];
+    let distributed_load = if include_self_weight {
+        spec.unit_weight_kn_m3 * spec.cross_section_area_m2
+    } else {
+        0.0
+    };
     for e in 0..n_elems {
         let len = nodes[e + 1] - nodes[e];
         let ke = beam_1d_stiffness(spec.effective_ei_knm2, len);
@@ -245,8 +315,29 @@ pub fn solve_standalone_winkler_sleeper(
                 fe[r] += ke[r][c] * ue[c];
             }
         }
+        if e == 0 && spec.end_restraints[0] {
+            end_pin_reactions[0] = rhs[0] - fe[0];
+        }
+        if e + 1 == n_elems && spec.end_restraints[1] {
+            end_pin_reactions[1] = rhs[n_dofs - 2] - fe[2];
+        }
+        let half_force = distributed_load * len / 2.0;
+        let end_moment = distributed_load * len * len / 12.0;
+        fe[0] -= half_force;
+        fe[1] -= end_moment;
+        fe[2] -= half_force;
+        fe[3] += end_moment;
         max_v = max_v.max(fe[0].abs()).max(fe[2].abs());
         max_m = max_m.max(fe[1].abs()).max(fe[3].abs());
+        if distributed_load != 0.0 {
+            let zero_shear_x = -fe[0] / distributed_load;
+            if zero_shear_x > 0.0 && zero_shear_x < len {
+                let moment = -fe[1]
+                    + fe[0] * zero_shear_x
+                    + distributed_load * zero_shear_x * zero_shear_x / 2.0;
+                max_m = max_m.max(moment.abs());
+            }
+        }
     }
 
     SleeperSolveReceipt {
@@ -264,6 +355,10 @@ pub fn solve_standalone_winkler_sleeper(
         max_shear_kn: max_v,
         total_applied_down_kn: total_applied,
         total_soil_reaction_kn: total_soil_rx,
-        force_balance_err_kn: (total_applied - total_soil_rx).abs(),
+        end_pin_reactions_up_kn: end_pin_reactions,
+        force_balance_err_kn: (total_applied
+            - total_soil_rx
+            - end_pin_reactions.iter().sum::<f64>())
+        .abs(),
     }
 }

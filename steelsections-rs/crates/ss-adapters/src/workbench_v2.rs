@@ -1,7 +1,7 @@
-use crate::{AdapterError, CompatibilityContext, DecodedInput, EngineMode};
+use crate::{insert_combination, AdapterError, CompatibilityContext, DecodedInput, EngineMode};
 use serde::Deserialize;
 use ss_ir::*;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 #[serde(untagged)]
@@ -17,11 +17,22 @@ impl RawId {
             Self::Str(s) => s.clone(),
         }
     }
+
+    fn canonical_numeric_id(&self) -> Option<u32> {
+        match self {
+            Self::Int(id) => Some(*id),
+            Self::Str(label) => label
+                .parse::<u32>()
+                .ok()
+                .filter(|id| id.to_string() == *label),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WorkbenchV2Doc {
-    #[serde(default = "default_schema")]
+    #[serde(default = "default_schema", alias = "schema_version")]
     pub schema: String,
     #[serde(default)]
     pub mode: Option<String>,
@@ -135,6 +146,7 @@ fn default_dim() -> f64 {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WbMember {
     pub id: RawId,
     #[serde(default)]
@@ -154,6 +166,7 @@ pub struct WbMember {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WbSupport {
     pub joint_id: RawId,
     #[serde(default)]
@@ -165,6 +178,7 @@ pub struct WbSupport {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WbPrimaryLoad {
     pub id: String,
     #[serde(default)]
@@ -233,31 +247,38 @@ fn default_group() -> String {
 
 struct IdInterner {
     by_label: HashMap<String, u32>,
+    reserved: HashSet<u32>,
     next_synth: u32,
 }
 
 impl IdInterner {
-    fn new() -> Self {
+    fn new<'a>(ids: impl IntoIterator<Item = &'a RawId>) -> Self {
         Self {
             by_label: HashMap::new(),
+            reserved: ids
+                .into_iter()
+                .filter_map(RawId::canonical_numeric_id)
+                .collect(),
             next_synth: 1_000_000,
         }
     }
-    fn intern(&mut self, raw: &RawId) -> u32 {
+    fn intern(&mut self, raw: &RawId) -> Result<u32, AdapterError> {
         let label = raw.as_label();
-        if let Some(&id) = self.by_label.get(&label) {
-            return id;
+        if self.by_label.contains_key(&label) {
+            return Err(AdapterError::Schema(format!("Duplicate ID '{label}'")));
         }
-        let id = match raw {
-            RawId::Int(n) => *n,
-            RawId::Str(s) => s.parse::<u32>().unwrap_or_else(|_| {
-                let v = self.next_synth;
+        let id = if let Some(id) = raw.canonical_numeric_id() {
+            id
+        } else {
+            while self.reserved.contains(&self.next_synth) {
                 self.next_synth += 1;
-                v
-            }),
+            }
+            let id = self.next_synth;
+            self.next_synth += 1;
+            id
         };
         self.by_label.insert(label, id);
-        id
+        Ok(id)
     }
     fn lookup(&self, raw: &RawId) -> Result<u32, AdapterError> {
         let label = raw.as_label();
@@ -305,17 +326,19 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
     };
 
     let (mut j_ids, mut p_ids, mut m_ids, mut s_ids, mut seg_ids) = (
-        IdInterner::new(),
-        IdInterner::new(),
-        IdInterner::new(),
-        IdInterner::new(),
-        IdInterner::new(),
+        IdInterner::new(doc.joints.iter().map(|joint| &joint.id)),
+        IdInterner::new(doc.ports.iter().map(|port| &port.id)),
+        IdInterner::new(doc.materials.iter().map(|material| &material.id)),
+        IdInterner::new(doc.sections.iter().map(|section| &section.id)),
+        IdInterner::new(doc.members.iter().flat_map(|member| {
+            std::iter::once(&member.id).chain(member.physical_member_id.iter())
+        })),
     );
 
     let mut joint_name_by_id = BTreeMap::new();
     let mut joints = Vec::with_capacity(doc.joints.len());
     for j in &doc.joints {
-        let id = j_ids.intern(&j.id);
+        let id = j_ids.intern(&j.id)?;
         let label = j.id.as_label();
         joint_name_by_id.insert(id, label.clone());
         joints.push(StructuralJoint {
@@ -328,7 +351,7 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
     let mut ports = Vec::with_capacity(doc.ports.len());
     for p in &doc.ports {
         ports.push(AttachmentPort {
-            id: p_ids.intern(&p.id),
+            id: p_ids.intern(&p.id)?,
             host_joint: j_ids.lookup(&p.host_joint)?,
             datum_coords_m: [p.x, p.y, p.z],
             independent_of_coincident_joints: true,
@@ -339,7 +362,7 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
     for m in &doc.materials {
         let g_kpa = m.g_kpa.unwrap_or(m.e_kpa / (2.0 * (1.0 + m.nu)));
         materials.push(MaterialSpec {
-            id: m_ids.intern(&m.id),
+            id: m_ids.intern(&m.id)?,
             name: m.name.clone(),
             e_kpa: m.e_kpa,
             nu: m.nu,
@@ -357,7 +380,7 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
     let mut sections = Vec::with_capacity(doc.sections.len());
     for s in &doc.sections {
         sections.push(SectionSpec {
-            id: s_ids.intern(&s.id),
+            id: s_ids.intern(&s.id)?,
             designation: s.designation.clone(),
             catalog_provenance: s
                 .catalog_provenance
@@ -381,15 +404,24 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
         });
     }
 
+    for member in &doc.members {
+        seg_ids.intern(&member.id)?;
+    }
+
     let mut segment_name_by_id = BTreeMap::new();
     let mut segments = Vec::with_capacity(doc.members.len());
     for mem in &doc.members {
-        let id = seg_ids.intern(&mem.id);
-        let phys_id = mem
-            .physical_member_id
-            .as_ref()
-            .map(|r| seg_ids.intern(r))
-            .unwrap_or(id);
+        let id = seg_ids.lookup(&mem.id)?;
+        let phys_id = if let Some(raw) = &mem.physical_member_id {
+            let label = raw.as_label();
+            if let Some(&physical_id) = seg_ids.by_label.get(&label) {
+                physical_id
+            } else {
+                seg_ids.intern(raw)?
+            }
+        } else {
+            id
+        };
         segment_name_by_id.insert(id, mem.id.as_label());
         segments.push(AnalyticalSegment {
             id,
@@ -406,13 +438,31 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
         });
     }
 
+    let analytical_member_id = |raw: &RawId| {
+        let id = seg_ids.lookup(raw)?;
+        if !segment_name_by_id.contains_key(&id) {
+            return Err(AdapterError::Schema(format!(
+                "Load references physical member '{}' without an analytical segment",
+                raw.as_label()
+            )));
+        }
+        Ok(id)
+    };
     let mut supports = Vec::with_capacity(doc.supports.len());
+    let mut support_joints = HashSet::new();
     for sup in &doc.supports {
+        let joint_id = j_ids.lookup(&sup.joint_id)?;
+        if !support_joints.insert(joint_id) {
+            return Err(AdapterError::Schema(format!(
+                "Duplicate support at joint '{}'",
+                sup.joint_id.as_label()
+            )));
+        }
         let springs = sup
             .springs_kn_per_m
             .map(|opt| opt.map(|k| (k, SpringKind::Bilateral)));
         supports.push(SupportSpec {
-            joint_id: j_ids.lookup(&sup.joint_id)?,
+            joint_id,
             fixed: sup.fixed,
             prescribed_disp: sup.prescribed_disp,
             springs,
@@ -421,6 +471,23 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
 
     let mut primary_loads = BTreeMap::new();
     for lc in &doc.primary_loads {
+        if primary_loads.contains_key(&lc.id) {
+            return Err(AdapterError::Schema(format!(
+                "Duplicate primary case '{}'",
+                lc.id
+            )));
+        }
+        if lc.explicit_zero
+            && (lc.selfweight_factor_y.is_some_and(|factor| factor != 0.0)
+                || !lc.joint_loads.is_empty()
+                || !lc.port_loads.is_empty()
+                || !lc.member_loads.is_empty())
+        {
+            return Err(AdapterError::Schema(format!(
+                "Explicit zero case '{}' also declares loads",
+                lc.id
+            )));
+        }
         let mut joint_wrenches: BTreeMap<JointId, [f64; 6]> = BTreeMap::new();
         for jl in &lc.joint_loads {
             let entry = joint_wrenches
@@ -449,7 +516,7 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
                     x_m,
                 } => {
                     segment_actions
-                        .entry(seg_ids.lookup(member_id)?)
+                        .entry(analytical_member_id(member_id)?)
                         .or_default()
                         .push(SegmentAction::PointForce {
                             basis: if *local {
@@ -468,7 +535,7 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
                     x_m,
                 } => {
                     segment_actions
-                        .entry(seg_ids.lookup(member_id)?)
+                        .entry(analytical_member_id(member_id)?)
                         .or_default()
                         .push(SegmentAction::PointCouple {
                             basis: if *local {
@@ -489,7 +556,7 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
                     x_end_m,
                 } => {
                     segment_actions
-                        .entry(seg_ids.lookup(member_id)?)
+                        .entry(analytical_member_id(member_id)?)
                         .or_default()
                         .push(SegmentAction::TrapezoidalForce {
                             basis: if *local {
@@ -524,14 +591,15 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
 
     let mut load_combinations = BTreeMap::new();
     for comb in &doc.load_combinations {
-        load_combinations.insert(
-            comb.id.clone(),
+        insert_combination(
+            &mut load_combinations,
+            &primary_loads,
             LoadCombination {
                 id: comb.id.clone(),
                 group: comb.group.clone(),
                 factors: comb.factors.clone(),
             },
-        );
+        )?;
     }
 
     let mut inherited_holds = Vec::new();
@@ -570,4 +638,47 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
             design_meta: None,
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::decode_payload;
+    use serde_json::json;
+
+    fn example() -> serde_json::Value {
+        json!({
+            "schema": "workbench-v2",
+            "joints": [
+                { "id": "left", "x": 0.0, "y": 0.0, "z": 0.0 },
+                { "id": 1000000, "x": 1.0, "y": 0.0, "z": 0.0 }
+            ],
+            "materials": [],
+            "sections": [],
+            "members": [],
+            "primary_loads": [{ "id": "dead" }],
+            "load_combinations": [{ "id": "ultimate", "factors": [["dead", 1.35]] }]
+        })
+    }
+
+    #[test]
+    fn synthetic_ids_skip_declared_numeric_ids() {
+        let decoded = decode_payload(example().to_string().as_bytes()).unwrap();
+        assert_eq!(decoded.model.joints[1].id, 1_000_000);
+        assert_ne!(decoded.model.joints[0].id, decoded.model.joints[1].id);
+    }
+
+    #[test]
+    fn duplicate_or_undefined_cases_are_rejected() {
+        let mut duplicate = example();
+        duplicate["primary_loads"] = json!([{ "id": "dead" }, { "id": "dead" }]);
+        let error = decode_payload(duplicate.to_string().as_bytes()).unwrap_err();
+        assert!(error.to_string().contains("Duplicate primary case 'dead'"));
+
+        let mut undefined = example();
+        undefined["load_combinations"][0]["factors"][0][0] = json!("missing");
+        let error = decode_payload(undefined.to_string().as_bytes()).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("undefined primary case 'missing'"));
+    }
 }

@@ -15,6 +15,7 @@ pub enum ContactState {
     PartialContactUniaxial,
     PartialContactBiaxial,
     LossOfEquilibrium,
+    Indeterminate,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -151,44 +152,56 @@ pub fn solve_rigid_footing_contact(
     let rect = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]];
     let (target_mx_soil, target_mz_soil) = (-mz_app_knm, mx_app_knm);
 
+    let indeterminate = [
+        bx_m, bz_m, ks.0, p_down_kn, mx_app_knm, mz_app_knm, hx_kn, hz_kn, mu_slide,
+    ]
+    .iter()
+    .any(|value| !value.is_finite())
+        || bx_m <= 0.0
+        || bz_m <= 0.0
+        || ks.0 <= 0.0
+        || mu_slide < 0.0;
+    let failed_result = |contact_state| FootingContactReceipt {
+        contact_state,
+        contact_area_ratio: 0.0,
+        q_min_kpa: 0.0,
+        q_max_kpa: f64::INFINITY,
+        q_avg_active_kpa: f64::INFINITY,
+        max_settlement_m: f64::INFINITY,
+        centroid_settlement_m: f64::INFINITY,
+        sliding_utilization: f64::INFINITY,
+        overturning_fos_x: 0.0,
+        overturning_fos_z: 0.0,
+        force_balance_err_kn: p_down_kn.abs(),
+        moment_balance_err_knm: [mx_app_knm.abs(), mz_app_knm.abs()],
+        iterations: 0,
+    };
+    if indeterminate {
+        return failed_result(ContactState::Indeterminate);
+    }
     if p_down_kn <= 1e-9
         || (target_mx_soil / p_down_kn).abs() >= hx - 1e-9
         || (target_mz_soil / p_down_kn).abs() >= hz - 1e-9
     {
-        return FootingContactReceipt {
-            contact_state: ContactState::LossOfEquilibrium,
-            contact_area_ratio: 0.0,
-            q_min_kpa: 0.0,
-            q_max_kpa: f64::INFINITY,
-            q_avg_active_kpa: f64::INFINITY,
-            max_settlement_m: f64::INFINITY,
-            centroid_settlement_m: f64::INFINITY,
-            sliding_utilization: f64::INFINITY,
-            overturning_fos_x: 0.0,
-            overturning_fos_z: 0.0,
-            force_balance_err_kn: p_down_kn.abs(),
-            moment_balance_err_knm: [mx_app_knm.abs(), mz_app_knm.abs()],
-            iterations: 0,
-        };
+        return failed_result(ContactState::LossOfEquilibrium);
     }
 
     let mut s0 = p_down_kn / (ks.0 * total_area);
     let mut ax = target_mx_soil / (ks.0 * bz_m * bx_m.powi(3) / 12.0);
     let mut az = target_mz_soil / (ks.0 * bx_m * bz_m.powi(3) / 12.0);
     let mut iters = 0usize;
-    let mut mom = polygon_moments(&rect);
+    let (f_scale, m_scale) = (p_down_kn.max(1.0), (p_down_kn * bx_m.max(bz_m)).max(1.0));
 
     for it in 1..=40 {
         iters = it;
         let poly = clip_active_contact(&rect, s0, ax, az);
-        mom = polygon_moments(&poly);
+        let mom = polygon_moments(&poly);
         if mom.area <= 1e-12 * total_area {
             break;
         }
         let r0 = ks.0 * (s0 * mom.area + ax * mom.ix + az * mom.iz) - p_down_kn;
         let r1 = ks.0 * (s0 * mom.ix + ax * mom.ixx + az * mom.ixz) - target_mx_soil;
         let r2 = ks.0 * (s0 * mom.iz + ax * mom.ixz + az * mom.izz) - target_mz_soil;
-        let (f_scale, m_scale) = (p_down_kn.max(1.0), (p_down_kn * bx_m.max(bz_m)).max(1.0));
         if r0.abs() <= 1e-10 * f_scale && r1.abs() <= 1e-10 * m_scale && r2.abs() <= 1e-10 * m_scale
         {
             break;
@@ -222,6 +235,26 @@ pub fn solve_rigid_footing_contact(
         }
     }
 
+    let mom = polygon_moments(&clip_active_contact(&rect, s0, ax, az));
+    let force_error = (ks.0 * (s0 * mom.area + ax * mom.ix + az * mom.iz) - p_down_kn).abs();
+    let moment_errors = [
+        (ks.0 * (s0 * mom.iz + ax * mom.ixz + az * mom.izz) - target_mz_soil).abs(),
+        (ks.0 * (s0 * mom.ix + ax * mom.ixx + az * mom.ixz) - target_mx_soil).abs(),
+    ];
+    if ![force_error, moment_errors[0], moment_errors[1]]
+        .iter()
+        .all(|v| v.is_finite())
+        || force_error > 1e-10 * f_scale
+        || moment_errors.iter().any(|v| *v > 1e-10 * m_scale)
+    {
+        return FootingContactReceipt {
+            iterations: iters,
+            force_balance_err_kn: force_error,
+            moment_balance_err_knm: moment_errors,
+            ..failed_result(ContactState::Indeterminate)
+        };
+    }
+
     let corner_s: [f64; 4] = rect.map(|p| s0 + ax * p[0] + az * p[1]);
     let q_min = corner_s
         .iter()
@@ -232,8 +265,13 @@ pub fn solve_rigid_footing_contact(
     let lifted = corner_s.iter().filter(|&&s| s < -1e-11).count();
     let contact_state = match lifted {
         0 => ContactState::FullContact,
-        2 => ContactState::PartialContactUniaxial,
-        1 | 3 => ContactState::PartialContactBiaxial,
+        1..=3 => {
+            if target_mx_soil.abs().min(target_mz_soil.abs()) <= 1e-10 * m_scale {
+                ContactState::PartialContactUniaxial
+            } else {
+                ContactState::PartialContactBiaxial
+            }
+        }
         _ => ContactState::LossOfEquilibrium,
     };
 
@@ -265,12 +303,8 @@ pub fn solve_rigid_footing_contact(
         } else {
             f64::INFINITY
         },
-        force_balance_err_kn: (ks.0 * (s0 * mom.area + ax * mom.ix + az * mom.iz) - p_down_kn)
-            .abs(),
-        moment_balance_err_knm: [
-            (ks.0 * (s0 * mom.iz + ax * mom.ixz + az * mom.izz) - target_mz_soil).abs(),
-            (ks.0 * (s0 * mom.ix + ax * mom.ixx + az * mom.ixz) - target_mx_soil).abs(),
-        ],
+        force_balance_err_kn: force_error,
+        moment_balance_err_knm: moment_errors,
         iterations: iters,
     }
 }

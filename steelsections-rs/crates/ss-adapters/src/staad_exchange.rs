@@ -282,6 +282,7 @@ pub fn parse_staad_std(
 
     let mut wind_profiles: HashMap<u32, WindProfile> = HashMap::new();
     let mut cur_wind_id: u32 = 1;
+    let mut ubc_importance = None;
 
     let mut primary_loads: BTreeMap<CaseId, PrimaryLoadCase> = BTreeMap::new();
     let mut open_winds_by_case: HashMap<CaseId, Vec<OpenWindCmd>> = HashMap::new();
@@ -315,6 +316,12 @@ pub fn parse_staad_std(
         // Global commands valid anywhere in .std
         if t0 == "FINISH" {
             break;
+        }
+        if matches!(t0.as_str(), "PDELTA" | "P-DELTA" | "BUCKLING" | "NONLINEAR")
+            || (t0 == "PERFORM" && t1 != "ANALYSIS")
+            || (t0 == "MEMBER" && matches!(t1.as_str(), "TENSION" | "COMPRESSION" | "CABLE"))
+        {
+            return Err(AdapterError::Staad(format!("analysis command '{line}'")));
         }
         if t0 == "UNIT" {
             parse_unit_line(&tokens, &mut unit);
@@ -881,15 +888,29 @@ pub fn parse_staad_std(
                     }
                 }
             }
-            SectionBlock::DefineUbc => { /* UBC with I=0 in Habur models; kept as zero primary case */
+            SectionBlock::DefineUbc => {
+                if let Some(index) = tokens
+                    .iter()
+                    .position(|token| token.eq_ignore_ascii_case("I"))
+                {
+                    ubc_importance = tokens
+                        .get(index + 1)
+                        .and_then(|token| token.parse::<f64>().ok());
+                }
             }
             SectionBlock::LoadCase => {
                 let Some(ref cid) = cur_load_id else { continue };
                 if t0 == "SELFWEIGHT" {
-                    if let Some(f) = tokens.get(2).and_then(|s| s.parse::<f64>().ok()) {
-                        if let Some(lc) = primary_loads.get_mut(cid) {
-                            lc.selfweight_factor_y = Some(f);
-                        }
+                    let factor = tokens.get(2).and_then(|s| s.parse::<f64>().ok());
+                    let Some(factor) =
+                        factor.filter(|f| f.is_finite() && t1 == "Y" && tokens.len() == 3)
+                    else {
+                        return Err(AdapterError::Staad(format!(
+                            "self-weight command '{line}' in case {cid}"
+                        )));
+                    };
+                    if let Some(lc) = primary_loads.get_mut(cid) {
+                        lc.selfweight_factor_y = Some(factor);
                     }
                     load_sub = LoadSubBlock::None;
                 } else if t0 == "JOINT" && t1 == "LOAD" {
@@ -902,11 +923,26 @@ pub fn parse_staad_std(
                     load_sub = LoadSubBlock::RepeatLoad;
                 } else if t0 == "WIND" && t1 == "LOAD" {
                     load_sub = LoadSubBlock::None;
-                    if let Some(cmd) = parse_open_wind_cmd(&tokens, unit) {
-                        open_winds_by_case.entry(cid.clone()).or_default().push(cmd);
-                    }
+                    let cmd = parse_open_wind_cmd(&tokens, unit).ok_or_else(|| {
+                        AdapterError::Staad(format!("wind command '{line}' in case {cid}"))
+                    })?;
+                    open_winds_by_case.entry(cid.clone()).or_default().push(cmd);
                 } else if t0 == "UBC" && t1 == "LOAD" {
-                    load_sub = LoadSubBlock::None; // UBC I=0 -> zero case preserved
+                    if ubc_importance != Some(0.0) {
+                        return Err(AdapterError::Staad(format!(
+                            "UBC load requires a verified zero importance factor in case {cid}"
+                        )));
+                    }
+                    load_sub = LoadSubBlock::None;
+                } else if matches!(t0.as_str(), "TEMPERATURE" | "TEMP")
+                    || matches!(
+                        (t0.as_str(), t1.as_str()),
+                        ("FLOOR", "LOAD") | ("SUPPORT", "DISPLACEMENT")
+                    )
+                {
+                    return Err(AdapterError::Staad(format!(
+                        "load command '{line}' in case {cid}"
+                    )));
                 } else {
                     match load_sub {
                         LoadSubBlock::JointLoad => {
@@ -1288,13 +1324,14 @@ pub fn parse_staad_std(
         });
     }
     let default_mat_id = materials[0].id;
-    let default_sec_id = sections.first().map(|s| s.id).unwrap_or(1);
 
     let mut segments = Vec::with_capacity(raw_members.len());
     let mut physical_members = Vec::with_capacity(raw_members.len());
     for &(id, ni, nj) in &raw_members {
         let mat_id = *member_mat_id.get(&id).unwrap_or(&default_mat_id);
-        let sec_id = *member_sec_id.get(&id).unwrap_or(&default_sec_id);
+        let sec_id = *member_sec_id.get(&id).ok_or_else(|| {
+            AdapterError::Staad(format!("member {id} has no supported section assignment"))
+        })?;
         let beta_rad = member_beta_deg
             .get(&id)
             .copied()
@@ -1343,9 +1380,12 @@ pub fn parse_staad_std(
     for (cid, cmds) in &open_winds_by_case {
         if let Some(lc) = primary_loads.get_mut(cid) {
             for cmd in cmds {
-                let Some(profile) = wind_profiles.get(&cmd.profile_id) else {
-                    continue;
-                };
+                let profile = wind_profiles.get(&cmd.profile_id).ok_or_else(|| {
+                    AdapterError::Staad(format!(
+                        "case {cid} uses undefined wind profile {}",
+                        cmd.profile_id
+                    ))
+                })?;
                 let mut w_dir = [0.0; 3];
                 w_dir[cmd.dir_axis] = 1.0;
 

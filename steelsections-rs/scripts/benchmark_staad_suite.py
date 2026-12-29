@@ -16,6 +16,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -32,6 +33,8 @@ FORCE_FLOOR_KN = 0.5
 MOMENT_FLOOR_KNM = 0.5
 EC3_MIN_FLOOR = 0.05
 RELATIVE_LIMIT = 0.10
+CRITICAL_DISP_POINTS = {"steam": [("7", "24", 1)]}
+CRITICAL_EC3_MEMBERS = {"steam": {"16"}, "rms": {"43"}}
 
 NUMBER = r"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][-+]?[0-9]+)?"
 DISPLACEMENTS_RE = re.compile(r"MAXIMUM DISPLACEMENTS \(\s*CM\s*/RADIANS\)\s*\(LOADING\s+(\d+)\)")
@@ -66,7 +69,8 @@ def to_tool_path(p: Path, win_exe: bool) -> str:
     if res.exists():
         return subprocess.check_output(["wslpath", "-w", str(res)], text=True).strip()
     parent_win = subprocess.check_output(["wslpath", "-w", str(res.parent)], text=True).strip()
-    return f"{parent_win.rstrip('\\\\/')}\\{res.name}"
+    parent_win = parent_win.rstrip("\\/")
+    return f"{parent_win}\\{res.name}"
 
 
 def find_ci_file(base_dir: Path, stem_rel: str, exts: tuple[str, ...]) -> Path | None:
@@ -184,6 +188,8 @@ def read_bin_rows(path: Path, case_order, expected_ids, scales):
             sid = str(eid)
             if sid not in id_set:
                 raise ValueError(f"{path.name}: unexpected ID {sid}")
+            if sid in blk or not all(math.isfinite(v) for v in vals):
+                raise ValueError(f"{path.name}: duplicate ID or non-finite data for case {cid} ID {sid}")
             blk[sid] = [v * s for v, s in zip(vals, scales)]
         out[cid] = blk
     return out
@@ -246,7 +252,7 @@ def qualify_native(std_path: Path, anl_path: Path, dsp_path: Path, rea_path: Pat
             }
 
     return {
-        "qualified": max_ext_err < 5e-4 and max_comb_err < 1e-4,
+        "qualified": bool(disp_headers) and bool(rx_headers) and max_ext_err < 5e-4 and max_comb_err < 1e-4,
         "nodes": nodes,
         "supports": supports,
         "primaries": primaries,
@@ -289,10 +295,10 @@ def rel_report(pairs, zero_tol):
     }
 
 
-def score_results(cases, disps_ref, reacts_ref, nodes, supports, solved_cases, ec3_map, native_ec3, native_fails):
+def score_results(cases, disps_ref, reacts_ref, nodes, supports, solved_cases, ec3_map, native_ec3, native_fails, *, benchmark_tag=None):
     disp_pairs, react_pairs = [], []
     crit_failures, crit_worst = 0, 0.0
-    cases_matched, missing_disp_nodes = 0, 0
+    cases_matched, missing_disp_nodes, missing_react_nodes = 0, 0, 0
     for cid in cases:
         sc = solved_cases.get(cid)
         if sc is None:
@@ -306,23 +312,31 @@ def score_results(cases, disps_ref, reacts_ref, nodes, supports, solved_cases, e
             else:
                 missing_disp_nodes += 1
         for sid in supports:
-            r_act = sc["react"].get(sid, [0.0] * 6)
+            r_act = sc["react"].get(sid)
+            if r_act is None:
+                # A reaction map may omit zero reactions.
+                if any(abs(v) > REACT_ZERO for v in reacts_ref[cid][sid]):
+                    missing_react_nodes += 1
+                r_act = [0.0] * 6
             for a, r in zip(r_act, reacts_ref[cid][sid]):
                 react_pairs.append((a, r))
-        for ax in range(3):
-            max_nid = max(disps_ref[cid], key=lambda n: abs(disps_ref[cid][n][ax]))
-            ref = disps_ref[cid][max_nid][ax]
-            u_crit = sc["disp"].get(max_nid)
-            if u_crit is None:
-                crit_failures += 1
-                continue
-            act = u_crit[ax]
-            tol = DISP_ZERO if abs(ref) <= DISP_ZERO else abs(ref) * RELATIVE_LIMIT
-            err = abs(act - ref)
-            if abs(ref) > DISP_ZERO:
-                crit_worst = max(crit_worst, err / abs(ref))
-            if err > tol:
-                crit_failures += 1
+    points = {
+        (cid, max(disps_ref[cid], key=lambda n: abs(disps_ref[cid][n][axis])), axis)
+        for cid in cases for axis in range(3)
+    }
+    points.update(CRITICAL_DISP_POINTS.get(benchmark_tag, ()))
+    for cid, nid, axis in sorted(points):
+        ref = disps_ref.get(cid, {}).get(nid)
+        actual = solved_cases.get(cid, {}).get("disp", {}).get(nid)
+        if ref is None or actual is None:
+            crit_failures += 1
+            continue
+        error = abs(actual[axis] - ref[axis])
+        if abs(ref[axis]) > DISP_ZERO:
+            crit_worst = max(crit_worst, error / abs(ref[axis]))
+        tolerance = DISP_ZERO if abs(ref[axis]) <= DISP_ZERO else abs(ref[axis]) * RELATIVE_LIMIT
+        if error > tolerance:
+            crit_failures += 1
 
     matched = set(native_ec3.keys()) & set(ec3_map.keys())
     measured = [m for m in matched if native_ec3[m]["ratio"] >= EC3_MIN_FLOOR]
@@ -331,10 +345,19 @@ def score_results(cases, disps_ref, reacts_ref, nodes, supports, solved_cases, e
     false_pass = sorted([m for m in matched & native_fails if ec3_map[m]["status"] != "Fail"], key=int)
     false_fail = sorted([m for m in matched - native_fails if ec3_map[m]["status"] == "Fail"], key=int)
     holds = sorted([m for m in matched if ec3_map[m]["status"] == "Hold"], key=int)
+    critical = CRITICAL_EC3_MEMBERS.get(benchmark_tag, set()).copy()
+    if native_ec3:
+        critical.add(max(native_ec3, key=lambda m: native_ec3[m]["ratio"]))
+    critical_ec3_failures = sorted(
+        (m for m in critical if m not in matched or ec3_map[m]["status"] == "Hold"
+         or ec3_map[m]["util"] < (1 - RELATIVE_LIMIT) * native_ec3[m]["ratio"]),
+        key=int,
+    )
     return {
         "cases_matched": cases_matched,
         "cases_total": len(cases),
         "missing_disp_nodes": missing_disp_nodes,
+        "missing_react_nodes": missing_react_nodes,
         "displacement": rel_report(disp_pairs, DISP_ZERO),
         "reaction": rel_report(react_pairs, REACT_ZERO),
         "critical_disp_failures": crit_failures,
@@ -349,6 +372,8 @@ def score_results(cases, disps_ref, reacts_ref, nodes, supports, solved_cases, e
             "false_pass": false_pass,
             "false_fail": false_fail,
             "hold_ids": holds,
+            "missing_ids": sorted(native_ec3.keys() - matched, key=int),
+            "critical_underprediction_ids": critical_ec3_failures,
         },
     }
 
@@ -720,37 +745,58 @@ def score_steelsections_models(tag: str, nat: dict | None, out_dir: Path, ss_rec
     return res
 
 
+def check_acceptance(model: dict) -> dict:
+    rs = model["steelsections_rs"]
+    unmet = []
+    if rs["input"]["compile_blocked"] or not rs["roundtrip"]["passed"]:
+        unmet.append("input or round-trip")
+    if model["has_native"]:
+        score = rs["results"]
+        if not model["native_qualified"] or score is None:
+            unmet.append("qualified native results")
+        else:
+            ec3 = score["ec3"]
+            for metric in ("displacement", "reaction", "ec3"):
+                stats = score[metric]
+                error = stats["mare_pct"]
+                if not stats.get("n_rel", stats.get("measured_ge_0_05")) or error is None or error > RELATIVE_LIMIT * 100:
+                    unmet.append(f"{metric} mean")
+            if score["cases_matched"] != score["cases_total"] or score["missing_disp_nodes"] or score["missing_react_nodes"]:
+                unmet.append("native result coverage")
+            if score["critical_disp_failures"]:
+                unmet.append("critical displacements")
+            if ec3["critical_underprediction_ids"]:
+                unmet.append("critical EC3 utilization")
+            if ec3["false_pass"]:
+                unmet.append("zero false passes")
+            if not ec3["native_count"] or ec3["missing_ids"] or ec3["hold_ids"]:
+                unmet.append("EC3 coverage")
+    return {"passed": not unmet, "unmet": unmet}
+
+
 def main():
     default_repo = Path(__file__).resolve().parents[1]
-    default_zip = Path("/mnt/d/CodeH/Pipe Support.zip") if Path("/mnt/d/CodeH/Pipe Support.zip").exists() else Path(r"D:\CodeH\Pipe Support.zip")
-    default_ss = Path("/mnt/d/CodeH/staad validation/SteelSections") if Path("/mnt/d/CodeH/staad validation/SteelSections").exists() else Path(r"D:\CodeH\staad validation\SteelSections")
-    default_venv = "/mnt/d/CodeH/staad validation/.venv/Scripts/python.exe"
-    if not Path(default_venv).exists():
-        default_venv = r"D:\CodeH\staad validation\.venv\Scripts\python.exe"
-    default_node = "/mnt/c/Users/reall/AppData/Local/pdfhub-node22/node-v22.23.2-win-x64/node.exe"
-    if not Path(default_node).exists():
-        default_node = "node"
-
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--zip", type=Path, default=default_zip)
+    parser.add_argument("--zip", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, default=default_repo / "benchmark_results" / "latest")
     parser.add_argument("--ss-cli", type=Path, default=default_repo / "target" / "release" / "ss-cli")
     parser.add_argument("--ss-py-so", type=Path, default=default_repo / "target" / "release" / "libss_py.so")
     parser.add_argument("--wasm-runner", type=Path, default=default_repo / "web" / "scripts" / "run_wasm_benchmark_case.mjs")
-    parser.add_argument("--node-exe", default=default_node)
-    parser.add_argument("--steelsections-dir", type=Path, default=default_ss)
-    parser.add_argument("--venv-python", default=default_venv)
+    parser.add_argument("--node-exe", default="node")
+    parser.add_argument("--steelsections-dir", type=Path, default=default_repo.parent)
+    parser.add_argument("--venv-python", default=sys.executable)
     parser.add_argument("--skip-steelsections", action="store_true")
+    parser.add_argument("--require-python-parity", action="store_true")
     args = parser.parse_args()
 
     out_dir = args.out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    extract_dir = out_dir / "extracted_staad"
-    if extract_dir.exists():
-        shutil.rmtree(extract_dir)
-    extract_dir.mkdir(parents=True, exist_ok=True)
-
     zip_sha256 = hashlib.sha256(args.zip.read_bytes()).hexdigest()
+    with tempfile.TemporaryDirectory(prefix="extracted_staad-", dir=out_dir) as extract:
+        run_suite(args, out_dir, Path(extract), zip_sha256)
+
+
+def run_suite(args, out_dir: Path, extract_dir: Path, zip_sha256: str) -> None:
     with zipfile.ZipFile(args.zip, "r") as zf:
         zf.extractall(extract_dir)
 
@@ -762,6 +808,8 @@ def main():
         anl_path = find_ci_file(extract_dir, stem_rel, (".anl",)) if has_native else None
         dsp_path = find_ci_file(extract_dir, stem_rel, (".dsp",)) if has_native else None
         rea_path = find_ci_file(extract_dir, stem_rel, (".rea",)) if has_native else None
+        if has_native and not all((anl_path, dsp_path, rea_path)):
+            raise FileNotFoundError(f"Missing native .anl, .dsp or .rea in zip for {stem_rel}")
         decks.append({
             "tag": tag,
             "stem": stem_rel,
@@ -833,13 +881,16 @@ def main():
     wasm_tel = json.loads(wasm_summary_out.read_text(encoding="utf-8"))
 
     wasm_parity = {}
-    for d in decks:
-        tag = d["tag"]
+    for task in wasm_tasks:
+        tag = task["tag"]
+        original_tag = tag.removesuffix("_rt")
+        if wasm_tel.get(tag, {}).get("status") != "ok":
+            raise RuntimeError(f"WASM {tag} did not complete")
         prep_orig = out_dir / f"parity_wasm_{tag}.json"
         subprocess.run([
             str(args.ss_cli), "parity-diff",
-            "--baseline", str(out_dir / f"rs_cli_solve_{tag}.json"),
-            "--candidate", str(out_dir / f"rs_wasm_solve_{tag}.json"),
+            "--baseline", str(out_dir / f"rs_cli_solve_{original_tag}.json"),
+            "--candidate", task["solve_out"],
             "--profile", "wasm", "--report-out", str(prep_orig),
         ], check=True)
         wasm_parity[tag] = json.loads(prep_orig.read_text(encoding="utf-8"))
@@ -864,6 +915,9 @@ def main():
                     "--profile", "wasm", "--report-out", str(prep),
                 ], check=True)
                 py_parity[tag] = json.loads(prep.read_text(encoding="utf-8"))
+
+    if args.require_python_parity and set(py_parity) != {d["tag"] for d in decks}:
+        raise RuntimeError(f"Python extension parity completed for only {sorted(py_parity)}")
 
     # 4. Run SteelSections Head-to-Head via .venv Python
     py_baseline_raw = {}
@@ -915,7 +969,7 @@ def main():
             rs_scores = score_results(
                 nat["case_order"], nat["disps"], nat["reacts"],
                 nat["nodes"], nat["supports"], rs_norm, ec3_rs_map,
-                nat["native_ec3"], nat["native_fails"],
+                nat["native_ec3"], nat["native_fails"], benchmark_tag=tag,
             )
             # Member station force accuracy from .anl STEEL DESIGN rows
             fx_rels, mom_rels = [], []
@@ -1012,6 +1066,7 @@ def main():
                     "max_equilibrium_residual": audit["summary"]["max_equilibrium_residual"],
                     "wasm": wasm_tel.get(tag),
                     "wasm_rt": wasm_tel.get(f"{tag}_rt"),
+                    "wasm_rt_parity": wasm_parity.get(f"{tag}_rt"),
                     "wasm_parity": wasm_parity.get(tag),
                     "ss_py": py_ext_tel.get(tag) if isinstance(py_ext_tel, dict) else None,
                     "ss_py_parity": py_parity.get(tag),
@@ -1033,16 +1088,19 @@ def main():
             },
         }
 
+    acceptance = {tag: check_acceptance(model) for tag, model in report_models.items()}
+
     full_report = {
         "zip_path": str(args.zip),
         "zip_sha256": zip_sha256,
         "models": report_models,
+        "benchmark_acceptance": acceptance,
     }
     (out_dir / "benchmark_report.json").write_text(json.dumps(full_report, indent=2), encoding="utf-8")
 
     # Generate concise side-by-side Markdown report
     md = [
-        "# Head-to-Head STAAD Benchmark Report (`D:\\CodeH\\Pipe Support.zip`)",
+        "# Head-to-Head STAAD Benchmark Report",
         "",
         f"- **Archive:** `{args.zip}` (`sha256={zip_sha256}`)",
         "",
@@ -1140,6 +1198,9 @@ def main():
         )
 
     (out_dir / "benchmark_report.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    failures = {tag: info["unmet"] for tag, info in acceptance.items() if not info["passed"]}
+    if failures:
+        raise SystemExit(f"Benchmark acceptance failed: {failures}")
     print(f"Benchmark complete -> {out_dir / 'benchmark_report.json'} & {out_dir / 'benchmark_report.md'}")
 
 

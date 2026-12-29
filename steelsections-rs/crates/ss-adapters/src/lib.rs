@@ -6,7 +6,10 @@ pub mod workbench_v2;
 
 use section_catalog::CatalogProfile;
 use serde::{Deserialize, Serialize};
-use ss_ir::{BeamFormulation, Diagnostic, JointId, SectionId, SegmentId, StructuralModel};
+use ss_ir::{
+    BeamFormulation, Diagnostic, JointId, LoadCombination, PrimaryLoadCase, SectionId, SegmentId,
+    StructuralModel,
+};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
@@ -16,6 +19,8 @@ pub enum AdapterError {
     Json(#[from] serde_json::Error),
     #[error("Unsupported or invalid schema: {0}")]
     Schema(String),
+    #[error("Unsupported or invalid STAAD input: {0}")]
+    Staad(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,11 +90,40 @@ pub struct DecodedInput {
     pub context: CompatibilityContext,
 }
 
-/// Decodes raw STAAD `.std` text, Single Support JSON, canonical workbench-v2 JSON, or direct ss-ir JSON.
+fn insert_combination(
+    combinations: &mut BTreeMap<String, LoadCombination>,
+    primary_loads: &BTreeMap<String, PrimaryLoadCase>,
+    combination: LoadCombination,
+) -> Result<(), AdapterError> {
+    let id = &combination.id;
+    if combinations.contains_key(id) || primary_loads.contains_key(id) {
+        return Err(AdapterError::Schema(format!("Duplicate load case '{id}'")));
+    }
+    for (primary_id, factor) in &combination.factors {
+        if !primary_loads.contains_key(primary_id) {
+            return Err(AdapterError::Schema(format!(
+                "Combination '{id}' references undefined primary case '{primary_id}'"
+            )));
+        }
+        if !factor.is_finite() {
+            return Err(AdapterError::Schema(format!(
+                "Combination '{id}' has a non-finite factor for '{primary_id}'"
+            )));
+        }
+    }
+    combinations.insert(id.clone(), combination);
+    Ok(())
+}
+
+/// Decodes raw STAAD `.std` text, standalone Single Support or Workbench JSON, or direct ss-ir JSON.
 pub fn decode_payload(payload_bytes: &[u8]) -> Result<DecodedInput, AdapterError> {
     if let Ok(text) = std::str::from_utf8(payload_bytes) {
         let trimmed = text.trim_start();
-        if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("STAAD") {
+        if trimmed
+            .as_bytes()
+            .get(..5)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"STAAD"))
+        {
             return staad_exchange::parse_staad_std(
                 text,
                 BeamFormulation::Timoshenko,
@@ -108,6 +142,12 @@ pub fn decode_payload(payload_bytes: &[u8]) -> Result<DecodedInput, AdapterError
     if schema.starts_with("single-support") || raw.get("template").is_some() {
         let doc: single_support::SingleSupportDoc = serde_json::from_value(raw)?;
         return single_support::lower_single_support(doc);
+    }
+
+    if schema == "steel-sections/workbench-v2" {
+        return Err(AdapterError::Schema(
+            "The application Workbench schema requires lowering to the standalone Rust workbench-v2 schema".into(),
+        ));
     }
 
     if schema.starts_with("workbench-v2") || raw.get("members").is_some() {
@@ -144,4 +184,17 @@ pub fn decode_payload(payload_bytes: &[u8]) -> Result<DecodedInput, AdapterError
             design_meta: None,
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unicode_non_staad_input_returns_decode_error() {
+        assert!(matches!(
+            decode_payload("a\u{e9}\u{20ac}".as_bytes()),
+            Err(AdapterError::Json(_))
+        ));
+    }
 }

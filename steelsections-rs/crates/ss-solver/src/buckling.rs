@@ -44,6 +44,44 @@ pub fn solve_elastic_buckling_coarse_fine(
     allow_truss_kg: bool,
 ) -> CoarseFineBucklingReceipt {
     let sub = fine_subdivisions.max(2);
+    let invalid_reason = if model.formulation != BeamFormulation::EulerBernoulli {
+        Some("Elastic buckling requires an Euler-Bernoulli frame")
+    } else if model.supports.iter().any(|support| {
+        support
+            .springs
+            .iter()
+            .flatten()
+            .any(|(_, kind)| *kind != SpringKind::Bilateral)
+    }) {
+        Some("Elastic buckling does not support directional springs")
+    } else if validate_and_hash_keys(model).0.is_none()
+        || model.segments.iter().any(|segment| {
+            axial_forces_by_segment
+                .get(&segment.id)
+                .is_none_or(|force| !force.is_finite())
+        })
+        || n_modes == 0
+        || !residual_tol.is_finite()
+        || residual_tol <= 0.0
+    {
+        Some("Invalid buckling model, axial-force state or eigensolver options")
+    } else {
+        None
+    };
+    if let Some(reason) = invalid_reason {
+        let status = BucklingStatus::Inconclusive {
+            reason: reason.into(),
+            best_residual: f64::INFINITY,
+        };
+        return CoarseFineBucklingReceipt {
+            coarse_n_dofs: 0,
+            fine_n_dofs: 0,
+            fine_subdivisions_per_segment: sub,
+            coarse: status.clone(),
+            fine: status,
+            coarse_to_fine_ratio: None,
+        };
+    }
     let (coarse_n, coarse) = solve_buckling_single_mesh(
         model,
         axial_forces_by_segment,
@@ -203,7 +241,7 @@ fn solve_buckling_single_mesh(
         };
         for d in 0..6 {
             let g = idx * 6 + d;
-            if sup.fixed[d] {
+            if sup.fixed[d] || sup.prescribed_disp[d].is_some() {
                 is_fixed[g] = true;
             } else if let Some((kv, SpringKind::Bilateral)) = sup.springs[d] {
                 bilat_k[g] += kv;

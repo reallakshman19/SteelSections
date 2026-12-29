@@ -337,3 +337,25 @@ FINISH
         }
     }
 }
+
+#[test]
+fn rejects_unsupported_staad_analysis_and_loads() {
+    for (command, error) in [
+        ("PDELTA 15 ANALYSIS", "analysis command"),
+        ("SELFWEIGHT X -1", "self-weight command"),
+        ("TEMPERATURE LOAD", "load command"),
+        ("UBC LOAD X 1", "zero importance factor"),
+    ] {
+        let text = format!("STAAD SPACE\nLOAD 1\n{command}\nFINISH\n");
+        let result = parse_staad_std(
+            &text,
+            BeamFormulation::Timoshenko,
+            EngineMode::StaadImportReview,
+        );
+        assert!(result
+            .err()
+            .expect("unsupported command was accepted")
+            .to_string()
+            .contains(error));
+    }
+}

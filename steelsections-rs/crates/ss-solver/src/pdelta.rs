@@ -84,17 +84,55 @@ pub fn solve_pdelta_combination(
     primary_factors: &[(CaseId, f64)],
     opts: &PDeltaOptions,
 ) -> PDeltaCaseResult {
-    // 1. Strict admission gate: baseline P-Delta is Euler-Bernoulli only
-    if model.formulation == BeamFormulation::Timoshenko {
+    if opts.max_iters == 0
+        || [
+            opts.force_rel_tol,
+            opts.moment_rel_tol,
+            opts.force_abs_floor_kn,
+            opts.moment_abs_floor_knm,
+            opts.zero_pivot_rel_tol,
+        ]
+        .iter()
+        .any(|v| !v.is_finite() || *v <= 0.0)
+        || opts.zero_pivot_rel_tol >= 1.0
+    {
         return blocked_result(
             case_id,
-            Diagnostic {
+            vec![Diagnostic {
                 severity: Severity::Error,
-                code: DiagnosticCode::UnsupportedFeatureCombination {
-                    feature_a: "Timoshenko".into(),
-                    feature_b: "PDeltaSmallRotation".into(),
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: "P-Delta options".into(),
+                    detail: "Invalid convergence tolerance, pivot threshold or iteration limit"
+                        .into(),
                 },
-            },
+            }],
+        );
+    }
+    let mut admission_model;
+    let model = if model.analysis_mode == AnalysisMode::PDeltaSmallRotation {
+        model
+    } else {
+        admission_model = model.clone();
+        admission_model.analysis_mode = AnalysisMode::PDeltaSmallRotation;
+        &admission_model
+    };
+    let (keys, diagnostics) = validate_and_hash_keys(model);
+    if keys.is_none() {
+        return blocked_result(case_id, diagnostics);
+    }
+    if primary_factors
+        .iter()
+        .any(|(primary, factor)| !model.primary_loads.contains_key(primary) || !factor.is_finite())
+    {
+        return blocked_result(
+            case_id,
+            vec![Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: format!("Combination {case_id}"),
+                    detail: "Unknown primary load case or non-finite factor".into(),
+                },
+            }],
         );
     }
 
@@ -157,18 +195,15 @@ pub fn solve_pdelta_combination(
             }
         }
     }
-    // Suppress unloaded disconnected rotational gauges
-    for g in 0..n_dofs {
-        if !is_fixed[g] && !dof_connected[g] && (g % 6) >= 3 {
-            is_fixed[g] = true;
-        }
-    }
+    let suppressed_gauges: Vec<_> = (0..n_dofs)
+        .map(|g| !is_fixed[g] && !dof_connected[g] && (g % 6) >= 3)
+        .collect();
 
     let mut g2f = vec![None; n_dofs];
     let mut f2g = Vec::new();
     let mut f2jd = Vec::new();
     for g in 0..n_dofs {
-        if !is_fixed[g] {
+        if !is_fixed[g] && !suppressed_gauges[g] {
             g2f[g] = Some(f2g.len());
             f2g.push(g);
             f2jd.push((model.joints[g / 6].id, (g % 6) as u8));
@@ -331,27 +366,31 @@ pub fn solve_pdelta_combination(
     // Helper: assemble tangent triplets & condensed FEFs for given (axial_p, active_springs)
     struct AssembledPDeltaState {
         triplets: Vec<(usize, usize, f64)>,
-        kt_locs: Vec<[[f64; 12]; 12]>,
         kt_globs: Vec<[[f64; 12]; 12]>,
-        fef_conds: Vec<[f64; 12]>,
         f_rhs_full: Vec<f64>,
     }
+    let local_tangent = |segment: &SegData, axial_force| {
+        let geometric = local_geometric_stiffness(
+            segment.len,
+            axial_force,
+            segment.is_truss,
+            opts.allow_truss_kg,
+        );
+        let mut tangent = segment.k_e_raw;
+        for r in 0..12 {
+            for c in 0..12 {
+                tangent[r][c] += geometric[r][c];
+            }
+        }
+        tangent
+    };
     let assemble_state = |axial_p: &[f64], active_sp: &[bool]| -> AssembledPDeltaState {
         let mut triplets = Vec::with_capacity(segs.len() * 78 + n_free);
-        let mut kt_locs = Vec::with_capacity(segs.len());
         let mut kt_globs = Vec::with_capacity(segs.len());
-        let mut fef_conds = Vec::with_capacity(segs.len());
         let mut f_rhs_full = f_ext_nodal.clone();
 
         for (idx, s) in segs.iter().enumerate() {
-            let kg =
-                local_geometric_stiffness(s.len, axial_p[idx], s.is_truss, opts.allow_truss_kg);
-            let mut kt = s.k_e_raw;
-            for r in 0..12 {
-                for c in 0..12 {
-                    kt[r][c] += kg[r][c];
-                }
-            }
+            let mut kt = local_tangent(s, axial_p[idx]);
             let mut fef_c = s.fef_raw;
             if !s.is_truss && s.releases.iter().any(|&r| r) {
                 condense_releases(&mut kt, std::slice::from_mut(&mut fef_c), &s.releases);
@@ -371,9 +410,7 @@ pub fn solve_pdelta_combination(
                     }
                 }
             }
-            kt_locs.push(kt);
             kt_globs.push(kt_g);
-            fef_conds.push(fef_c);
         }
         for g in 0..n_dofs {
             if bilat_k[g] > 0.0 {
@@ -389,9 +426,7 @@ pub fn solve_pdelta_combination(
         }
         AssembledPDeltaState {
             triplets,
-            kt_locs,
             kt_globs,
-            fef_conds,
             f_rhs_full,
         }
     };
@@ -401,6 +436,19 @@ pub fn solve_pdelta_combination(
     let mut axial_p = vec![0.0_f64; segs.len()];
     let state0 = assemble_state(&axial_p, &active_sp);
     let (trip0, f_rhs0) = (state0.triplets, state0.f_rhs_full);
+    if let Some(g) = (0..n_dofs).find(|&g| suppressed_gauges[g] && f_rhs0[g].abs() > 1e-12) {
+        return blocked_result(
+            case_id,
+            vec![Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::LoadedDisconnectedGaugeRejected {
+                    joint_id: model.joints[g / 6].id,
+                    dof: (g % 6) as u8,
+                    case_id: case_id.to_string(),
+                },
+            }],
+        );
+    }
     let ldlt0 = NumericSimplicialLdlt::factorize(sym.clone(), &trip0, opts.zero_pivot_rel_tol);
     let cert0 = certify_ldlt_diagonal(
         &ldlt0.d_diag,
@@ -471,9 +519,7 @@ pub fn solve_pdelta_combination(
         // Assemble combined tangent at (axial_p, next_active) and certify LDLT positivity
         let AssembledPDeltaState {
             triplets: trip,
-            kt_locs,
             kt_globs,
-            fef_conds,
             f_rhs_full,
         } = assemble_state(&axial_p, &next_active);
         let ldlt = NumericSimplicialLdlt::factorize(sym.clone(), &trip, opts.zero_pivot_rel_tol);
@@ -521,17 +567,27 @@ pub fn solve_pdelta_combination(
         for (row, &g) in f2g.iter().enumerate() {
             let r = f_rhs_full[g] - f_int[g];
             res_free[row] = r;
-            if (g % 6) < 3 {
-                rf_inf = rf_inf.max(r.abs());
+            let magnitude = if r.is_finite() {
+                r.abs()
             } else {
-                rm_inf = rm_inf.max(r.abs());
+                f64::INFINITY
+            };
+            if (g % 6) < 3 {
+                rf_inf = rf_inf.max(magnitude);
+            } else {
+                rm_inf = rm_inf.max(magnitude);
             }
         }
         last_rf = rf_inf;
         last_rm = rm_inf;
 
         // Acceptance gate: BOTH residuals converged + stable active set + certified positive final tangent
-        if rf_inf <= force_tol && rm_inf <= moment_tol && next_active == active_sp {
+        if rf_inf.is_finite()
+            && rm_inf.is_finite()
+            && rf_inf <= force_tol
+            && rm_inf <= moment_tol
+            && next_active == active_sp
+        {
             // Recover consistent reactions, member end forces, and displaced-geometry equilibrium
             let mut joint_displacements = BTreeMap::new();
             for (idx, j) in model.joints.iter().enumerate() {
@@ -551,19 +607,20 @@ pub fn solve_pdelta_combination(
                     ug[k] = u_full[d_map[k]];
                 }
                 let ul = global_vec_to_local(&ug, &s.rot);
-                let mut f_loc = fef_conds[idx];
+                let kt_raw = local_tangent(s, axial_p[idx]);
+                let (u_mem_loc, rel_res) = if !s.is_truss && s.releases.iter().any(|&r| r) {
+                    recover_condensed_end_dofs(&kt_raw, &s.fef_raw, &ul, &s.releases)
+                } else {
+                    (ul, 0.0)
+                };
+                let mut f_loc = s.fef_raw;
                 for r in 0..12 {
                     for c in 0..12 {
-                        f_loc[r] += kt_locs[idx][r][c] * ul[c];
+                        f_loc[r] += kt_raw[r][c] * u_mem_loc[c];
                     }
                 }
                 segment_end_forces_local.insert(s.id, f_loc);
                 segment_axial_forces_kn.insert(s.id, axial_p[idx]);
-                let (u_mem_loc, rel_res) = if !s.is_truss && s.releases.iter().any(|&r| r) {
-                    recover_condensed_end_dofs(&s.k_e_raw, &s.fef_raw, &ul, &s.releases)
-                } else {
-                    (ul, 0.0)
-                };
                 max_rel_res = max_rel_res.max(rel_res);
                 segment_local_displacements.insert(s.id, u_mem_loc);
             }
@@ -575,7 +632,7 @@ pub fn solve_pdelta_combination(
                 let (mut hf, mut hs) = (false, false);
                 for d in 0..6 {
                     let g = idx * 6 + d;
-                    if is_fixed[g] && dof_connected[g] {
+                    if is_fixed[g] {
                         rf[d] = f_int[g] - f_rhs_full[g];
                         hf = true;
                     } else if bilat_k[g] > 0.0 {
@@ -729,7 +786,7 @@ fn seg_dofs(ni: usize, nj: usize) -> [usize; 12] {
     ]
 }
 
-fn blocked_result(case_id: &str, diag: Diagnostic) -> PDeltaCaseResult {
+fn blocked_result(case_id: &str, diagnostics: Vec<Diagnostic>) -> PDeltaCaseResult {
     PDeltaCaseResult {
         case_id: case_id.to_string(),
         status: PDeltaStatus::BlockedByAdmission,
@@ -751,7 +808,7 @@ fn blocked_result(case_id: &str, diag: Diagnostic) -> PDeltaCaseResult {
         segment_axial_forces_kn: BTreeMap::new(),
         displaced_force_balance_err_kn: [0.0; 3],
         displaced_moment_balance_err_knm: [0.0; 3],
-        diagnostics: vec![diag],
+        diagnostics,
     }
 }
 

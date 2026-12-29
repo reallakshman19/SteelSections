@@ -66,7 +66,7 @@ enum Command {
         baseline: PathBuf,
         #[arg(long)]
         candidate: PathBuf,
-        #[arg(long, default_value = "backend")]
+        #[arg(long, default_value = "backend", value_parser = ["backend", "wasm"])]
         profile: String,
         #[arg(long)]
         report_out: PathBuf,
@@ -427,12 +427,17 @@ fn run_parity_diff(
     profile: &str,
     report_out: PathBuf,
 ) -> ExitCode {
-    let base: CompatibleExportBundle =
-        serde_json::from_slice(&fs::read(&baseline_path).expect("read baseline"))
-            .expect("parse baseline");
-    let cand: CompatibleExportBundle =
-        serde_json::from_slice(&fs::read(&candidate_path).expect("read candidate"))
-            .expect("parse candidate");
+    let read_bundle = |path: &PathBuf| -> Result<CompatibleExportBundle, String> {
+        let bytes = fs::read(path).map_err(|e| format!("Read {}: {e}", path.display()))?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("Parse {}: {e}", path.display()))
+    };
+    let (base, cand) = match (read_bundle(&baseline_path), read_bundle(&candidate_path)) {
+        (Ok(base), Ok(cand)) => (base, cand),
+        (Err(e), _) | (_, Err(e)) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let (rtol, abs_floor) = match profile {
         "wasm" => (1e-11, 1e-12),
         _ => (1e-6, 1e-9),
@@ -441,18 +446,26 @@ fn run_parity_diff(
 
     let mut diff_case_map =
         |scope: &str, bm: &BTreeMap<String, ExportedCase>, cm: &BTreeMap<String, ExportedCase>| {
+            for cid in cm.keys().filter(|cid| !bm.contains_key(*cid)) {
+                violations.push(presence_difference(
+                    format!("{scope}:{cid} unexpected"),
+                    false,
+                ));
+            }
             for (cid, bc) in bm {
                 let Some(cc) = cm.get(cid) else {
-                    violations.push(DiffViolation {
-                        entity: format!("{scope}:{cid} missing"),
-                        ref_val: 1.0,
-                        cand_val: 0.0,
-                        abs_err: 1.0,
-                        rel_err: 1.0,
-                        sign_flip: false,
-                    });
+                    violations.push(presence_difference(format!("{scope}:{cid} missing"), true));
                     continue;
                 };
+                if bc.case_id != *cid
+                    || cc.case_id != *cid
+                    || bc.is_explicit_zero != cc.is_explicit_zero
+                {
+                    violations.push(presence_difference(
+                        format!("{scope}:{cid} metadata mismatch"),
+                        true,
+                    ));
+                }
                 diff_vec_map(
                     &format!("{scope}:{cid}:disp"),
                     &bc.joint_displacements,
@@ -503,6 +516,12 @@ fn run_parity_diff(
     diff_case_map("primary", &base.primary_cases, &cand.primary_cases);
     diff_case_map("comb", &base.combinations, &cand.combinations);
 
+    if checked == 0 {
+        violations.push(presence_difference(
+            "no numerical results compared".into(),
+            true,
+        ));
+    }
     let passed = violations.is_empty();
     let report = ParityDiffReport {
         profile: profile.to_string(),
@@ -510,10 +529,15 @@ fn run_parity_diff(
         checked_scalars: checked,
         violations,
     };
-    if let Some(parent) = report_out.parent() {
-        let _ = fs::create_dir_all(parent);
+    if let Err(e) = (|| -> std::io::Result<()> {
+        if let Some(parent) = report_out.parent().filter(|p| !p.as_os_str().is_empty()) {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&report_out, serde_json::to_vec_pretty(&report)?)
+    })() {
+        eprintln!("Write parity report: {e}");
+        return ExitCode::FAILURE;
     }
-    let _ = fs::write(&report_out, serde_json::to_vec_pretty(&report).unwrap());
     println!(
         "parity-diff ({profile}): passed={passed} checked={checked} violations={}",
         report.violations.len()
@@ -522,6 +546,17 @@ fn run_parity_diff(
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+fn presence_difference(entity: String, missing: bool) -> DiffViolation {
+    DiffViolation {
+        entity,
+        ref_val: if missing { 1.0 } else { 0.0 },
+        cand_val: if missing { 0.0 } else { 1.0 },
+        abs_err: 1.0,
+        rel_err: 1.0,
+        sign_flip: false,
     }
 }
 
@@ -541,16 +576,15 @@ fn diff_vec_map<const N: usize>(
         }
     }
     let band = abs_floor.max(peak * 1e-6);
+    for k in cm.keys().filter(|key| !bm.contains_key(*key)) {
+        violations.push(presence_difference(
+            format!("{prefix}:{k} unexpected"),
+            false,
+        ));
+    }
     for (k, ba) in bm {
         let Some(ca) = cm.get(k) else {
-            violations.push(DiffViolation {
-                entity: format!("{prefix}:{k} missing"),
-                ref_val: 1.0,
-                cand_val: 0.0,
-                abs_err: 1.0,
-                rel_err: 1.0,
-                sign_flip: false,
-            });
+            violations.push(presence_difference(format!("{prefix}:{k} missing"), true));
             continue;
         };
         for i in 0..N {
@@ -1010,6 +1044,12 @@ fn run_staad_roundtrip(
     let sec1: BTreeMap<u32, &SectionSpec> = d1.model.sections.iter().map(|s| (s.id, s)).collect();
     let sec2: BTreeMap<u32, &SectionSpec> = d2.model.sections.iter().map(|s| (s.id, s)).collect();
 
+    let input_coverage_match = j1.keys().eq(j2.keys())
+        && seg1.keys().eq(seg2.keys())
+        && m1
+            .applied_wrenches_by_case
+            .keys()
+            .eq(m2.applied_wrenches_by_case.keys());
     let mut beta_max_err_deg = 0.0_f64;
     let mut release_mismatch_count = 0usize;
     let mut truss_mismatch_count = 0usize;
@@ -1081,15 +1121,25 @@ fn run_staad_roundtrip(
 
     let (mut disp_t_err, mut disp_r_err, mut rx_f_err, mut rx_m_err, mut ef_err) =
         (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    let mut result_coverage_match = true;
     for (c1_map, c2_map) in [
         (&b1.primary_cases, &b2.primary_cases),
         (&b1.combinations, &b2.combinations),
     ] {
+        result_coverage_match &= c1_map.keys().eq(c2_map.keys());
         for (cid, ec1) in c1_map {
             let Some(ec2) = c2_map.get(cid) else {
-                disp_t_err = f64::INFINITY;
                 continue;
             };
+            result_coverage_match &= ec1.is_explicit_zero == ec2.is_explicit_zero
+                && ec1
+                    .joint_displacements
+                    .keys()
+                    .eq(ec2.joint_displacements.keys())
+                && ec1
+                    .segment_end_forces_local
+                    .keys()
+                    .eq(ec2.segment_end_forces_local.keys());
             for (nid, v1) in &ec1.joint_displacements {
                 if let Some(v2) = ec2.joint_displacements.get(nid) {
                     for k in 0..3 {
@@ -1103,6 +1153,7 @@ fn run_staad_roundtrip(
                 (&ec1.prescribed_reactions, &ec2.prescribed_reactions),
                 (&ec1.spring_reactions, &ec2.spring_reactions),
             ] {
+                result_coverage_match &= m1_rx.keys().eq(m2_rx.keys());
                 for (nid, v1) in m1_rx {
                     if let Some(v2) = m2_rx.get(nid) {
                         for k in 0..3 {
@@ -1160,8 +1211,10 @@ fn run_staad_roundtrip(
         .map(|r| (r.physical_member_id, r))
         .collect();
     let (mut sls_defl_err, mut sls_ratio_err) = (0.0_f64, 0.0_f64);
+    let mut sls_status_mismatches = 0;
     for (mid, r1) in &sls_m1 {
         if let Some(r2) = sls_m2.get(mid) {
+            sls_status_mismatches += usize::from(r1.status != r2.status);
             sls_defl_err = sls_defl_err.max((r1.max_deflection_mm - r2.max_deflection_mm).abs());
             sls_ratio_err = sls_ratio_err.max((r1.utilization - r2.utilization).abs());
         } else {
@@ -1170,7 +1223,12 @@ fn run_staad_roundtrip(
     }
 
     let takeoff_err_kn = (m1.steel_takeoff_total_kn - m2.steel_takeoff_total_kn).abs();
-    let passed = joint_coords_max_err_m <= 1e-10
+    let passed = input_coverage_match
+        && result_coverage_match
+        && ec3_m1.keys().eq(ec3_m2.keys())
+        && sls_m1.keys().eq(sls_m2.keys())
+        && sls_status_mismatches == 0
+        && joint_coords_max_err_m <= 1e-10
         && release_mismatch_count == 0
         && truss_mismatch_count == 0
         && section_prop_max_rel_err <= 1e-9

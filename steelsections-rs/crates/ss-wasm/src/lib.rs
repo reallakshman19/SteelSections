@@ -1,9 +1,17 @@
 use js_sys::{Float64Array, Object, Reflect, Uint32Array, Uint8Array};
+use serde::de::DeserializeOwned;
 use ss_session::{CodeCheckRequest, EngineSession, SolveOptions};
 use wasm_bindgen::prelude::*;
 
 fn to_js_err(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
+}
+
+fn optional_arg<T: Default + DeserializeOwned>(value: JsValue) -> Result<T, JsValue> {
+    if value.is_null() || value.is_undefined() {
+        return Ok(T::default());
+    }
+    serde_wasm_bindgen::from_value(value).map_err(to_js_err)
 }
 
 #[wasm_bindgen]
@@ -41,7 +49,7 @@ impl WasmEngine {
     }
 
     pub fn begin_solve(&mut self, compiled_id: u32, opts_js: JsValue) -> Result<u32, JsValue> {
-        let opts: SolveOptions = serde_wasm_bindgen::from_value(opts_js).unwrap_or_default();
+        let opts: SolveOptions = optional_arg(opts_js)?;
         self.inner
             .begin_solve(compiled_id as u64, opts)
             .map(|id| id as u32)
@@ -63,7 +71,7 @@ impl WasmEngine {
         case_ids_js: JsValue,
         n_uniform: u32,
     ) -> Result<Object, JsValue> {
-        let case_ids: Vec<String> = serde_wasm_bindgen::from_value(case_ids_js).unwrap_or_default();
+        let case_ids: Vec<String> = optional_arg(case_ids_js)?;
         let (buf, recovery_ms) = self
             .inner
             .query_member_stations(
@@ -118,7 +126,7 @@ impl WasmEngine {
     }
 
     pub fn run_code_checks(&self, session_id: u32, req_js: JsValue) -> Result<JsValue, JsValue> {
-        let req: CodeCheckRequest = serde_wasm_bindgen::from_value(req_js).unwrap_or_default();
+        let req: CodeCheckRequest = optional_arg(req_js)?;
         let bundle = self
             .inner
             .run_code_checks(session_id as u64, &req)

@@ -23,6 +23,12 @@ pub enum SessionError {
     UnknownCompiled(CompiledId),
     #[error("Unknown session_id {0}")]
     UnknownSession(SessionId),
+    #[error("Unknown result case '{0}'")]
+    UnknownCase(String),
+    #[error("Unknown result segment {0}")]
+    UnknownSegment(SegmentId),
+    #[error("Invalid code-check request: {0}")]
+    InvalidCodeCheck(String),
     #[error("Solve failed: {0}")]
     SolveFailed(String),
     #[error("Serialization failed: {0}")]
@@ -74,10 +80,19 @@ pub struct StageTimingsMs {
     pub nnz_lower: usize,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SolveOptions {
     #[serde(default = "default_stations")]
     pub n_stations_per_segment: usize,
+}
+
+impl Default for SolveOptions {
+    fn default() -> Self {
+        Self {
+            n_stations_per_segment: default_stations(),
+        }
+    }
 }
 
 fn default_stations() -> usize {
@@ -226,7 +241,12 @@ impl EngineSession {
         diagnostics.extend(decoded.context.inherited_holds.iter().cloned());
         let val_ms = t_val.elapsed_ms();
 
-        let Some((topo_key, stiff_key)) = keys_opt else {
+        let has_source_errors = decoded
+            .context
+            .inherited_holds
+            .iter()
+            .any(|diag| diag.severity == Severity::Error);
+        let Some((topo_key, stiff_key)) = keys_opt.filter(|_| !has_source_errors) else {
             return CompileReceipt {
                 compiled_id: 0,
                 model_revision: revision,
@@ -546,6 +566,18 @@ impl EngineSession {
             .get(&session_id)
             .ok_or(SessionError::UnknownSession(session_id))?;
         let t0 = Stopwatch::start();
+        for &id in segment_ids {
+            if !entry.recovery_cache.seg_lengths.contains_key(&id) {
+                return Err(SessionError::UnknownSegment(id));
+            }
+        }
+        for id in case_ids {
+            if !entry.output.primary_cases.contains_key(id)
+                && !entry.output.combinations.contains_key(id)
+            {
+                return Err(SessionError::UnknownCase(id.clone()));
+            }
+        }
         let all_segs: Vec<u32>;
         let segs = if segment_ids.is_empty() {
             all_segs = entry.model.segments.iter().map(|s| s.id).collect();
@@ -742,6 +774,7 @@ use ss_checks::serviceability::{evaluate_span_serviceability, ServiceabilityRece
 use ss_checks::{DesignCodeBasis, Ec3InteractionMethod, GoverningReceipt};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CodeCheckRequest {
     #[serde(default = "default_code_basis")]
     pub code_basis: DesignCodeBasis,
@@ -877,10 +910,41 @@ impl EngineSession {
         // Resolve ULS & SLS case sets (request overrides -> STAAD design_meta -> all combinations/primary)
         let all_combs: Vec<String> = entry.output.combinations.keys().cloned().collect();
         let all_cases: Vec<String> = self.list_case_ids(session_id)?;
+        let is_solved_case = |id: &String| {
+            entry.output.primary_cases.contains_key(id)
+                || entry.output.combinations.contains_key(id)
+        };
+        for id in req.uls_case_ids.iter().chain(&req.sls_case_ids) {
+            if !is_solved_case(id) {
+                return Err(SessionError::UnknownCase(id.clone()));
+            }
+        }
+        if !req.default_ratio_limit.is_finite() || req.default_ratio_limit <= 0.0 {
+            return Err(SessionError::InvalidCodeCheck(
+                "default_ratio_limit must be finite and positive".into(),
+            ));
+        }
+        if let DesignCodeBasis::Eurocode3 {
+            gamma_m0_milli,
+            gamma_m1_milli,
+            gamma_m2_milli,
+            ..
+        } = req.code_basis
+        {
+            if [gamma_m0_milli, gamma_m1_milli, gamma_m2_milli].contains(&0) {
+                return Err(SessionError::InvalidCodeCheck(
+                    "Eurocode partial factors must be positive".into(),
+                ));
+            }
+        }
         let uls_cases: Vec<String> = if !req.uls_case_ids.is_empty() {
             req.uls_case_ids.clone()
         } else if let Some(dm) = dmeta.filter(|d| !d.strength_case_ids.is_empty()) {
-            dm.strength_case_ids.clone()
+            dm.strength_case_ids
+                .iter()
+                .filter(|id| is_solved_case(id))
+                .cloned()
+                .collect()
         } else if !all_combs.is_empty() {
             all_combs.clone()
         } else {
@@ -889,11 +953,20 @@ impl EngineSession {
         let sls_cases: Vec<String> = if !req.sls_case_ids.is_empty() {
             req.sls_case_ids.clone()
         } else if let Some(dm) = dmeta.filter(|d| !d.serviceability_case_ids.is_empty()) {
-            dm.serviceability_case_ids.clone()
+            dm.serviceability_case_ids
+                .iter()
+                .filter(|id| is_solved_case(id))
+                .cloned()
+                .collect()
         } else {
             Vec::new()
         };
 
+        if uls_cases.is_empty() {
+            return Err(SessionError::InvalidCodeCheck(
+                "no solved strength cases".into(),
+            ));
+        }
         let all_seg_ids: Vec<u32> = entry.model.segments.iter().map(|s| s.id).collect();
         let (buf, recovery_ms) = self.query_member_stations(
             session_id,
@@ -980,6 +1053,8 @@ impl EngineSession {
                 code_basis: req.code_basis,
                 status: if !grade_known {
                     CheckStatus::Hold
+                } else if geom.eligibility == SectionEligibility::ElasticReferenceOnly {
+                    CheckStatus::ElasticReferenceOnly
                 } else {
                     CheckStatus::Pass
                 },

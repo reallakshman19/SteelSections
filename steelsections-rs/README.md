@@ -1,26 +1,38 @@
-# SteelSections Rust + WASM Structural Solver (`steelsections-rs`)
+# SteelSections Rust and WASM structural solver
 
-Unzip all 3 parts into the same parent directory so they merge into `steelsections-rs/`:
+This experimental workspace exposes a standalone structural solver through a Rust CLI, a WASM package, and a PyO3 extension. The existing SteelSections application still uses its Python solver in both Single Support and 3D Workbench. The standalone JSON adapters use their own schemas and provide elastic results for those two input shapes. STAAD input carries separate design metadata for bulk EC3 and serviceability review.
 
-```bash
-unzip -o steelsections-rs-part1-core.zip
-unzip -o steelsections-rs-part2-adapters-runtime.zip
-unzip -o steelsections-rs-part3-checks-soil-scripts.zip
-cd steelsections-rs
+## Scope
+
+- Linear 3D frame and truss analysis, with Euler-Bernoulli and Timoshenko elements, member releases, support constraints, springs, and force recovery.
+- Small-rotation P-Delta and buckling in the qualified Euler-Bernoulli scope. Prescribed support movement is held in P-Delta. Buckling requires qualified elastic and axial states.
+- Independent Winkler sleeper, rigid footing contact, and first-order coupled frame-sleeper analysis through the Rust soil library. These routines require their own soil inputs. Coupled contact currently requires free sleeper ends and supports without prescribed movement. Combined P-Delta and soil contact, continuum soil, and pile analysis remain outside this scope.
+- Supported STAAD text import, re-export, and local benchmark comparison. The section and command coverage is limited to supported input. The EC3, BS 5950, AISC 360, and SLS witnesses cover specific checks.
+
+## Build and run
+
+From this directory on Linux or WSL:
+
+```sh
+cargo test --locked --workspace --exclude ss-py
+make verify-refs
+make build-wasm   # requires wasm-pack
+make build-py     # requires an active Python 3.11-3.13 environment with maturin and NumPy
 ```
 
-## Quick Verification (WSL2 Ubuntu)
+The bundled scripts read the WASM package from `web/packages/solver-wasm/pkg` by default. The session step API executes the solve synchronously. Host applications can run it inside a worker to keep their UI responsive.
 
-```bash
-# 1. Run closed-form mechanics & design-code unit witnesses
-cargo test --release
-
-# 2. Run CLI closed-form verification report
-cargo run --release -p ss-cli -- verify-refs --report-out benchmarks/baselines/refs_report.json
-
-# 3. Build static browser WASM package (+simd128, no SharedArrayBuffer required)
-make build-wasm
-
-# 4. Build native PyO3/NumPy parity extension into your active Python venv
-make build-py
+```sh
+target/release/ss-cli solve --input /path/to/model.std --out benchmark_results/solve.json
+target/release/ss-cli staad-audit --std-file /path/to/model.std --out benchmark_results/audit.json
 ```
+
+## Local STAAD verification
+
+Use the private Pipe Support archive with a current Node.js runtime and an environment containing NumPy. The suite compares native STAAD results where companions exist, re-solves all five exports, and compares CLI results with WASM and the Python extension. The QSP deck is input-only.
+
+```sh
+make parity-gate STAAD_ZIP="/path/to/Pipe Support.zip" PYTHON="/path/to/venv/bin/python"
+```
+
+The report and temporary results are written under `benchmark_results/`. For custom standalone JSON workloads, run `python3 scripts/rust_parity_gate.py --workloads-dir /path/to/payloads` after building the CLI and WASM package.

@@ -1,6 +1,6 @@
 use blake3::Hasher;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub type JointId = u32;
 pub type PortId = u32;
@@ -325,11 +325,29 @@ pub fn validate_and_hash_keys(
                 },
             });
         }
-        mat_map.insert(m.id, m);
+        if mat_map.insert(m.id, m).is_some()
+            || !m.unit_weight_kn_m3.is_finite()
+            || m.unit_weight_kn_m3 < 0.0
+        {
+            diags.push(Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: format!("Material {}", m.id),
+                    detail: "Invalid unit weight or duplicate material ID".into(),
+                },
+            });
+        }
     }
 
+    let beam_sections: HashSet<_> = model
+        .segments
+        .iter()
+        .filter(|segment| !segment.is_truss)
+        .map(|segment| segment.section_id)
+        .collect();
     for s in &model.sections {
         if model.formulation == BeamFormulation::Timoshenko
+            && beam_sections.contains(&s.id)
             && (s.ay_m2.is_none_or(|v| !v.is_finite() || v <= 0.0)
                 || s.az_m2.is_none_or(|v| !v.is_finite() || v <= 0.0))
         {
@@ -338,10 +356,47 @@ pub fn validate_and_hash_keys(
                 code: DiagnosticCode::MissingShearAreaForTimoshenko { section_id: s.id },
             });
         }
-        sec_map.insert(s.id, s);
+        if !s.ax_m2.is_finite()
+            || s.ax_m2 <= 0.0
+            || [s.ix_m4, s.iy_m4, s.iz_m4]
+                .iter()
+                .any(|value| !value.is_finite() || *value < 0.0)
+            || sec_map.insert(s.id, s).is_some()
+        {
+            diags.push(Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: format!("Section {}", s.id),
+                    detail: "Invalid area, inertia or duplicate section ID".into(),
+                },
+            });
+        }
     }
 
+    let mut segment_ids = HashSet::new();
+    let mut truss_ids = HashSet::new();
     for seg in &model.segments {
+        if !seg.beta_rad.is_finite() || !segment_ids.insert(seg.id) {
+            diags.push(Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: format!("Segment {}", seg.id),
+                    detail: "Non-finite member rotation or duplicate segment ID".into(),
+                },
+            });
+        }
+        if seg.is_truss {
+            truss_ids.insert(seg.id);
+            if [0, 1, 2, 6, 7, 8].iter().any(|&dof| seg.releases[dof]) {
+                diags.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: DiagnosticCode::UnsupportedFeatureCombination {
+                        feature_a: "AxialTruss".into(),
+                        feature_b: "TranslationalRelease".into(),
+                    },
+                });
+            }
+        }
         match (joint_map.get(&seg.node_i), joint_map.get(&seg.node_j)) {
             (Some(ni), Some(nj)) => {
                 let len = ((nj.coords_m[0] - ni.coords_m[0]).powi(2)
@@ -377,19 +432,168 @@ pub fn validate_and_hash_keys(
         }
     }
 
-    if model.formulation == BeamFormulation::Timoshenko {
-        for sup in &model.supports {
-            for sp in sup.springs.iter().flatten() {
-                if !matches!(sp.1, SpringKind::Bilateral) {
-                    diags.push(Diagnostic {
-                        severity: Severity::Error,
-                        code: DiagnosticCode::UnsupportedFeatureCombination {
-                            feature_a: "Timoshenko".into(),
-                            feature_b: "DirectionalSpring".into(),
-                        },
-                    });
-                }
+    for support in &model.supports {
+        if !joint_map.contains_key(&support.joint_id)
+            || support
+                .prescribed_disp
+                .iter()
+                .flatten()
+                .any(|v| !v.is_finite())
+        {
+            diags.push(Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: format!("Support {}", support.joint_id),
+                    detail: "Unknown joint or non-finite prescribed displacement".into(),
+                },
+            });
+        }
+        if model.analysis_mode == AnalysisMode::PDeltaSmallRotation
+            && support.prescribed_disp.iter().any(Option::is_some)
+        {
+            diags.push(Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::UnsupportedFeatureCombination {
+                    feature_a: "PDeltaSmallRotation".into(),
+                    feature_b: "PrescribedDisplacement".into(),
+                },
+            });
+        }
+        for &(stiffness, kind) in support.springs.iter().flatten() {
+            let direction = match kind {
+                SpringKind::Bilateral => 1.0,
+                SpringKind::CompressionOnly { compression_sign } => compression_sign,
+                SpringKind::TensionOnly { tension_sign } => tension_sign,
+            };
+            if !stiffness.is_finite() || stiffness <= 0.0 || direction.abs() != 1.0 {
+                diags.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: DiagnosticCode::InvalidGeometry {
+                        entity: format!("Support {}", support.joint_id),
+                        detail: "Spring stiffness must be finite and positive and direction must be +/-1".into(),
+                    },
+                });
             }
+            if kind != SpringKind::Bilateral
+                && model.analysis_mode != AnalysisMode::PDeltaSmallRotation
+            {
+                diags.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: DiagnosticCode::UnsupportedFeatureCombination {
+                        feature_a: format!("{:?}", model.analysis_mode),
+                        feature_b: "DirectionalSpring".into(),
+                    },
+                });
+            }
+        }
+    }
+
+    let mut port_ids = HashSet::new();
+    for port in &model.ports {
+        if !port_ids.insert(port.id)
+            || !joint_map.contains_key(&port.host_joint)
+            || port.datum_coords_m.iter().any(|v| !v.is_finite())
+        {
+            diags.push(Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: format!("Attachment port {}", port.id),
+                    detail: "Duplicate port ID, unknown host joint or non-finite coordinates"
+                        .into(),
+                },
+            });
+        }
+    }
+    for (id, case) in &model.primary_loads {
+        if case.state == CaseState::ExplicitZero {
+            continue;
+        }
+        if case.selfweight_factor_y.is_some_and(|v| !v.is_finite())
+            || case.joint_wrenches.iter().any(|(joint, wrench)| {
+                !joint_map.contains_key(joint) || wrench.iter().any(|v| !v.is_finite())
+            })
+            || case.port_wrenches.iter().any(|(port, wrench)| {
+                !port_ids.contains(port) || wrench.iter().any(|v| !v.is_finite())
+            })
+            || case
+                .segment_actions
+                .keys()
+                .any(|segment| !segment_ids.contains(segment))
+        {
+            diags.push(Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: format!("Case {id}"),
+                    detail: "Unknown load target or non-finite load".into(),
+                },
+            });
+        }
+        for (segment, actions) in &case.segment_actions {
+            if actions.iter().any(|action| match action {
+                SegmentAction::PointForce { force_kn, x_m, .. } => {
+                    !x_m.is_finite() || force_kn.iter().any(|v| !v.is_finite())
+                }
+                SegmentAction::PointCouple {
+                    couple_knm, x_m, ..
+                } => !x_m.is_finite() || couple_knm.iter().any(|v| !v.is_finite()),
+                SegmentAction::TrapezoidalForce {
+                    w_start_kn_m,
+                    w_end_kn_m,
+                    x_start_m,
+                    x_end_m,
+                    ..
+                } => {
+                    !x_start_m.is_finite()
+                        || !x_end_m.is_finite()
+                        || w_start_kn_m
+                            .iter()
+                            .chain(w_end_kn_m)
+                            .any(|v| !v.is_finite())
+                }
+                SegmentAction::UniformTorque {
+                    t_knm_m,
+                    x_start_m,
+                    x_end_m,
+                } => !t_knm_m.is_finite() || !x_start_m.is_finite() || !x_end_m.is_finite(),
+            }) {
+                diags.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: DiagnosticCode::NonFiniteValue {
+                        stage: "validate_loads".into(),
+                        detail: format!("Case {id}, segment {segment} has a non-finite action"),
+                    },
+                });
+            }
+            if truss_ids.contains(segment)
+                && actions.iter().any(|action| match action {
+                    SegmentAction::PointCouple { couple_knm, .. } => {
+                        couple_knm.iter().any(|&v| v != 0.0)
+                    }
+                    SegmentAction::UniformTorque { t_knm_m, .. } => *t_knm_m != 0.0,
+                    _ => false,
+                })
+            {
+                diags.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: DiagnosticCode::UnsupportedFeatureCombination {
+                        feature_a: "AxialTruss".into(),
+                        feature_b: "MemberCoupleOrTorque".into(),
+                    },
+                });
+            }
+        }
+    }
+    for (id, case) in &model.load_combinations {
+        if case.factors.iter().any(|(primary, factor)| {
+            !model.primary_loads.contains_key(primary) || !factor.is_finite()
+        }) {
+            diags.push(Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: format!("Combination {id}"),
+                    detail: "Unknown primary load case or non-finite factor".into(),
+                },
+            });
         }
     }
 
@@ -416,8 +620,11 @@ pub fn validate_and_hash_keys(
     for sup in &model.supports {
         ht.update(&sup.joint_id.to_le_bytes());
         for d in 0..6 {
-            let restrained = sup.fixed[d] || sup.prescribed_disp[d].is_some();
-            ht.update(&[restrained as u8, sup.springs[d].is_some() as u8]);
+            ht.update(&[
+                sup.fixed[d] as u8,
+                sup.prescribed_disp[d].is_some() as u8,
+                sup.springs[d].is_some() as u8,
+            ]);
         }
     }
     let topo_key = TopologyKey(*ht.finalize().as_bytes());
@@ -445,8 +652,15 @@ pub fn validate_and_hash_keys(
         let _ = hash_f64(&mut hs, s.iz_m4);
     }
     for sup in &model.supports {
-        for sp in &sup.springs {
-            let _ = hash_f64(&mut hs, sp.as_ref().map_or(0.0, |&(k, _)| k));
+        for (stiffness, kind) in sup.springs.iter().flatten() {
+            let _ = hash_f64(&mut hs, *stiffness);
+            let (tag, direction) = match kind {
+                SpringKind::Bilateral => (0, 0.0),
+                SpringKind::CompressionOnly { compression_sign } => (1, *compression_sign),
+                SpringKind::TensionOnly { tension_sign } => (2, *tension_sign),
+            };
+            hs.update(&[tag]);
+            let _ = hash_f64(&mut hs, direction);
         }
     }
     let stiff_key = StiffnessKey(*hs.finalize().as_bytes());

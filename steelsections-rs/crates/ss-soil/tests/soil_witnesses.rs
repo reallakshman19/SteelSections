@@ -367,3 +367,59 @@ fn witness_simultaneous_coupled_sleeper_coarse_fine_and_admission_gates() {
         .iter()
         .any(|d| matches!(d.code, DiagnosticCode::UnsupportedFeatureCombination { .. })));
 }
+
+#[test]
+fn footing_two_lifted_corners_can_still_be_biaxial() {
+    let rec = solve_rigid_footing_contact(
+        2.0,
+        2.0,
+        SubgradeModulusKnM3(20_000.0),
+        120.0,
+        1.0,
+        -60.0,
+        0.0,
+        0.0,
+        0.45,
+    );
+    assert_eq!(rec.contact_state, ContactState::PartialContactBiaxial);
+    assert!(rec.force_balance_err_kn < 1e-7);
+    let invalid = solve_rigid_footing_contact(
+        2.0,
+        2.0,
+        SubgradeModulusKnM3(0.0),
+        120.0,
+        1.0,
+        -60.0,
+        0.0,
+        0.0,
+        0.45,
+    );
+    assert_eq!(invalid.contact_state, ContactState::Indeterminate);
+}
+
+#[test]
+fn sleeper_end_pins_balance_self_weight_without_soil_stiffness() {
+    let spec = WinklerSleeperSpec {
+        kind: SleeperKind::PedestalRc,
+        length_m: 4.0,
+        bearing_width_b_m: 1.0,
+        concrete_e_kpa: 30_000_000.0,
+        effective_ei_knm2: 20_000.0,
+        unit_weight_kn_m3: 25.0,
+        cross_section_area_m2: 0.2,
+        subgrade_modulus: SubgradeModulusKnM3(0.0),
+        seat_positions_m: Vec::new(),
+        end_restraints: [true, true],
+    };
+    let result = solve_standalone_winkler_sleeper(&spec, &[], true, 4.0);
+    assert!(result.converged);
+    assert_eq!(result.settlement_m[0], 0.0);
+    assert_eq!(result.settlement_m[1], 0.0);
+    assert!(result
+        .end_pin_reactions_up_kn
+        .iter()
+        .all(|value| (value - 10.0).abs() < 1e-9));
+    assert!(result.force_balance_err_kn < 1e-9);
+    assert!((result.max_moment_knm - 10.0).abs() < 1e-9);
+    assert!((result.max_shear_kn - 10.0).abs() < 1e-9);
+}

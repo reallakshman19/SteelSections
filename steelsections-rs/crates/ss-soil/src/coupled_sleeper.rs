@@ -65,14 +65,78 @@ pub fn solve_coupled_sleeper_study(
     source_binding_stale: bool,
 ) -> CoupledSleeperCaseReceipt {
     let is_p_delta = frame_model.analysis_mode == AnalysisMode::PDeltaSmallRotation;
-    let admission_diags = check_soil_admission(
+    let mut admission_diags = check_soil_admission(
         SoilCapability::SimultaneousCoupledSleeperFirstOrder,
         is_p_delta,
         source_binding_stale,
     );
+    let (_, frame_diagnostics) = validate_and_hash_keys(frame_model);
+    admission_diags.extend(frame_diagnostics);
+    let mut seat_joints = HashSet::new();
+    let mut seat_ids = HashSet::new();
+    let invalid_seats = seat_links.iter().enumerate().any(|(index, link)| {
+        !seat_ids.insert(&link.seat_id)
+            || !seat_joints.insert(link.frame_joint_id)
+            || !frame_model
+                .joints
+                .iter()
+                .any(|joint| joint.id == link.frame_joint_id)
+            || sleepers.get(link.sleeper_index).is_none_or(|sleeper| {
+                !link.sleeper_x_m.is_finite()
+                    || !(0.0..=sleeper.length_m).contains(&link.sleeper_x_m)
+            })
+            || seat_links[..index].iter().any(|other| {
+                other.sleeper_index == link.sleeper_index
+                    && (other.sleeper_x_m - link.sleeper_x_m).abs() < 1e-6
+            })
+    });
+    if invalid_seats {
+        admission_diags.push(Diagnostic {
+            severity: Severity::Error,
+            code: DiagnosticCode::InvalidGeometry {
+                entity: "Coupled sleeper seats".into(),
+                detail: "Each seat needs a unique ID, frame joint and valid sleeper position"
+                    .into(),
+            },
+        });
+    }
+    if frame_model.analysis_mode != AnalysisMode::LinearStatic
+        || frame_model
+            .supports
+            .iter()
+            .any(|support| support.prescribed_disp.iter().any(Option::is_some))
+        || sleepers
+            .iter()
+            .any(|sleeper| sleeper.end_restraints.iter().any(|&pinned| pinned))
+    {
+        admission_diags.push(Diagnostic {
+            severity: Severity::Error,
+            code: DiagnosticCode::UnsupportedFeatureCombination {
+                feature_a: "SimultaneousCoupledSleeper".into(),
+                feature_b: "Nonlinear or buckling frame analysis, prescribed frame motion or sleeper end pins".into(),
+            },
+        });
+    }
+    if sleepers.is_empty()
+        || sleepers
+            .iter()
+            .any(|sleeper| !crate::sleeper::valid_winkler_spec(sleeper))
+        || !coarse_max_elem_m.is_finite()
+        || primary_factors.iter().any(|(case, factor)| {
+            !frame_model.primary_loads.contains_key(case) || !factor.is_finite()
+        })
+    {
+        admission_diags.push(Diagnostic {
+            severity: Severity::Error,
+            code: DiagnosticCode::InvalidGeometry {
+                entity: "Coupled sleeper study".into(),
+                detail: "Invalid sleeper, mesh size or primary factor".into(),
+            },
+        });
+    }
     if admission_diags
         .iter()
-        .any(|d| d.severity == Severity::Error)
+        .any(|d| matches!(d.severity, Severity::Error | Severity::Hold))
     {
         let empty = |label: &str| CoupledSleeperMeshResult {
             mesh_label: label.into(),

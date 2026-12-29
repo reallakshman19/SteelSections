@@ -1,4 +1,4 @@
-use crate::{AdapterError, CompatibilityContext, DecodedInput, EngineMode};
+use crate::{insert_combination, AdapterError, CompatibilityContext, DecodedInput, EngineMode};
 use serde::{Deserialize, Serialize};
 use ss_ir::*;
 use std::collections::BTreeMap;
@@ -35,6 +35,7 @@ pub enum SingleSupportCode {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PipeLoadItem {
     pub pipe_tag: String,
     pub station_ratio: f64,
@@ -56,8 +57,9 @@ pub struct PipeLoadItem {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SingleSupportDoc {
-    #[serde(default = "default_ss_schema")]
+    #[serde(default = "default_ss_schema", alias = "schema_version")]
     pub schema: String,
     pub template: TemplateKind,
     pub height_m: f64,
@@ -133,6 +135,14 @@ pub fn lower_single_support(doc: SingleSupportDoc) -> Result<DecodedInput, Adapt
         return Err(AdapterError::Schema(
             "height_m and span_m must be strictly positive".into(),
         ));
+    }
+    for pipe in &doc.pipes {
+        if !(0.0..=1.0).contains(&pipe.station_ratio) {
+            return Err(AdapterError::Schema(format!(
+                "Pipe '{}' must have a station_ratio between 0 and 1",
+                pipe.pipe_tag
+            )));
+        }
     }
     let (mut joints, mut segments, mut physical_members, mut supports) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -839,7 +849,7 @@ pub fn lower_single_support(doc: SingleSupportDoc) -> Result<DecodedInput, Adapt
     }
     let mut load_combinations = BTreeMap::new();
     for comb in &doc.combinations {
-        load_combinations.insert(comb.id.clone(), comb.clone());
+        insert_combination(&mut load_combinations, &primary_loads, comb.clone())?;
     }
 
     let mut inherited_holds = Vec::new();

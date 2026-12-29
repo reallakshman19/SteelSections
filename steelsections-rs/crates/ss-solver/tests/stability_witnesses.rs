@@ -358,3 +358,130 @@ fn witness_independent_per_combination_directional_springs() {
     lin_model.supports[1].springs[1] = Some((10_000.0, SpringKind::Bilateral));
     assert!(solve_linear_static(&lin_model, None).is_ok());
 }
+
+#[test]
+fn pdelta_does_not_drop_loads_on_unconnected_rotations() {
+    let mut model = vertical_cantilever_model(1, 5.0, 600.0, 0.0);
+    model.segments[0].releases[9..].fill(true);
+    model
+        .primary_loads
+        .get_mut("LC1")
+        .unwrap()
+        .joint_wrenches
+        .get_mut(&2)
+        .unwrap()[5] = 5.0;
+    let result = solve_pdelta_combination(
+        &model,
+        "LC1",
+        &[("LC1".into(), 1.0)],
+        &PDeltaOptions::default(),
+    );
+    assert_eq!(result.status, PDeltaStatus::BlockedByAdmission);
+    assert!(matches!(
+        result.diagnostics[0].code,
+        DiagnosticCode::LoadedDisconnectedGaugeRejected {
+            joint_id: 2,
+            dof: 5,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn pdelta_recovers_released_rotation_from_the_final_tangent() {
+    let mut model = vertical_cantilever_model(1, 5.0, 600.0, 10.0);
+    model.segments[0].releases[9..].fill(true);
+    let result = solve_pdelta_combination(
+        &model,
+        "LC1",
+        &[("LC1".into(), 1.0)],
+        &PDeltaOptions::default(),
+    );
+    assert_eq!(result.status, PDeltaStatus::Converged);
+    let local = result.segment_local_displacements[&1];
+    let elastic = ss_solver::local_stiffness(
+        5.0,
+        &model.materials[0],
+        &model.sections[0],
+        model.formulation,
+        false,
+    );
+    let geometric = ss_solver::geom_stiffness::local_geometric_stiffness(
+        5.0,
+        result.segment_axial_forces_kn[&1],
+        false,
+        false,
+    );
+    let released_moment: f64 = (0..12)
+        .map(|col| (elastic[11][col] + geometric[11][col]) * local[col])
+        .sum();
+    assert!(released_moment.abs() < 1e-9);
+    assert!(result.segment_end_forces_local[&1][11].abs() < 1e-9);
+}
+
+#[test]
+fn pdelta_rejects_unimplemented_prescribed_displacement() {
+    let mut model = vertical_cantilever_model(1, 5.0, 600.0, 10.0);
+    model.supports[0].prescribed_disp[0] = Some(0.001);
+    let result = solve_pdelta_combination(
+        &model,
+        "LC1",
+        &[("LC1".into(), 1.0)],
+        &PDeltaOptions::default(),
+    );
+    assert_eq!(result.status, PDeltaStatus::BlockedByAdmission);
+    assert!(matches!(
+        &result.diagnostics[0].code,
+        DiagnosticCode::UnsupportedFeatureCombination { feature_b, .. }
+            if feature_b == "PrescribedDisplacement"
+    ));
+}
+
+#[test]
+fn symbolic_topology_reuse_reads_current_prescribed_displacements() {
+    let mut model = vertical_cantilever_model(1, 5.0, 0.0, 0.0);
+    model.analysis_mode = AnalysisMode::LinearStatic;
+    model.supports[0].prescribed_disp[0] = Some(0.001);
+    let (key, _) = validate_and_hash_keys(&model).0.unwrap();
+    let topology = ss_solver::compile_topology(&model, key).unwrap();
+    model.supports[0].prescribed_disp[0] = Some(0.002);
+    assert_eq!(validate_and_hash_keys(&model).0.unwrap().0, key);
+    let result = solve_linear_static(&model, Some(&topology)).unwrap();
+    assert!((result.primary_cases["LC1"].joint_displacements[&2][0] - 0.002).abs() < 1e-12);
+}
+
+#[test]
+fn linear_solver_blocks_directional_springs_and_dangling_loads() {
+    let mut model = vertical_cantilever_model(1, 5.0, 0.0, 0.0);
+    model.analysis_mode = AnalysisMode::LinearStatic;
+    model.supports.push(SupportSpec {
+        joint_id: 2,
+        fixed: [false; 6],
+        prescribed_disp: [None; 6],
+        springs: std::array::from_fn(|dof| {
+            (dof == 1).then_some((
+                1000.0,
+                SpringKind::CompressionOnly {
+                    compression_sign: -1.0,
+                },
+            ))
+        }),
+    });
+    assert!(matches!(
+        solve_linear_static(&model, None),
+        Err(ss_solver::LinearSolveError::BlockedByDiagnostics(_))
+    ));
+    model.supports.pop();
+    model.load_combinations.insert(
+        "C".into(),
+        LoadCombination {
+            id: "C".into(),
+            group: "ULS".into(),
+            factors: vec![("undefined".into(), 1.0)],
+        },
+    );
+    assert!(matches!(
+        solve_linear_static(&model, None),
+        Err(ss_solver::LinearSolveError::BlockedByDiagnostics(_))
+    ));
+}

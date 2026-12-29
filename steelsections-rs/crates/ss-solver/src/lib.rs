@@ -33,7 +33,7 @@ pub struct CompiledTopology {
     pub global_to_free: Vec<Option<usize>>,
     pub free_to_global: Vec<usize>,
     pub is_fixed_zero: Vec<bool>,
-    pub prescribed_values: Vec<Option<f64>>,
+    pub is_prescribed: Vec<bool>,
     pub suppressed_gauges: Vec<bool>,
     pub symbolic_mat: SymbolicSparseColMat<usize>,
     pub symbolic_llt: SymbolicLlt<usize>,
@@ -117,7 +117,7 @@ pub fn compile_topology(
     }
 
     let mut is_fixed_zero = vec![false; n_dofs];
-    let mut prescribed_values = vec![None; n_dofs];
+    let mut is_prescribed = vec![false; n_dofs];
     let mut spring_dofs = Vec::new();
     for sup in &model.supports {
         let Some(&idx) = joint_index_by_id.get(&sup.joint_id) else {
@@ -125,8 +125,8 @@ pub fn compile_topology(
         };
         for d in 0..6 {
             let g = idx * 6 + d;
-            if let Some(val) = sup.prescribed_disp[d] {
-                prescribed_values[g] = Some(val);
+            if sup.prescribed_disp[d].is_some() {
+                is_prescribed[g] = true;
             } else if sup.fixed[d] {
                 is_fixed_zero[g] = true;
             } else if sup.springs[d].is_some() {
@@ -139,7 +139,7 @@ pub fn compile_topology(
     let mut suppressed_gauges = vec![false; n_dofs];
     let mut diagnostics = Vec::new();
     for g in 0..n_dofs {
-        if !is_fixed_zero[g] && prescribed_values[g].is_none() && !dof_connected[g] {
+        if !is_fixed_zero[g] && !is_prescribed[g] && !dof_connected[g] {
             let joint_id = joint_id_by_index[g / 6];
             let dof = (g % 6) as u8;
             if dof >= 3 {
@@ -163,7 +163,7 @@ pub fn compile_topology(
     let mut global_to_free = vec![None; n_dofs];
     let mut free_to_global = Vec::new();
     for g in 0..n_dofs {
-        if !is_fixed_zero[g] && prescribed_values[g].is_none() && !suppressed_gauges[g] {
+        if !is_fixed_zero[g] && !is_prescribed[g] && !suppressed_gauges[g] {
             global_to_free[g] = Some(free_to_global.len());
             free_to_global.push(g);
         }
@@ -234,6 +234,8 @@ pub fn compile_topology(
         segment_offsets.push(offs);
     }
 
+    spring_dofs.sort_unstable();
+    spring_dofs.dedup();
     let mut spring_slots = Vec::new();
     for &g in &spring_dofs {
         if let Some(fi) = global_to_free[g] {
@@ -253,7 +255,7 @@ pub fn compile_topology(
         global_to_free,
         free_to_global,
         is_fixed_zero,
-        prescribed_values,
+        is_prescribed,
         suppressed_gauges,
         symbolic_mat,
         symbolic_llt,
@@ -268,6 +270,22 @@ pub fn solve_linear_static(
     cached_topo: Option<&CompiledTopology>,
 ) -> Result<LinearSolveOutput, LinearSolveError> {
     let (keys_opt, mut diagnostics) = validate_and_hash_keys(model);
+    if model.supports.iter().any(|support| {
+        support
+            .springs
+            .iter()
+            .flatten()
+            .any(|(_, kind)| *kind != SpringKind::Bilateral)
+    }) {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: DiagnosticCode::UnsupportedFeatureCombination {
+                feature_a: "LinearStatic".into(),
+                feature_b: "DirectionalSpring".into(),
+            },
+        });
+        return Err(LinearSolveError::BlockedByDiagnostics(diagnostics));
+    }
     let Some((topo_key, stiff_key)) = keys_opt else {
         return Err(LinearSolveError::BlockedByDiagnostics(diagnostics));
     };
@@ -366,21 +384,23 @@ pub fn solve_linear_static(
         },
     )?;
 
-    let has_prescribed = topo.prescribed_values.iter().any(|p| p.is_some());
-    let mut f_prescribed_full = vec![0.0_f64; n_dofs];
-    if has_prescribed {
-        let mut u_p = vec![0.0_f64; n_dofs];
-        for g in 0..n_dofs {
-            if let Some(v) = topo.prescribed_values[g] {
-                u_p[g] = v;
+    let mut prescribed_values = vec![0.0; n_dofs];
+    for support in &model.supports {
+        let offset = topo.joint_index_by_id[&support.joint_id] * 6;
+        for (dof, value) in support.prescribed_disp.iter().enumerate() {
+            if let Some(value) = value {
+                prescribed_values[offset + dof] = *value;
             }
         }
+    }
+    let mut f_prescribed_full = vec![0.0_f64; n_dofs];
+    if topo.is_prescribed.iter().any(|&prescribed| prescribed) {
         for ps in &prep_segs {
             let d_map = segment_dofs(ps.ni, ps.nj);
             for r in 0..12 {
                 let mut s = 0.0;
                 for c in 0..12 {
-                    s += ps.k_glob[r][c] * u_p[d_map[c]];
+                    s += ps.k_glob[r][c] * prescribed_values[d_map[c]];
                 }
                 f_prescribed_full[d_map[r]] += s;
             }
@@ -503,8 +523,8 @@ pub fn solve_linear_static(
                 }
             }
             for g in 0..n_dofs {
-                if let Some(v) = topo.prescribed_values[g] {
-                    u_full[g] = v;
+                if topo.is_prescribed[g] {
+                    u_full[g] = prescribed_values[g];
                 }
             }
         }
@@ -610,7 +630,7 @@ fn recover_case(
         let (mut has_fix, mut has_pre, mut has_spr) = (false, false, false);
         for d in 0..6 {
             let g = idx * 6 + d;
-            if topo.prescribed_values[g].is_some() {
+            if topo.is_prescribed[g] {
                 r_pre[d] = f_int[g] - f_full[g];
                 has_pre = true;
             } else if topo.is_fixed_zero[g] {
@@ -751,8 +771,9 @@ pub fn local_triad(ci: [f64; 3], cj: [f64; 3], beta_rad: f64) -> (f64, [[f64; 3]
         let ey = cross(ez, ex);
         (ey, ez)
     } else {
-        let s = if dy >= 0.0 { 1.0 } else { -1.0 };
-        ([-s, 0.0, 0.0], [0.0, 0.0, 1.0])
+        let norm = ex[0].hypot(ex[1]);
+        let ey = [-ex[1] / norm, ex[0] / norm, 0.0];
+        (ey, cross(ex, ey))
     };
     let (sb, cb) = beta_rad.sin_cos();
     let ey = [

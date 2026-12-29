@@ -1,6 +1,6 @@
 use ss_adapters::{decode_payload, EngineMode};
 use ss_ir::*;
-use ss_session::{EngineSession, SolveOptions, StepStatus};
+use ss_session::{CodeCheckRequest, EngineSession, SessionError, SolveOptions, StepStatus};
 
 #[test]
 fn session_pdelta_and_buckling_and_sls_interior_deflection() {
@@ -135,11 +135,31 @@ FINISH
             break;
         }
     }
-    let req = ss_session::CodeCheckRequest {
+    let req = CodeCheckRequest {
         sls_case_ids: vec!["101".into()],
         ..Default::default()
     };
     let chk = sess.run_code_checks(sid_s, &req).unwrap();
+    let unknown_uls = CodeCheckRequest {
+        uls_case_ids: vec!["undefined".into()],
+        ..Default::default()
+    };
+    assert!(matches!(
+        sess.run_code_checks(sid_s, &unknown_uls),
+        Err(SessionError::UnknownCase(id)) if id == "undefined"
+    ));
+    let unknown_sls = CodeCheckRequest {
+        sls_case_ids: vec!["undefined".into(), "101".into()],
+        ..Default::default()
+    };
+    assert!(matches!(
+        sess.run_code_checks(sid_s, &unknown_sls),
+        Err(SessionError::UnknownCase(id)) if id == "undefined"
+    ));
+    assert!(matches!(
+        sess.query_member_stations(sid_s, &[999], &[], 14),
+        Err(SessionError::UnknownSegment(999))
+    ));
     assert_eq!(chk.serviceability_receipts.len(), 1);
     let sls = &chk.serviceability_receipts[0];
     // Simply supported 4m beam under 20 kN/m: ~19.44 mm bending + ~0.56 mm shear = ~20.0 mm!
