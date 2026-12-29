@@ -4,7 +4,8 @@ import {isAiscReference} from "./aisc-benchmark-sections.mjs";
 import {readCataloguePart} from "./db-catalog.mjs";
 import {readPublishedSupplement,readPublishedSupplementR02,publishedRevision} from "./published-supplement.mjs";
 
-export const catalogueRows = rows => rows.filter(r => r && !r.custom && !r.case_custom)
+const europeanReference = row => row.name?.startsWith("STAAD European ");
+export const catalogueRows = rows => rows.filter(r => r && ((!r.custom && !r.case_custom)||europeanReference(r)))
   .sort((a,b)=>a.section_type.localeCompare(b.section_type)||a.name.localeCompare(b.name,"en",{numeric:true}));
 
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);return n};
@@ -13,16 +14,17 @@ export const catalogueLabel=r=>isAiscReference(r.name)?r.nominal_designation+" �
 export const catalogueCells=r=>[
   r.elastic_reference_only?r.section_type+" carrier":r.section_type,fmt(r.mass_kg_m),fmt(r.D,1000),fmt(r.B,1000),fmt(r.t,1000),fmt(r.T,1000),
   fmt(r.A,1e4),fmt(r.Ixx,1e8),fmt(r.Iyy,1e8),fmt(r.J,1e8),
-  isAiscReference(r.name)?"Project AISC v16 · ELASTIC ONLY":r.published_supplement?"Published "+publishedRevision(r.name)+" · "+r.source+(r.elastic_reference_only?" · ELASTIC ONLY":""):"Existing · "+r.source
+  europeanReference(r)?"European reference · "+r.source_line:isAiscReference(r.name)?"Project AISC v16 · ELASTIC ONLY":r.published_supplement?"Published "+publishedRevision(r.name)+" · "+r.source+(r.elastic_reference_only?" · ELASTIC ONLY":""):"Existing · "+r.source
 ];
 
 export function catalogueEligibility(r){
+  if(europeanReference(r))return "European source geometry and elastic shear areas for EC3 screening";
   return r.elastic_reference_only?"Workbench elastic reference only — no steel resistance, connection or Single Support qualification":r.published_supplement?"Published source-bound geometry — subject to existing solver scope":"Locked catalogue — subject to existing solver scope";
 }
 export function filterCatalogue(rows,query,family,eligibility=""){
 
   const q=String(query).trim().toLowerCase();
-  return catalogueRows(rows).filter(r=>(!family||r.section_type===family)&&(!eligibility||(eligibility==="locked"?!r.published_supplement&&!isAiscReference(r.name):eligibility==="elastic"?r.elastic_reference_only:!!r.published_supplement&&!r.elastic_reference_only))&&(!q||[r.name,r.nominal_designation,r.section_type,r.source,r.source_line,r.grade_scope].some(v=>String(v??"").toLowerCase().includes(q))));
+  return catalogueRows(rows).filter(r=>(!family||r.section_type===family)&&(!eligibility||(eligibility==="locked"?!r.published_supplement&&!isAiscReference(r.name)&&!europeanReference(r):eligibility==="elastic"?r.elastic_reference_only:europeanReference(r)||!!r.published_supplement&&!r.elastic_reference_only))&&(!q||[r.name,r.nominal_designation,r.section_type,r.source,r.source_line,r.grade_scope].some(v=>String(v??"").toLowerCase().includes(q))));
 }
 
 export async function loadBuiltInCatalogue(onRows,fetcher=fetch){

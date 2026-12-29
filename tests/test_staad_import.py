@@ -85,6 +85,22 @@ def test_units_lists_continuation_group_and_distinct_case_semantics():
     assert p['combinations'][301]['kind']=='RESULT_COMBINATION' and p['combinations'][301]['factors']=={101:1.5,103:.7}
     assert p['releases'][0]['released']==[False,False,False,False,False,True]
 
+
+def test_source_strength_and_stress_envelopes_retain_their_exact_labels():
+    from core.staad_import_design import _strength_cases
+
+    p = parse_staad(SOURCE.replace("FINISH", """DEFINE ENVELOPE
+101 ENVELOPE 1 TYPE STRESS
+301 ENVELOPE 2 TYPE STRENGTH
+103 ENVELOPE 3 TYPE SERVICEABILITY
+END DEFINE ENVELOPE
+LOAD LIST ENVELOPE 1 2 3
+FINISH"""))
+    assert not p["issues"], p["issues"]
+    design = p["design"]
+    assert [row["type"] for row in design["envelopes"].values()] == ["STRESS", "STRENGTH", "SERVICEABILITY"]
+    assert _strength_cases(design["load_lists"][0], design["envelopes"]) == ["101", "301"]
+
 @pytest.mark.parametrize('bad,reason',[
     (SOURCE.replace('UNIT MM N\n',''),'UNIT'),
     (SOURCE.replace('5 2000 0 0','1 2000 0 0'),'Repeated assignment'),

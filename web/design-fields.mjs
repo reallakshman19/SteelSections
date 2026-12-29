@@ -50,7 +50,8 @@ export function catalogueChoices(key, fallback, data, {materials,anchors}) {
    key==="bolt_grade" ? anchors?.generic_metric_bolts?.grades : null;
  const values = source ? Object.keys(source) : fallback;
  return values.map(value => {
-   const supported = (!PATHS[key] || PATHS[key].has(value)) &&
+   const qualifiedGrade = key === "grade" && basis === EC && value === "S235" && !!source?.S235;
+   const supported = (!PATHS[key] || PATHS[key].has(value) || qualifiedGrade) &&
      (key!=="grade" || PATHS.code_basis.has(basis)) &&
      (key!=="code_basis" || !source || ["ACTIVE_WITHDRAWN_LEGACY","ACTIVE_SCREENING"].includes(source[value]?.status));
    let label = String(value);

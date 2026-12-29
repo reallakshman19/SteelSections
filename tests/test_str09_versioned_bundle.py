@@ -29,7 +29,7 @@ def stack(tmp_path, monkeypatch):
     data = Path(__file__).resolve().parents[1] / "data"
     for name in build_pages.CATALOGUE_PINNED_SOURCES:
         shutil.copyfile(data / name, source / "data" / name)
-    assert build_pages.verify_catalogue_source_hashes(source) == 9
+    assert build_pages.verify_catalogue_source_hashes(source) == len(build_pages.CATALOGUE_PINNED_SOURCES)
     for name in ("bentley_benchmarks_r01.json", "industrial_benchmarks_r01.json"):
         manifest = json.loads((data / name).read_bytes())
         shutil.copyfile(data / name, source / "data" / name)

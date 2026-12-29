@@ -1,4 +1,6 @@
 import {mountSourceDraft,sourceField} from "./workbench-source-draft.mjs";
+import {knownLoadCaseIds,mountLoadCaseSuggestions,loadCaseName} from "./workbench-load-cases.mjs";
+import {isBandedWindLine} from "./workbench-banded-wind.mjs";
 // Canonical force-per-length records. The visual/editor layer never expands to point loads.
 const fail=m=>{throw Error(m)};
 const finite=x=>typeof x==="number"&&Number.isFinite(x);
@@ -20,6 +22,7 @@ export function validateLineLoads(model){
     if(!r.actions_by_case||typeof r.actions_by_case!=="object"||Array.isArray(r.actions_by_case)||!Object.keys(r.actions_by_case).length)fail("Provide a nonempty named line-load case register.");
     for(const [c,v] of Object.entries(r.actions_by_case)){
       if(!text(c)||reserved(c)||!v||Object.keys(v).sort().join(",")!=="end_kn_m,start_kn_m"||!vector(v.start_kn_m)||!vector(v.end_kn_m))fail("Line loads need explicit finite start/end XYZ kN/m vectors and a nonreserved case.");
+      if(model.load_cases?.[c]?.zero)fail("Line load references explicit zero-load case "+c+".");
     }
   }
   return rows;
@@ -46,11 +49,11 @@ export function splitLineLoads(model,memberId,cuts,newIds){
 }
 export function assertLineLoadEdit(before,after,reason){
   if(!before.member_line_loads?.length&&!after.member_line_loads?.length)return;
-  const rows=validateLineLoads(after);
-  const cases=new Set([...(after.interface_loads??[]),...rows].flatMap(l=>Object.keys(l.actions_by_case??{})));
+  validateLineLoads(after);
+  const cases=knownLoadCaseIds(after);
   for(const group of Object.values(after.load_combinations??{}))for(const factors of Object.values(group))for(const c of Object.keys(factors))
-    if(!["D","L","T","W","H","E"].includes(c)&&!cases.has(c))fail("Named combination still uses undeclared case "+c+". Review combinations first.");
-  if(["json_edit","member_line_load_edit","canvas_member_split"].includes(reason))return;
+    if(!cases.has(c))fail("Named combination still uses undeclared case "+c+". Review combinations first.");
+  if(["json_edit","member_line_load_edit","canvas_member_split","banded_wind_apply","banded_wind_remove"].includes(reason))return;
   const old=before.member_line_loads??[],next=after.member_line_loads??[];
   if(!same(old,next))fail("Line-load records cannot be silently added or removed by this action. Edit their dedicated register first.");
   for(const l of old){
@@ -91,7 +94,8 @@ export function renderLineLoadEditor(host,{model,member,getModel,onCommit,onStat
   function currentRows(){if(getModel()!==model)fail("Model changed. Reopen line-load editor.");return structuredClone(model.member_line_loads??[])}
   function commit(list,msg){const next=structuredClone(model);if(list.length)next.member_line_loads=list;else delete next.member_line_loads;validateLineLoads(next);onCommit(next,"member_line_load_edit");say(msg+" Re-run analysis.")}
   for(const r of rows){
-    const summary=el("p",r.id+" · "+(r.start_ratio*L).toFixed(2)+"–"+(r.end_ratio*L).toFixed(2)+" mm · "+r.axes+" · "+Object.keys(r.actions_by_case).join(", "));
+    const summary=el("p",r.id+" · "+(r.start_ratio*L).toFixed(2)+"–"+(r.end_ratio*L).toFixed(2)+" mm · "+r.axes+" · "+Object.keys(r.actions_by_case).map(c=>loadCaseName(model,c)).join(", "));
+    if(isBandedWindLine(r.id)){summary.append(" · Edit under Wind actions");box.append(summary);continue;}
     const target=el("select");target.setAttribute("aria-label","Copy line "+r.id+" to member");
     target.append(el("option","Choose target member"));
     for(const m of model.members.filter(v=>v.id!==member.id)){const o=el("option",m.id);o.value=m.id;target.append(o)}
@@ -110,15 +114,18 @@ export function renderLineLoadEditor(host,{model,member,getModel,onCommit,onStat
     const unitBox=el("label","Station input units"),stationUnit=el("select");stationUnit.setAttribute("aria-label","Station input units");for(const u of ["mm","m"]){const o=el("option",u);o.value=u;stationUnit.append(o);}unitBox.append(stationUnit);form.append(unitBox);let scale=1;
     const axes=el("select");axes.setAttribute("aria-label","Line load axes");for(const v of ["global","local"]){const q=el("option",v);q.value=v;axes.append(q)}axes.value=old?.axes??"global";form.append(axes);
     const cases=el("div"),entries=[];let nextCaseIndex=1;
+    const caseOptions=mountLoadCaseSuggestions(form,model);
     const ns="http://www.w3.org/2000/svg",preview=doc.createElementNS(ns,"svg");preview.setAttribute("viewBox","0 0 310 56");preview.setAttribute("width","100%");preview.setAttribute("role","img");preview.setAttribute("aria-label","Draft loaded interval along selected member");
     const cue=doc.createElementNS(ns,"line");for(const [k,v] of Object.entries({x1:10,y1:28,x2:300,y2:28,stroke:"#334155","stroke-width":3}))cue.setAttribute(k,v);preview.append(cue);
     const band=doc.createElementNS(ns,"line");for(const [k,v] of Object.entries({y1:28,y2:28,stroke:"#0f766e","stroke-width":10,opacity:.65}))band.setAttribute(k,v);preview.append(band);
     const label=doc.createElementNS(ns,"text");label.setAttribute("x",10);label.setAttribute("y",14);label.setAttribute("font-size",10);preview.append(label);
     const update=()=>{const a=Number(from.value)*scale,b=Number(to.value)*scale;const valid=from.value!==""&&to.value!==""&&Number.isFinite(a)&&Number.isFinite(b)&&a>=0&&b<=L&&a<b;band.setAttribute("visibility",valid?"visible":"hidden");if(valid){band.setAttribute("x1",10+290*a/L);band.setAttribute("x2",10+290*b/L)}label.textContent=valid?"Loaded interval "+(b-a).toFixed(2)+" mm (actual member length)":"Invalid interval";};from.addEventListener("input",update);to.addEventListener("input",update);update();form.append(preview);
     stationUnit.onchange=()=>{const next=stationUnit.value==="m"?1000:1;for(const [f,t] of [[from,"Line start"],[to,"Line end"]]){if(f.value!==""&&Number.isFinite(Number(f.value)))f.value=String(Number(f.value)*scale/next);const text=t+" ("+stationUnit.value+")";f.setAttribute("aria-label",text);f.parentElement.firstChild.textContent=text;}scale=next;update();};
+    form.append(button("Set full span",()=>{from.value="0";to.value=String(L/scale);update()}));
     const add=(name="",value={start_kn_m:[0,0,0],end_kn_m:[0,0,0]})=>{
       const row=el("fieldset");row.append(el("legend","Distributed force kN/m"));
       const c=field(row,"Line case",name);
+      c.setAttribute("list",caseOptions);
       const start=["X","Y","Z"].map((k,i)=>field(row,"Line start "+k+" (kN/m)",String(value.start_kn_m[i]),"number"));
       const end=["X","Y","Z"].map((k,i)=>field(row,"Line end "+k+" (kN/m)",String(value.end_kn_m[i]),"number"));
       row.append(button("Set uniform intensity",()=>end.forEach((e,i)=>{e.value=start[i].value})));

@@ -64,6 +64,19 @@ def reject_unmodelled_process(value):
         raise ValueError("Cold-formed section process is reference-only; unsupported design basis")
 
 
+def validate_root_radius(section: BSSection) -> None:
+    radius = section.root_radius_m
+    if (radius is None) != (not section.root_radius_source):
+        raise ValueError(f"Root radius and provenance must be provided together: {section.name}")
+    if radius is not None and (
+        section.section_type not in {"UB", "UC"}
+        or not math.isfinite(radius)
+        or radius <= 0
+        or 2 * radius >= min(section.B - section.t, section.D - 2 * section.T)
+    ):
+        raise ValueError(f"Invalid rolled root radius for section geometry: {section.name}")
+
+
 def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
     """Load BS / EN steel section properties from a CSV catalog."""
     sections: dict[str, BSSection] = {}
@@ -104,13 +117,7 @@ def load_sections_from_csv(csv_path: str | Path) -> dict[str, BSSection]:
                 raise ValueError(f"Unknown section family: {name}")
             if any(not math.isfinite(v) or v <= 0 for v in vars(sec).values() if isinstance(v,float)):
                 raise ValueError(f"Invalid positive section property: {name}")
-            if (sec.root_radius_m is None) != (not sec.root_radius_source):
-                raise ValueError(f"Root radius and provenance must be provided together: {name}")
-            if sec.root_radius_m is not None and (
-                sec.section_type not in {"UB", "UC"}
-                or 2 * sec.root_radius_m >= min(sec.B - sec.t, sec.D - 2 * sec.T)
-            ):
-                raise ValueError(f"Invalid rolled root radius for section geometry: {name}")
+            validate_root_radius(sec)
             # Tolerances accommodate published rounded tabulated properties.
             if not sec.source.strip(): raise ValueError(f"Missing section provenance: {name}")
             if sec.source.startswith("SCI") and not sec.source_line.strip():

@@ -27,7 +27,7 @@ from core.signed_actions import (
     physical_axial_segments,
     reaction_envelope,
 )
-from core.workbench_actions import actions_at_target, member_station_m, gravity_uses_distributed, equilibrium_receipt
+from core.workbench_actions import authored_truss, actions_at_target, member_station_m, gravity_uses_distributed, equilibrium_receipt
 
 _LINEAR_LU_CACHE: OrderedDict[tuple[Any, ...], dict[str, Any]] = OrderedDict()
 _MAX_LINEAR_CACHE = 8
@@ -261,11 +261,17 @@ def _evaluate_steel_members(
     max_ur = 0.0
     any_fail = False
     from core.published_supplement import is_elastic_reference
+    from core.staad_european_sections import is_european_reference
     unassessed = 0
     for m_name, m_res in member_results.items():
         sec = sec_db[m_res["section"]]
         if is_elastic_reference(sec.name):
             checks[m_name] = {"Status":"NOT_EVALUATED","Gov. UR":None,"reason":"Published elastic-reference carrier; section resistance not qualified"}
+            unassessed += 1
+            continue
+        if code_basis == "BS5950_BS8110_LEGACY" and is_european_reference(sec.name):
+            checks[m_name] = {"Status": "NOT_EVALUATED", "Gov. UR": None,
+                              "reason": "European section reference has no BS5950 buckling properties"}
             unassessed += 1
             continue
         out = fn(sec, m_res, grade, capture_case_checks=True, clause_trace=clause_trace.setdefault(m_name,{}) if clause_trace is not None else None)
@@ -295,6 +301,12 @@ def solve_workbench_v2(
     t0 = time.perf_counter()
     ready = validate_solve_ready(model)
     req_method = str(analysis_method if analysis_method is not None else model.metadata.get("analysis_method", "linear")).lower()
+    sec_db = ready["sections"]
+    if sections is not None and any(sections.get(name) != sec_db[name] for name in {m.section for m in model.members}):
+        raise ValueError("External section database disagrees with canonical workbench; include custom sections in model")
+    if req_method == "timoshenko":
+        from core.workbench_timoshenko import solve_timoshenko_workbench
+        return solve_timoshenko_workbench(model, ready)
     if req_method not in {"linear", "p_delta", "p_delta_second_order", "p-delta"}:
         raise ValueError(f"Unsupported workbench analysis method: {req_method}")
     if req_method != "linear":
@@ -307,14 +319,12 @@ def solve_workbench_v2(
         ):
             if model.metadata.get(key):raise ValueError(reason)
     use_p_delta = req_method != "linear"
+    if use_p_delta and any(authored_truss(member) for member in model.members):
+        raise ValueError("Authored trusses require linear analysis and transfer member loads to their joints")
     from core.workbench_physical_stub import check_physical_stubs
     physical_stubs = check_physical_stubs(model,req_method)
     hashes = compute_model_hashes(model)
     t1 = time.perf_counter()
-
-    sec_db = ready["sections"]
-    if sections is not None and any(sections.get(name) != sec_db[name] for name in {m.section for m in model.members}):
-        raise ValueError("External section database disagrees with canonical workbench; include custom sections in model")
 
     cfg = model.analysis
     E = cfg.elastic_modulus_mpa * 1000.0
@@ -416,9 +426,40 @@ def solve_workbench_v2(
 
     active_cases = {case for ld in model.interface_loads for case in ld.actions_by_case}
     active_cases.update(case for ld in model.member_line_loads for case in ld.actions_by_case)
+    trusses = {m.id for m in model.members if authored_truss(m)}
+    if trusses:
+        truss_ports = {port for m in model.members if m.id in trusses for port in (m.ni_port, m.nj_port)}
+        frame_ports = {port for m in model.members if m.id not in trusses for port in (m.ni_port, m.nj_port)}
+        rotations = {"RX": "MX", "RY": "MY", "RZ": "MZ"}
+        springs = {(s.port_id, dof) for s in model.supports for dof, k in (s.spring_stiffness_6dof or {}).items() if k > 0}
+        moments = {(ld.target_id, key) for ld in model.interface_loads if ld.target_type == "port"
+                   for case in ld.actions_by_case for key,value in actions_at_target(ld, case).items() if value and key.startswith("M")}
+        # A joint connected only to trusses has no rotational field. Remove
+        # the unused rotations while retaining every real restraint and spring.
+        for port in sorted(truss_ports - frame_ports):
+            node=fe.nodes[port]
+            for dof, key in rotations.items():
+                attr=f"support_{dof}"
+                if not getattr(node,attr) and (port,dof) not in springs:
+                    if (port,key) in moments:
+                        raise ValueError(f"Truss-only joint {port} has no resistance for applied {key}")
+                    setattr(node,attr,True)
+
+    def add_truss_end_forces(member, i_force, j_force, case):
+        for node, force in ((member.i_node.name, i_force), (member.j_node.name, j_force)):
+            for direction, value in zip(("FX", "FY", "FZ"), force):
+                if value:
+                    fe.add_node_load(node, direction, float(value), case=case)
+
     for ld in model.member_line_loads:
         for case in ld.actions_by_case:
-            ld.intensity_for(case).apply_to_pynite(fe,ld.member_id,case)
+            intensity = ld.intensity_for(case)
+            if ld.member_id in trusses:
+                member = fe.members[ld.member_id]
+                i_force, j_force = intensity.linear_end_forces(member.L(), member.T()[:3, :3].T)
+                add_truss_end_forces(member, i_force, j_force, case)
+            else:
+                intensity.apply_to_pynite(fe,ld.member_id,case)
     load_nodes: list[str] = []
     for ld in model.interface_loads:
         if ld.target_type == "port" and ld.target_id not in load_nodes:
@@ -426,7 +467,14 @@ def solve_workbench_v2(
         for lc in ld.actions_by_case:
             if ld.target_type == "sleeper":
                 continue  # evaluated separately, never credited to frame equilibrium
-            for comp, val in actions_at_target(ld, lc).items():
+            actions = actions_at_target(ld, lc)
+            if ld.target_type == "member" and ld.target_id in trusses:
+                member = fe.members[ld.target_id]
+                t = member_station_m(ld, member.L()) / member.L()
+                force = np.array([actions.get(key, 0) for key in ("FX", "FY", "FZ")])
+                add_truss_end_forces(member, (1-t)*force, t*force, lc)
+                continue
+            for comp, val in actions.items():
                 if val == 0.0:
                     continue
                 if ld.target_type == "port":
@@ -444,7 +492,7 @@ def solve_workbench_v2(
         for m_id, meta in member_meta.items():
             pm = fe.members[m_id]
             w_kn_m = sec_db[meta["section"]].mass_kg_m * cfg.gravity_m_s2 / 1000.0
-            if gravity_uses_distributed(pm, meta["pinned"]):
+            if m_id not in trusses and gravity_uses_distributed(pm, meta["pinned"]):
                 for lc in sw_cases:
                     fe.add_member_dist_load(m_id, "FY", -w_kn_m, -w_kn_m, case=lc)
             else:

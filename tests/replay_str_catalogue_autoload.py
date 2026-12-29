@@ -59,7 +59,9 @@ def main():
         page.get_by_role("button",name="Select and inspect",exact=True).click()
         page.locator('[data-hud="section-catalogue-box"]').click()
         table=page.locator('[data-wb="section-catalogue"]')
-        expect(table.locator('[data-cat=count]')).to_contain_text("98 of 98")
+        european_sections=json.loads((args.site/"data/staad_european_authoring.json").read_text(encoding="utf-8"))["sections"]
+        workbench_section_count=98+len(european_sections)
+        expect(table.locator('[data-cat=count]')).to_contain_text(f"{workbench_section_count} of {workbench_section_count} sections")
         table.get_by_label("Search sections").fill("76.1x5")
         table.get_by_role("button",name=label,exact=True).click()
         assert json.loads(modelbox.input_value())==before, "Row selection changed model"
@@ -75,7 +77,7 @@ def main():
         assert json.loads(modelbox.input_value())==before
         page.get_by_role("button",name="Redo",exact=True).click()
         assert json.loads(modelbox.input_value())==after
-        checks.append("98 Workbench rows; row selection inert; exact member-only assignment, undo/redo, other members and loads unchanged")
+        checks.append(f"{workbench_section_count} Workbench rows with exact member-only assignment and undo/redo")
         # Assignment/undo/redo must retain the catalogue operation context,
         # not merely keep the controls in a hidden DOM subtree.
         expect(table).to_be_visible()

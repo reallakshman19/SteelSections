@@ -4,6 +4,7 @@ import {assertEnvironmentalFactorReviewEdit} from "./environmental-combination-r
 import {assertExternalTransferEdit} from "./environmental-external-actions.mjs";
 import {assertEnvironmentalSeismicEdit} from "./environmental-seismic.mjs";
 import {assertEnvironmentalWindEdit} from "./environmental-wind.mjs";
+import {assertBandedWindEdit} from "./workbench-banded-wind.mjs";
 import {assertPipeCustodyEdit} from "./workbench-pipe-custody.mjs";
 // Canonical workbench-v2 atomic store: undo/redo, explicit XYZ graph mutations, 2D section arrays, overrides & detach.
 
@@ -390,6 +391,7 @@ export function createWorkbenchStore(initialModel = null) {
     markStaleConnections(before,draft,reason,reviewedConnectionEnds);
     assertPipeCustodyEdit(before,draft,reason);
     assertEnvironmentalWindEdit(before,draft,reason);
+    assertBandedWindEdit(before,draft,reason);
     assertEnvironmentalSeismicEdit(before,draft,reason);
     assertExternalTransferEdit(before,draft,reason);
     assertEnvironmentalFactorReviewEdit(before,draft,reason);
@@ -408,15 +410,21 @@ export function createWorkbenchStore(initialModel = null) {
     },
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
-    replaceModel(raw, reason = "load") {
+    replaceModel(raw, reason = "load", {undoable=false}={}) {
       if (!raw || raw.schema !== "steel-sections/workbench-v2") {
         throw Error("Expected steel-sections/workbench-v2 JSON");
       }
-      // Opening a file is not a canonical model edit. View-specific station
-      // candidates are derived separately without rewriting the input hash.
-      model = structuredClone(raw);
-      undoStack = [];
+      const after = structuredClone(raw);
+      // Full replacement keeps incoming load and connection records intact.
+      // An explicitly undoable replacement snapshots the previous whole model.
+      if (undoable) {
+        after.revision = nextRevision();
+        pushUndo({kind: "full", before: model, after});
+      } else {
+        undoStack = [];
+      }
       redoStack = [];
+      model = after;
       notify(reason);
     },
     resetModel({confirmed=false}={}) {
@@ -600,6 +608,7 @@ export function createWorkbenchStore(initialModel = null) {
       if(staleConnections(model,{...model,members:previewMembers}).length)return commit("update_member",draft=>{draft.members[index]=after;return after;});
       assertPipeCustodyEdit(model,{...model,members:previewMembers},"update_member");
       assertEnvironmentalWindEdit(model,{...model,members:previewMembers},"update_member");
+      assertBandedWindEdit(model,{...model,members:previewMembers},"update_member");
       assertEnvironmentalSeismicEdit(model,{...model,members:previewMembers},"update_member");
       assertExternalTransferEdit(model,{...model,members:previewMembers},"update_member");
       const change = applyHistory(entry, true);

@@ -17,6 +17,9 @@ def solve_source(ir):
     if len(draft['mechanics'])>5000:raise SourceError('Source elastic solve scope exceeds 5000 members')
     if (len(draft['geometry']['joint_ports'])+len(draft['mechanics']))*(len(draft['source_cases'])+len(draft['result_combinations']))>120000:
         raise SourceError('Source result record budget exceeded; import preview remains available')
+    if draft['source_elastic_method'] != 'LINEAR_3D_EULER_BERNOULLI_PYNITE':
+        from core.staad_import_shear import solve_source_spatial
+        return solve_source_spatial(draft)
     nodes={p['provenance']['source_node_id']:np.array(p['xyz_m']) for p in draft['geometry']['joint_ports']}
     fe=_canonical_fe_model()
     for p in draft['geometry']['joint_ports']:

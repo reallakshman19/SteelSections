@@ -1,10 +1,11 @@
 import {environmentalBasisState,ENVIRONMENTAL_META_KEY,parsePhysicalMagnitude} from "./environmental-code-profile.mjs";
 import {planProjectWind,applyProjectWind,removeProjectWind,environmentalWindIssues,WIND_RECEIPT_KEY} from "./environmental-wind.mjs";
+import {mountBandedWind} from "./workbench-banded-wind.mjs";
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 function field(parent,key,label,placeholder=""){const l=el("label",label+" "),i=el("input");i.type="text";i.placeholder=placeholder;i.dataset.wind=key;i.setAttribute("aria-label",label);l.append(i);parent.append(l);return i;}
 function button(key,label){const b=el("button",label);b.type="button";b.className="secondary";b.dataset.wind=key;return b;}
 function checkbox(parent,key,label){const l=el("label");l.className="wb-env-confirm";const i=el("input");i.type="checkbox";i.dataset.wind=key;i.setAttribute("aria-label",label);l.append(i,document.createTextNode(label));parent.append(l);return i;}
-export function mountEnvironmentalWind(host,{getModel,getSections,getSelectedMemberIds,onCommit,onStatus,onReviewCombinations,onShowCase}){
+export function mountEnvironmentalWind(host,{getModel,getSections,getSelectedMemberIds,onCommit,onStatus,onReviewCombinations,onShowCase,onPreviewProfile,onOpenCases}){
  let base=getModel(),selected=[],preview=null,dirty=false;
  const title=el("h4","Direct steel wind · reviewed side pressure");
  const scope=el("p","Project-approved pressure only. Side wind on steel centreline, no end-face pressure, eccentric aerodynamic torque, pipe inertia or code calculation. Open rolled UB/UC use a reviewed bounding envelope. Composite Gauss member point actions approximate continuous distributed wind; signed force and global moment preserved. Local diagram is discrete.");
@@ -24,7 +25,9 @@ export function mountEnvironmentalWind(host,{getModel,getSections,getSelectedMem
  const pre=el("pre");pre.dataset.wind="preview-record";pre.className="wb-env-preview";pre.hidden=true;
  const review=button("combinations","Review explicit load combinations"),batches=el("div");batches.dataset.wind="batches";
  const controls=el("div");controls.className="actions";controls.append(previewButton,apply,reload,review);
- host.replaceChildren(title,scope,source,state,actions,pickRow,chosen,fields,approvals,controls,pre,batches);
+ const bandedHost=el("div");
+ host.replaceChildren(bandedHost,title,scope,source,state,actions,pickRow,chosen,fields,approvals,controls,pre,batches);
+ const banded=mountBandedWind(bandedHost,{getModel,getSelectedMemberIds,onCommit,onStatus,onShowCase,onPreviewProfile,onOpenCases});
  function invalidate(){dirty=true;preview=null;pre.hidden=true;confirm.checked=false;apply.disabled=true;state.textContent=base===getModel()?"Draft changed; preview before Apply.":"HOLD: model changed; reload before applying.";}
  function showSelected(){chosen.textContent=selected.length?selected.length+" chosen: "+selected.join(", "):"No members chosen; nothing inferred.";}
  function refreshBatches(){
@@ -65,5 +68,5 @@ export function mountEnvironmentalWind(host,{getModel,getSections,getSelectedMem
  }catch(e){preview=null;apply.disabled=true;pre.hidden=true;state.textContent="HOLD: "+e.message;}};
  apply.onclick=()=>{try{if(!preview||!confirm.checked||base!==getModel()||JSON.stringify(getPlan())!==JSON.stringify(preview))throw Error("Stale or unreviewed wind preview.");const c=preview.case_name,next=applyProjectWind(base,preview,{confirmed:true});dirty=false;onCommit(next,"environmental_wind_apply");renderSaved();onStatus?.("Direct wind batch "+c+" applied; review explicit load combinations before solving.");onShowCase?.(c);}catch(e){dirty=true;preview=null;apply.disabled=true;state.textContent="HOLD: "+e.message;}};
  reload.onclick=renderSaved;review.onclick=()=>onReviewCombinations?.();renderSaved();
- return {refresh(){if(base===getModel())return;if(dirty){preview=null;confirm.checked=false;apply.disabled=true;pre.hidden=true;state.textContent="HOLD: model changed; reload before applying this draft.";refreshBatches();}else renderSaved();}};
+ return {refresh(){banded.refresh();if(base===getModel())return;if(dirty){preview=null;confirm.checked=false;apply.disabled=true;pre.hidden=true;state.textContent="HOLD: model changed; reload before applying this draft.";refreshBatches();}else renderSaved();}};
 }

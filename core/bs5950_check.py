@@ -174,6 +174,8 @@ def compute_torsional_stresses_mpa(
     sec: BSSection,
     torque_knm: float,
     span_m: float = 2.0,
+    *,
+    include_warping: bool = True,
 ) -> tuple[float, float, str]:
     """Compute St. Venant/Bredt-Batho shear stress tau_t (MPa) and SCI P385 warping normal stress sigma_w (MPa)."""
     T_nmm = abs(torque_knm) * 1e6
@@ -192,6 +194,8 @@ def compute_torsional_stresses_mpa(
     t_max_mm = max(sec.T, sec.t) * 1000.0
     J_mm4 = max(sec.J * 1e12, 1e-3)
     tau = (T_nmm * t_max_mm) / J_mm4
+    if not include_warping:
+        return tau, 0.0, "Open-section St. Venant stress"
 
     from core.open_section_warping import fixed_free_warping
     reference=fixed_free_warping(sec,torque_knm,span_m,205000.,205000./2.6)

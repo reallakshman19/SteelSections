@@ -104,5 +104,21 @@ export async function readCataloguePart(part, fetcher = fetch) {
   const [filename, parse] = sources[part];
   const response = await fetcher(new URL("../data/"+filename,import.meta.url));
   if (!response.ok) throw Error(filename + " unavailable (HTTP " + response.status + ")");
-  return parse(await response.text());
+  const parsed = parse(await response.text());
+  if (part !== "materials") return parsed;
+
+  const extensionUrl = new URL("../data/materials_ec3_s235.json", import.meta.url);
+  const extensionResponse = await fetcher(extensionUrl);
+  if (!extensionResponse.ok) throw Error("materials_ec3_s235.json unavailable (HTTP " + extensionResponse.status + ")");
+  const extension = JSON.parse(await extensionResponse.text());
+  const properties = extension?.properties;
+  if (extension?.schema !== "steel-sections/material-grade-extension/v1" ||
+      extension.code_basis !== "EUROCODE_EN1993_EN1992" || extension.grade !== "S235" ||
+      !nonempty(properties?.source) || !positive(properties?.beta_w) ||
+      !Array.isArray(properties.thickness_steps_mm) || !properties.thickness_steps_mm.length ||
+      properties.thickness_steps_mm.some(row => !positive(row?.max_t_mm) || !positive(row?.fy_mpa) || !positive(row?.fu_mpa))) {
+    throw Error("Invalid Eurocode S235 material extension");
+  }
+  parsed.bases[extension.code_basis].steel_grades[extension.grade] = properties;
+  return parsed;
 }

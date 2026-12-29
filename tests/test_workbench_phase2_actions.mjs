@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createWorkbenchStore} from "../web/workbench-store.mjs";
 import {
   adjacentFamilySection,
   planMemberSplit,
@@ -9,6 +10,24 @@ import {
   planCopyJointReleases,
   planBayBracing,
 } from "../web/workbench-canvas-geometry.mjs";
+
+test("explicit whole-model replacement preserves line load custody through undo and redo", () => {
+  const previous = sampleModel();
+  previous.member_line_loads = [{id:"W-1",member_id:"M3",axes:"global",start_ratio:0,end_ratio:1,
+    actions_by_case:{D:{start_kn_m:[0,-3,0],end_kn_m:[0,-3,0]}}}];
+  const replacement = sampleModel();
+  replacement.project_id = "STAAD-rebuild";
+  replacement.member_line_loads = [{...previous.member_line_loads[0],id:"STAAD-1-1",start_ratio:0.25}];
+  const store = createWorkbenchStore(previous);
+  assert.throws(() => store.applyCanonicalEdit(replacement, "member_edit"), /Line-load records/);
+  store.replaceModel(replacement,"load",{undoable:true});
+  assert.equal(store.getModel().project_id,"STAAD-rebuild");
+  assert.deepEqual(store.getModel().member_line_loads,replacement.member_line_loads);
+  assert.equal(store.undo(),true);
+  assert.deepEqual(store.getModel(),previous);
+  assert.equal(store.redo(),true);
+  assert.deepEqual(store.getModel().member_line_loads,replacement.member_line_loads);
+});
 
 function sampleModel() {
   return {

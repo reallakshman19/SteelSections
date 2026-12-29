@@ -134,7 +134,7 @@ def validate_contract(model):
             L=math.dist(s.p1_xyz_m,s.p2_xyz_m)
             check(all(finite(x) and 0<=x<=L for x in s.pedestal_stations_m),f"Sleeper {s.id}: invalid pedestal station")
     method=str(model.metadata.get("analysis_method","linear")).lower()
-    check(method in {"linear","p_delta","p_delta_second_order","p-delta"},f"Unsupported analysis method: {method}")
+    check(method in {"linear","timoshenko","p_delta","p_delta_second_order","p-delta"},f"Unsupported analysis method: {method}")
     active=set()
     for l in model.interface_loads:
         if l.target_type=="port": target=ports.get(l.target_id)
@@ -166,18 +166,58 @@ def validate_contract(model):
     for l in model.member_line_loads:
         check(l.member_id in members,f"Line load {l.id}: missing member reference")
         active.update(l.actions_by_case)
+    from core.workbench_actions import actions_at_target, authored_truss
+    trusses = {m.id for m in model.members if authored_truss(m)}
+    temperatures = model.design_opts.get("timoshenko_temperature_loads", ())
+    check(isinstance(temperatures, (list, tuple)), "Member temperature loads require a list of named-case assignments")
+    if isinstance(temperatures, (list, tuple)) and temperatures:
+        check(method == "timoshenko" and bool(model.load_combinations),
+              "Member temperature loads require Linear Timoshenko and explicit load combinations")
+        fields = {"id", "member_id", "case_id", "alpha", "delta", "gradient_y", "gradient_z"}
+        temperature_ids = set()
+        for row in temperatures:
+            if not isinstance(row, dict) or set(row) != fields or not all(
+                    isinstance(row[field], str) and row[field].strip() for field in ("id", "member_id", "case_id")):
+                check(False, "Invalid member temperature load assignment")
+                continue
+            label = f"Temperature load {row['id']}"
+            check(row["id"] not in temperature_ids, f"{label}: duplicate ID")
+            temperature_ids.add(row["id"])
+            check(row["member_id"] in members and row["case_id"] in model.load_cases, f"{label}: choose a member and named load case")
+            differences = (row["delta"], row["gradient_y"], row["gradient_z"])
+            check(all(map(finite, differences)) and any(differences) and finite(row["alpha"]) and row["alpha"] > 0,
+                  f"{label}: enter finite temperature changes and a positive expansion coefficient")
+            check(row["member_id"] not in trusses or not any(differences[1:]),
+                  f"{label}: local temperature gradients require a frame member")
+            active.add(row["case_id"])
+    if trusses:
+        check(method in {"linear", "timoshenko"}, "Authored trusses require linear analysis and transfer member loads to their joints")
+        for m in model.members:
+            if m.id in trusses:
+                check(m.pinned and m.role != "sleeper", f"Truss {m.id} needs the axial member release basis")
+                check(not any(m.releases_i[:3] + m.releases_j[:3]), f"Truss {m.id}: translational end releases need review")
+        for l in model.interface_loads:
+            if l.target_type == "member" and l.target_id in trusses:
+                check(not any(actions_at_target(l, c).get(key, 0) for c in l.actions_by_case for key in ("MX", "MY", "MZ")),
+                      f"Truss load {l.id}: apply moments to joint ports")
+    zero_cases = {case for case, row in model.load_cases.items() if row["zero"]}
+    supplied = active | ({"D"} if members and model.metadata.get("include_self_weight", True) else set())
+    for case in sorted(zero_cases & supplied):
+        check(False, f"Explicit zero-load case {case} also has assigned loads or self-weight")
     combos=model.load_combinations
     if combos:
         check(set(combos)=={"ULS","SLS"} and all(bool(g) for g in combos.values()),"Explicit combinations need nonempty ULS and SLS")
         names=[]
-        # Canonical traditional cases can be absent and mean zero; custom cases
-        # must be declared by actions. Legacy combinations include D/T/W/H/E.
-        allowed=active|{"D","L","T","W","H","E"}
+        # Legacy slots preserve their implicit zero behaviour until declared.
+        allowed=active | set(model.load_cases) | {"D","L","T","W","H","E"}
+        pending = set(model.load_cases) - zero_cases - supplied
         for g in combos.values():
             for name, factors in g.items():
                 names.append(name)
                 check(bool(name.strip()) and bool(factors) and all(k in allowed and finite(v) for k,v in factors.items()),
                       f"Invalid combination {name}")
+                for case in sorted(pending & {k for k, factor in factors.items() if factor != 0}):
+                    check(False, f"Combination {name}: declared case {case} is waiting for loads")
         check(len(names)==len(set(names)),"Duplicate combination names")
     # Reserved PCD_ names are imported absolute concurrent pipe-action states.
     # Ordinary combinations and numerical solver defaults are untouched. A
@@ -214,6 +254,10 @@ def validate_contract(model):
         from dataclasses import asdict
         from core.environmental_wind_contract import environmental_wind_errors
         errors.extend(environmental_wind_errors(asdict(model)))
+    if model.metadata.get("banded_wind_receipts") or any(l.id.startswith("WBL_") for l in model.member_line_loads):
+        from dataclasses import asdict
+        from core.workbench_banded_wind import banded_wind_errors
+        errors.extend(banded_wind_errors(asdict(model),require_combinations=True))
     if model.metadata.get("environmental_seismic_receipts") or any(l.interface_kind=="environmental_seismic" or l.id.startswith("ENVS_") or any(c.startswith("ENVS_") for c in l.actions_by_case) for l in model.interface_loads):
         from dataclasses import asdict
         from core.environmental_seismic_contract import environmental_seismic_errors

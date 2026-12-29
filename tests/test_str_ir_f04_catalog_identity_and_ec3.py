@@ -53,6 +53,32 @@ def test_older_csv_is_accepted_without_manufacturing_no_radius(tmp_path):
     assert result == replace(src, root_radius_m=None, root_radius_source="")
 
 
+def test_custom_section_preserves_bounded_root_radius_and_provenance():
+    original = BS_SECTIONS["UC 203x203x46"]
+    raw = vars(original) | {"name": "Sourced custom UC"}
+    section = engineering_db.validate_custom_section(raw)
+    assert section.root_radius_m == original.root_radius_m
+    assert section.root_radius_source == original.root_radius_source
+    assert classify_section_ec3(section, 275.0, compression=True) == classify_section_ec3(
+        original, 275.0, compression=True
+    )
+    for invalid in ({"root_radius_source": ""}, {"root_radius_m": section.D}):
+        with pytest.raises(ValueError, match="[Rr]oot radius"):
+            engineering_db.validate_custom_section(raw | invalid)
+
+
+def test_staad_basic_torsion_reports_the_equation_6_1_utilization():
+    section = BS_SECTIONS["UC 203x203x46"]
+    shear_mpa = 50.0
+    torque_knm = shear_mpa * 1000 * section.J / max(section.t, section.T)
+    forces = FORCES | {"F_comp_kn": 0.0, "T_knm": torque_knm}
+    checked = check_member_ec3(
+        section, forces, grade="S235", source_design={"torsion": 1, "fy_mpa": 235.0, "fu_mpa": 360.0},
+    )
+    assert checked["Gov. UR"] == pytest.approx(3 * (shear_mpa / 235.0) ** 2)
+    assert checked["Governing clause"] == "EC-6.2.7(5)"
+
+
 @pytest.mark.parametrize("root,source", [("0.0127", ""), ("", "catalog"), ("0.100", "catalog")])
 def test_unpaired_or_impossible_radius_is_rejected(tmp_path, root, source):
     path = tmp_path / "invalid.csv"

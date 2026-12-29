@@ -1,5 +1,5 @@
 """Independent geometry-based signed environmental and self-weight resultants."""
-import json,math,subprocess,time,resource,os
+import json,math,subprocess
 from pathlib import Path
 from ir05_connected_racks import connected_rack
 ROOT=Path(__file__).resolve().parents[1]

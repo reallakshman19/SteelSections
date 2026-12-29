@@ -393,6 +393,7 @@ class ProjectModel:
     sleepers: tuple[SleeperSpec, ...] = ()
     interface_loads: tuple[InterfaceLoad, ...] = ()
     member_line_loads: tuple[MemberLineLoad, ...] = ()
+    load_cases: dict[str, dict[str, Any]] = field(default_factory=dict)
     load_combinations: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)
     custom_sections: tuple[dict[str, Any], ...] = ()
     design_opts: dict[str, Any] = field(default_factory=dict)
@@ -402,6 +403,7 @@ class ProjectModel:
     def to_dict(self) -> dict[str, Any]:
         record=asdict(self)
         if not self.member_line_loads:record.pop("member_line_loads",None)
+        if not self.load_cases:record.pop("load_cases",None)
         for sleeper in record["sleepers"]:
             if sleeper["pedestal_restraints"] is None:
                 del sleeper["pedestal_restraints"]
@@ -442,6 +444,7 @@ class ProjectModel:
             sleepers=tuple(SleeperSpec.from_dict(s) for s in raw.get("sleepers", ())),
             interface_loads=tuple(InterfaceLoad.from_dict(l) for l in raw.get("interface_loads", ())),
             member_line_loads=tuple(MemberLineLoad.from_dict(l) for l in raw.get("member_line_loads", ())),
+            load_cases={case: dict(data) for case, data in raw.get("load_cases", {}).items()},
             load_combinations=combos,
             custom_sections=tuple(dict(c) for c in raw.get("custom_sections", ())),
             design_opts=dict(raw.get("design_opts", {})),
@@ -541,7 +544,7 @@ def validate_solve_ready(model: ProjectModel) -> dict[str, Any]:
 
 def compute_model_hashes(model: ProjectModel) -> dict[str, str]:
     """Separate geometry, stiffness, and load SHA-256 signatures for cache & provenance custody."""
-    cat_bundle = catalog_sha256_bundle()
+    cat_bundle = catalog_sha256_bundle(code_basis=model.code_basis, grade=model.grade)
     geom_obj = {
         "grid": asdict(model.grid),
         "array_defs": [asdict(a) for a in model.array_defs],
@@ -581,6 +584,14 @@ def compute_model_hashes(model: ProjectModel) -> dict[str, str]:
     }
 
     if model.member_line_loads:load_obj["member_line_loads"]=[asdict(l) for l in model.member_line_loads]
+    if model.load_cases:load_obj["load_cases"]=model.load_cases
+    if model.metadata.get("analysis_method") == "timoshenko":
+        stiff_obj["analysis_method"] = "timoshenko"
+        stiff_obj["timoshenko_shear_areas"] = model.design_opts.get("timoshenko_shear_areas", {})
+    truss_ids=[m.id for m in model.members if m.provenance.get("analysis_member_kind")=="TRUSS"]
+    if truss_ids:
+        load_obj["authored_truss_members"]=truss_ids
+        stiff_obj["authored_truss_members"]=truss_ids
 
     def _digest(o: Any) -> str:
         s = json.dumps(_numeric_canonical(o), sort_keys=True, separators=(",", ":"), allow_nan=False)

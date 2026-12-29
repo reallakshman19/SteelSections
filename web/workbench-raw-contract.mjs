@@ -1,4 +1,6 @@
 import {validateLineLoads} from "./workbench-line-loads.mjs";
+import {validateLoadCases} from "./workbench-load-cases.mjs";
+import {bandedWindIssues} from "./workbench-banded-wind.mjs";
 import {externalTransferIssues} from "./environmental-external-actions.mjs";
 import {environmentalSeismicIssues} from "./environmental-seismic.mjs";
 import {environmentalWindIssues} from "./environmental-wind.mjs";
@@ -51,6 +53,8 @@ export function inspectRawWorkbench(model){
   booleans(meta,'$/metadata',['include_self_weight','skip_steel_design','bypass_stiffness_cache']);fields(meta,'$/metadata',[],['large_translation_warning_ratio','defl_ref_m','p_delta_max_iter']);
   if(has(meta,"uniform_member_loads"))err("$/metadata/uniform_member_loads","Obsolete draft UDL record: explicitly convert to canonical member_line_loads; dual representations are not allowed");
   try{validateLineLoads(m)}catch(e){err("$/member_line_loads",e.message)}
+  try{validateLoadCases(m)}catch(e){err("$/load_cases",e.message)}
+  for(const issue of bandedWindIssues(m))err("$/metadata/banded_wind_receipts",issue);
   if(!issues.length)issues.push(...environmentalWindIssues(m),...environmentalSeismicIssues(m),...externalTransferIssues(m));
   return issues;
 }

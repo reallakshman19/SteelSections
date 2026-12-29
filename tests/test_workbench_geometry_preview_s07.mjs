@@ -7,6 +7,21 @@ import {captureAssembly,placeAssembly} from "../web/workbench-assembly-library.m
 const model=()=>JSON.parse(fs.readFileSync("data/examples/T1_2Tier_Rack_BS5950.json"));
 const cfg=m=>{const d=m.array_defs[0],t=m.members.find(x=>x.role==="tie");return [{...d,template_id:savedArrayTopologyId(m,d)},{connect_ties:true,tie_section:t.section,pinned_ties:t.pinned}];};
 const stage=(m,stations)=>{const [d,o]=cfg(m);return stageArrayGeometry(m,d,stations,o);};
+
+test("array preview binds exact local and European section properties",()=>{
+  const base=createEmptyWorkbench();
+  const catalogue=JSON.parse(fs.readFileSync(new URL("../data/staad_european_authoring.json",import.meta.url),"utf8")).sections;
+  const post=catalogue.find(row=>row.name==="STAAD European HE200A");
+  const beam={...catalogue.find(row=>row.name==="STAAD European IPE180"),name:"Authored array beam",source:"USER_SUPPLIED_UNVERIFIED"};
+  const result=stageArrayGeometry(base,{id:"SECTIONS",template_id:"floor_goalpost",plane:"XY",
+    parameters:{post_section:post.name,beam_section:beam.name}},[0,3],{connect_ties:true,tie_section:beam.name,
+      sectionCatalogue:[{...post,custom:true},{...beam,custom:true}]});
+  assert.deepEqual(result.blocked,[]);
+  assert.deepEqual(base.custom_sections,[]);
+  assert.deepEqual(result.model.custom_sections.map(row=>row.name).sort(),[beam.name,post.name].sort());
+  assert.equal(result.model.custom_sections.find(row=>row.name===post.name).root_radius_m,post.root_radius_m);
+  assert.ok(result.model.members.some(member=>member.role==="tie"&&member.section===beam.name));
+});
 test("actual T1 unchanged settings preserve all IDs and detached station and original actions",()=>{
  const m=model(),before=JSON.stringify(m),r=stage(m,[0,4.5,10,14]);
  assert.equal(JSON.stringify(m),before);assert.deepEqual(r.blocked,[]);assert.deepEqual(r.diff.changes.members.added,[]);assert.deepEqual(r.diff.changes.members.removed,[]);

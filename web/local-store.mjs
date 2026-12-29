@@ -174,7 +174,6 @@ export async function deleteWorkbenchLocal(id) {
 }
 
 export async function saveCustomSectionLocal(sec) {
-  if(reservedPublishedName(String(sec.name||"").trim()))throw Error("Published section keys are reserved.");
   const area_m2 = Number(sec.area_cm2) * 1e-4;
   const ixx_m4 = Number(sec.Ixx_cm4) * 1e-8;
   const iyy_m4 = Number(sec.Iyy_cm4) * 1e-8;
@@ -199,12 +198,34 @@ export async function saveCustomSectionLocal(sec) {
     T: Number(sec.T_mm) * 1e-3,
     mass_kg_m: Number(sec.mass_kg_m ?? 0),
     source: "USER_SUPPLIED_UNVERIFIED",
-    updated_at: new Date().toISOString(),
   };
   if (!clean.name || !Number.isFinite(clean.A) || clean.A <= 0 || !Number.isFinite(clean.Ixx) || clean.Ixx <= 0) {
     throw Error("Custom section requires valid positive name, area, and second moments of area.");
   }
-  return saveRecord(STORE_CUSTOM_SECTIONS, memSections, clean.name, clean);
+  if (sec.root_radius_mm || sec.root_radius_source?.trim()) {
+    const root = clean.root_radius_m = Number(sec.root_radius_mm) * 1e-3;
+    clean.root_radius_source = String(sec.root_radius_source ?? "").trim();
+    if (!["UC","UB"].includes(clean.section_type) || !Number.isFinite(root) || root <= 0 ||
+        !clean.root_radius_source || 2*root >= Math.min(clean.B-clean.t, clean.D-2*clean.T)) {
+      throw Error("Enter a valid rolled I/H root radius and its source together.");
+    }
+  }
+  if (sec.shear_area_y_cm2 || sec.shear_area_z_cm2) {
+    clean.shear_area_y_m2 = Number(sec.shear_area_y_cm2) * 1e-4;
+    clean.shear_area_z_m2 = Number(sec.shear_area_z_cm2) * 1e-4;
+    if (![clean.shear_area_y_m2, clean.shear_area_z_m2].every(v => Number.isFinite(v) && v > 0 && v <= clean.A)) {
+      throw Error("Enter both positive shear areas, each no greater than the section area.");
+    }
+  }
+  return saveAuthoredSectionLocal(clean);
+}
+
+export async function saveAuthoredSectionLocal(section) {
+  if (reservedPublishedName(section.name) || /^STAAD European\s/i.test(section.name)) {
+    throw Error("Catalogue section keys are reserved.");
+  }
+  const record = {...section, updated_at: new Date().toISOString()};
+  return saveRecord(STORE_CUSTOM_SECTIONS, memSections, record.name, record);
 }
 
 export async function listCustomSectionsLocal() {

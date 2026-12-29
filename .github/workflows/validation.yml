@@ -29,5 +29,5 @@ jobs:
         run: |
           python -c "from scripts.build_pages import CATALOGUE_PINNED_SOURCES; import subprocess; paths=['data/'+p for p in CATALOGUE_PINNED_SOURCES]; subprocess.run(['git','-c','core.autocrlf=true','checkout-index','--force','--',*paths],check=True)"
           if ($LASTEXITCODE -ne 0) { throw "Git checkout failed" }
-          python -c "from scripts.build_pages import ROOT,verify_catalogue_source_hashes,verify_benchmark_source_hashes; assert verify_catalogue_source_hashes(ROOT)==9; assert verify_benchmark_source_hashes(ROOT)==9; print('18 pinned data bytes verified')"
+          python -c "from scripts.build_pages import CATALOGUE_PINNED_SOURCES,ROOT,verify_catalogue_source_hashes,verify_benchmark_source_hashes; catalogue=verify_catalogue_source_hashes(ROOT); benchmarks=verify_benchmark_source_hashes(ROOT); assert catalogue==len(CATALOGUE_PINNED_SOURCES); assert benchmarks==9; print(f'{catalogue+benchmarks} pinned data sources verified')"
           if ($LASTEXITCODE -ne 0) { throw "Pinned catalogue/model checksum mismatch" }

@@ -15,6 +15,9 @@ import {renderSleeperTransfer} from "./sleeper-reaction-transfer.mjs";
 import {mountTrenchReview} from "./trench-review.mjs";
 import {loadStiffnessReferences,declaredStiffnessBasis} from "./workbench-material-basis.mjs";
 import {renderLineLoadEditor} from "./workbench-line-loads.mjs";
+import {knownLoadCaseIds,loadCaseName,mountLoadCaseSuggestions,renderLoadCaseRegister} from "./workbench-load-cases.mjs";
+import {bandedWindIssues} from "./workbench-banded-wind.mjs";
+import {renderNodalLoadEditor} from "./workbench-nodal-loads.mjs";
 import {codeBasisDisplay} from "./design-fields.mjs";
 import {deflectionReceipt,equilibriumReceipt,equilibriumStatusText} from "./engineering-status.mjs";
 import { mountUSACIPadPanel, mountUSACISleeperPanel } from "./us-aci-pad-panel.mjs";
@@ -74,7 +77,7 @@ import { renderPipeReactionImport } from "./workbench-pipe-reactions.mjs";
 import { actualActionCases, stageSeparateCaseFactors, stagePipeCaseFactors, stageReviewedGravityPair, GRAVITY_PAIR_BASIS, gravityPairMatches } from "./workbench-combination-register.mjs";
 import { renderWorkbenchHealth } from "./workbench-health.mjs";
 import { renderResultsExplorer,workbenchResultBody,utilizationFor,resultOverlayModes,resultOverlayCombinations,setResultExplorerOverlay,UTILIZATION_KEYS } from "./workbench-results-explorer.mjs";
-import {renderTributaryAreaLoads} from "./workbench-area-loads.mjs";
+import {renderOneWayFloorLoads,renderTributaryAreaLoads} from "./workbench-area-loads.mjs";
 import {loadCoverageNotice} from "./workbench-result-metrics.mjs";
 import {heatExportSource,heatExportPng} from "./workbench-heat-export.mjs";
 import {stageArrayGeometry,renderArrayReview,geometryDiff,renderGeometryDiagram} from "./workbench-geometry-preview.mjs";
@@ -101,7 +104,7 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
 })[c]);
 
-export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = () => {}, getSections = () => [], getReportSections = getSections, getSectionStatus = () => "" }) {
+export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = () => {}, getSections = () => [], getReportSections = getSections, getSectionStatus = () => "", openSectionAuthoring }) {
   const q = (id) => host.querySelector(`[data-wb="${id}"]`);
   const store = createWorkbenchStore(createEmptyWorkbench());
   let shearReceipt=null,shearBusy=false,shearEpoch=0,shearInputRev=-1;
@@ -138,7 +141,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     </select></label>
     <label>Open model <input data-wb="file" type="file" accept=".json,application/json"></label>
     <button type="button" data-wb="render">Update view</button>
-    <label>Method <select data-wb="method"><option value="linear">Linear Elastic</option><option value="p_delta">Second-Order P-Delta</option></select></label>
+    <label>Method <select data-wb="method"><option value="linear">Linear Elastic</option><option value="timoshenko">Linear Timoshenko + EC3</option><option value="p_delta">Second-Order P-Delta</option></select></label>
     <button type="button" data-wb="solve">Solve workbench</button>
     <button type="button" data-wb="cancel" class="secondary">Cancel</button>
     <button type="button" data-wb="save">Export JSON</button>
@@ -159,7 +162,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <details data-wb="offset-law-overrides" hidden><summary>Per-interface load-transfer overrides</summary><div data-wb="offset-law-rows"></div></details>
     <p data-wb="shear-area-note">Supply effective areas in mm² with a source. No missing area is guessed.</p>
     <label data-wb="shear-aisc-label"><input data-wb="shear-aisc" type="checkbox"> Use reviewed Bentley W shear areas from source geometry: d×tw (major); 2/3 × 2bf×tf (minor, 3D only)</label>
-    <details data-wb="shear-manual"><summary>Manual section area overrides (reviewed source)</summary><div data-wb="shear-area-rows"></div></details>
+    <details data-wb="shear-manual"><summary>Manual section area overrides (reviewed source)</summary><div data-wb="shear-area-rows"></div><button type="button" data-wb="save-shear-areas" class="secondary">Save areas for Workbench analysis</button></details>
     <fieldset data-wb="modal-options" hidden><legend>Reviewed mass and response spectrum</legend>
       <label><input type="checkbox" data-wb="modal-steel"> Include section self mass (lumped)</label>
       <label>Modal formulation <select data-wb="modal-formulation"><option value="timoshenko">Timoshenko (reviewed shear areas required)</option><option value="euler_bernoulli">Euler-Bernoulli (explicitly omit shear deformation)</option></select></label>
@@ -811,13 +814,31 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
     const ids = explicitIds ?? (selectedKind === "members" ? (selectedIds.length ? selectedIds : [selectedId]) : []);
     if (!ids.length) throw Error("Select at least one member first.");
-    const legacy=store.getModel().members.filter(m=>ids.includes(m.id)&&m.pinned);
-    if(legacy.length&&!window.confirm("Selected legacy axial-only tie(s) use solver-overridden end releases. Convert these exact members to frame elements with explicit local release flags? "+legacy.map(m=>m.id).join(", "))) {state("Legacy axial-only member retained; no changes.");return;}
-    const r = planBatchMemberReleases(store.getModel(), { memberIds: ids, mode, instanceOverride:true, convertLegacyPins:!!legacy.length });
-    commitContext(r.model, "canvas_batch_release");
+    const model=store.getModel();
+    if(mode==="truss"){
+      const next=structuredClone(model);
+      for(const id of new Set(ids)){
+        const member=next.members.find(row=>row.id===id);
+        if(!member||member.role==="sleeper")throw Error(`Choose a frame member for truss assignment: ${id}`);
+        const owner=memberPropertyOwner(model,id);
+        member.pinned=true;
+        member.releases_i=[false,false,false,true,true,true];
+        member.releases_j=[false,false,false,false,true,true];
+        markMemberPropertyOverride(next,id,owner);
+        member.provenance={...member.provenance,analysis_member_kind:"TRUSS"};
+      }
+      commitContext(next,"canvas_batch_release");
+      state(`Assigned ${ids.length} axial truss member(s). Member forces are transferred to their end joints.`);
+    }else{
+      const legacy=model.members.filter(m=>ids.includes(m.id)&&m.pinned);
+      if(legacy.length&&!window.confirm("Convert the selected axial members to frame elements with explicit local releases? "+legacy.map(m=>m.id).join(", ")))return;
+      const result=planBatchMemberReleases(model,{memberIds:ids,mode,instanceOverride:true,convertLegacyPins:!!legacy.length});
+      for(const member of result.model.members)if(ids.includes(member.id)&&member.provenance?.analysis_member_kind==="TRUSS")delete member.provenance.analysis_member_kind;
+      commitContext(result.model,"canvas_batch_release");
+      state(`Applied ${mode} to ${ids.length} member(s). ${result.warnings.join(" ")}`);
+    }
     if (ids.length > 1) handleMultiSelect(ids);
     else handleSelection(ids[0], "members");
-    state(`Applied ${mode} to ${ids.length} member(s). ${r.warnings.join(" ")}`);
   }
 
   function applyBatchRotate(deltaDeg = 90, explicitIds = null) {
@@ -911,7 +932,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           commands: [["Size ↓", () => stepMemberSize(-1, ids)], ["Size ↑", () => stepMemberSize(1, ids)],
             ["Rot 90°", () => applyBatchRotate(90, ids)], ["Pin i", () => applyBatchRelease("pin-i", ids)],
             ["Pin j", () => applyBatchRelease("pin-j", ids)], ["Pin both", () => applyBatchRelease("pin-both", ids)],
-            ["Fix both", () => applyBatchRelease("fix-both", ids)], ["Review batch", reviewMemberBatch]],
+            ["Fix both", () => applyBatchRelease("fix-both", ids)], ["Assign truss", () => applyBatchRelease("truss", ids)], ["Review batch", reviewMemberBatch]],
           onSimilar: value => selectSimilarFor(primary.id, value), onError: error });
         return;
       }
@@ -951,7 +972,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         mkBtn("Pin i", () => applyBatchRelease("pin-i", ids)),
         mkBtn("Pin j", () => applyBatchRelease("pin-j", ids)),
         mkBtn("Pin both", () => applyBatchRelease("pin-both", ids)),
-        mkBtn("Fix both", () => applyBatchRelease("fix-both", ids))
+        mkBtn("Fix both", () => applyBatchRelease("fix-both", ids)),
+        mkBtn("Assign truss", () => applyBatchRelease("truss", ids))
       );
       if (ids.length > 1) bar.append(mkBtn("Review batch", reviewMemberBatch));
 
@@ -1965,7 +1987,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(!editor)return;
     editor.catalogue=getSections();
     const rows=canvasSectionRows(editor.catalogue,store.getModel());
-    const requested=editor.follow.checked?q("draw-section").value:editor.overrideName;
+    const brushSection=q("draw-section").value;
+    const brushAvailable=rows.some(row=>row.name===brushSection&&!row.conflict);
+    editor.follow.disabled=!brushAvailable;
+    if(!brushAvailable)editor.follow.checked=false;
+    const requested=editor.follow.checked?brushSection:editor.overrideName;
     const row=rows.find(r=>r.name===requested);
     const options=[new Option("Select exact section",""),...rows.map(r=>{
       const option=new Option(r.name+(r.conflict?" · CONFLICT":isAiscReference(r.name)?" · AISC elastic":r.custom?" · custom":r.published_supplement?" · published":""),r.name);
@@ -1974,6 +2000,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(requested&&!row){const missing=new Option(requested+" · unavailable",requested);missing.disabled=true;options.push(missing);}
     editor.section.replaceChildren(...options);
     editor.section.value=requested;
+    editor.add.disabled=!row||!!row.conflict;
     const basis=!requested?"Choose an exact section; no substitute.":!row||row.conflict?"Section identity unavailable/conflicting; choose another exact section.":isAiscReference(row.name)?"AISC v16 · elastic only; worker validates source":row.custom?"Model/custom · properties unverified":row.published_supplement?"Published supplement · pinned"+(row.elastic_reference_only?" · ELASTIC REFERENCE only (capacity not evaluated)":""):"Repository DB";
     editor.source.textContent=(editor.follow.checked?"Active drawing section: ":"Exact member override: ")+(requested?requested+" · ":"")+basis;
   }
@@ -2012,14 +2039,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const {section}=sectionInput(form,model,q("draw-section").value);
     const source=ui("p");source.className="muted";source.setAttribute("role","status");source.dataset.wb="exact-section-source";form.append(source);
     units.onchange=()=>{const k=scale();for(const ep of endpoints){ep.coords.forEach((c,i)=>{if(c.value!==""&&Number.isFinite(Number(c.value)))c.value=String(Number(c.value)/priorScale*k);const text=ep.end+" "+"XYZ"[i]+" ("+units.value+")";c.setAttribute("aria-label",text);c.parentElement.firstChild.textContent=text;});ep.list.replaceChildren(...store.getModel().joint_ports.slice(0,200).map(p=>new Option(p.xyz_m.map(x=>Number((x*k).toPrecision(9))).join(",")+" "+units.value,p.id)));}priorScale=k;};
-    const editor={model,follow,section,source,endpoints,units,scale,overrideName:""};
+    const add=ui("button","Create exact member");add.type="button";
+    const editor={model,follow,section,source,endpoints,units,scale,add,overrideName:""};
     exactMemberEditor=editor;
     follow.onchange=()=>{if(!follow.checked)editor.overrideName=section.value;syncExactMemberSection();};
     section.onchange=()=>{editor.overrideName=section.value;follow.checked=false;syncExactMemberSection();};
     syncExactMemberSection();
     const role=inputField(form,"Role",{options:ROLES.map(r=>[r,r]),value:q("draw-role").value||"beam"});
     const rotation=inputField(form,"Section rotation (°)",{type:"number",value:q("draw-rotation").value||0});
-    const add=ui("button","Create exact member");add.type="button";
     add.onclick=()=>{try{
       if(exactMemberEditor!==editor||store.getModel()!==editor.model)throw Error("Model changed; select or reopen the editor.");
       if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits first.");
@@ -2086,7 +2113,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const code=inputField(fields,"Design basis",{options:[["BS5950_BS8110_LEGACY","BS 5950 / BS 8110"],["EUROCODE_EN1993_EN1992","EN 1993 / EN 1992"],[US,"US code development: AISC 360-22 / ASCE 7-22 / ACI 318-19"]],value:model.code_basis});
     const oldGrades=[["S275","S275"],["S355","S355"]];
     const usGrades=["PROJECT_UNVERIFIED","ASTM A36","ASTM A992","ASTM A572 Gr.50","ASTM A500 Gr.C"].map(x=>[x,x]);
-    const grade=inputField(fields,"Steel grade",{options:[["","Select grade"],...(model.code_basis===US?usGrades:oldGrades)],value:model.grade});
+    const gradeOptions=basis=>[["","Select grade"],...(basis===US?usGrades:
+      basis==="EUROCODE_EN1993_EN1992"?[["S235","S235"],...oldGrades]:oldGrades)];
+    const grade=inputField(fields,"Steel grade",{options:gradeOptions(model.code_basis),value:model.grade});
     const usPanel=ui("div");usPanel.className="wb-entity-fields";
     const prevUS=model.design_opts?.us_code_basis??{};
     usPanel.append(ui("p","US code development only: 360-22 / 7-22 / 318-19 coordinated reference basis; current LRFD workbench. Confirm jurisdiction and combination source. Full ASCE and ACI and general AISC resistance beyond explicitly qualified scope is NOT_EVALUATED. Existing geometry is not automatically an ASTM/AISC product."));
@@ -2129,11 +2158,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const table=ui("table");table.className="wb-joint-geometry-grid";
     const header=table.createTHead().insertRow();for(const name of ["Group","Combination","Case","Factor","Remove"]){header.append(ui("th",name));}
     const body=table.createTBody();
+    const caseOptions=mountLoadCaseSuggestions(fields,model,{includeZero:true});
     const addRow=(g="",c="",k="",f="")=>{
       const row=body.insertRow();
       const grp=inputField(row.insertCell(),"Group",{options:[["","Choose"],["ULS","ULS"],["SLS","SLS"]],value:g});grp.setAttribute("aria-label","Combination group");
       const combo=inputField(row.insertCell(),"Name",{value:c});combo.setAttribute("aria-label","Combination name");
       const lc=inputField(row.insertCell(),"Case",{value:k});lc.setAttribute("aria-label","Combination case");
+      lc.setAttribute("list",caseOptions);
       const factor=inputField(row.insertCell(),"Factor",{type:"number",value:f});factor.setAttribute("aria-label","Combination factor");
       const button=ui("button","×");button.type="button";button.className="secondary";button.setAttribute("aria-label","Remove combination factor");button.onclick=()=>row.remove();row.insertCell().append(button);
     };
@@ -2157,9 +2188,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     fields.append(gravityButton,gravityStatus);
     const staging=ui("details");staging.dataset.wb="combination-staging";staging.append(ui("summary","Stage separate checks from actual load cases"));
     const cases=actualActionCases(model), picks=[];
-    staging.append(ui("p","Only cases present in actual loads. Each selected case gets its own combination, not a sum. Enter factors explicitly (blank group is not staged); these are not code-prescribed factors. Review the editable register and Apply project settings."));
+    staging.append(ui("p","Available cases have assigned loads or an explicit zero-load declaration. Each selected case gets its own combination. Enter the project factors and apply the settings."));
     const caseList=ui("div");
-    for(const name of cases){const label=ui("label"),check=ui("input");check.type="checkbox";check.setAttribute("aria-label","Stage case "+name);label.append(check,document.createTextNode(" "+name));caseList.append(label);picks.push({name,check});}
+    for(const name of cases){const label=ui("label"),check=ui("input");check.type="checkbox";check.setAttribute("aria-label","Stage case "+name);label.append(check,document.createTextNode(" "+loadCaseName(model,name)));caseList.append(label);picks.push({name,check});}
     const pickAll=ui("button","Select all actual cases");pickAll.type="button";pickAll.className="secondary";pickAll.disabled=!cases.length;pickAll.onclick=()=>picks.forEach(p=>p.check.checked=true);
     const factorFields=ui("div");factorFields.className="wb-entity-fields";
     const u=inputField(factorFields,"Separate ULS factor",{type:"number",value:""}),v=inputField(factorFields,"Separate SLS factor",{type:"number",value:""});
@@ -2193,7 +2224,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const add=ui("button","Add combination factor");add.type="button";add.className="secondary";add.onclick=()=>addRow();comboWrap.append(add);
     const update=()=>{comboWrap.hidden=combinationMode.value!=="explicit";usPanel.hidden=code.value!==US;gravityButton.hidden=!GRAVITY_PAIR_BASIS[code.value];policyNote.textContent=combinationMode.value==="default"?"Legacy generated factors (D/T/W/H/E only): not code-specific. Live L and custom cases require explicit combinations; omitted actions remain unassessed.":"Explicit project factors: source and completeness must be reviewed for the selected code.";};
     combinationMode.onchange=update;
-    code.onchange=()=>{acceptedE=false;refreshE();const g=grade.value;grade.replaceChildren(...[["","Select grade"],...(code.value===US?usGrades:oldGrades)].map(([v,l])=>new Option(l,v)));grade.value=g;if(code.value===US){combinationMode.value="explicit";}update();};
+    code.onchange=()=>{acceptedE=false;refreshE();const g=grade.value;grade.replaceChildren(...gradeOptions(code.value).map(([v,l])=>new Option(l,v)));grade.value=g;if(code.value===US){combinationMode.value="explicit";}update();};
     update();
     const apply=ui("button","Apply project settings");apply.type="button";
     apply.onclick=()=>{try{
@@ -2204,11 +2235,11 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       let combos=null;
       if(combinationMode.value==="explicit"){
         combos={ULS:Object.create(null),SLS:Object.create(null)};
-        const allowed=new Set(["D","L","T","W","H","E",...([...(model.interface_loads||[]),...(model.member_line_loads||[])]).flatMap(l=>Object.keys(l.actions_by_case||{}))]);
+        const allowed=knownLoadCaseIds(model);
         for(const row of body.rows){
           const [g,cn,lc,f]=Array.from(row.querySelectorAll("select,input"));
           const group=g.value,combo=cn.value.trim(),k=lc.value.trim();
-          if(!Object.hasOwn(combos,group)||!combo||!allowed.has(k))throw Error("Select ULS or SLS, a combination name, and a declared case (D/L/T/W/H/E or existing action case).");
+          if(!Object.hasOwn(combos,group)||!combo||!allowed.has(k))throw Error("Select ULS or SLS, a combination name, and a declared case.");
           const entry=combos[group][combo]??=Object.create(null);if(Object.hasOwn(entry,k))throw Error("Duplicate case "+k+" in "+combo);
           entry[k]=finiteInput(f,"combination factor");
         }
@@ -2230,7 +2261,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       for(const receipt of pendingEnvironmentalReviews)next=appendCombinationReview(next,receipt,{confirmed:true});
       commitContext(next,"project_settings");state("Project settings applied; re-solve and review connection/capacity basis.");
     }catch(e){state(e.message||String(e));}};
-    host.replaceChildren(hint,fields,comboWrap,apply);
+    host.replaceChildren();
+    renderLoadCaseRegister(host,{model,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});
+    host.append(hint,fields,comboWrap,apply);
     const benchmarkNav=ui("div");benchmarkNav.className="wb-tools wb-benchmark-nav";benchmarkNav.dataset.benchmarkNav="true";benchmarkNav.setAttribute("aria-label","Benchmark shortcuts");
     for(const [label,selector] of [["Bentley references","[data-bentley-register]"],["Industrial references","[data-industrial-register]"],["Independent industrial qualification","[data-industrial-qualification]"]]){
       const b=ui("button",label);b.type="button";b.onclick=()=>{const target=host.querySelector(selector);target?.openBenchmark();target?.querySelector("summary")?.scrollIntoView({block:"start",inline:"nearest"});};benchmarkNav.append(b);
@@ -2413,19 +2446,24 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const member=selectedKind==="members"?model.members.find(m=>m.id===selectedId):null;
     // Members own named station loads; for a selected load its existing
     // inspector still shows the record, and the member load list is accessible.
-    const loaded=selectedKind==="interface_loads"?model.interface_loads.find(l=>l.id===selectedId&&l.target_type==="member"):null;
+    const loaded=selectedKind==="interface_loads"?model.interface_loads.find(l=>l.id===selectedId):null;
     if(lockedLoadMember&&!model.members.some(m=>m.id===lockedLoadMember))lockedLoadMember=null;
-    const loadMember=lockedLoadMember?model.members.find(m=>m.id===lockedLoadMember):member||model.members.find(m=>m.id===loaded?.target_id);
+    const loadMember=lockedLoadMember?model.members.find(m=>m.id===lockedLoadMember):member||model.members.find(m=>loaded?.target_type==="member"&&m.id===loaded.target_id);
+    const portId=selectedKind==="joint_ports"?selectedId:loaded?.target_type==="port"?loaded.target_id:null;
+    const loadPort=lockedLoadMember?null:model.joint_ports.find(p=>p.id===portId);
     const memberIds=lockedLoadMember?[lockedLoadMember]:selectedKind==="members"&&selectedIds.length?selectedIds.slice():loadMember?[loadMember.id]:[];
     const loadScope=JSON.stringify(memberIds);
     loadBindingLabel.textContent=lockedLoadMember?"Locked load target: "+lockedLoadMember:"Follow canvas selection";
     loadBindingButton.textContent=lockedLoadMember?"Follow selection":"Lock load target";
     loadBindingButton.disabled=!loadMember&&!lockedLoadMember;
     const catalogue=getSections();
-    const sameLoad=loadEditorBinding?.model===model&&loadEditorBinding?.catalogue===catalogue&&loadEditorBinding?.id===loadMember?.id&&loadEditorBinding?.scope===loadScope&&!pendingLoadPick;
+    const sameLoad=loadEditorBinding?.model===model&&loadEditorBinding?.catalogue===catalogue&&loadEditorBinding?.id===loadMember?.id&&loadEditorBinding?.portId===loadPort?.id&&loadEditorBinding?.scope===loadScope&&!pendingLoadPick;
     if(!sameLoad){
-    loadEditorBinding={model,catalogue,id:loadMember?.id,scope:loadScope};
-    if(!loadMember||!renderMemberLoadEditor(q("member-loads"),{
+    loadEditorBinding={model,catalogue,id:loadMember?.id,portId:loadPort?.id,scope:loadScope};
+    if(loadPort){
+      memberLoadPreviewSpec=null;view.setGhostLoad(null);if(secondaryEnabled)view2.setGhostLoad(null);
+      renderNodalLoadEditor(q("member-loads"),{model,port:loadPort,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});
+    }else if(!loadMember||!renderMemberLoadEditor(q("member-loads"),{
       model,member:loadMember,initialStationMm:pendingLoadPick?.memberId===loadMember?.id?pendingLoadPick.stationMm:undefined,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state,
       onSelect:id=>handleSelection(id,"interface_loads"),
       sectionDims:sectionDimsFor(loadMember?.section),
@@ -2433,8 +2471,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       initialFilterCase:loadFilterByMember.get(loadMember?.id)||"",
       onFilterCase:caseId=>{if(loadMember?.id)loadFilterByMember.set(loadMember.id,caseId);const select=q("load-case");if(caseId&&Array.from(select.options).some(o=>o.value===caseId)){select.value=caseId;select.dispatchEvent(new Event("change"));}},
       onPreview:spec=>{memberLoadPreviewSpec=spec;const visible=activeHudKey==="member-loads-box"?spec:null;view.setGhostLoad(visible);if(secondaryEnabled)view2.setGhostLoad(visible);}
-    })){memberLoadPreviewSpec=null;view.setGhostLoad(null);if(secondaryEnabled)view2.setGhostLoad(null);q("member-loads").textContent="Select a steel member to add or edit its independent loads.";}
-    if(loadMember){renderLineLoadEditor(q("member-loads"),{model,member:loadMember,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});renderTributaryAreaLoads(q("member-loads"),{model,memberIds,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});}
+    })){memberLoadPreviewSpec=null;view.setGhostLoad(null);if(secondaryEnabled)view2.setGhostLoad(null);q("member-loads").textContent="Select a steel member or a joint port to edit its loads.";}
+    if(loadMember){
+      const host=q("member-loads"),shared={model,memberIds,getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state};
+      renderLineLoadEditor(host,{...shared,member:loadMember});
+      renderTributaryAreaLoads(host,shared);
+      renderOneWayFloorLoads(host,{...shared,onPreview:async (workbench,floor)=>{
+        await start();return call("design",{payload:{command:"workbench_oneway_floor_preview",workbench,floor}});
+      }});
+    }
     }
     pendingLoadPick=null;
   }
@@ -3017,6 +3062,129 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       }
     }
   });
+  function renderMemberTemperature(box,model,member){
+    let panel=box.querySelector("[data-member-temperature]");
+    if(model.metadata?.analysis_method!=="timoshenko"){panel?.remove();return;}
+    if(panel?.temperatureModel===model&&panel.dataset.memberId===member.id)return;
+    const open=panel?.open??false;
+    panel?.remove();panel=ui("details");panel.open=open;panel.dataset.memberTemperature="";
+    panel.dataset.memberId=member.id;panel.temperatureModel=model;
+    panel.append(ui("summary","Member temperature loads"));
+    const records=model.design_opts?.timoshenko_temperature_loads??[];
+    const saved=Array.isArray(records)?records.filter(row=>row.member_id===member.id):[];
+    const caseOptions=Object.keys(model.load_cases??{}).map(id=>[id,id+" · "+model.load_cases[id].name]);
+    if(!caseOptions.length){
+      panel.append(ui("p","Add a named primary case before assigning a member temperature load."));
+      box.append(panel);return;
+    }
+    const choice=inputField(panel,"Temperature load",{options:[["","New temperature load"],...saved.map(row=>[row.id,row.case_id+" · "+row.id])]});
+    const loadCase=inputField(panel,"Temperature load case",{options:caseOptions});
+    const alpha=inputField(panel,"Thermal expansion coefficient per degree",{type:"number"});
+    const delta=inputField(panel,"Uniform temperature change",{type:"number",value:0});
+    const gradientY=inputField(panel,"Local Y temperature difference (+Y to −Y)",{type:"number",value:0});
+    const gradientZ=inputField(panel,"Local Z temperature difference (+Z to −Z)",{type:"number",value:0});
+    panel.append(ui("p","Use the same temperature unit for the expansion coefficient and all differences."));
+    const apply=ui("button","Save member temperature load");apply.type="button";
+    const remove=ui("button","Remove temperature load");remove.type="button";remove.className="secondary";remove.disabled=true;
+    function edit(){
+      const row=saved.find(load=>load.id===choice.value);
+      loadCase.value=row?.case_id??caseOptions[0][0];alpha.value=row?.alpha??"";
+      delta.value=row?.delta??0;gradientY.value=row?.gradient_y??0;gradientZ.value=row?.gradient_z??0;
+      remove.disabled=!row;
+    }
+    choice.onchange=edit;
+    function commit(row){
+      if(store.getModel()!==model||selectedKind!=="members"||selectedId!==member.id)throw Error("Select the member again before editing its temperature loads.");
+      const next=structuredClone(model);
+      next.design_opts??={};
+      const loads=records.filter(load=>load.id!==choice.value);
+      if(row){loads.push(row);next.load_cases[row.case_id].zero=false;}
+      if(loads.length)next.design_opts.timoshenko_temperature_loads=loads;
+      else delete next.design_opts.timoshenko_temperature_loads;
+      commitContext(next,"edit_member_temperature_load");
+      state("Member temperature load updated. Solve again for current results.");
+    }
+    apply.onclick=()=>{
+      try{
+        const coefficient=finiteInput(alpha,"thermal expansion coefficient");
+        const differences=[finiteInput(delta,"uniform temperature"),finiteInput(gradientY,"local Y temperature difference"),
+          finiteInput(gradientZ,"local Z temperature difference")];
+        if(coefficient<=0||!differences.some(Boolean))throw Error("Enter a positive expansion coefficient and at least one nonzero temperature difference.");
+        if(member.provenance?.analysis_member_kind==="TRUSS"&&differences.slice(1).some(Boolean))throw Error("Temperature gradients require a frame member.");
+        const taken=new Set(records.map(load=>load.id));
+        let number=records.length+1;
+        while(taken.has("TEMP-"+number))number++;
+        commit({id:choice.value||"TEMP-"+number,member_id:member.id,case_id:loadCase.value,alpha:coefficient,
+          delta:differences[0],gradient_y:differences[1],gradient_z:differences[2]});
+      }catch(error){state(error.message);}
+    };
+    remove.onclick=()=>{try{commit(null);}catch(error){state(error.message);}};
+    panel.append(apply,remove);box.append(panel);
+  }
+  function renderEc3MemberSettings(box,model,member){
+    let panel=box.querySelector("[data-ec3-member-settings]");
+    if(model.code_basis!=="EUROCODE_EN1993_EN1992"||model.metadata?.analysis_method!=="timoshenko"){
+      panel?.remove();return;
+    }
+    if(panel?.settingsModel===model&&panel.dataset.memberId===member.id)return;
+    const open=panel?.open??false;
+    panel?.remove();panel=ui("details");panel.open=open;panel.dataset.ec3MemberSettings="";panel.dataset.memberId=member.id;
+    panel.settingsModel=model;
+    panel.append(ui("summary","STAAD EC3 member settings"));
+    const register=model.design_opts?.staad_ec3_member_settings??{};
+    const saved=Object.hasOwn(register,member.id)?register[member.id]:null;
+    const namedCases=Object.keys(model.load_combinations?.ULS??{});
+    const options=saved?.options??{};
+    const fields=ui("fieldset");fields.disabled=!namedCases.length;
+    fields.append(ui("legend","Strength screening"));
+    const casesUi=ui("select");casesUi.multiple=true;casesUi.size=Math.min(Math.max(namedCases.length,2),6);
+    casesUi.setAttribute("aria-label","EC3 strength combinations");
+    for(const name of namedCases){
+      const choice=new Option(name,name);choice.selected=!saved||saved.cases?.includes(name);casesUi.append(choice);
+    }
+    const caseLabel=ui("label","ULS strength combinations");caseLabel.append(casesUi);fields.append(caseLabel);
+    const torsion=inputField(fields,"TORSION",{value:options.torsion??0,options:[
+      ["0","0 · basic checks under torsion"],["1","1 · basic stress check without warping"],["3","3 · omit torsion checks"],
+    ]});
+    const c1=inputField(fields,"C1",{type:"number",value:options.c1??1.132});
+    const major=inputField(fields,"Cm major fallback",{type:"number",value:options.cm_major??1});
+    const minor=inputField(fields,"Cm minor fallback",{type:"number",value:options.cm_minor??1});
+    const limit=inputField(fields,"RATIO utilization limit",{type:"number",value:saved?.limit??1});
+    const beam=inputField(fields,"BEAM station setting",{value:options.beam??3,options:[
+      ["1","1 · maximum local Mz"],["2","2 · member ends and maximum local Mz"],["3","3 · 14 equally spaced stations"],
+    ]});
+    fields.append(ui("p","Resolved end restraints and a linear moment diagram can override the Cm fallback values."));
+    panel.append(fields);
+    if(!namedCases.length)panel.append(ui("p","Define explicit ULS combinations to save these settings."));
+    const apply=ui("button","Save EC3 member settings");apply.type="button";apply.disabled=!namedCases.length;
+    const reset=ui("button","Restore Workbench screening");reset.type="button";reset.disabled=!saved;reset.className="secondary";
+    const commit=profile=>{
+      if(store.getModel()!==model||selectedKind!=="members"||selectedId!==member.id)throw Error("Select the member again before saving its EC3 settings.");
+      const next=structuredClone(model);
+      next.design_opts??={};
+      const profiles=next.design_opts.staad_ec3_member_settings??={};
+      if(profile)Object.defineProperty(profiles,member.id,{value:profile,configurable:true,enumerable:true,writable:true});
+      else delete profiles[member.id];
+      if(!Object.keys(profiles).length)delete next.design_opts.staad_ec3_member_settings;
+      commitContext(next,"edit_staad_ec3_member_settings");
+      state("EC3 member screening updated. Solve again for current results.");
+    };
+    apply.onclick=()=>{
+      try{
+        const cases=Array.from(casesUi.selectedOptions,option=>option.value);
+        if(!cases.length)throw Error("Select at least one ULS strength combination.");
+        const ratio=finiteInput(limit,"RATIO");
+        const values={c1:finiteInput(c1,"C1"),cm_major:finiteInput(major,"Cm major"),cm_minor:finiteInput(minor,"Cm minor")};
+        if(ratio<=0||Object.values(values).some(value=>value<=0))throw Error("C1, Cm factors and RATIO must be positive.");
+        const settings={...options,torsion:Number(torsion.value),...values};
+        if(beam.value==="3")delete settings.beam;
+        else settings.beam=Number(beam.value);
+        commit({cases,limit:ratio,options:settings});
+      }catch(error){state(error.message);}
+    };
+    reset.onclick=()=>{try{commit(null);}catch(error){state(error.message);}};
+    panel.append(apply,reset);box.append(panel);
+  }
   function renderInspector() {
     const box = q("inspector");
     const model = store.getModel();
@@ -3067,7 +3235,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         }));
       }
       inspectorMember = m;
-      renderD2BindingInspector(box,model,m);syncInspectorClauseHighlights();
+      renderD2BindingInspector(box,model,m);renderEc3MemberSettings(box,model,m);renderMemberTemperature(box,model,m);syncInspectorClauseHighlights();
       return;
     }
     inspectorMember = m;
@@ -3091,6 +3259,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           const checked = endArr?.[REL_IDX[idx]] ? " checked" : "";
           return `<label class="check"><input type="checkbox" data-wb="rel-${lbl}"${checked}> ${lbl}</label>`;
         }).join("")}
+        <button type="button" data-wb="assign-truss"${m.provenance?.analysis_member_kind==="TRUSS"?" disabled":""}>${m.provenance?.analysis_member_kind==="TRUSS"?"Axial truss":"Assign axial truss"}</button>
         <button type="button" data-wb="apply-edit">Apply Member Edit</button>
         <button type="button" data-wb="delete-selected" class="secondary">Delete Member</button>
       </div>`;
@@ -3098,13 +3267,22 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     const secInput=q("edit-sec");
     const secLabel=secInput?.closest("label");
     if(secLabel){const b=traceInputLabel("Trace section","MODEL","section");secLabel.after(b);}
-    renderD2BindingInspector(box,model,m);syncInspectorClauseHighlights();
+    const lengthFields=ui("div");lengthFields.className="wb-entity-fields";
+    const lengths=[['Le_x_m','Major-axis buckling length (m)'],['Le_y_m','Minor-axis buckling length (m)'],['L_ltb_m','Lateral-torsional buckling length (m)']];
+    const lengthInputs=lengths.map(([key,label])=>{
+      const input=inputField(lengthFields,label,{type:"number",value:m[key]??""});
+      input.placeholder="Member span";input.step="any";input.setAttribute("aria-label",label);
+      return [key,input];
+    });
+    box.append(lengthFields);
+    renderD2BindingInspector(box,model,m);renderEc3MemberSettings(box,model,m);renderMemberTemperature(box,model,m);syncInspectorClauseHighlights();
     const inspectorTarget=()=>{
       if(selectedKind!=="members"||!inspectorMember||inspectorMember.id!==selectedId)throw Error("Select the current member first.");
       return inspectorMember.id;
     };
     q("insp-size-down").onclick = () => { try { stepMemberSize(-1, [inspectorTarget()]); } catch (e) { state(String(e.message || e)); } };
     q("insp-size-up").onclick = () => { try { stepMemberSize(1, [inspectorTarget()]); } catch (e) { state(String(e.message || e)); } };
+    q("assign-truss").onclick=()=>{try{applyBatchRelease("truss",[inspectorTarget()]);}catch(e){state(e.message||String(e));}};
     q("apply-edit").onclick = () => {
       try {
         if (jsonEdited) throw Error("Apply or discard pending canonical JSON edits first.");
@@ -3118,6 +3296,12 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         if(rotation.validity.badInput||rotation.value.trim()===""||!Number.isFinite(Number(rotation.value)))throw Error("Enter a finite section rotation; blank is not zero.");
         const section=q("edit-sec").value.trim();if(!section)throw Error("Select a section explicitly.");
         const patch={section,role:q("edit-role").value,rotation_deg:Number(rotation.value),releases_i:ri,releases_j:rj};
+        for(const [key,input] of lengthInputs){
+          if(input.validity.badInput||input.value!==""&&(!Number.isFinite(Number(input.value))||Number(input.value)<=0)){
+            throw Error("Enter positive effective lengths or leave them blank to use the member span.");
+          }
+          if(input.value!==""||current[key]!=null)patch[key]=input.value===""?null:Number(input.value);
+        }
         const releaseChanged=JSON.stringify(ri)!==JSON.stringify(current.releases_i)||JSON.stringify(rj)!==JSON.stringify(current.releases_j);
         if(releaseChanged&&current.pinned){
           if(!window.confirm("This member is legacy axial-only. Convert to frame member with explicit end releases?")){state("Legacy axial-only member retained; no changes.");return;}
@@ -3133,7 +3317,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
           next=planSectionReassignment(next,{memberIds:ids,section:chosen.section,sections:canvasSectionRows(getSections(),next),sectionBinding:chosen.sectionBinding,instanceOverride:true}).model;
         }
         // A bending release on a frame is not the legacy axial-only preset.
-        Object.assign(next.members.find(x=>x.id===current.id),patch);markMemberPropertyOverride(next,current.id,owner);
+        const edited=next.members.find(x=>x.id===current.id);
+        Object.assign(edited,patch);markMemberPropertyOverride(next,current.id,owner);
+        if(patch.pinned===false&&edited.provenance?.analysis_member_kind==="TRUSS")delete edited.provenance.analysis_member_kind;
         commitContext(next,"member_properties");state(owner&&!owner.detached?`Updated ${current.id}; explicit instance override persists across array rebuilds. Re-solve required.`:`Updated member ${current.id}; re-solve required.`);
       } catch (e) {
         state(String(e.message || e));
@@ -3164,6 +3350,27 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     };
     if (r.analysis_status) addRow("Overall screening", r.analysis_status + " — not design qualification");
     if (r.frame_analysis_status) addRow("Frame analysis status", r.frame_analysis_status);
+    if (r.timoshenko_scope) {
+      addRow("Analysis method", `${r.analysis_method} · ${r.timoshenko_scope.named_combinations} named cases`);
+      addRow("Design handoff", r.timoshenko_scope.member_screening);
+      const {area_sets:areas=[],area_set_count:count}=r.timoshenko_scope;
+      if(areas.length){
+        const details=document.createElement("details"), heading=document.createElement("summary");
+        heading.textContent="Elastic shear areas in member local axes";
+        details.append(heading);
+        const list=document.createElement("ul");
+        for(const row of areas){
+          const li=document.createElement("li");
+          const fmt=v=>Number((v*1e6).toPrecision(6));
+          li.textContent=row.Ay_m2==null?`${row.section} · axial only`:
+            `${row.section} · Ay ${fmt(row.Ay_m2)} mm² · Az ${fmt(row.Az_m2)} mm² · ${row.basis}`;
+          list.append(li);
+        }
+        details.append(list);
+        if(count>areas.length)details.append(document.createTextNode("The full result includes every member's shear area basis."));
+        rows.push(details);
+      }
+    }
     const df=deflectionReceipt(r);addRow("Deflection check",df.status+" · "+(df.reason??""));
     if(r.environmental_assessment)addRow("Environmental scope",r.environmental_assessment.basis);
     const componentsStatus=r.component_design_status??r.component_design?.status;
@@ -3415,7 +3622,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
 
   function refreshLoadCases(model){
     const selector=q("load-case"),prior=selector.value;
-    const cases=[...new Set([...(model.interface_loads||[]),...(model.member_line_loads||[])].flatMap(ld=>Object.keys(ld.actions_by_case||{})))].sort();
+    const cases=actualActionCases(model);
     const wasEmpty=selector.options.length===1;
     selector.replaceChildren(new Option("Off",""),...cases.map(c=>new Option(c,c)));
     selector.value=cases.includes(prior)?prior:wasEmpty?(cases.includes("D")?"D":cases[0]||""):"";
@@ -3493,9 +3700,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     recoveryButton.hidden=false;
   }
   recoveryButton.onclick=()=>{const prior=recovery.take();if(!prior)return;lockedLoadMember=null;replacement.invalidate();store.replaceModel(prior.model,"load");if(prior.raw!==null){q("json").value=prior.raw;q("json").oninput();}recoveryButton.hidden=true;state("Previous model recovered.");};
-  const load = (m, msg = "Draft model loaded; solve separately.") => {
+  const load = (m, msg = "Draft model loaded; solve separately.", options) => {
     validateSavedBindings([...(m.members||[]).map(x=>x.section),...(m.sleepers||[]).map(x=>x.section)],m.metadata?.published_section_bindings);
-    checkpoint();replacement.invalidate();store.replaceModel(m, "load");
+    checkpoint();replacement.invalidate();store.replaceModel(m, "load", options);
     state(msg);
   };
   const run = (fn) => async () => {
@@ -3586,7 +3793,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   q("new-model").onclick = run(()=> {
     if(jsonEdited)throw Error("Apply or discard pending canonical JSON edits before starting a blank model.");
     const old=store.getModel();
-    const hasProjectData=["members","joint_ports","supports","foundations","sleepers","interface_loads","member_line_loads","array_defs","array_instances","custom_sections"].some(k=>(old[k]??[]).length)||Object.keys(old.design_opts??{}).length||old.load_combinations;
+    const hasProjectData=["members","joint_ports","supports","foundations","sleepers","interface_loads","member_line_loads","array_defs","array_instances","custom_sections"].some(k=>(old[k]??[]).length)||Object.keys(old.design_opts??{}).length||Object.keys(old.load_cases??{}).length||old.load_combinations;
     if(hasProjectData&&!window.confirm("Start a blank model? Existing geometry, loads and project settings will be removed from this workspace. Export first if needed. Undo restores the complete previous snapshot."))return;
     lockedLoadMember=null;replacement.invalidate();store.resetModel({confirmed:true});
     handleSelection(null);showHud("create-member-box");
@@ -3636,6 +3843,7 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(m.metadata?.staad_import_draft)throw Error("STAAD import draft: use source elastic review; project design admission held.");
     if(m.metadata?.uxml_geometry_draft||m.joint_ports?.some(p=>p.connection_kind==="uxml_unresolved"))throw Error("UXML geometry draft: structural intent unresolved; review connections, supports, loads and material basis before analysis.");
     const windIssues=environmentalWindIssues(m,{requireCombinations:true});if(windIssues.length)throw Error(windIssues[0].detail);
+    const bandIssues=bandedWindIssues(m,{requireCombinations:true});if(bandIssues.length)throw Error(bandIssues[0]);
     const seismicIssues=environmentalSeismicIssues(m,{requireCombinations:true});if(seismicIssues.length)throw Error(seismicIssues[0].detail);
     const externalIssues=externalTransferIssues(m,{requireCombinations:true});if(externalIssues.length)throw Error(externalIssues[0].detail);
     clearAnalysis();
@@ -3705,7 +3913,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         const l=document.createElement("label");l.textContent=label+" ";
         const inp=document.createElement("input");inp.type=idx===2?"text":"number";
         if(idx<2){inp.min="0";inp.step="any";}
-        inp.value=sameRevision?(old.get(name)?.[idx]||""):"";inp.addEventListener("input",()=>invalidateShear("Effective area changed; run again."));l.append(inp);row.append(l);
+        const saved=m.design_opts?.timoshenko_shear_areas?.[name];
+        inp.value=sameRevision?(old.get(name)?.[idx]||""):(saved?.[["major_mm2","minor_mm2","source"][idx]]??"");
+        inp.addEventListener("input",()=>invalidateShear("Effective area changed; run again."));l.append(inp);row.append(l);
       } parent.append(row);
     }
     if(!sameRevision&&q("shear-method").value==="modal_spectrum_3d")q("shear-method").onchange();
@@ -3729,6 +3939,21 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(opts.method==="modal_spectrum_3d")opts.modal={formulation:q("modal-formulation").value,member_station_masses:JSON.parse(q("modal-station-masses").value),include_steel_mass:q("modal-steel").checked,additional_masses:JSON.parse(q("modal-masses").value),source:q("modal-source").value,mode_count:Number(q("modal-count").value),participation_target:Number(q("modal-target").value),spectra:JSON.parse(q("modal-spectra").value),damping_ratio:q("modal-damping").value===""?null:Number(q("modal-damping").value),modal_combination:q("modal-combine").value,directional_combination:q("modal-direction").value};
     return opts;
   }
+  q("save-shear-areas").onclick=run(()=>{
+    const model=canonicalSnapshot();
+    const areas={};
+    for (const row of q("shear-area-rows").querySelectorAll("[data-shear-section]")) {
+      const [major,minor,source]=Array.from(row.querySelectorAll("input"),input=>input.value.trim());
+      if (!major&&!minor&&!source) continue;
+      if (![major,minor].every(value=>Number.isFinite(Number(value))&&Number(value)>0)||!source) {
+        throw Error("Enter both positive shear areas and their source for "+row.dataset.shearSection+".");
+      }
+      Object.defineProperty(areas,row.dataset.shearSection,
+        {value:{major_mm2:Number(major),minor_mm2:Number(minor),source},enumerable:true});
+    }
+    store.applyCanonicalEdit({...model,design_opts:{...model.design_opts,timoshenko_shear_areas:areas}},"shear_areas_edit");
+    state("Saved elastic shear areas to this Workbench model.");
+  });
   q("shear-refresh").onclick=()=>refreshShearInputs();
   q("shear-method").onchange=()=>{
     const method=q("shear-method").value,eb=["corotational_eb","corotational_eb_3d","corotational_eb_joints_3d","corotational_eb_pins_3d","spatial_stability_preflight"].includes(method)||(method==="modal_spectrum_3d"&&q("modal-formulation").value==="euler_bernoulli");
@@ -3887,7 +4112,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     benchmark:async(case_id)=>{if(jsonEdited||workbenchSolving||shearBusy||studyPanel?.isRunning()||staadBusy)throw Error("Finish current edits or analysis before benchmark preview.");await start();return call("design",{payload:{command:"workbench_staad_import_benchmark",case_id}});},
     preview:async(source_text,basis,progress)=>{if(jsonEdited||workbenchSolving||shearBusy||studyPanel?.isRunning()||staadBusy)throw Error("Finish current edits or analysis before preview.");await start();return call("design",{payload:{command:"workbench_staad_import_preview",source_text,basis}},progress);},
     solve:async(source_text,source_sha256,progress)=>{if(workbenchSolving||shearBusy||studyPanel?.isRunning()||staadBusy)throw Error("Finish current analysis first.");await start();return call("design",{payload:{command:"workbench_staad_import_solve",source_text,source_sha256}},progress);},
-    onApply:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);checkpoint();replacement.invalidate();store.applyCanonicalEdit(model,"staad_import_draft");state("STAAD source draft imported; design analysis held.");}});
+    rebuild:async(source_text,source_sha256)=>{if(jsonEdited||workbenchSolving||shearBusy||studyPanel?.isRunning()||staadBusy)throw Error("Finish current edits or analysis before rebuilding.");await start();return call("design",{payload:{command:"workbench_staad_rebuild",source_text,source_sha256}});},
+    onRebuild:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);load(model,"Editable EC3 assembly built. Review settings and select Solve.",{undoable:true});},
+    onApply:model=>{if(jsonEdited)throw Error("Apply or discard pending JSON edits first.");assertRawWorkbench(model);load(model,"STAAD source draft imported; design analysis held.",{undoable:true});}});
   q("staad-open").onclick=()=>{if(activeHudKey!=="staad-panel")staadReturnHud=activeHudKey;showHud("staad-panel");invalidateStaad();};
   q("staad-close").onclick=()=>{invalidateStaad();showHud(staadReturnHud);};
   for(const name of ["staad-scope","staad-method","staad-springs","staad-precision","staad-print"])
@@ -4328,6 +4555,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     }
     if(selectedKind==="members"&&selectedId)renderMiniToolbar();
   }
+  if (openSectionAuthoring) {
+    const author = document.createElement("button");
+    author.type = "button";
+    author.className = "secondary";
+    author.textContent = "Author a shared section";
+    author.onclick = openSectionAuthoring;
+    q("section-catalogue").before(author);
+  }
   q("section-catalogue-box").addEventListener("toggle",()=>{if(q("section-catalogue-box").open)refreshSectionCatalogue();});
   q("aisc-source-file").onchange=async()=>{
     const input=q("aisc-source-file"),status=q("aisc-import-status"),file=input.files?.[0],original=store.getModel();
@@ -4426,7 +4661,9 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
         },
       },
       stations,
-      { connect_ties:q("arr-ties").checked, tie_section:q("arr-tie-section").value.trim()||undefined, pinned_ties:q("arr-tie-mode").value==="auto"?undefined:q("arr-tie-mode").value==="pinned" }
+      { connect_ties:q("arr-ties").checked, tie_section:q("arr-tie-section").value.trim()||undefined,
+        pinned_ties:q("arr-tie-mode").value==="auto"?undefined:q("arr-tie-mode").value==="pinned",
+        sectionCatalogue:getSections() }
     );
     return {...stage,signature:arraySignature()};
   }
@@ -4491,7 +4728,13 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
   store.subscribe(()=>pipeImport.refresh());
   const environmentalLoads=mountEnvironmentalLoads(q("environmental-loads"),{getModel:()=>store.getModel(),onCommit:commitContext,onStatus:state});
   store.subscribe(()=>environmentalLoads.refresh());
-  const environmentalWind=lazyPanel(q("environmental-wind"),()=>import("./workbench-environmental-wind.mjs").then(({mountEnvironmentalWind})=>mountEnvironmentalWind(q("environmental-wind"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}})));
+  const environmentalWind=lazyPanel(q("environmental-wind"),()=>import("./workbench-environmental-wind.mjs").then(({mountEnvironmentalWind})=>mountEnvironmentalWind(q("environmental-wind"),{
+    getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,
+    onPreviewProfile:async (model,profile)=>{await start();return call("design",{payload:{command:"workbench_banded_wind_preview",workbench:model,profile}});},
+    onOpenCases:()=>{showHud("settings-box");q("load-case-register").open=true;q("load-case-register").querySelector("input")?.focus();},
+    onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},
+    onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}},
+  })));
   store.subscribe(()=>environmentalWind.invoke("refresh"));
   const environmentalSeismic=lazyPanel(q("environmental-seismic"),()=>import("./workbench-environmental-seismic.mjs").then(({mountEnvironmentalSeismic})=>mountEnvironmentalSeismic(q("environmental-seismic"),{getModel:()=>store.getModel(),getSections:()=>canvasSectionRows(getSections(),store.getModel()),getSelectedMemberIds:()=>selectedIds.slice(),onCommit:commitContext,onStatus:state,onReviewCombinations:()=>{showHud("settings-box");const mode=q("combination-mode");if(mode){mode.value="explicit";mode.dispatchEvent(new Event("change"));}},onShowCase:caseId=>{const selector=q("load-case");if(Array.from(selector.options).some(o=>o.value===caseId)){selector.value=caseId;selector.dispatchEvent(new Event("change"));}}})));
   store.subscribe(()=>{environmentalSeismic.invoke("refresh");currentExchange.invoke("invalidatePreview");});
