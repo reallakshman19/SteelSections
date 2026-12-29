@@ -47,7 +47,10 @@ try:
   before=model();assert len(before["members"])==36
   page.wait_for_function("document.querySelector('#engine').textContent.includes('PyNite ready')",timeout=180000)
   page.locator('[data-ux-stage="model"]').click();nav("section-catalogue-box")
-  wb=q("section-catalogue");expect(wb.locator('[data-cat=count]')).to_contain_text("98 of 98")
+  wb=q("section-catalogue")
+  european_sections=json.loads((a.site/"data/staad_european_authoring.json").read_text(encoding="utf-8"))["sections"]
+  workbench_section_count=98+len(european_sections)
+  expect(wb.locator('[data-cat=count]')).to_contain_text(f"{workbench_section_count} of {workbench_section_count} sections")
   wb.get_by_label("Source / eligibility").select_option("elastic")
   for key in ["HEA 160","UPN 100"]:
    wb.locator('[data-cat=body] button').filter(has_text=key).click();wb.get_by_role("button",name="Add selected to comparison").click()
