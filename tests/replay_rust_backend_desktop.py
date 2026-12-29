@@ -35,9 +35,10 @@ def write_verification_models(directory):
         "p1_xyz_m": [0., 0., 6.], "p2_xyz_m": [4., 0., 6.],
     })
     template = sleepers["interface_loads"][0]
-    # The added stations exceed the Rust transport's refined sleeper mesh budget.
-    for index in range(1, 241):
-        station = index / 241
+    # Exceed the transport budget before either sleeper mesh is built.
+    load_count = 300
+    for index in range(1, load_count + 1):
+        station = index / (load_count + 1)
         sleepers["interface_loads"].append({
             **template, "id": f"LOAD_MESH_{index}", "target_id": "SL_MESH_LIMIT",
             "label": "Vertical mesh-budget test load", "xyz_m": [4 * station, 0., 6.],
