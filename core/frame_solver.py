@@ -24,8 +24,8 @@ def _apply_explicit_self_weight(model, member_meta: dict[str, dict], sections: d
                 model.add_node_load(ni.name, "FY", -half_wt, case=lc)
                 model.add_node_load(nj.name, "FY", -half_wt, case=lc)
 
-def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = None) -> dict:
-    """Build parametric 3D frame in PyNite, solve linear static combos, and return cache-friendly results."""
+def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = None, *, rust_solve=None) -> dict:
+    """Build the support frame and recover the standard linear analysis results."""
     from Pynite import FEModel3D
 
     sec_db = sections or BS_SECTIONS
@@ -120,7 +120,12 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
     for name, factors in {**uls_combos, **sls_combos}.items():
         model.add_load_combo(name, factors)
 
-    model.analyze_linear(log=False, check_stability=True, check_statics=False)
+    rust_receipt = None
+    if rust_solve is None:
+        model.analyze_linear(log=False, check_stability=True, check_statics=False)
+    else:
+        from core.pynite_rust import solve_prepared_frame
+        rust_receipt = solve_prepared_frame(model, rust_solve)
 
     member_results: dict[str, dict] = {}
     diagrams: dict[str, dict] = {}
@@ -323,6 +328,7 @@ def build_and_solve(inp: SupportInput, sections: dict[str, BSSection] | None = N
     from core.ltb_solver import span_checks
     ltb=span_checks(topo,member_results,sec_db,E,G,uls_combos,cfg.ltb_profiles_json)
     return {
+        **({"rust_solver": rust_receipt} if rust_receipt is not None else {}),
         "coupled_member_ltb":ltb,
         "elastic_stability":stability,
         "anchor_orientation": topo["anchor_orientation"],

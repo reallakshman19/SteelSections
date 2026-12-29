@@ -1,6 +1,29 @@
 # SteelSections Rust and WASM structural solver
 
-This experimental workspace exposes a standalone structural solver through a Rust CLI, a WASM package, and a PyO3 extension. The existing SteelSections application still uses its Python solver in both Single Support and 3D Workbench. The standalone JSON adapters use their own schemas and provide elastic results for those two input shapes. STAAD input carries separate design metadata for bulk EC3 and serviceability review.
+The workspace provides a Rust CLI, a browser WASM package, and a PyO3 extension. Single Support and 3D Workbench can use Rust for the linear frame solve. They retain the application's engineering checks and result formats. The standalone adapters and STAAD audit remain available independently.
+
+## Use in SteelSections
+
+Choose **Rust (linear)** beside the normal solve button. Python is the default. The result identifies the backend that actually ran. An explicitly selected Rust solve reports unsupported inputs or unavailable runtime assets as an error.
+
+| Application path | Rust integration |
+| --- | --- |
+| Single Support | Prepared linear Euler-Bernoulli frames and their existing design checks |
+| 3D Workbench | Linear Euler-Bernoulli and Linear Timoshenko + EC3, including supported STAAD rebuilds |
+| Second-order, directional restraints and coupled soil | Separate qualification paths. Use Python for these Workbench analyses. |
+
+To build a local Rust-enabled static site, run `make build-wasm` here, then run from the repository root:
+
+```sh
+python scripts/build_pages.py --runtime runtime --wheels wheels \
+  --rust-wasm steelsections-rs/web/packages/solver-wasm/pkg --out _site
+```
+
+For native callers, install the PyO3 extension in the same environment as the repository's locked dependencies. Set `solver_backend` to `"rust"` on a `design_json` or `solve_json` request. The standard model and result schemas still apply. To compare the integrated and existing solver paths against the local Pipe Support references, run from the repository root:
+
+```sh
+python -m scripts.benchmark_rust_integration "/path/to/Pipe Support" --out /path/to/comparison.json --repeats 3
+```
 
 ## Scope
 
@@ -33,6 +56,13 @@ Use the private Pipe Support archive with a current Node.js runtime and an envir
 
 ```sh
 make parity-gate STAAD_ZIP="/path/to/Pipe Support.zip" PYTHON="/path/to/venv/bin/python"
+```
+
+STAAD comparison here qualifies linear analysis. Run the second-order and soil witnesses separately:
+
+```sh
+cargo test --locked --release -p ss-solver --test stability_witnesses
+cargo test --locked --release -p ss-soil --test soil_witnesses
 ```
 
 The report and temporary results are written under `benchmark_results/`. For custom standalone JSON workloads, run `python3 scripts/rust_parity_gate.py --workloads-dir /path/to/payloads` after building the CLI and WASM package.

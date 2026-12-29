@@ -7,6 +7,7 @@ from dataclasses import asdict
 from core.frame_solver import build_and_solve, SupportInput
 from core.solve_api import parse_input, solve_json, _numeric_canonical, _to_native_scalars
 from core.bs_sections import BS_SECTIONS
+from core.rust_backend import RustSolve, solver_backend
 from core.published_supplement import with_selected, support_names, workbench_names, bindings, is_reserved, verify_declared
 from core.bs5950_check import evaluate_member_combos_bs5950
 from core.bs5950_welds import evaluate_joint_welds
@@ -41,9 +42,12 @@ def _resolve_sections(obj: dict) -> tuple[dict, list[str]]:
         warnings.append(f"European source section geometry: {', '.join(european)}. Material grade is set by the project.")
     return sec_db, warnings
 
-def design_json(payload):
+def design_json(payload, *, rust_solve: RustSolve | None = None):
     obj=json.loads(payload)
     command=obj.get("command","design")
+    backend = solver_backend(obj)
+    if backend == "rust" and command not in {"design", "workbench_solve"}:
+        raise ValueError("Select Rust only for Single Support design or a Workbench frame solve.")
     if command == "author_pipe_section":
         from core.staad_european_sections import author_pipe_section
         section = author_pipe_section(obj["name"], obj["outside_diameter_m"], obj["inside_diameter_m"])
@@ -329,12 +333,15 @@ def design_json(payload):
         return json.dumps(_to_native_scalars(export_staad(obj["workbench"], obj.get("options"))),allow_nan=False)
     if command == "workbench_solve":
         wb = dict(obj["workbench"])
+        wb.pop("solver_backend", None)
+        if backend == "rust":
+            wb["solver_backend"] = backend
         if obj.get("analysis_method"):
             wb_meta = dict(wb.get("metadata") or {})
             wb_meta["analysis_method"] = obj["analysis_method"]
             wb["metadata"] = wb_meta
         wb["diagram_member_ids"]=obj.get("diagram_member_ids")
-        return solve_json(json.dumps(wb))  # canonical model owns custom sections
+        return solve_json(json.dumps(wb), rust_solve=rust_solve)  # canonical model owns custom sections
     if command == "workbench_build_array":
         from core.workbench_schema import ArrayDef, ProjectModel
         from core.workbench_arrays import instantiate_section_array
@@ -378,7 +385,10 @@ def design_json(payload):
         result=auto_size_support(inp,grade=grade,weld_leg_mm=weld_leg,sections=sec_db,**({"candidate_sections":{k:v for k,v in sec_db.items() if not is_reserved(k)}} if published else {}),**obj["optimize"])
         return json.dumps({**result,"code_basis":code_basis,**({"published_supplement_not_in_search_pool":True} if published else {})},allow_nan=False)
     if command!="design": raise ValueError("Unknown design command")
-    answer=json.loads(solve_json(json.dumps({"schema":"steel-sections/analysis-v1","input":obj["input"]}),sections=sec_db))
+    analysis_request = {"schema": "steel-sections/analysis-v1", "input": obj["input"]}
+    if backend == "rust":
+        analysis_request["solver_backend"] = backend
+    answer = json.loads(solve_json(json.dumps(analysis_request), sections=sec_db, rust_solve=rust_solve))
     res=answer["result"]
 
     if code_basis=="EUROCODE_EN1993_EN1992":

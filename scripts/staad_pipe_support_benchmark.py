@@ -250,7 +250,7 @@ def compare_ec3(source, result, anl, source_path):
     }
 
 
-def steam_single_support_spot(source, mapped, anl):
+def steam_single_support_spot(source, mapped, anl, *, solve_template_frame=None):
     """Rebuild PS-34184 with the template's supported concurrent joint loads."""
     from core.analysis_settings import AnalysisSettings
     from core.eurocode_check import check_member_ec3
@@ -258,6 +258,7 @@ def steam_single_support_spot(source, mapped, anl):
     from core.frame_topology import PipeLoad, SupportInput
     from core.staad_european_sections import source_design_section
 
+    solve_template_frame = solve_template_frame or build_and_solve
     post = mapped["mechanics"]["25"]
     section = source_design_section(post)
     positions = {node: source["nodes"][str(node)]["xyz_source_m"] for node in (33, 34, 35, 36)}
@@ -291,7 +292,7 @@ def steam_single_support_spot(source, mapped, anl):
         )
         template = SupportInput("T-Post", height, width, section.name, section.name, 0.0, 0.0, 0.0,
                                 pipe_loads=pipes, analysis=analysis)
-        return build_and_solve(template, {section.name: section}), excluded
+        return solve_template_frame(template, {section.name: section}), excluded
 
     strength, excluded = solve_template("210")
     service, service_excluded = solve_template("110")
@@ -347,17 +348,25 @@ def compare_assembly_topology(source, model):
     }
 
 
-def replay_authored_assembly(source, source_text, output_path=None):
-    # Solve the portable Workbench document through the same command as the
-    # regular Solve button. The source solver and its result cache are separate.
+def rebuild_authored_assembly(source, source_text, output_path=None):
     model = json.loads(design_json(json.dumps({
         "command": "workbench_staad_rebuild", "source_text": source_text, "source_sha256": source["source_sha256"],
     })))
-    serialized = json.dumps(model, allow_nan=False, sort_keys=True)
     if output_path:
         output_path.mkdir(parents=True, exist_ok=True)
+        serialized = json.dumps(model, allow_nan=False, sort_keys=True)
         (output_path / ("assembly-" + source["source_sha256"][:8] + ".json")).write_text(serialized, encoding="utf-8")
-    reply = json.loads(design_json(json.dumps({"command": "workbench_solve", "workbench": json.loads(serialized)})))
+    return model
+
+
+def replay_authored_assembly(source, source_text, output_path=None):
+    # Replay the portable document through the regular Solve button's command.
+    model = rebuild_authored_assembly(source, source_text, output_path)
+    reply = json.loads(design_json(json.dumps({"command": "workbench_solve", "workbench": model}, sort_keys=True)))
+    return project_authored_assembly(source, model, reply)
+
+
+def project_authored_assembly(source, model, reply):
     result = reply["result"]
     shape = {"nodes": len(model["joint_ports"]), "members": len(model["members"]), "supports": len(model["supports"]),
              "primary_cases": len(model["load_cases"]), "result_rows": len(result["node_displacements_all"]),
@@ -398,6 +407,40 @@ def replay_authored_assembly(source, source_text, output_path=None):
                                   "limit": row["Utilization limit"], "clause": row.get("Governing clause")}
     return {"method": "LINEAR_3D_TIMOSHENKO", "results": solved, "assembly": shape,
             "ec3_design_review": {"members": members, "holds": holds}}
+
+
+def score_native_solution(path, source, native, displacements, reactions, anl, solution, *, authored=False):
+    solved = solution["results"]
+    output = {}
+    cases = native["text_primary_case_ids"] + native["combination_case_ids"]
+    for name, refs, field, tolerance in (
+        ("displacement", displacements, "displacements_m_rad", DISPLACEMENT_ZERO),
+        ("reaction", reactions, "reactions_kn_knm", REACTION_ZERO),
+    ):
+        pairs = (pair for case in cases for node, expected in refs[case].items()
+                 for pair in zip(solved[case]["nodes"][node][field], expected))
+        output[name] = relative_error_report(pairs, tolerance)
+    output["critical_displacement"] = critical_displacements(path, cases, displacements, solved)
+    output["ec3"] = compare_ec3(source, solution["ec3_design_review"], anl, path)
+    missed = [
+        label for label, metric in (("reaction mean", output["reaction"]),
+                                     ("displacement mean", output["displacement"]),
+                                     ("EC3 mean", output["ec3"]))
+        if metric["mean_absolute_relative_error"] is None or metric["mean_absolute_relative_error"] > RELATIVE_LIMIT
+    ]
+    if authored and not solution["assembly"]["schedule_matches_source"]:
+        missed.append("editable assembly schedule")
+    if output["critical_displacement"]["failures"]:
+        missed.append("critical displacements")
+    design = output["ec3"]
+    if design["critical_failures"]:
+        missed.append("critical EC3 utilization")
+    if design["false_pass_member_ids"]:
+        missed.append("zero false passes")
+    if not design["native_strength_check_count"] or design["unmatched_member_ids"] or design["strength_review_holds"]:
+        missed.append("EC3 strength coverage")
+    output["benchmark_acceptance"] = {"passed": not missed, "unmet": missed}
+    return output
 
 
 def replay_model(path, root, compare, *, authored=False, output_path=None):
@@ -449,41 +492,14 @@ def replay_model(path, root, compare, *, authored=False, output_path=None):
                 })))
         except (SourceError, ValueError) as error:
             return {**output, "source_solve_status": "SOLVE_HOLD", "solve_reason": str(error)}
-        solved = solution["results"]
         output.update({"source_solve_status": "SOLVED", "source_elastic_method": solution["method"]})
-        cases = native["text_primary_case_ids"] + native["combination_case_ids"]
-        for name, refs, field, tolerance in (
-            ("displacement", displacements, "displacements_m_rad", DISPLACEMENT_ZERO),
-            ("reaction", reactions, "reactions_kn_knm", REACTION_ZERO),
-        ):
-            pairs = (pair for case in cases for node, expected in refs[case].items()
-                     for pair in zip(solved[case]["nodes"][node][field], expected))
-            output[name] = relative_error_report(pairs, tolerance)
-        output["critical_displacement"] = critical_displacements(path, cases, displacements, solved)
-        output["ec3"] = compare_ec3(source, solution["ec3_design_review"], companions[".anl"][1], path)
+        output.update(score_native_solution(path, source, native, displacements, reactions,
+                                            companions[".anl"][1], solution, authored=authored))
         if "Steam MF" in path.name and "25" in mapped["mechanics"] and "210" in mapped["result_combinations"]:
             try:
                 output["single_support_spot"] = steam_single_support_spot(source, mapped, companions[".anl"][1])
             except (KeyError, ValueError) as error:
                 output["single_support_spot"] = {"status": "SPOT_CHECK_HOLD", "reason": str(error)}
-        missed = [
-            label for label, metric in (("reaction mean", output["reaction"]),
-                                         ("displacement mean", output["displacement"]),
-                                         ("EC3 mean", output["ec3"]))
-            if metric["mean_absolute_relative_error"] is None or metric["mean_absolute_relative_error"] > RELATIVE_LIMIT
-        ]
-        if authored and not output["assembly"]["schedule_matches_source"]:
-            missed.append("editable assembly schedule")
-        if output["critical_displacement"]["failures"]:
-            missed.append("critical displacements")
-        design = output["ec3"]
-        if design["critical_failures"]:
-            missed.append("critical EC3 utilization")
-        if design["false_pass_member_ids"]:
-            missed.append("zero false passes")
-        if not design["native_strength_check_count"] or design["unmatched_member_ids"] or design["strength_review_holds"]:
-            missed.append("EC3 strength coverage")
-        output["benchmark_acceptance"] = {"passed": not missed, "unmet": missed}
     return output
 
 

@@ -12,6 +12,7 @@ on:
       - 'web/**'
       - 'core/**'
       - 'data/**'
+      - 'steelsections-rs/**'
   workflow_dispatch:
 
 permissions:
@@ -32,8 +33,13 @@ jobs:
           python-version: '3.12'
       - name: Fetch and verify exact browser assets
         run: python scripts/fetch_pages_assets.py --runtime runtime --wheels wheels
+      - name: Build locked Rust WASM solver
+        working-directory: steelsections-rs
+        run: |
+          cargo install --locked wasm-pack --version 0.15.2
+          make build-wasm
       - name: Build static artifact
-        run: python scripts/build_pages.py --runtime runtime --wheels wheels --out _site
+        run: python scripts/build_pages.py --runtime runtime --wheels wheels --rust-wasm steelsections-rs/web/packages/solver-wasm/pkg --out _site
       - name: Verify the output manifest
         run: |
           python - <<'PY'
