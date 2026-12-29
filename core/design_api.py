@@ -7,7 +7,7 @@ from dataclasses import asdict
 from core.frame_solver import build_and_solve, SupportInput
 from core.solve_api import parse_input, solve_json, _numeric_canonical, _to_native_scalars
 from core.bs_sections import BS_SECTIONS
-from core.rust_backend import RustSolve, solver_backend
+from core.rust_backend import RustSolve, resolve_rust_soil_solver, rust_soil_identity, soil_backend, solver_backend
 from core.published_supplement import with_selected, support_names, workbench_names, bindings, is_reserved, verify_declared
 from core.bs5950_check import evaluate_member_combos_bs5950
 from core.bs5950_welds import evaluate_joint_welds
@@ -42,10 +42,13 @@ def _resolve_sections(obj: dict) -> tuple[dict, list[str]]:
         warnings.append(f"European source section geometry: {', '.join(european)}. Material grade is set by the project.")
     return sec_db, warnings
 
-def design_json(payload, *, rust_solve: RustSolve | None = None):
+def design_json(payload, *, rust_solve: RustSolve | None = None, soil_solve: RustSolve | None = None):
     obj=json.loads(payload)
     command=obj.get("command","design")
     backend = solver_backend(obj)
+    soil_choice = soil_backend(obj)
+    if soil_choice == "rust" and command not in {"workbench_solve", "workbench_component_screen"}:
+        raise ValueError("Rust soil review is available in 3D Workbench.")
     if backend == "rust" and command not in {"design", "workbench_solve"}:
         raise ValueError("Select Rust only for Single Support design or a Workbench frame solve.")
     if command == "author_pipe_section":
@@ -261,8 +264,14 @@ def design_json(payload, *, rust_solve: RustSolve | None = None):
         sections.update({c.name:c for c in map(validate_custom_section,pm.custom_sections)})
         verify_declared(bindings(workbench_names(pm)),pm.metadata.get("published_section_bindings"))
         sections=with_selected(sections,workbench_names(pm))
-        result=assess_support_components(pm,{},ul,sl,sections)
-        return json.dumps(_to_native_scalars({"schema":pm.schema,"hashes":compute_model_hashes(pm),"model_gaps":gaps,"component_design":result}),allow_nan=False)
+        soil = resolve_rust_soil_solver(obj, soil_solve)
+        result = assess_support_components(pm, {}, ul, sl, sections,
+                                           **({"soil_solve": soil} if soil is not None else {}))
+        receipt = {"schema": pm.schema, "hashes": compute_model_hashes(pm), "model_gaps": gaps,
+                   "component_design": result}
+        if soil is not None:
+            receipt["soil_solver"] = rust_soil_identity(result)
+        return json.dumps(_to_native_scalars(receipt), allow_nan=False)
     if command == "workbench_spatial_stability_preflight":
         from core.workbench_corot_joints_3d import PIN_METHOD,solve_corotational_joints_3d
         opt={**(obj.get("options") or {}),"method":PIN_METHOD}
@@ -334,14 +343,17 @@ def design_json(payload, *, rust_solve: RustSolve | None = None):
     if command == "workbench_solve":
         wb = dict(obj["workbench"])
         wb.pop("solver_backend", None)
+        wb.pop("soil_backend", None)
         if backend == "rust":
             wb["solver_backend"] = backend
+        if soil_choice == "rust":
+            wb["soil_backend"] = soil_choice
         if obj.get("analysis_method"):
             wb_meta = dict(wb.get("metadata") or {})
             wb_meta["analysis_method"] = obj["analysis_method"]
             wb["metadata"] = wb_meta
         wb["diagram_member_ids"]=obj.get("diagram_member_ids")
-        return solve_json(json.dumps(wb), rust_solve=rust_solve)  # canonical model owns custom sections
+        return solve_json(json.dumps(wb), rust_solve=rust_solve, soil_solve=soil_solve)  # canonical model owns custom sections
     if command == "workbench_build_array":
         from core.workbench_schema import ArrayDef, ProjectModel
         from core.workbench_arrays import instantiate_section_array

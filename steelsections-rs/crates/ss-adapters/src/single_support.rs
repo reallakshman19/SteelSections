@@ -890,6 +890,7 @@ pub fn lower_single_support(doc: SingleSupportDoc) -> Result<DecodedInput, Adapt
             segment_name_by_id,
             inherited_holds,
             design_meta: None,
+            workbench_p_delta_max_iter: None,
         },
     })
 }

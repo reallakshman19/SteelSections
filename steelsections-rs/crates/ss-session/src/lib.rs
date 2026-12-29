@@ -153,6 +153,19 @@ pub struct ExportedCase {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PDeltaConvergenceReceipt {
+    pub status: PDeltaStatus,
+    pub iterations: usize,
+    pub iteration_limit: usize,
+    pub free_force_max_kn: f64,
+    pub free_moment_max_knm: f64,
+    pub force_tolerance_kn: f64,
+    pub moment_tolerance_knm: f64,
+    pub active_directional_springs: usize,
+    pub tangent_certificate: ss_solver::tangent::TangentCertificate,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompatibleExportBundle {
     pub engine: String,
     pub schema_version: String,
@@ -161,6 +174,8 @@ pub struct CompatibleExportBundle {
     pub stiffness_key_hex: String,
     pub primary_cases: BTreeMap<String, ExportedCase>,
     pub combinations: BTreeMap<String, ExportedCase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p_delta_convergence_by_combo: Option<BTreeMap<String, PDeltaConvergenceReceipt>>,
     pub diagnostics: Vec<Diagnostic>,
     pub timings: StageTimingsMs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -187,6 +202,7 @@ struct InFlightJob {
     stage: u8,
     solved_output: Option<LinearSolveOutput>,
     buckling_by_case: Option<BTreeMap<String, CoarseFineBucklingReceipt>>,
+    p_delta_convergence_by_combo: Option<BTreeMap<String, PDeltaConvergenceReceipt>>,
     solve_ms: f64,
 }
 
@@ -196,6 +212,7 @@ struct SolvedEntry {
     context: CompatibilityContext,
     output: LinearSolveOutput,
     buckling_by_case: Option<BTreeMap<String, CoarseFineBucklingReceipt>>,
+    p_delta_convergence_by_combo: Option<BTreeMap<String, PDeltaConvergenceReceipt>>,
     recovery_cache: SessionRecoveryCache,
     timings: StageTimingsMs,
 }
@@ -318,9 +335,9 @@ impl EngineSession {
             nnz_lower: topo.symbolic_mat.compute_nnz(),
             ..Default::default()
         };
-        if topo.n_free == 0 && decoded.model.analysis_mode != AnalysisMode::LinearStatic {
-            // The shared topology key describes geometry and constraints, not analysis mode.
-            // A prior fully restrained linear compile cannot admit a second-order solve.
+        if topo.n_free == 0 && decoded.model.analysis_mode == AnalysisMode::ElasticBuckling {
+            // The shared topology key excludes analysis mode. A cached fully
+            // restrained static topology still has no buckling degrees of freedom.
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
                 code: DiagnosticCode::InvalidGeometry {
@@ -380,6 +397,7 @@ impl EngineSession {
                 stage: 0,
                 solved_output: None,
                 buckling_by_case: None,
+                p_delta_convergence_by_combo: None,
                 solve_ms: 0.0,
             },
         );
@@ -406,6 +424,7 @@ impl EngineSession {
             let model = &comp.decoded.model;
             let topo = self.topo_cache.get(&comp.topology_key);
             let t0 = Stopwatch::start();
+            let mut p_delta_convergence_by_combo = None;
             let (output, buckling_by_case, stage_label) = match model.analysis_mode {
                 AnalysisMode::LinearStatic => {
                     let out = solve_linear_static(model, topo)
@@ -413,12 +432,20 @@ impl EngineSession {
                     (out, None, "linear_solve_complete")
                 }
                 AnalysisMode::PDeltaSmallRotation => {
-                    let opts = PDeltaOptions::default();
+                    let iteration_limit = comp.decoded.context.workbench_p_delta_max_iter;
+                    let mut opts = PDeltaOptions::default();
+                    if let Some(limit) = iteration_limit {
+                        opts.max_iters = limit;
+                        opts.force_rel_tol = 1e-7;
+                        opts.moment_rel_tol = 1e-7;
+                        opts.force_abs_floor_kn = 1e-7;
+                        opts.moment_abs_floor_knm = 1e-7;
+                    }
                     let map_pdelta = |res: PDeltaCaseResult| -> Result<SolvedCase, SessionError> {
                         if res.status != PDeltaStatus::Converged {
                             return Err(SessionError::SolveFailed(format!(
-                                "P-Delta case '{}' did not converge ({:?})",
-                                res.case_id, res.status
+                                "P_DELTA_NONCONVERGENCE: P-Delta case '{}' did not converge ({:?}) within {} iterations",
+                                res.case_id, res.status, opts.max_iters
                             )));
                         }
                         Ok(SolvedCase {
@@ -436,35 +463,59 @@ impl EngineSession {
                         })
                     };
                     let mut primary_cases = BTreeMap::new();
-                    for (cid, lc) in &model.primary_loads {
-                        if lc.state == CaseState::ExplicitZero {
-                            primary_cases.insert(
-                                cid.clone(),
-                                SolvedCase {
-                                    case_id: cid.clone(),
-                                    is_explicit_zero: true,
-                                    joint_displacements: BTreeMap::new(),
-                                    fixed_reactions: BTreeMap::new(),
-                                    prescribed_reactions: BTreeMap::new(),
-                                    spring_reactions: BTreeMap::new(),
-                                    segment_end_forces_local: BTreeMap::new(),
-                                    segment_local_displacements: BTreeMap::new(),
-                                    max_release_residual_knm: 0.0,
-                                    force_balance_err_kn: [0.0; 3],
-                                    moment_balance_err_knm: [0.0; 3],
-                                },
-                            );
-                        } else {
-                            let res =
-                                solve_pdelta_combination(model, cid, &[(cid.clone(), 1.0)], &opts);
-                            primary_cases.insert(cid.clone(), map_pdelta(res)?);
+                    if iteration_limit.is_none() {
+                        for (cid, lc) in &model.primary_loads {
+                            if lc.state == CaseState::ExplicitZero {
+                                primary_cases.insert(
+                                    cid.clone(),
+                                    SolvedCase {
+                                        case_id: cid.clone(),
+                                        is_explicit_zero: true,
+                                        joint_displacements: BTreeMap::new(),
+                                        fixed_reactions: BTreeMap::new(),
+                                        prescribed_reactions: BTreeMap::new(),
+                                        spring_reactions: BTreeMap::new(),
+                                        segment_end_forces_local: BTreeMap::new(),
+                                        segment_local_displacements: BTreeMap::new(),
+                                        max_release_residual_knm: 0.0,
+                                        force_balance_err_kn: [0.0; 3],
+                                        moment_balance_err_knm: [0.0; 3],
+                                    },
+                                );
+                            } else {
+                                let res = solve_pdelta_combination(
+                                    model,
+                                    cid,
+                                    &[(cid.clone(), 1.0)],
+                                    &opts,
+                                );
+                                primary_cases.insert(cid.clone(), map_pdelta(res)?);
+                            }
                         }
                     }
                     let mut combinations = BTreeMap::new();
+                    let mut convergence = BTreeMap::new();
                     for (comb_id, comb) in &model.load_combinations {
                         let res = solve_pdelta_combination(model, comb_id, &comb.factors, &opts);
+                        let receipt = PDeltaConvergenceReceipt {
+                            status: res.status,
+                            iterations: res.iterations,
+                            iteration_limit: opts.max_iters,
+                            free_force_max_kn: res.force_residual_inf_kn,
+                            free_moment_max_knm: res.moment_residual_inf_knm,
+                            force_tolerance_kn: res.force_tol_used_kn,
+                            moment_tolerance_knm: res.moment_tol_used_knm,
+                            active_directional_springs: res
+                                .active_directional_springs
+                                .iter()
+                                .filter(|&&active| active)
+                                .count(),
+                            tangent_certificate: res.final_tangent_cert.clone(),
+                        };
                         combinations.insert(comb_id.clone(), map_pdelta(res)?);
+                        convergence.insert(comb_id.clone(), receipt);
                     }
+                    p_delta_convergence_by_combo = Some(convergence);
                     let out = LinearSolveOutput {
                         topology_key: comp.topology_key,
                         stiffness_key: comp.stiffness_key,
@@ -517,6 +568,7 @@ impl EngineSession {
             job.solve_ms = t0.elapsed_ms();
             job.solved_output = Some(output);
             job.buckling_by_case = buckling_by_case;
+            job.p_delta_convergence_by_combo = p_delta_convergence_by_combo;
             job.stage = 1;
             return Ok(StepStatus::InProgress {
                 completed_units: 1,
@@ -557,6 +609,7 @@ impl EngineSession {
                 context: comp.decoded.context.clone(),
                 output,
                 buckling_by_case: job.buckling_by_case,
+                p_delta_convergence_by_combo: job.p_delta_convergence_by_combo,
                 recovery_cache,
                 timings,
             },
@@ -699,6 +752,7 @@ impl EngineSession {
                 .iter()
                 .map(|(k, v)| (k.clone(), map_case(v)))
                 .collect(),
+            p_delta_convergence_by_combo: entry.p_delta_convergence_by_combo.clone(),
             diagnostics: entry.output.diagnostics.clone(),
             timings: entry.timings.clone(),
             buckling_by_case: entry.buckling_by_case.clone(),

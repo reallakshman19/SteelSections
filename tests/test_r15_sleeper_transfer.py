@@ -59,3 +59,20 @@ def test_direct_load_edit_holds_only_transfer_until_reconfirmed(monkeypatch):
         if k=="station_ratio":edited["interface_loads"][-1]["xyz_m"]=[-.6,0,0]
         r=solve(edited);z=r["component_design"]["sleepers"]["SL"];assert z["reaction_transfer"]["status"]=="HOLD" and r["reactions"]==base["reactions"]
     removed=copy.deepcopy(raw);removed["interface_loads"].pop();assert solve(removed)["component_design"]["sleepers"]["SL"]["reaction_transfer"]["status"]=="HOLD"
+
+
+def test_rust_one_way_sleeper_holds_concentrated_vertical_couples():
+    raw, review = fixture(horizontal=2., offset=.1)
+    raw["metadata"]["sleeper_reaction_transfer_reviews"] = {"SL": review}
+    raw["soil_backend"] = "rust"
+
+    def callback(_payload):
+        pytest.fail("Unsupported concentrated couple must not enter the Rust point-force solver")
+
+    result = json.loads(solve_json(json.dumps(raw), soil_solve=callback))["result"]
+    component = result["component_design"]["sleepers"]["SL"]
+    assert component["reaction_transfer"]["status"] == "REPORTED_ONE_WAY_REVIEW_ONLY"
+    assert component["cases"]["S"]["status"] == "NOT_EVALUATED"
+    assert "concentrated vertical bending couple" in component["cases"]["S"]["reason"]
+    assert result["soil_solver"]["operations"] == []
+    assert result["equilibrium_by_combo"]["S"]["status"] == "PASS"

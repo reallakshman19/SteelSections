@@ -293,6 +293,7 @@ def sleeper_screen(
     include_self_weight: bool = True,
     code_basis: str = "BS5950_BS8110_LEGACY",
     grade: str = "S275",
+    soil_solve=None,
 ) -> dict[str, Any]:
     if code_basis not in {"BS5950_BS8110_LEGACY","EUROCODE_EN1993_EN1992"}:
         return {"status":"NOT_EVALUATED","reason":f"Unsupported sleeper code basis: {code_basis}","code_basis":code_basis}
@@ -386,8 +387,13 @@ def sleeper_screen(
             weight = w * (factors.get("D", 0.0) + factors.get("H", 0.0)) if include_self_weight else 0.0
             try:
                 if s.sleeper_type == "ground_winkler_rc":
-                    coarse = winkler_demands(L, EI, s.width_m, s.soil_k_kn_m3, pts_v, weight, 32, vertical_couples)
-                    r = winkler_demands(L, EI, s.width_m, s.soil_k_kn_m3, pts_v, weight, 64, vertical_couples)
+                    if soil_solve is None:
+                        coarse = winkler_demands(L, EI, s.width_m, s.soil_k_kn_m3, pts_v, weight, 32, vertical_couples)
+                        r = winkler_demands(L, EI, s.width_m, s.soil_k_kn_m3, pts_v, weight, 64, vertical_couples)
+                    else:
+                        from core.workbench_rust_soil import winkler_demands as rust_winkler
+                        coarse = rust_winkler(soil_solve, s, L, EI, pts_v, weight, 32, vertical_couples)
+                        r = rust_winkler(soil_solve, s, L, EI, pts_v, weight, 64, vertical_couples)
                     r["pressure_refinement_pct"] = 100.0 * abs(r["max_pressure_kpa"] - coarse["max_pressure_kpa"]) / max(r["max_pressure_kpa"], 1e-12)
                     r["bearing_ur_sls"] = r["max_pressure_kpa"] / s.q_allow_kpa if s.q_allow_kpa is not None and state == "SLS" else None
                     r["settlement_m"] = r["max_displacement_m"]
@@ -500,6 +506,7 @@ def sleeper_screen(
                 )
             except (ValueError, np.linalg.LinAlgError) as exc:
                 r = {"status": "NOT_EVALUATED", "reason": str(exc), "state": state}
+
             cases[name] = r
 
     steel_check = None

@@ -15,6 +15,8 @@ class ReplayServer(http.server.ThreadingHTTPServer):
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, *_args):
         pass
 
@@ -25,6 +27,9 @@ def main():
     parser.add_argument("--chromium")
     parser.add_argument("--offline", action="store_true", help="Also repeat Single Support after an offline reload")
     parser.add_argument("--assembly", type=Path, help="Optional additional Workbench model")
+    parser.add_argument("--pdelta-model", type=Path, help="Verified P-Delta Workbench model")
+    parser.add_argument("--soil-model", type=Path, help="Verified rigid footing Workbench model")
+    parser.add_argument("--sleeper-model", type=Path, help="Optional verified component-only sleeper model")
     args = parser.parse_args()
     root = args.site.resolve()
     mimetypes.add_type("text/javascript", ".mjs")
@@ -65,9 +70,22 @@ def main():
                 solve(root / "data/examples/T1_2Tier_Rack_BS5950.json")
                 if args.assembly:
                     solve(args.assembly)
-                field("method").select_option("p_delta")
-                field("solve").click()
-                expect(field("status")).to_contain_text("Select Python for P-Delta", timeout=10000)
+                if args.pdelta_model:
+                    solve(args.pdelta_model)
+                    expect(field("method")).to_have_value("p_delta")
+
+                def solve_soil(path):
+                    field("file").set_input_files(path.resolve())
+                    expect(field("status")).to_contain_text("Draft model loaded", timeout=30000)
+                    field("solver-backend").select_option("python")
+                    field("soil-backend").select_option("rust")
+                    field("solve").click()
+                    expect(field("status")).to_contain_text("Rust soil review returned", timeout=150000)
+
+                if args.soil_model:
+                    solve_soil(args.soil_model)
+                if args.sleeper_model:
+                    solve_soil(args.sleeper_model)
                 if args.offline:
                     page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=60000)
                     page.context.set_offline(True)

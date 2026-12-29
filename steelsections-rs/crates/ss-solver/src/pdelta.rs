@@ -450,13 +450,27 @@ pub fn solve_pdelta_combination(
         );
     }
     let ldlt0 = NumericSimplicialLdlt::factorize(sym.clone(), &trip0, opts.zero_pivot_rel_tol);
-    let cert0 = certify_ldlt_diagonal(
-        &ldlt0.d_diag,
-        &ldlt0.sym.perm_inv,
-        &f2jd,
-        opts.zero_pivot_rel_tol,
-    );
-    if !matches!(cert0, TangentCertificate::PositiveDefinite { .. }) {
+    let certify_tangent = |ldlt: &NumericSimplicialLdlt| {
+        if n_free == 0 {
+            TangentCertificate::NoFreeDegreesOfFreedom
+        } else {
+            certify_ldlt_diagonal(
+                &ldlt.d_diag,
+                &ldlt.sym.perm_inv,
+                &f2jd,
+                opts.zero_pivot_rel_tol,
+            )
+        }
+    };
+    let tangent_is_admissible = |cert: &TangentCertificate| {
+        matches!(
+            cert,
+            TangentCertificate::PositiveDefinite { .. }
+                | TangentCertificate::NoFreeDegreesOfFreedom
+        )
+    };
+    let cert0 = certify_tangent(&ldlt0);
+    if !tangent_is_admissible(&cert0) {
         return failed_tangent_result(case_id, 0, cert0, active_sp);
     }
 
@@ -523,14 +537,9 @@ pub fn solve_pdelta_combination(
             f_rhs_full,
         } = assemble_state(&axial_p, &next_active);
         let ldlt = NumericSimplicialLdlt::factorize(sym.clone(), &trip, opts.zero_pivot_rel_tol);
-        let cert = certify_ldlt_diagonal(
-            &ldlt.d_diag,
-            &ldlt.sym.perm_inv,
-            &f2jd,
-            opts.zero_pivot_rel_tol,
-        );
+        let cert = certify_tangent(&ldlt);
         last_cert = cert.clone();
-        if !matches!(cert, TangentCertificate::PositiveDefinite { .. }) {
+        if !tangent_is_admissible(&cert) {
             return failed_tangent_result(case_id, iter, cert, next_active);
         }
 

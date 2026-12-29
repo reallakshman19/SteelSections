@@ -199,7 +199,7 @@ def _hold(reason,cases=None):
     return {"schema":SCHEMA,"scope":SCOPE,"status":"HOLD","reason":reason,"cases":cases or {},"code_check_status":"NOT_EVALUATED"}
 
 
-def assess(model, fe, combos, use_p_delta, unilateral):
+def assess(model, fe, combos, use_p_delta, unilateral, *, soil_solve=None):
     reviews=model.metadata.get("coupled_sleeper_studies",{})
     if not isinstance(reviews,dict) or not reviews:return {}
     cases={sid:{} for sid in reviews}
@@ -226,6 +226,8 @@ def assess(model, fe, combos, use_p_delta, unilateral):
             j=len(all_supports);all_supports.extend(ss["supports"])
             inputs.append(dict(s=s,ss=ss,L=L,seats=seats,EI=EI,direct=direct,mesh=mesh,seat_slice=slice(j,len(all_supports))))
         if not 1<=len(all_supports)<=24:raise ValueError("Study budget: 1–24 distinct seats")
+        if soil_solve is not None:
+            return _assess_rust(model, fe, combos, inputs, all_supports, reviews, cases, soil_solve)
         from Pynite import Analysis
         free,fixed,_=Analysis._partition_D(fe);free=np.array(free,dtype=int);fixed=np.array(fixed,dtype=int)
         si=np.array([6*fe.nodes[r["port_id"]].ID+1 for r in all_supports],dtype=int)
@@ -295,4 +297,77 @@ def assess(model, fe, combos, use_p_delta, unilateral):
                       "global_seat_order":[r["support_id"] for r in all_supports],"simultaneous_sleeper_ids":[x["s"].id for x in inputs],"cases":cases[d["s"].id],
                       "code_check_status":"NOT_EVALUATED","warning":"Vertical displacement compatibility and mutual frame/soil response only. Remaining restraints are independent paths. Bilateral seat tension requires actual anchorage qualification. Original rigid frame results and one-way checks are SEPARATE; no coupled code resistance, continuous member envelopes, lateral soil or construction approval."} for d in inputs}
     except (ValueError,TypeError,KeyError,AttributeError,StopIteration,RuntimeError,np.linalg.LinAlgError) as exc:
-        return {sid:_hold(str(exc),cases[sid]) for sid in reviews}
+        backend = {"backend": "rust"} if soil_solve is not None else {}
+        return {sid: {**_hold(str(exc), cases[sid]), **backend} for sid in reviews}
+
+
+def _assess_rust(model, fe, combos, inputs, supports, reviews, cases, soil_solve):
+    from core.pynite_rust import _lower_frame
+    from core.workbench_rust_soil import coupled_case
+
+    frame = _lower_frame(fe, None)
+    joint_ids = {r["port_id"]: fe.nodes[r["port_id"]].ID + 1 for r in supports}
+    if len(joint_ids) != len(supports) or any(not fe.nodes[pid].support_DY for pid in joint_ids):
+        raise ValueError("Rust simultaneous study requires a unique rigid-reference DY joint at each seat")
+    links = [
+        {"seat_id": r["support_id"], "frame_joint_id": joint_ids[r["port_id"]],
+         "sleeper_index": index, "sleeper_x_m": x}
+        for index, d in enumerate(inputs) for r, x in zip(d["ss"]["supports"], d["seats"])
+    ]
+    coarse_h = min(d["L"] / d["mesh"] for d in inputs)
+    if coarse_h < 0.04 or sum(math.ceil(2 * d["L"] / coarse_h) + len(d["seats"]) + 1
+                              for d in inputs) * 2 > 720:
+        raise ValueError("Rust simultaneous study requires a coarse mesh length of at least 40 mm and at most 720 sleeper coordinates")
+    for name, factors in combos.items():
+        try:
+            if any(abs(sum(float(fac)*actions_at_target(load, case)[direction]
+                           for case, fac in factors.items())) > 1e-8
+                   for d in inputs for load in d["direct"]
+                   for direction in ("FX", "FY", "FZ", "MX", "MY", "MZ")):
+                raise ValueError("Rust simultaneous sleeper study requires all active vertical loads through frame seats or sleeper self-weight")
+            meshes = coupled_case(soil_solve, frame, inputs, links, name, factors,
+                                  model.metadata.get("include_self_weight", True), coarse_h * (1 + 1e-10))
+            staged = {}
+            for d, coarse, fine in zip(inputs, meshes["coarse"], meshes["fine"]):
+                seats = d["ss"]["supports"]
+                ids = [r["support_id"] for r in seats]
+                comparisons = {}
+                for key in ("max_abs_moment_knm", "max_abs_shear_kn", "max_abs_settlement_m", "max_pressure_kpa"):
+                    a, b = coarse[key], fine[key]
+                    comparisons[key] = abs(a-b) / max(abs(a), abs(b), 1e-8)
+                for key in ("seat_settlement_m", "seat_force_down_kn"):
+                    a, b = np.array(coarse[key]), np.array(fine[key])
+                    comparisons[key] = float(np.max(abs(a-b)) / max(np.max(abs(a)), np.max(abs(b)), 1e-8))
+                direction = seat_mesh_direction(coarse["seat_force_down_kn"], fine["seat_force_down_kn"], ids)
+                needs_refine = max(comparisons.values()) > .02 or any(r["status"] == "MESH_SENSITIVE" for r in direction)
+                staged[d["s"].id] = {
+                    "status": "REVIEW_REFINE_MESH" if needs_refine else "REVIEW_MESH_CONVERGED",
+                    "seat_mesh_direction": direction,
+                    "rigid_frame_seat_force_down_kn": [float(fe.nodes[r["port_id"]].RxnFY[name]) for r in seats],
+                    "seat_ids": ids, "coarse": coarse, "fine": fine, "mesh_relative_differences": comparisons,
+                    **meshes["frame"],
+                    "tension_seat_ids": [r["seat_id"] for r in direction
+                                         if r["fine_kn"] < -1e-8 or r["coarse_direction"] == "TENSION"],
+                }
+            if any(c["status"] != "REVIEW_MESH_CONVERGED" for c in staged.values()):
+                for c in staged.values():
+                    c["status"] = "REVIEW_REFINE_MESH"
+            for sid, c in staged.items():
+                cases[sid][name] = c
+        except (ValueError, TypeError, KeyError) as exc:
+            for sid in reviews:
+                cases[sid][name] = {"status": "HOLD", "reason": str(exc)}
+
+    return {
+        d["s"].id: {
+            "schema": SCHEMA, "scope": SCOPE, "backend": "rust",
+            "status": "REVIEW_ONLY" if cases[d["s"].id] and all(c["status"] == "REVIEW_MESH_CONVERGED"
+                              for c in cases[d["s"].id].values()) else "HOLD_OR_REFINE",
+            "source": reviews[d["s"].id]["source"], "snapshot": d["ss"], "effective_ei_knm2": d["EI"],
+            "global_seat_order": [r["support_id"] for r in supports],
+            "simultaneous_sleeper_ids": [row["s"].id for row in inputs], "cases": cases[d["s"].id],
+            "code_check_status": "NOT_EVALUATED",
+            "warning": "Rust first-order vertical contact review. Independent restraint paths and bilateral seat anchorage require qualification.",
+        }
+        for d in inputs
+    }

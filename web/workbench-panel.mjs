@@ -142,7 +142,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     <label>Open model <input data-wb="file" type="file" accept=".json,application/json"></label>
     <button type="button" data-wb="render">Update view</button>
     <label>Method <select data-wb="method"><option value="linear">Linear Elastic</option><option value="timoshenko">Linear Timoshenko + EC3</option><option value="p_delta">Second-Order P-Delta</option></select></label>
-    <label>Solver <select data-wb="solver-backend"><option value="python">Python</option><option value="rust">Rust (linear)</option></select></label>
+    <label>Frame solver <select data-wb="solver-backend"><option value="python">Python</option><option value="rust">Rust</option></select></label>
+    <label>Soil solver <select data-wb="soil-backend"><option value="python">Python</option><option value="rust">Rust</option></select></label>
     <button type="button" data-wb="solve">Solve workbench</button>
     <button type="button" data-wb="cancel" class="secondary">Cancel</button>
     <button type="button" data-wb="save">Export JSON</button>
@@ -3839,13 +3840,15 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     if(workbenchSolving||shearBusy)throw Error("Current model solve is already running.");
     workbenchSolving=true;
     const solverSelect = q("solver-backend");
-    solverSelect.disabled = true;
+    const soilSelect = q("soil-backend");
+    solverSelect.disabled = soilSelect.disabled = true;
     try{
     const m = canonicalSnapshot();
     assertRawWorkbench(m);
     const rustSelected = solverSelect.value === "rust";
-    if (rustSelected && (!m.members?.length || m.metadata?.analysis_method === "p_delta")) {
-      throw Error("Rust Workbench requires linear frame analysis. Select Python for P-Delta or component-only checks.");
+    const rustSoilSelected = soilSelect.value === "rust";
+    if (rustSelected && !m.members?.length) {
+      throw Error("Rust frame analysis needs steel members. Use the soil selector for component-only review.");
     }
     if(m.metadata?.staad_import_draft)throw Error("STAAD import draft: use source elastic review; project design admission held.");
     if(m.metadata?.uxml_geometry_draft||m.joint_ports?.some(p=>p.connection_kind==="uxml_unresolved"))throw Error("UXML geometry draft: structural intent unresolved; review connections, supports, loads and material basis before analysis.");
@@ -3861,7 +3864,8 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
       "design",
       { payload: { command: m.members?.length ? "workbench_solve" : "workbench_component_screen", workbench: m,
                    diagram_member_ids:selectedKind==="members"&&selectedId?[selectedId]:[],
-                   ...(rustSelected ? {solver_backend: "rust"} : {}) } },
+                   ...(rustSelected ? {solver_backend: "rust"} : {}),
+                   ...(rustSoilSelected ? {soil_backend: "rust"} : {}) } },
       (phase) => { if (token === rev) state(phase); }
     );
     if (token !== rev) return;
@@ -3876,9 +3880,14 @@ export function attachWorkbenchPanel(host, { getTemplate, start, call, cancel = 
     q("download-result").hidden = false;
     currentExchange.invoke("invalidatePreview");renderCoverageSummary(result);
     showHud("results-box");
-    const solverLabel = result.solver?.backend === "rust" ? "Rust analysis returned. " : "Analysis returned. ";
-    state(solverLabel+(loadCoverageNotice(workbenchResultBody(result)?.load_case_coverage)||"Review equilibrium, stability, and component coverage; not a design approval."));
-    }finally{workbenchSolving=false;solverSelect.disabled=false;}
+    const soilReceipt = solvedBody?.soil_solver ?? result.soil_solver;
+    const rustSoilUsed = Boolean(soilReceipt?.operations?.length);
+    const frameLabel = result.solver?.backend === "rust" ? "Rust analysis returned. " : "";
+    const soilLabel = rustSoilSelected ?
+      (rustSoilUsed ? "Rust soil review returned. " : "Rust soil selected. No supported soil result returned. ") : "";
+    state((frameLabel + soilLabel || "Analysis returned. ") +
+      (loadCoverageNotice(solvedBody?.load_case_coverage) || "Review equilibrium, stability, and component coverage; not a design approval."));
+    }finally{workbenchSolving=false;solverSelect.disabled=soilSelect.disabled=false;}
   });
   q("cancel").onclick = () => {
     studyPanel?.cancel({terminate:false});

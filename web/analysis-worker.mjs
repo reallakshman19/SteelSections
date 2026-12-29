@@ -132,6 +132,7 @@ const sourcePaths = [
   "core/workbench_pipe_custody.py",
   "core/workbench_raw_contract.py",
   "core/workbench_rust.py",
+  "core/workbench_rust_soil.py",
   "core/workbench_schema.py",
   "core/workbench_serviceability.py",
   "core/workbench_shear_3d.py",
@@ -323,16 +324,18 @@ if importlib.util.find_spec("matplotlib") is None:
 from core.solve_api import solve_json, write_workbench_result
 from core.design_api import design_json
 rust_solver_callback = None
+rust_soil_callback = None
 `);
       initialized = true;
       self.postMessage({ id, kind: "ready", sourceMode });
     } else if (kind === "solve" || kind === "design") {
       if (!initialized) throw Error("Worker has not loaded a verified solver.");
       self.postMessage({ id, kind: "progress", phase: kind === "solve" ? "Compiling FE model & solving..." : "Running engineering solver & checks..." });
-      if (data.payload.solver_backend === "rust" && !rustSolver) {
+      if ((data.payload.solver_backend === "rust" || data.payload.soil_backend === "rust") && !rustSolver) {
         self.postMessage({id, kind: "progress", phase: "Loading verified Rust solver..."});
         rustSolver = await loadRustSolver(rustConfig);
-        engine.globals.set("rust_solver_callback", rustSolver);
+        engine.globals.set("rust_solver_callback", rustSolver.solveFrame);
+        engine.globals.set("rust_soil_callback", rustSolver.solveSoil);
       }
       engine.globals.set("request_json",JSON.stringify(data.payload));
       const model = data.payload.workbench;
@@ -344,7 +347,7 @@ rust_solver_callback = None
           (members >= 1000 || members * combinations > 4000)) {
         const path = "/tmp/steel-complete-result.json";
         try {
-          const info = JSON.parse(engine.runPython("write_workbench_result(request_json, '/tmp/steel-complete-result.json', rust_solve=rust_solver_callback)"));
+          const info = JSON.parse(engine.runPython("write_workbench_result(request_json, '/tmp/steel-complete-result.json', rust_solve=rust_solver_callback, soil_solve=rust_soil_callback)"));
           const actualSize = engine.FS.stat(path).size;
           if (info.block_size !== 4*1024*1024 || !Number.isSafeInteger(info.size) ||
               info.size < 1 || actualSize !== info.size ||
@@ -371,7 +374,7 @@ rust_solver_callback = None
           if (engine.FS.analyzePath(path).exists) engine.FS.unlink(path);
         }
       } else {
-        answer=JSON.parse(engine.runPython(kind==="solve"?"solve_json(request_json, rust_solve=rust_solver_callback)":"design_json(request_json, rust_solve=rust_solver_callback)"));
+        answer=JSON.parse(engine.runPython(kind==="solve"?"solve_json(request_json, rust_solve=rust_solver_callback, soil_solve=rust_soil_callback)":"design_json(request_json, rust_solve=rust_solver_callback, soil_solve=rust_soil_callback)"));
       }
       self.postMessage({ id, kind: "progress", phase: "Finalizing results..." });
       self.postMessage({id,kind:"result",answer});

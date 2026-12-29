@@ -1665,6 +1665,7 @@ pub fn parse_staad_std(
             segment_name_by_id,
             inherited_holds: Vec::new(),
             design_meta: Some(design_meta),
+            workbench_p_delta_max_iter: None,
         },
     })
 }

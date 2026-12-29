@@ -29,7 +29,7 @@ export async function loadRustSolver(config) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", {fatal: true});
   let revision = 0;
-  return (payload) => {
+  const solveFrame = (payload) => {
     const receipt = engine.validate_and_compile(encoder.encode(payload), ++revision);
     if (receipt.has_blocking_error) {
       throw Error(`Rust compile held: ${JSON.stringify(receipt.diagnostics)}`);
@@ -43,4 +43,9 @@ export async function loadRustSolver(config) {
     }
     return decoder.decode(engine.export_verified_bundle(id).bytes);
   };
+  const solveSoil = (payload) => {
+    if (typeof binding.solve_soil_json !== "function") throw Error("This Rust package does not support soil review.");
+    return binding.solve_soil_json(payload);
+  };
+  return {solveFrame, solveSoil};
 }

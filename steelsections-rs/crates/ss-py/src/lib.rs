@@ -113,8 +113,14 @@ impl PyEngineSession {
     }
 }
 
+#[pyfunction]
+fn solve_soil_json(payload: &str) -> PyResult<String> {
+    ss_soil::transport::solve_soil_json(payload).map_err(to_py_err)
+}
+
 #[pymodule]
 fn ss_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyEngineSession>()?;
+    m.add_function(wrap_pyfunction!(solve_soil_json, m)?)?;
     Ok(())
 }

@@ -10,6 +10,7 @@ pub struct PivotWitness {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum TangentCertificate {
+    NoFreeDegreesOfFreedom,
     PositiveDefinite {
         min_pivot: f64,
         max_pivot: f64,

@@ -636,6 +636,7 @@ pub fn lower_workbench_v2(doc: WorkbenchV2Doc) -> Result<DecodedInput, AdapterEr
             segment_name_by_id,
             inherited_holds,
             design_meta: None,
+            workbench_p_delta_max_iter: None,
         },
     })
 }

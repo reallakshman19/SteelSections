@@ -22,6 +22,10 @@ pub enum ContactState {
 pub struct FootingContactReceipt {
     pub contact_state: ContactState,
     pub contact_area_ratio: f64,
+    /// Pressure in kPa: q = q0 + qx*(x/(B/2)) + qz*(z/(L/2)).
+    pub pressure_coefficients_kpa: Option<[f64; 3]>,
+    /// Clipped active-contact polygon in normalized half-span coordinates.
+    pub contact_vertices_normalized: Vec<[f64; 2]>,
     pub q_min_kpa: f64,
     pub q_max_kpa: f64,
     pub q_avg_active_kpa: f64,
@@ -164,6 +168,8 @@ pub fn solve_rigid_footing_contact(
     let failed_result = |contact_state| FootingContactReceipt {
         contact_state,
         contact_area_ratio: 0.0,
+        pressure_coefficients_kpa: None,
+        contact_vertices_normalized: Vec::new(),
         q_min_kpa: 0.0,
         q_max_kpa: f64::INFINITY,
         q_avg_active_kpa: f64::INFINITY,
@@ -235,7 +241,8 @@ pub fn solve_rigid_footing_contact(
         }
     }
 
-    let mom = polygon_moments(&clip_active_contact(&rect, s0, ax, az));
+    let contact_polygon = clip_active_contact(&rect, s0, ax, az);
+    let mom = polygon_moments(&contact_polygon);
     let force_error = (ks.0 * (s0 * mom.area + ax * mom.ix + az * mom.iz) - p_down_kn).abs();
     let moment_errors = [
         (ks.0 * (s0 * mom.iz + ax * mom.ixz + az * mom.izz) - target_mz_soil).abs(),
@@ -279,6 +286,11 @@ pub fn solve_rigid_footing_contact(
     FootingContactReceipt {
         contact_state,
         contact_area_ratio: (mom.area / total_area).clamp(0.0, 1.0),
+        pressure_coefficients_kpa: Some([ks.0 * s0, ks.0 * ax * hx, ks.0 * az * hz]),
+        contact_vertices_normalized: contact_polygon
+            .into_iter()
+            .map(|[x, z]| [x / hx, z / hz])
+            .collect(),
         q_min_kpa: q_min,
         q_max_kpa: q_max,
         q_avg_active_kpa: if mom.area > 0.0 {

@@ -7,6 +7,11 @@ fn to_js_err(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
 
+#[wasm_bindgen]
+pub fn solve_soil_json(payload: &str) -> Result<String, JsValue> {
+    ss_soil::transport::solve_soil_json(payload).map_err(to_js_err)
+}
+
 fn optional_arg<T: Default + DeserializeOwned>(value: JsValue) -> Result<T, JsValue> {
     if value.is_null() || value.is_undefined() {
         return Ok(T::default());

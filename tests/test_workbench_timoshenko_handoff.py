@@ -174,7 +174,7 @@ def test_workbench_rust_checks_result_coverage_and_physical_balance():
         solve_workbench_v2(model, rust_solve=zero_balance)
 
 
-def test_workbench_rust_holds_thermal_loads_and_second_order():
+def test_workbench_rust_holds_thermal_loads():
     from core.workbench_schema import ProjectModel
     from core.workbench_solver import solve_workbench_v2
 
@@ -182,9 +182,6 @@ def test_workbench_rust_holds_thermal_loads_and_second_order():
 
     def unexpected(_):
         pytest.fail("Held models must not invoke Rust")
-
-    with pytest.raises(ValueError, match="Select the Python solver for P-Delta"):
-        solve_workbench_v2(ProjectModel.from_dict(raw), analysis_method="p_delta", rust_solve=unexpected)
 
     raw["load_cases"] = {"TH": {"name": "Uniform heating", "category": "thermal", "zero": False}}
     raw["load_combinations"]["ULS"]["Thermal strength"] = {"TH": 1.5}
