@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 import math
+import time
 
 import numpy as np
 
@@ -73,7 +74,7 @@ def _mechanics(model, nodes, sections):
             "material_si": material, "member_kind": "TRUSS" if truss else "FRAME",
             "properties_si": {"AX": sec.A, "IX": sec.J, "IY": iy, "IZ": iz, "AY": ay, "AZ": az,
                               "YD": depth, "ZD": width},
-            "shear_area_basis": source,
+            "shear_area_basis": source, "section_name": member.section,
             "release_start": _PINNED_I if member.pinned and not truss else list(member.releases_i),
             "release_end": _PINNED_J if member.pinned and not truss else list(member.releases_j),
         }
@@ -202,7 +203,8 @@ def _screen_members(model, sections, mechanics, results, factors, uls, primaries
                       "max_ur": max(assessed, default=None), "members": checks}
 
 
-def solve_timoshenko_workbench(model, ready):
+def solve_timoshenko_workbench(model, ready, *, rust_solve=None):
+    t0 = time.perf_counter()
     if model.code_basis != _EC3:
         raise ValueError("Linear Timoshenko design requires the Eurocode project basis")
     if (model.sleepers or any(s.foundation_id or s.sleeper_id for s in model.supports)
@@ -227,9 +229,19 @@ def solve_timoshenko_workbench(model, ready):
         "source_node_id": sp.port_id, "restraint_6dof": sp.restraint_6dof,
         "spring_stiffness_6dof": sp.spring_stiffness_6dof or {},
     } for sp in model.supports]
-    results = solve_spatial_actions(nodes, support_rows, mechanics, primaries, combos,
-                                    include_shear=True, input_sha256=compute_model_hashes(model)["canonical_sha256"],
-                                    include_primaries=False)
+    t_prepared = time.perf_counter()
+    rust_receipt = None
+    if rust_solve is None:
+        results = solve_spatial_actions(nodes, support_rows, mechanics, primaries, combos,
+                                        include_shear=True, input_sha256=compute_model_hashes(model)["canonical_sha256"],
+                                        include_primaries=False)
+    else:
+        from core.workbench_rust import solve_timoshenko_rust
+        results, rust_receipt = solve_timoshenko_rust(
+            nodes, support_rows, mechanics, primaries, combos,
+            gravity=model.analysis.gravity_m_s2, rust_solve=rust_solve,
+        )
+    t_solved = time.perf_counter()
     supports = {sp.port_id: sp.restraint_6dof[:3] for sp in model.supports}
     members, steel = _screen_members(model, sections, mechanics, results, factors, uls, primaries, supports)
     reactions, equilibrium = {}, {}
@@ -254,7 +266,13 @@ def solve_timoshenko_workbench(model, ready):
         key = (member.section, row["Ay_m2"], row["Az_m2"], row["basis"])
         area_sets.setdefault(key, {"section": member.section, **row})
     sls_primary = next(iter(sls))
+    finished = time.perf_counter()
     return {
+        **({"rust_solver": rust_receipt} if rust_receipt is not None else {}),
+        "phase_timings_ms": {
+            "compile": (t_prepared - t0) * 1000, "solve": (t_solved - t_prepared) * 1000,
+            "results": (finished - t_solved) * 1000, "total": (finished - t0) * 1000,
+        },
         "analysis_method": "Linear Timoshenko", "analysis_status": "FAIL" if steel["status"] == "FAIL" else "REVIEW",
         "frame_analysis_status": "REVIEW", "steel_design": steel, "model_gaps": ready["gaps"],
         "load_case_coverage": action_case_coverage(model, uls, sls), "material_stiffness_basis": stiffness_receipt(model),

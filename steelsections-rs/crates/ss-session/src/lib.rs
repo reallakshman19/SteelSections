@@ -318,6 +318,26 @@ impl EngineSession {
             nnz_lower: topo.symbolic_mat.compute_nnz(),
             ..Default::default()
         };
+        if topo.n_free == 0 && decoded.model.analysis_mode != AnalysisMode::LinearStatic {
+            // The shared topology key describes geometry and constraints, not analysis mode.
+            // A prior fully restrained linear compile cannot admit a second-order solve.
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: "topology".into(),
+                    detail: LinearSolveError::NoFreeDofs.to_string(),
+                },
+            });
+            return CompileReceipt {
+                compiled_id: 0,
+                model_revision: revision,
+                topology_key_hex: Some(hex32(&topo_key.0)),
+                stiffness_key_hex: Some(hex32(&stiff_key.0)),
+                diagnostics,
+                has_blocking_error: true,
+                timings,
+            };
+        }
         let compiled_id = self.alloc_id();
         self.compiled.insert(
             compiled_id,

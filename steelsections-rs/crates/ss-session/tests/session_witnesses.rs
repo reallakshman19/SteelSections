@@ -169,3 +169,40 @@ FINISH
         sls.max_deflection_mm
     );
 }
+
+#[test]
+fn fixed_frame_cached_topology_still_holds_nonlinear_analysis() {
+    let payload = serde_json::json!({
+        "schema": "workbench-v2",
+        "formulation": "euler_bernoulli",
+        "joints": [
+            { "id": "1", "x": 0, "y": 0, "z": 0 },
+            { "id": "2", "x": 2, "y": 0, "z": 0 }
+        ],
+        "materials": [{ "id": "m", "name": "S275", "e_kpa": 2e8, "nu": 0.3, "unit_weight_kn_m3": 78.5 }],
+        "sections": [{ "id": "s", "designation": "Beam", "ax_m2": 0.01, "ix_m4": 1e-4,
+                       "iy_m4": 1e-4, "iz_m4": 1e-4, "depth_y_m": 0.2, "width_z_m": 0.2 }],
+        "members": [{ "id": "1", "node_i": "1", "node_j": "2", "material_id": "m", "section_id": "s" }],
+        "supports": [
+            { "joint_id": "1", "fixed": [true, true, true, true, true, true] },
+            { "joint_id": "2", "fixed": [true, true, true, true, true, true] }
+        ],
+        "primary_loads": [{ "id": "LC1", "joint_loads": [{ "joint_id": "2", "wrench": [0, -10, 0, 0, 0, 0] }] }]
+    }).to_string();
+    let mut session = EngineSession::new();
+    let linear = decode_payload(payload.as_bytes()).unwrap();
+    let receipt = session.validate_and_compile(linear, 1);
+    assert!(!receipt.has_blocking_error, "{:?}", receipt.diagnostics);
+    assert_eq!(receipt.timings.n_free_dofs, 0);
+
+    for (revision, mode) in [
+        (2, AnalysisMode::PDeltaSmallRotation),
+        (3, AnalysisMode::ElasticBuckling),
+    ] {
+        let mut decoded = decode_payload(payload.as_bytes()).unwrap();
+        decoded.model.analysis_mode = mode;
+        let rejected = session.validate_and_compile(decoded, revision);
+        assert!(rejected.timings.topology_cache_hit);
+        assert!(rejected.has_blocking_error);
+    }
+}

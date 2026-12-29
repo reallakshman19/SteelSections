@@ -421,7 +421,7 @@ function start() {
     };
     $("engine").textContent="Loading real PyNite…";
     const url=x=>new URL(x,import.meta.url).href;
-    await call("init",{pyodideModule:url(config.pyodideModule),indexURL:url(config.indexURL),sourceBaseURL:url(config.sourceBaseURL),bundleURL:config.bundleURL?url(config.bundleURL):null,wheelURLs:config.wheelURLs.map(url)});
+    await call("init",{pyodideModule:url(config.pyodideModule),indexURL:url(config.indexURL),sourceBaseURL:url(config.sourceBaseURL),bundleURL:config.bundleURL?url(config.bundleURL):null,wheelURLs:config.wheelURLs.map(url),rustSolver:config.rustSolver??null});
     if(epoch!==engineEpoch)throw Error("Cancelled by user");
     engineReady=true;$("engine").textContent="PyNite ready";refreshSvgModeller();
   })();
@@ -654,7 +654,7 @@ function render(r) {
   const ds=deflectionReceipt(res).status;
   const fmt=v=>Number.isFinite(v)?v.toFixed(3):"Not reported";
   review.dataset.reviewStatus=ds;
-  review.textContent="Current calculation · overall "+r.status+" · deflection "+ds+" — "+fmt(res.max_defl_mm)+" mm / "+fmt(res.defl_limit_mm)+" mm limit"+(res.deflection_peak?.combo?" · "+res.deflection_peak.combo:"")+". Review component coverage separately.";
+  review.textContent="Current calculation"+(r.analysis.solver?.backend==="rust"?" · SteelSections Rust":"")+" · overall "+r.status+" · deflection "+ds+" — "+fmt(res.max_defl_mm)+" mm / "+fmt(res.defl_limit_mm)+" mm limit"+(res.deflection_peak?.combo?" · "+res.deflection_peak.combo:"")+". Review component coverage separately.";
   const st = res.elastic_stability;
   const factor = st.alpha_cr == null
     ? st.stiffness_status === "NEGATIVE" ? "FAIL: negative stiffness"
@@ -885,13 +885,16 @@ function renderCustomSectionsList() {
   );
 }
 
+$("single-solver-backend").addEventListener("change", invalidate);
 $("run").onclick = async () => {
   try {
     const m = model();
     const rev = revision;
+    const solverBackend = $("single-solver-backend").value;
     $("status").textContent = "Calculating…";
     await start();
-    const r = await call("design", { payload: m });
+    const payload = solverBackend === "rust" ? {...m, solver_backend: "rust"} : m;
+    const r = await call("design", { payload });
     if (rev !== revision) return;
     lastModel = m;
     render(r);

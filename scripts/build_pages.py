@@ -86,11 +86,26 @@ def verify_benchmark_source_hashes(root: Path) -> int:
     return len(checks)
 
 
+def package_rust_solver(package: Path, output: Path) -> dict:
+    """Include the Rust module and binary as separately hashed browser assets."""
+    assets = {}
+    target = output / "web" / "rust-runtime"
+    target.mkdir()
+    for key, name in (("module", "steelsections_wasm.js"), ("wasm", "steelsections_wasm_bg.wasm")):
+        source = package / name
+        digest = sha(source)
+        filename = f"{source.stem}-{digest}{source.suffix}"
+        shutil.copy2(source, target / filename)
+        assets[key] = {"url": f"./rust-runtime/{filename}", "sha256": digest}
+    return assets
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--sync-worker-source-paths",action="store_true",help="Regenerate raw checkout worker inventory from canonical solver bundle inputs")
     for a in ("runtime", "wheels", "out"):
         parser.add_argument("--" + a, type=Path)
+    parser.add_argument("--rust-wasm", type=Path, help="Generated steelsections_wasm browser package")
     args = parser.parse_args()
     if args.sync_worker_source_paths:
         sync_worker_source_paths(ROOT,write=True)
@@ -129,6 +144,8 @@ def main() -> None:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     # Resolve from /web/, including deployments under a GitHub Pages project path.
     config["bundleURL"] = "../" + bundle_name
+    if args.rust_wasm is not None:
+        config["rustSolver"] = package_rust_solver(args.rust_wasm, args.out)
     config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     (args.out / "index.html").write_text(
         '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=web/index.html"><a href="web/index.html">Open StructFrame Studio</a>',

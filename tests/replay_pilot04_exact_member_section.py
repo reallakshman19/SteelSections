@@ -55,11 +55,21 @@ def main():
                 return member,new
             def source_receipt():
                 return {"section":section.input_value(),"follow":follow.is_checked(),"source":source.inner_text()}
-            # Critical reproduction: open form before active brush is set, fill exact coordinates.
-            expect(follow).to_be_checked()
+            # A blank model has no active brush; an exact section can be chosen directly.
+            expect(follow).to_be_disabled()
+            expect(follow).not_to_be_checked()
+            expect(section).to_have_value("")
+            create_button=panel.get_by_role("button",name="Create exact member",exact=True)
+            expect(create_button).to_be_disabled()
             fill([1000,0,0],[1500,0,0])
+            section.select_option("UC 152x152x30")
+            expect(create_button).to_be_enabled()
+            # Selecting a brush enables inheritance without replacing an explicit override.
             q("draw-family").select_option("UC")
             q("draw-section").select_option("PILOT04-CUST-HEB200")
+            expect(follow).to_be_enabled()
+            expect(section).to_have_value("UC 152x152x30")
+            follow.check()
             expect(section).to_have_value("PILOT04-CUST-HEB200")
             expect(panel.get_by_label("i X (mm)",exact=True)).to_have_value("1000")
             expect(source).to_contain_text("Model/custom · properties unverified")

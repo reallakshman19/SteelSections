@@ -296,6 +296,7 @@ def solve_workbench_v2(
     analysis_method: str | None = None,
     clause_trace_sink: dict | None = None,
     diagram_member_ids: list[str] | None = None,
+    rust_solve=None,
 ) -> dict[str, Any]:
     """Compile a canonical workbench-v2 ProjectModel directly into global XYZ FEModel3D and solve."""
     t0 = time.perf_counter()
@@ -306,7 +307,7 @@ def solve_workbench_v2(
         raise ValueError("External section database disagrees with canonical workbench; include custom sections in model")
     if req_method == "timoshenko":
         from core.workbench_timoshenko import solve_timoshenko_workbench
-        return solve_timoshenko_workbench(model, ready)
+        return solve_timoshenko_workbench(model, ready, rust_solve=rust_solve)
     if req_method not in {"linear", "p_delta", "p_delta_second_order", "p-delta"}:
         raise ValueError(f"Unsupported workbench analysis method: {req_method}")
     if req_method != "linear":
@@ -319,6 +320,8 @@ def solve_workbench_v2(
         ):
             if model.metadata.get(key):raise ValueError(reason)
     use_p_delta = req_method != "linear"
+    if rust_solve is not None and use_p_delta:
+        raise ValueError("Workbench Rust currently supports linear analysis. Select the Python solver for P-Delta.")
     if use_p_delta and any(authored_truss(member) for member in model.members):
         raise ValueError("Authored trusses require linear analysis and transfer member loads to their joints")
     from core.workbench_physical_stub import check_physical_stubs
@@ -523,7 +526,18 @@ def solve_workbench_v2(
     cache_hit = False
     k11_nnz = 0
     p_delta_convergence = {}
-    if use_p_delta:
+    rust_receipt = None
+    if rust_solve is not None:
+        if unilateral:
+            raise ValueError("Workbench Rust linear analysis requires bilateral springs. Select the Python solver for directional springs.")
+        from core.pynite_rust import solve_prepared_frame
+        rust_receipt = solve_prepared_frame(fe, rust_solve)
+        assemble_ms = rust_receipt["prepare_and_encode_ms"]
+        solve_ms = rust_receipt["solve_round_trip_ms"] + rust_receipt["restore_ms"]
+        metrics = rust_receipt["timings_ms"]
+        k11_nnz = 2 * metrics["nnz_lower"] - metrics["n_free_dofs"]
+        method_label = "linear elastic"
+    elif use_p_delta:
         from Pynite import Analysis
         ta0 = time.perf_counter()
         Analysis._prepare_model(fe)
@@ -902,6 +916,7 @@ def solve_workbench_v2(
 
     return {
         "analysis_status": overall_status,
+        **({"rust_solver": rust_receipt} if rust_receipt is not None else {}),
         **({"us_code_receipt":us_receipt(model)} if model.code_basis==US_CODE else {}),
         "frame_analysis_status": frame_status,
         "physical_stubs": physical_stubs,

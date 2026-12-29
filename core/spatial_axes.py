@@ -28,3 +28,25 @@ def member_axes(a, b, rotation_deg=0.0):
     theta = math.radians(rotation_deg)
     c, s = math.cos(theta), math.sin(theta)
     return np.vstack([x, c*y+s*z, -s*y+c*z])
+
+
+def rust_member_beta(start, end, axes, member_id):
+    """Express the prepared local axes relative to Rust's default triad."""
+    x = np.asarray(end, dtype=float) - np.asarray(start, dtype=float)
+    length = float(np.linalg.norm(x))
+    if not math.isfinite(length) or length <= 0:
+        raise ValueError(f"Rust frame member {member_id} has zero length")
+    x /= length
+    horizontal = math.hypot(x[0], x[2])
+    if horizontal > 1e-6:
+        z0 = np.array([-x[2] / horizontal, 0, x[0] / horizontal])
+        y0 = np.cross(z0, x)
+    else:
+        y0 = np.array([-x[1], x[0], 0]) / math.hypot(x[0], x[1])
+        z0 = np.cross(x, y0)
+    axes = np.asarray(axes, dtype=float)
+    beta = math.atan2(float(axes[1] @ z0), float(axes[1] @ y0))
+    c, s = math.cos(beta), math.sin(beta)
+    if not np.allclose(axes, [x, c*y0 + s*z0, -s*y0 + c*z0], rtol=0, atol=1e-8):
+        raise ValueError(f"Rust frame cannot reproduce the axes of {member_id}")
+    return beta

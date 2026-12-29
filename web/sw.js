@@ -1,7 +1,8 @@
 // Hash-versioned Service Worker for static-page SteelSections engineering workbench.
 // Caches immutable WASM/wheel/bundle assets cache-first and keeps UI shell network-first.
-const CACHE_VERSION = "steelsections-static-v134-str134";
+const CACHE_VERSION = "steelsections-static-v135-str135";
 const SHELL_ASSETS = [
+  "./rust-solver.mjs",
   "./workbench-r3.css",
   "./staad-import-panel.css",
   "./staad-import-panel.mjs",
@@ -217,6 +218,7 @@ function isImmutableAsset(pathname) {
     pathname.endsWith(".whl") ||
     pathname.endsWith(".zip") ||
     pathname.includes("/runtime/") ||
+    pathname.includes("/rust-runtime/") ||
     pathname.includes("/wheels/")
   );
 }
