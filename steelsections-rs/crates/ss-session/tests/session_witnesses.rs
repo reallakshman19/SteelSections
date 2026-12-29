@@ -171,7 +171,7 @@ FINISH
 }
 
 #[test]
-fn fixed_frame_cached_topology_still_holds_nonlinear_analysis() {
+fn fixed_frame_cached_topology_allows_pdelta_and_holds_buckling() {
     let payload = serde_json::json!({
         "schema": "workbench-v2",
         "formulation": "euler_bernoulli",
@@ -195,14 +195,27 @@ fn fixed_frame_cached_topology_still_holds_nonlinear_analysis() {
     assert!(!receipt.has_blocking_error, "{:?}", receipt.diagnostics);
     assert_eq!(receipt.timings.n_free_dofs, 0);
 
-    for (revision, mode) in [
-        (2, AnalysisMode::PDeltaSmallRotation),
-        (3, AnalysisMode::ElasticBuckling),
-    ] {
-        let mut decoded = decode_payload(payload.as_bytes()).unwrap();
-        decoded.model.analysis_mode = mode;
-        let rejected = session.validate_and_compile(decoded, revision);
-        assert!(rejected.timings.topology_cache_hit);
-        assert!(rejected.has_blocking_error);
-    }
+    let mut pdelta = decode_payload(payload.as_bytes()).unwrap();
+    pdelta.model.analysis_mode = AnalysisMode::PDeltaSmallRotation;
+    let compiled = session.validate_and_compile(pdelta, 2);
+    assert!(compiled.timings.topology_cache_hit);
+    assert!(!compiled.has_blocking_error, "{:?}", compiled.diagnostics);
+    let solve = session
+        .begin_solve(compiled.compiled_id, SolveOptions::default())
+        .unwrap();
+    let result = loop {
+        match session.step_solve(solve, usize::MAX).unwrap() {
+            StepStatus::Completed(result) => break result,
+            StepStatus::InProgress { .. } => continue,
+            StepStatus::Cancelled => panic!("Fully restrained P-Delta case cancelled"),
+        }
+    };
+    assert_eq!(result.max_disp_m, 0.0);
+    assert_eq!(result.max_reaction_kn, 10.0);
+
+    let mut buckling = decode_payload(payload.as_bytes()).unwrap();
+    buckling.model.analysis_mode = AnalysisMode::ElasticBuckling;
+    let rejected = session.validate_and_compile(buckling, 3);
+    assert!(rejected.timings.topology_cache_hit);
+    assert!(rejected.has_blocking_error);
 }
