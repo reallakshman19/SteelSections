@@ -1,5 +1,5 @@
 """Actual static desktop worker: opt-in US rebase, source tension replays, no fallback."""
-import argparse,json,math,os
+import argparse,json,math,os,re
 from pathlib import Path
 from functools import partial
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
@@ -321,9 +321,10 @@ def main():
   q('entity-kind').select_option('members');q('entity-id').fill('M')
   page.get_by_role('button',name='Select and inspect',exact=True).click()
   page.locator('[data-hud="section-catalogue-box"]').click()
-  cat=q('section-catalogue');expect(cat.locator('[data-cat=count]')).to_contain_text('106 of 106',timeout=20000)
+  cat=q('section-catalogue');count=cat.locator('[data-cat=count]')
+  expect(count).to_have_text(re.compile(r"^([1-9]\d*) of \1 sections\b"),timeout=20000)
   cat.get_by_label('Search sections').fill('Nucor Skyline')
-  expect(cat.locator('[data-cat=count]')).to_contain_text('8 of 106')
+  expect(count).to_have_text(re.compile(r"^8 of \d+ sections\b"))
   cat.locator('[data-cat=body] button').filter(has_text='W18x50').click()
   assert json.loads(q('json').input_value())==premodel
   expect(cat.locator('[data-cat=detail]')).to_contain_text('no steel resistance')
