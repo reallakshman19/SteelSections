@@ -352,10 +352,9 @@ fn rejects_unsupported_staad_analysis_and_loads() {
             BeamFormulation::Timoshenko,
             EngineMode::StaadImportReview,
         );
-        assert!(result
-            .err()
-            .expect("unsupported command was accepted")
-            .to_string()
-            .contains(error));
+        let Err(actual) = result else {
+            panic!("unsupported STAAD command was accepted: {command}");
+        };
+        assert!(actual.to_string().contains(error));
     }
 }

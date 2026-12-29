@@ -1,17 +1,21 @@
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.benchmark_staad_suite import check_acceptance, score_results
+SCRIPTS = Path(__file__).resolve().parents[1]
+benchmark_suite = runpy.run_path(str(SCRIPTS / "benchmark_staad_suite.py"))
+check_acceptance = benchmark_suite["check_acceptance"]
+score_results = benchmark_suite["score_results"]
 
 
 class BenchmarkGateTest(unittest.TestCase):
     def test_missing_workloads_fail(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc = subprocess.run(
-                [sys.executable, "-m", "scripts.rust_parity_gate", "--workloads-dir", tmp],
+                [sys.executable, str(SCRIPTS / "rust_parity_gate.py"), "--workloads-dir", tmp],
                 capture_output=True, text=True,
             )
         self.assertNotEqual(proc.returncode, 0)
