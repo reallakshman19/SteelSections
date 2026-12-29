@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from itertools import combinations as coordinate_combinations
 import json
 import math
 
@@ -9,6 +10,7 @@ import numpy as np
 
 from core.spatial_axes import rust_member_beta
 from core.staad_import_actions import action_resultant
+from core.workbench_shear_3d import gauges
 
 
 _DOFS = ("DX", "DY", "DZ", "RX", "RY", "RZ")
@@ -74,6 +76,55 @@ def _frame_ir(nodes, support_rows, mechanics, gravity):
     return model, joint_ids, segment_ids, supports
 
 
+def _condition_rotational_gauges(model, joints, supports, mechanics):
+    """Pin an independent set of coordinates for each disconnected rotation subspace."""
+    positions = {node: joint_id - 1 for node, joint_id in joints.items()}
+    labels = list(joints)
+    fixed = set()
+    springs = np.zeros(6 * len(joints))
+    for node, support in supports.items():
+        offset = positions[node] * 6
+        fixed.update(offset + d for d, state in enumerate(support["fixed"]) if state)
+        for d, spring in enumerate(support["springs"]):
+            if spring is not None:
+                springs[offset + d] = spring[0]
+    elements = []
+    for row in mechanics.values():
+        start, end = row["source_nodes"]
+        elements.append({
+            "i": positions[start], "j": positions[end], "axial_only": row["member_kind"] == "TRUSS",
+            "axes": row["axes_rows_canonical"], "rel": [*row["release_start"], *row["release_end"]],
+        })
+    _, inactive = gauges(len(joints), fixed, springs, elements)
+    by_node = defaultdict(list)
+    for position, direction in inactive:
+        by_node[labels[position]].append(direction)
+    if not by_node:
+        return supports, {}
+
+    solver_supports = {node: {**row, "fixed": row["fixed"].copy()} for node, row in supports.items()}
+    adjustment = {}
+    for node, directions in by_node.items():
+        basis = np.asarray(directions)
+        support = solver_supports.setdefault(node, {
+            "joint_id": joints[node], "fixed": [False] * 6,
+            "prescribed_disp": [None] * 6, "springs": [None] * 6,
+        })
+        eligible = [axis for axis in range(3)
+                    if not support["fixed"][3 + axis] and support["springs"][3 + axis] is None]
+        # Each candidate row set determines these nullspace modes uniquely.
+        # The largest minimum singular value avoids a poorly conditioned pin choice.
+        axes = max(coordinate_combinations(eligible, len(directions)),
+                   key=lambda choice: np.linalg.svd(basis[:, choice], compute_uv=False)[-1])
+        pins = tuple(3 + axis for axis in axes)
+        for d in pins:
+            support["fixed"][d] = True
+        adjustment[node] = basis, pins
+
+    model["supports"] = list(solver_supports.values())
+    return solver_supports, adjustment
+
+
 def _member_action(action):
     kind = action["kind"]
     if kind == "LINE":
@@ -121,7 +172,7 @@ def _vectors(raw, keys, width, label):
     return raw
 
 
-def _adapt_case(name, raw, cases, points, datum, supports, segment_ids, resultants):
+def _adapt_case(name, raw, cases, points, datum, supports, solver_supports, adjustment, segment_ids, resultants):
     if not isinstance(raw, dict) or raw.get("case_id") != name:
         raise ValueError(f"Workbench Rust returned an invalid case {name!r}")
     label = f"for {name!r}"
@@ -131,7 +182,7 @@ def _adapt_case(name, raw, cases, points, datum, supports, segment_ids, resultan
     fixed_ports, spring_ports = set(), set()
     factors = cases["action_factors"]
     if factors:
-        for node, support in supports.items():
+        for node, support in solver_supports.items():
             if any(support["fixed"]):
                 fixed_ports.add(node)
             if any(spring is not None and not fixed for fixed, spring in zip(support["fixed"], support["springs"])):
@@ -139,6 +190,18 @@ def _adapt_case(name, raw, cases, points, datum, supports, segment_ids, resultan
     fixed = _vectors(raw.get("fixed_reactions"), fixed_ports, 6, f"fixed reactions {label}")
     springs = _vectors(raw.get("spring_reactions"), spring_ports, 6, f"spring reactions {label}")
     _vectors(raw.get("prescribed_reactions"), set(), 6, f"prescribed reactions {label}")
+
+    for node, (basis, pins) in adjustment.items():
+        # A reaction on a numerical pin would balance a load that the frame
+        # cannot carry. Do not include these pins in physical equilibrium.
+        if node in fixed:
+            reactions = fixed[node]
+            if any(abs(reactions[d]) > 1e-8 for d in pins):
+                raise ValueError(f"Workbench Rust moment applied on disconnected rotational gauge at {node!r} {label}")
+            for d in pins:
+                reactions[d] = 0.0
+        rotation = np.asarray(displacements[node][3:])
+        displacements[node][3:] = (rotation - basis.T @ (basis @ rotation)).tolist()
 
     zero = np.zeros(6)
     reaction = {
@@ -173,6 +236,7 @@ def _adapt_case(name, raw, cases, points, datum, supports, segment_ids, resultan
 def solve_timoshenko_rust(nodes, support_rows, mechanics, primaries, combinations, *, gravity, rust_solve):
     """Return app-native result shapes without accepting Rust design decisions."""
     model, joints, segments, supports = _frame_ir(nodes, support_rows, mechanics, gravity)
+    solver_supports, adjustment = _condition_rotational_gauges(model, joints, supports, mechanics)
     points = {node: np.asarray(coords, dtype=float) for node, coords in nodes.items()}
     datum = next(iter(points.values()))
     model["primary_loads"], resultants = _lower_primaries(joints, segments, primaries, mechanics, points, datum)
@@ -189,7 +253,7 @@ def solve_timoshenko_rust(nodes, support_rows, mechanics, primaries, combination
     if not isinstance(solved, dict) or solved.keys() != combinations.keys():
         raise ValueError("Workbench Rust returned incomplete or unexpected load combinations")
     results = {
-        name: _adapt_case(name, solved[name], case, points, datum, supports, segments, resultants)
+        name: _adapt_case(name, solved[name], case, points, datum, supports, solver_supports, adjustment, segments, resultants)
         for name, case in combinations.items()
     }
     return results, {"engine": bundle["engine"], "formulation": "Timoshenko", "analysis_mode": "LinearStatic",

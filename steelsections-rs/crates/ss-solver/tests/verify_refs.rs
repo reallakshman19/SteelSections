@@ -388,3 +388,86 @@ fn witness_loaded_disconnected_rotational_gauge_rejected() {
         matches!(err, LinearSolveError::BlockedByDiagnostics(ds) if ds.iter().any(|d| matches!(d.code, DiagnosticCode::LoadedDisconnectedGaugeRejected { joint_id: 2, dof: 5, .. })))
     );
 }
+
+#[test]
+fn fixed_ends_recover_uniform_load_with_no_free_dofs() {
+    let (length, load) = (2.0_f64, 15.0);
+    for formulation in [BeamFormulation::EulerBernoulli, BeamFormulation::Timoshenko] {
+        let mut model = base_cantilever(formulation, length, 0.0);
+        model.supports.push(SupportSpec {
+            joint_id: 2,
+            fixed: [true; 6],
+            prescribed_disp: [None; 6],
+            springs: [None; 6],
+        });
+        model
+            .primary_loads
+            .get_mut("LC1")
+            .unwrap()
+            .segment_actions
+            .insert(
+                10,
+                vec![SegmentAction::TrapezoidalForce {
+                    basis: LoadBasis::Global,
+                    w_start_kn_m: [0.0, -load, 0.0],
+                    w_end_kn_m: [0.0, -load, 0.0],
+                    x_start_m: 0.0,
+                    x_end_m: length,
+                }],
+            );
+        let output = solve_linear_static(&model, None).unwrap();
+        let case = &output.primary_cases["LC1"];
+        assert_eq!(case.joint_displacements[&1], [0.0; 6]);
+        assert_eq!(case.joint_displacements[&2], [0.0; 6]);
+        let moment = load * length.powi(2) / 12.0;
+        for joint in [1, 2] {
+            assert!((case.fixed_reactions[&joint][1] - load * length / 2.0).abs() < 1e-9);
+        }
+        assert!((case.fixed_reactions[&1][5] - moment).abs() < 1e-9);
+        assert!((case.fixed_reactions[&2][5] + moment).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn restrained_frame_recovers_prescribed_axial_movement() {
+    let (length, movement) = (2.0, 0.001);
+    let mut model = base_cantilever(BeamFormulation::EulerBernoulli, length, 0.0);
+    model.supports.push(SupportSpec {
+        joint_id: 2,
+        fixed: [false, true, true, true, true, true],
+        prescribed_disp: [Some(movement), None, None, None, None, None],
+        springs: [None; 6],
+    });
+    let output = solve_linear_static(&model, None).unwrap();
+    let case = &output.primary_cases["LC1"];
+    let axial = steel_mat().e_kpa * he200a_sec().ax_m2 * movement / length;
+    assert_eq!(case.joint_displacements[&2][0], movement);
+    assert!((case.fixed_reactions[&1][0] + axial).abs() < 1e-9);
+    assert!((case.prescribed_reactions[&2][0] - axial).abs() < 1e-9);
+    assert!(case
+        .force_balance_err_kn
+        .iter()
+        .all(|error| error.abs() < 1e-9));
+}
+
+#[test]
+fn fully_restrained_frame_holds_an_internal_release_mechanism() {
+    let mut model = base_cantilever(BeamFormulation::Timoshenko, 2.0, 0.0);
+    model.supports.push(SupportSpec {
+        joint_id: 2,
+        fixed: [true; 6],
+        prescribed_disp: [None; 6],
+        springs: [None; 6],
+    });
+    model.segments[0].releases[3] = true;
+    model.segments[0].releases[9] = true;
+    let Err(LinearSolveError::BlockedByDiagnostics(diagnostics)) =
+        solve_linear_static(&model, None)
+    else {
+        panic!("expected a hold for the disconnected member torsion");
+    };
+    assert!(diagnostics.iter().any(|diagnostic| matches!(
+        &diagnostic.code,
+        DiagnosticCode::InvalidGeometry { detail, .. } if detail.contains("Internal member release")
+    )));
+}

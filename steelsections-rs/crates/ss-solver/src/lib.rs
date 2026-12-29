@@ -36,7 +36,7 @@ pub struct CompiledTopology {
     pub is_prescribed: Vec<bool>,
     pub suppressed_gauges: Vec<bool>,
     pub symbolic_mat: SymbolicSparseColMat<usize>,
-    pub symbolic_llt: SymbolicLlt<usize>,
+    pub symbolic_llt: Option<SymbolicLlt<usize>>,
     pub segment_offsets: Vec<[[u32; 12]; 12]>,
     pub spring_slots: Vec<(usize, u32)>,
     pub diagnostics: Vec<Diagnostic>,
@@ -169,7 +169,7 @@ pub fn compile_topology(
         }
     }
     let n_free = free_to_global.len();
-    if n_free == 0 {
+    if n_free == 0 && (n_joints == 0 || model.analysis_mode != AnalysisMode::LinearStatic) {
         return Err(LinearSolveError::NoFreeDofs);
     }
 
@@ -243,8 +243,15 @@ pub fn compile_topology(
         }
     }
 
-    let symbolic_llt = SymbolicLlt::try_new(symbolic_mat.as_ref(), Side::Lower)
-        .map_err(|e| LinearSolveError::SparseError(format!("{e:?}")))?;
+    let symbolic_llt = if n_free == 0 {
+        // A fully constrained static model needs reaction recovery but no factorization.
+        None
+    } else {
+        Some(
+            SymbolicLlt::try_new(symbolic_mat.as_ref(), Side::Lower)
+                .map_err(|e| LinearSolveError::SparseError(format!("{e:?}")))?,
+        )
+    };
 
     Ok(CompiledTopology {
         key: topo_key,
@@ -298,6 +305,9 @@ pub fn solve_linear_static(
             &owned_topo
         }
     };
+    if topo.n_free == 0 && model.analysis_mode != AnalysisMode::LinearStatic {
+        return Err(LinearSolveError::NoFreeDofs);
+    }
     diagnostics.extend(topo.diagnostics.iter().cloned());
 
     let mat_by_id: HashMap<MaterialId, &MaterialSpec> =
@@ -320,8 +330,18 @@ pub fn solve_linear_static(
         );
         let k_raw = local_stiffness(len, &mat, &sec, model.formulation, seg.is_truss);
         let mut k_cond = k_raw;
-        if !seg.is_truss && seg.releases.iter().any(|&r| r) {
-            condense_releases(&mut k_cond, &mut [], &seg.releases);
+        if !seg.is_truss
+            && seg.releases.iter().any(|&r| r)
+            && !condense_releases_impl(&mut k_cond, &mut [], &seg.releases, topo.n_free == 0)
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: DiagnosticCode::InvalidGeometry {
+                    entity: format!("Segment {}", seg.id),
+                    detail: "Internal member release stiffness is singular or nonpositive".into(),
+                },
+            });
+            return Err(LinearSolveError::BlockedByDiagnostics(diagnostics));
         }
         let k_glob = rotate_stiffness_to_global(&k_cond, &rot);
         prep_segs.push(PreparedSegment {
@@ -368,21 +388,25 @@ pub fn solve_linear_static(
         csc_values[csc_off as usize] += spring_k_by_dof[g_dof];
     }
 
-    let k_ref = SparseColMatRef::new(topo.symbolic_mat.as_ref(), &csc_values);
-    let llt = Llt::try_new_with_symbolic(topo.symbolic_llt.clone(), k_ref, Side::Lower).map_err(
-        |_| {
-            diagnostics.push(Diagnostic {
-                severity: Severity::Error,
-                code: DiagnosticCode::UnrestrainedMechanism {
-                    joint_id: topo.joint_id_by_index[0],
-                    dof: 0,
-                },
-            });
-            LinearSolveError::Unstable {
-                diagnostics: diagnostics.clone(),
-            }
-        },
-    )?;
+    let llt = topo
+        .symbolic_llt
+        .as_ref()
+        .map(|symbolic| {
+            let k_ref = SparseColMatRef::new(topo.symbolic_mat.as_ref(), &csc_values);
+            Llt::try_new_with_symbolic(symbolic.clone(), k_ref, Side::Lower).map_err(|_| {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: DiagnosticCode::UnrestrainedMechanism {
+                        joint_id: topo.joint_id_by_index[0],
+                        dof: 0,
+                    },
+                });
+                LinearSolveError::Unstable {
+                    diagnostics: diagnostics.clone(),
+                }
+            })
+        })
+        .transpose()?;
 
     let mut prescribed_values = vec![0.0; n_dofs];
     for support in &model.supports {
@@ -506,11 +530,9 @@ pub fn solve_linear_static(
             rhs_mat[(row, col)] = f_full[g] - p_term;
         }
     }
-    let u_free_mat = if n_cases > 0 {
-        Some(llt.solve(&rhs_mat))
-    } else {
-        None
-    };
+    let u_free_mat = llt
+        .filter(|_| n_cases > 0)
+        .map(|factor| factor.solve(&rhs_mat));
 
     let mut primary_cases = BTreeMap::new();
     for (col, cid) in case_ids.iter().enumerate() {
@@ -882,11 +904,27 @@ pub fn local_stiffness(
 }
 
 pub fn condense_releases(k: &mut [[f64; 12]; 12], fefs: &mut [[f64; 12]], releases: &[bool; 12]) {
+    condense_releases_impl(k, fefs, releases, false);
+}
+
+fn condense_releases_impl(
+    k: &mut [[f64; 12]; 12],
+    fefs: &mut [[f64; 12]],
+    releases: &[bool; 12],
+    check_internal_stability: bool,
+) -> bool {
+    let diagonal: [f64; 12] = std::array::from_fn(|index| k[index][index].abs());
     for r in 0..12 {
-        if !releases[r] || k[r][r].abs() < 1e-18 {
+        if !releases[r] {
             continue;
         }
         let piv = k[r][r];
+        if check_internal_stability && (!piv.is_finite() || piv <= 1e-12 * diagonal[r]) {
+            return false;
+        }
+        if piv.abs() < 1e-18 {
+            continue;
+        }
         for i in 0..12 {
             if i == r {
                 continue;
@@ -912,6 +950,7 @@ pub fn condense_releases(k: &mut [[f64; 12]; 12], fefs: &mut [[f64; 12]], releas
             fef[r] = 0.0;
         }
     }
+    true
 }
 
 pub(crate) fn recover_condensed_end_dofs(

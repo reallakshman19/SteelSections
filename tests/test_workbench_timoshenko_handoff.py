@@ -228,3 +228,66 @@ def test_workbench_rust_matches_python_recovery_when_extension_available(method)
         expected["steel_design"]["members"]["M"]["Gov. UR"], abs=1e-9,
     )
     assert all(row["status"] == "PASS" for row in actual["equilibrium_by_combo"].values())
+
+
+@pytest.mark.parametrize("rotation_deg", [0.0, 32.0])
+def test_workbench_rust_uses_same_zero_gauge_for_a_released_end(rotation_deg):
+    from core.rust_backend import make_native_rust_solver
+    from core.workbench_schema import ProjectModel
+    from core.workbench_solver import solve_workbench_v2
+
+    pytest.importorskip("ss_py")
+    raw, _ = _cantilever()
+    raw["joint_ports"][1]["connection_kind"] = "major_pin"
+    member = raw["members"][0]
+    member["rotation_deg"] = rotation_deg
+    member["releases_j"] = [False, False, False, False, False, True]
+    model = ProjectModel.from_dict(raw)
+    expected = solve_workbench_v2(model)
+    actual = solve_workbench_v2(model, rust_solve=make_native_rust_solver())
+    for field in ("node_displacements_all", "member_local_end_actions"):
+        for case, rows in expected[field].items():
+            for name, vector in rows.items():
+                assert actual[field][case][name] == pytest.approx(vector, abs=1e-9)
+    assert actual["support_nodes"] == ["A"]
+    for case, reaction in expected["reactions"]["A"]["SLS_combos"].items():
+        assert actual["reactions"]["A"]["SLS_combos"][case] == pytest.approx(reaction, abs=1e-9)
+    assert all(case["status"] == "PASS" for case in actual["equilibrium_by_combo"].values())
+
+
+def test_workbench_rust_holds_a_moment_on_a_released_end_gauge():
+    from core.rust_backend import make_native_rust_solver
+    from core.workbench_schema import ProjectModel
+    from core.workbench_solver import solve_workbench_v2
+
+    pytest.importorskip("ss_py")
+    raw, _ = _cantilever()
+    raw["joint_ports"][1]["connection_kind"] = "major_pin"
+    raw["members"][0]["releases_j"] = [False, False, False, False, False, True]
+    raw["interface_loads"][0]["actions_by_case"]["D"]["MZ"] = 2.0
+    model = ProjectModel.from_dict(raw)
+    with pytest.raises(ValueError, match="moment applied on disconnected rotational gauge"):
+        solve_workbench_v2(model, rust_solve=make_native_rust_solver())
+
+
+
+@pytest.mark.parametrize("method", ["linear", "timoshenko"])
+def test_workbench_rust_recovers_reactions_on_a_fully_restrained_frame(method):
+    pytest.importorskip("ss_py")
+    raw, _ = _cantilever()
+    raw["metadata"]["analysis_method"] = method
+    raw["supports"].append({**raw["supports"][0], "id": "B_RESTRAINT", "port_id": "B"})
+
+    expected = _solve(raw)["result"]
+    answer = json.loads(design_json(json.dumps({
+        "command": "workbench_solve", "workbench": raw, "solver_backend": "rust",
+    })))
+    assert answer["solver"]["backend"] == "rust"
+    actual = answer["result"]
+    for node in ("A", "B"):
+        assert actual["node_displacements_all"]["S"][node] == pytest.approx([0] * 6)
+        assert actual["reactions"][node]["SLS_combos"]["S"] == pytest.approx(
+            expected["reactions"][node]["SLS_combos"]["S"], abs=1e-9,
+        )
+    assert actual["reactions"]["B"]["SLS_combos"]["S"]["Fy_kn"] == pytest.approx(15)
+    assert all(row["status"] == "PASS" for row in actual["equilibrium_by_combo"].values())
